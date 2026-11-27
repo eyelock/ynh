@@ -10,6 +10,7 @@ import (
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/inboxmcp"
 	"github.com/eyelock/ynh/internal/plugin"
+	"github.com/eyelock/ynh/internal/vendor"
 )
 
 // cmdInboxMCP is `ynh inbox-mcp`, the MCP server a vendor starts over stdio
@@ -109,7 +110,7 @@ func inboxMCPEntry(runName string) (*plugin.MCPServer, error) {
 func inboxAllowArgs(vendorName, harnessName string) []string {
 	switch vendorName {
 	case "claude":
-		return []string{"--allowedTools=mcp__plugin_" + claudeMCPName(harnessName) + "_" + claudeMCPName(inboxmcp.ServerName)}
+		return []string{"--allowedTools=mcp__plugin_" + vendor.ClaudeMCPName(harnessName) + "_" + vendor.ClaudeMCPName(inboxmcp.ServerName)}
 	case "codex":
 		return []string{"-c", "mcp_servers." + inboxmcp.ServerName + "." + "default_tools_approval_mode=\"approve\""}
 	case "copilot":
