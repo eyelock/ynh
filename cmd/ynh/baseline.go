@@ -81,7 +81,7 @@ func cmdBaseline(args []string, stdout, stderr io.Writer) error {
 	// check and ynh sensors run do, on the one harness loaded above, with no second reading of it
 	// (ynh #1058). Without --explain it only reads the baseline.
 	if explain {
-		if gerr := trustGate(gateRef(harnessName), p, stderr); gerr != nil {
+		if gerr := decideTrust(gateRef(harnessName), p, purposeSensors, stderr).err(); gerr != nil {
 			return cliError(stderr, structured, errCodeUntrusted, gerr.Error())
 		}
 	}

@@ -102,7 +102,7 @@ func TestFloatingInstall_FixLinesLeadSomewhereThatWorks(t *testing.T) {
 	if lerr != nil {
 		t.Fatal(lerr)
 	}
-	gerr := trustGate(id, p, io.Discard)
+	gerr := gateErr(id, p, io.Discard)
 	if !isUntrusted(gerr) || !strings.Contains(gerr.Error(), "ynh trust accept "+id) {
 		t.Fatalf("gate: %v, want a refusal naming 'ynh trust accept %s'", gerr, id)
 	}
@@ -110,7 +110,7 @@ func TestFloatingInstall_FixLinesLeadSomewhereThatWorks(t *testing.T) {
 	if err := cmdTrustAccept([]string{id}, io.Discard, io.Discard); err != nil {
 		t.Fatalf("the accept the refusals name refused: %v", err)
 	}
-	if gerr := trustGate(id, p, io.Discard); gerr != nil {
+	if gerr := gateErr(id, p, io.Discard); gerr != nil {
 		t.Fatalf("after accept the gate still refuses: %v", gerr)
 	}
 }
