@@ -760,6 +760,8 @@ $ ynh baseline local/demo --explain
 
 That costs a sensor run, so it is opt-in rather than the default.
 
+`ynh baseline` takes what `ynh check` takes: an installed harness id, or a folder (`ynh baseline ./my-harness --explain`). The same argument is accepted or refused with the same message, and `--explain` on a folder passes the same trust gate as `ynh check`.
+
 A finding that no longer appears is omitted: it has been fixed, and the
 baseline can be narrowed. **A sensor with nothing recorded forgives nothing** —
 which is different from one recording zero, and the report says so rather than
