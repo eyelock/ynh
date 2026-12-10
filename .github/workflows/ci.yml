@@ -100,6 +100,8 @@ jobs:
               - 'cmd/ynh/claude_stream.go'
               - 'internal/vendor/claude.go'
               - 'internal/agent/claude.go'
+              - 'internal/permission/vendor.go'
+              - 'internal/permission/project.go'
             artifacts:
               - 'skills/**'
               - 'agents/**'
@@ -340,12 +342,16 @@ jobs:
       # nothing else runs the image's Claude. Every `--flag` string literal in
       # the three files that build Claude Code's command line (the stream
       # flags, the interactive and one-shot launch, the agent worker) must
-      # appear in the image's `claude --help`. A flag built any other way
-      # (a computed string, or a mode set in --settings) is not read here.
-      # The paths filter's packaging entry lists the same three files.
+      # appear in the image's `claude --help`; so must the permission flags in
+      # internal/permission/vendor.go and project.go, which also hold other
+      # vendors' flags, so only their lines naming --permission-mode or
+      # --disallowedTools are read (a new Claude flag there needs its pattern
+      # added). A flag built any other way (a computed string, or a mode set in
+      # --settings) is not read here. The paths filter's packaging entry lists
+      # the same five files.
       - name: Image's Claude Code lists every flag the Go launch files name
         run: |
-          flags="$(grep -hoE '"--[A-Za-z][A-Za-z-]*' cmd/ynh/claude_stream.go internal/vendor/claude.go internal/agent/claude.go | tr -d '"' | sort -u)"
+          flags="$({ cat cmd/ynh/claude_stream.go internal/vendor/claude.go internal/agent/claude.go; grep -hE 'permission-mode|disallowedTools' internal/permission/vendor.go internal/permission/project.go; } | grep -oE '"--[A-Za-z][A-Za-z-]*' | tr -d '"' | sort -u)"
           [ -n "$flags" ] || { echo "no flags found in the Claude launch files"; exit 1; }
           help="$(docker run --rm --entrypoint claude ynh:ci-check --help)"
           echo "claude $(docker run --rm --entrypoint claude ynh:ci-check --version)"
