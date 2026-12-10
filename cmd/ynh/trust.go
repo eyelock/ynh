@@ -693,7 +693,8 @@ func harnessExecutables(p *harness.Harness) trustSet {
 	set.LaunchFocus = launchFocusFor(p)
 	set.AutoApprove = p.AutoApprove
 	for _, d := range p.DelegatesTo {
-		if d.AutoApprove != "" {
+		// Only an a2a entry's level applies; a native entry is refused at load.
+		if d.AutoApprove != "" && p.TransportOf(d) == harness.TransportA2A {
 			set.DelegateLevels = append(set.DelegateLevels, d.Label()+": "+d.AutoApprove)
 		}
 	}
@@ -1007,6 +1008,9 @@ type trustStatus struct {
 	AutoApprove     string   `json:"auto_approve,omitempty"`
 	AutoApproveFrom string   `json:"auto_approve_from,omitempty"`
 	DelegateLevels  []string `json:"delegate_levels,omitempty"`
+	// AutoApproveAsRoot says what running as root does to a level of all
+	// (permission.RootAllNote); absent for any other level.
+	AutoApproveAsRoot string `json:"auto_approve_as_root,omitempty"`
 	// A2ADelegates are the a2a delegates the parent's acceptance covers, each
 	// with its own state. Filled by `trust show` only.
 	A2ADelegates []a2aDelegateReport `json:"a2a_delegates,omitempty"`
@@ -1199,13 +1203,27 @@ func cmdTrustLs(args []string, stdout, stderr io.Writer) error {
 }
 
 func cmdTrustShow(args []string, stdout, stderr io.Writer) error {
+	rest, image, full, splitErr := splitTrustImageArgs(args)
+	if splitErr != nil {
+		return cliError(stderr, detectJSONFormat(args), errCodeInvalidInput, splitErr.Error())
+	}
+	if image != "" {
+		name, format, structured, err := parseTrustArgs(rest, stderr)
+		if err != nil {
+			return err
+		}
+		if name != "" {
+			return cliError(stderr, structured, errCodeInvalidInput, "ynh trust show --image takes an image, not a harness name as well")
+		}
+		return cmdTrustShowImage(image, full, format, structured, stdout, stderr)
+	}
 	name, format, structured, err := parseTrustArgs(args, stderr)
 	if err != nil {
 		return err
 	}
 	if name == "" {
 		return cliError(stderr, structured, errCodeInvalidInput,
-			"usage: ynh trust show <harness|folder> [--format text|json]")
+			"usage: ynh trust show <harness|folder> [--format text|json]\n       ynh trust show --image <ref> [--full] [--format text|json]")
 	}
 	// A folder (./dir) has no install id and no record of its own: show the
 	// remote includes whose commands the gate checks, as accept would record.
@@ -1499,6 +1517,9 @@ func printAutoApproveSection(w io.Writer, s trustStatus) {
 	} else {
 		_, _ = fmt.Fprintf(w, "  opens at %s when run unattended (declared by the harness)\n", s.AutoApprove)
 	}
+	if s.AutoApproveAsRoot != "" {
+		_, _ = fmt.Fprintf(w, "  %s\n", s.AutoApproveAsRoot)
+	}
 	for _, l := range s.DelegateLevels {
 		_, _ = fmt.Fprintf(w, "  delegate %s\n", l)
 	}
@@ -1510,11 +1531,15 @@ func printAutoApproveSection(w io.Writer, s trustStatus) {
 func fillAutoApprove(st *trustStatus, p *harness.Harness) {
 	st.AutoApprove, st.AutoApproveFrom = string(p.AutoApproveOf()), string(p.AutoApproveOrigin())
 	st.DelegateLevels = harnessExecutables(p).DelegateLevels
+	st.AutoApproveAsRoot = permission.RootNote(p.AutoApproveOf())
 }
 
 // printAcceptedLevel says what level an acceptance of p covers.
 func printAcceptedLevel(w io.Writer, p *harness.Harness, set trustSet) {
 	_, _ = fmt.Fprintf(w, "  opens at %s when run unattended (%s)\n", p.AutoApproveOf(), p.AutoApproveOrigin())
+	if note := permission.RootNote(p.AutoApproveOf()); note != "" {
+		_, _ = fmt.Fprintf(w, "  %s\n", note)
+	}
 	for _, l := range set.DelegateLevels {
 		_, _ = fmt.Fprintf(w, "  delegate %s\n", l)
 	}
@@ -1541,6 +1566,9 @@ func printA2ADelegates(w io.Writer, s trustStatus) {
 		}
 		if d.AutoApprove != "" {
 			_, _ = fmt.Fprintf(w, "%s    opens at %s when run unattended (%s)\n", pad, d.AutoApprove, d.From)
+		}
+		if d.Refusal != "" {
+			_, _ = fmt.Fprintf(w, "%s    REFUSED as a delegate: %s\n", pad, d.Refusal)
 		}
 		if len(d.Executables)+len(d.Hooks)+len(d.MCPServers)+len(d.Workspace) == 0 {
 			_, _ = fmt.Fprintf(w, "%s    runs no commands\n", pad)

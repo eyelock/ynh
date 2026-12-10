@@ -58,10 +58,12 @@ func For(vendor string, level Level) (Mapping, error) {
 	switch vendor {
 	case Claude:
 		// none and edits hold (ynh #1059, ynw-sg5jw, ynw-22war, ynw-mpnjz):
-		// sh -c, touch and mkdir are refused at edits, Write works.
+		// sh -c, touch and mkdir are refused at edits, Write works. none also
+		// disallows Bash (ynh #1099): in default mode Claude Code runs read-only
+		// commands such as ls without asking, and none means no commands.
 		switch level {
 		case None:
-			return Mapping{Args: []string{"--permission-mode", "default"}}, nil
+			return Mapping{Args: []string{"--permission-mode", "default", "--disallowedTools", "Bash"}}, nil
 		case Edits:
 			return Mapping{Args: []string{"--permission-mode", "acceptEdits", "--disallowedTools", "Bash"}}, nil
 		}

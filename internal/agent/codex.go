@@ -98,12 +98,12 @@ func buildCodexArgs(opts StartOptions, threadID string) []string {
 	if !opts.MCPManualApproval && opts.TrustedHarness {
 		args = append(args, (&vendor.Codex{}).ApproveMCPTools(opts.ConfigPath, nil, nil)...)
 	}
-	// And its hooks, which codex reads from the project layer of its working
-	// directory, the worktree, and so would never find in ConfigPath. Passed
-	// only for an accepted harness; otherwise codex runs none, as before.
-	if opts.TrustedHooks {
-		args = append(args, vendor.CodexSessionHookArgs(opts.ConfigPath)...)
-	}
+	// And its instructions and hooks, which codex reads from AGENTS.md and the
+	// project layer of its working directory, the worktree, and so would never
+	// find in ConfigPath: inline, through the one function `ynh run` uses for a
+	// delegate session (ynh #987, #1110). Hooks only for an accepted harness;
+	// otherwise codex runs none.
+	args = append(args, vendor.CodexInlineArgs(opts.ConfigPath, opts.TrustedHooks, "")...)
 	args = append(args, "--json")
 	args = append(args, workspaceArgs(vendorCodex, opts.Workspace)...)
 	if opts.Model != "" {

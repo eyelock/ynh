@@ -388,6 +388,20 @@ func cmdRun(args []string) (runErr error) {
 		h := fmt.Sprintf("%x", hashString(harnessDir))
 		runDirName = "_inline-" + h[:8]
 	}
+	// A Codex delegate session works in its parent's folder, the one the
+	// delegate launcher started this run in, and reads its harness from the
+	// sealed snapshot through inline -c overrides (vendor.CodexInlineArgs),
+	// writing nothing into the folder: no project symlinks, no composed
+	// AGENTS.md, no trusted-project override for the folder (ynh #1110). A
+	// person's own `ynh run` on Codex is unchanged.
+	codexInFolder := adapter.Name() == codexVendor && delegationNamesHarness(runDirName)
+	if codexInFolder {
+		folder, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		adapter = &vendor.Codex{WorkDir: folder}
+	}
 	// A live session of this harness: warn, refuse or say nothing, as the
 	// harness and --on-live decide (docs/presence.md). A delegate's own run is
 	// not checked: it is started by a parent for this harness on purpose.
@@ -657,7 +671,7 @@ func cmdRun(args []string) (runErr error) {
 
 		// Codex runs in the run directory, so it never reads the project's own
 		// AGENTS.md: compose it in after the harness's (ynh #690).
-		if adapter.Name() == "codex" {
+		if adapter.Name() == "codex" && !codexInFolder {
 			if cwd, cwdErr := os.Getwd(); cwdErr == nil {
 				pi, err := vendor.ComposeProjectInstructions(runDir, cwd)
 				if err != nil {
@@ -677,7 +691,7 @@ func cmdRun(args []string) (runErr error) {
 		// shared, reused snapshot they would pile up across runs and leak
 		// into other sessions. They are part of the hash, so runs with
 		// different instructions get different snapshots.
-		if ra.Instructions != "" {
+		if ra.Instructions != "" && !codexInFolder {
 			extraArgs, err := adapter.ApplyRuntimeInstructions(runDir, ra.Instructions)
 			if err != nil {
 				return fmt.Errorf("applying runtime instructions: %w", err)
@@ -736,7 +750,7 @@ func cmdRun(args []string) (runErr error) {
 
 	// Inject per-invocation instructions into the vendor's pipeline (a host
 	// assembly already did, before sealing).
-	if ra.Instructions != "" && !instructionsApplied {
+	if ra.Instructions != "" && !instructionsApplied && !codexInFolder {
 		extraArgs, err := adapter.ApplyRuntimeInstructions(runDir, ra.Instructions)
 		if err != nil {
 			return fmt.Errorf("applying runtime instructions: %w", err)
@@ -760,7 +774,8 @@ func cmdRun(args []string) (runErr error) {
 		return cmdCleanVendor(adapter, p.Name)
 	default:
 		// For vendors that need symlinks, check if they're installed in cwd.
-		if adapter.NeedsSymlinks() {
+		// Not for a Codex delegate: nothing is planted in its parent's folder.
+		if adapter.NeedsSymlinks() && !codexInFolder {
 			projectDir, err := os.Getwd()
 			if err != nil {
 				return err
@@ -872,7 +887,16 @@ func cmdRun(args []string) (runErr error) {
 		vendorArgs = append(wsArgs, vendorArgs...)
 
 		// Codex hook and project trust, granted only for an accepted harness.
-		vendorArgs = append(codexHookTrustLaunchArgs(loaded, harnessID, adapter.Name(), runDir, os.Stderr), vendorArgs...)
+		if codexInFolder {
+			// A delegate in its parent's folder: the harness's instructions and
+			// hooks go inline, the hooks only for an accepted harness, and the
+			// folder is never marked a trusted project (that would load its own
+			// .codex/ layer on the strength of this harness's acceptance).
+			hooksTrusted := codexHooksTrusted(loaded, harnessID, adapter.Name(), runDir, os.Stderr)
+			vendorArgs = append(vendor.CodexInlineArgs(runDir, hooksTrusted, ra.Instructions), vendorArgs...)
+		} else {
+			vendorArgs = append(codexHookTrustLaunchArgs(loaded, harnessID, adapter.Name(), runDir, os.Stderr), vendorArgs...)
+		}
 		// Cursor's Workspace Trust, on the same terms: a snapshot is a new
 		// folder whenever the harness changes, and cursor-agent asks once per
 		// folder.
@@ -898,7 +922,7 @@ func cmdRun(args []string) (runErr error) {
 		}
 		// The vendor's own telemetry, through a relay that lives as long as
 		// the session (the child ynh supervises).
-		stopRelay, relayArgs := startRunRelay(adapter.Name(), ra.Relay, ra.RelayEndpoint, os.Stderr)
+		stopRelay, relayArgs := startRunRelay(adapter.Name(), ra.Relay, ra.RelayEndpoint, runLabels, os.Stderr)
 		defer stopRelay()
 		vendorArgs = append(relayArgs, vendorArgs...)
 		vendorArgs = append(delegateQuietArgs(adapter.Name(), vendorArgs, os.Getenv(delegationHandleEnv)), vendorArgs...)
