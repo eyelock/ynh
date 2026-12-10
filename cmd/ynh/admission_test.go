@@ -27,6 +27,9 @@ func TestOnlyDecideTrustComparesTrustRecords(t *testing.T) {
 		"trust_routes.go": "the routes that write a record: install --trust, update --trust, run --trust",
 		"trust_gate.go":   "installedGate and folderGate, decideTrust's internals; acceptFolderIncludes",
 		"admission.go":    "decideTrust itself",
+		"image_trust.go":  "copies and writes the records an image bakes; compares none",
+		"trust_a2a.go":    "writes the records of the A2A delegates a trust accept covers; compares none",
+		"uninstall.go":    "removes the record of what it uninstalls; compares none",
 	}
 	re := regexp.MustCompile(`\.Harnesses\[`)
 	files, err := filepath.Glob("*.go")
@@ -213,7 +216,7 @@ func TestRunOneShotClaudeOwnMCPRuleFollowsGrants(t *testing.T) {
 			t.Fatal(err)
 		}
 		args := captureLaunch(t)
-		if err := cmdRun([]string{dir, "--", "hi"}); err != nil {
+		if err := cmdRun([]string{dir, "--trust", "--", "hi"}); err != nil {
 			t.Fatal(err)
 		}
 		if has(*args) {

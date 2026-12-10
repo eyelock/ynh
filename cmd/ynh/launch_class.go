@@ -27,11 +27,13 @@ var commandClasses = map[string]launchClass{
 
 	// Internal launchers: started by a session or a run that has already passed the gate, with
 	// arguments the gate vetted, never by a person.
-	"mcp-exec":     {false, "internal: starts one MCP server of a harness a run already admitted"},
-	"mcp-headers":  {false, "internal: resolves the headers of an MCP server a run already admitted"},
-	"delegate-mcp": {false, "internal: the delegate tools' MCP server of an admitted parent; each delegate is resolved and checked when it starts"},
-	"parent-mcp":   {false, "internal: the parent's MCP server for a delegate session an admitted run started"},
-	"inbox-mcp":    {false, "internal: the inbox MCP server of an admitted run; it reads and writes messages, runs no harness executable"},
+	"mcp-exec":         {false, "internal: starts one MCP server of a harness a run already admitted"},
+	"mcp-headers":      {false, "internal: resolves the headers of an MCP server a run already admitted"},
+	"delegate-mcp":     {false, "internal: the delegate tools' MCP server of an admitted parent; each delegate is resolved and checked when it starts"},
+	"parent-mcp":       {false, "internal: the parent's MCP server for a delegate session an admitted run started"},
+	"permission-check": {false, "internal: a hook of an admitted one-shot run that reports the permission mode the vendor opened in; it runs no harness executable"},
+	"inbox-hook":       {false, "internal: a hook of an admitted interactive run that reads the inbox; it runs no harness executable"},
+	"inbox-mcp":        {false, "internal: the inbox MCP server of an admitted run; it reads and writes messages, runs no harness executable"},
 
 	// Not launching: they read or change ynh's own state, or print, and run nothing a harness declares.
 	"init":       {false, "creates a harness folder"},
