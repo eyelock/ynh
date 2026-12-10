@@ -50,6 +50,48 @@ type claudeStreamEvent struct {
 	Message        struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+	// ToolName and ToolInput are on a permission_denied event: what was refused.
+	ToolName  string          `json:"tool_name"`
+	ToolInput json.RawMessage `json:"tool_input"`
+	// Denials is the result event's permission_denials.
+	Denials []struct {
+		ToolName  string          `json:"tool_name"`
+		ToolInput json.RawMessage `json:"tool_input"`
+	} `json:"permission_denials"`
+}
+
+// isDenial reports whether the event is a permission_denied one (as a type,
+// a subtype or a hook event name).
+func (e claudeStreamEvent) isDenial() bool {
+	for _, v := range []string{e.Type, e.Subtype, e.HookEvent} {
+		if strings.EqualFold(strings.ReplaceAll(v, "_", ""), "permissiondenied") {
+			return true
+		}
+	}
+	return false
+}
+
+// denialLine is the one plain line that reports a refusal: what was refused
+// and at which permission level. It carries nothing else of the event, so no
+// vendor JSON and no session id reach the reply.
+func denialLine(tool string, input json.RawMessage, level string) string {
+	what := strings.TrimSpace(tool)
+	if what == "" {
+		what = "a tool call"
+	}
+	var in map[string]any
+	if json.Unmarshal(input, &in) == nil {
+		for _, k := range []string{"command", "file_path", "path", "url", "pattern"} {
+			if v, ok := in[k].(string); ok && strings.TrimSpace(v) != "" {
+				what += " (" + strings.Join(strings.Fields(v), " ") + ")"
+				break
+			}
+		}
+	}
+	if level == "" {
+		return "Permission denied: " + what + " was refused."
+	}
+	return fmt.Sprintf("Permission denied: %s was refused at permission level %q.", what, level)
 }
 
 // usesTool reports whether an assistant event asks to run a tool.
@@ -83,15 +125,30 @@ func claudeStreamFilter(expected string, out io.Writer) func(io.Reader, func()) 
 		sc.Buffer(make([]byte, 1<<20), 1<<26)
 		hookOK := false
 		var answer *claudeStreamEvent
+		var denials []string
+		addDenial := func(l string) {
+			if !slices.Contains(denials, l) {
+				denials = append(denials, l)
+			}
+		}
 		for sc.Scan() {
 			line := sc.Bytes()
 			var ev claudeStreamEvent
-			if json.Unmarshal(line, &ev) != nil {
+			if !json.Valid(line) {
 				// Not an event: pass it through, so nothing is lost.
 				_, _ = fmt.Fprintln(out, string(line))
 				continue
 			}
+			// A field of an unexpected shape (a message that is a string, say)
+			// leaves the rest of the event filled in; an event is never
+			// echoed as raw JSON.
+			var typeErr *json.UnmarshalTypeError
+			if err := json.Unmarshal(line, &ev); err != nil && !errors.As(err, &typeErr) {
+				continue
+			}
 			switch {
+			case ev.isDenial():
+				addDenial(denialLine(ev.ToolName, ev.ToolInput, expected))
 			case ev.Type == "system" && ev.Subtype == "hook_response" && ev.HookEvent == "UserPromptSubmit" && ev.Outcome == "success":
 				hookOK = true
 			case ev.Type == "system" && ev.Subtype == "init":
@@ -107,6 +164,9 @@ func claudeStreamFilter(expected string, out io.Writer) func(io.Reader, func()) 
 			case ev.Type == "result":
 				e := ev
 				answer = &e
+				for _, d := range ev.Denials {
+					addDenial(denialLine(d.ToolName, d.ToolInput, expected))
+				}
 			}
 		}
 		if err := sc.Err(); err != nil {
@@ -118,7 +178,14 @@ func claudeStreamFilter(expected string, out io.Writer) func(io.Reader, func()) 
 		if !hookOK {
 			return errNoHookResponse
 		}
-		_, err := fmt.Fprintln(out, answer.Result)
-		return err
+		if _, err := fmt.Fprintln(out, answer.Result); err != nil {
+			return err
+		}
+		for _, d := range denials {
+			if _, err := fmt.Fprintln(out, d); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 }

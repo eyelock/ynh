@@ -78,3 +78,19 @@ func TestClaudeStream_AnswerWithoutAToolIsRenderedWhenTheHookRan(t *testing.T) {
 		t.Errorf("out %q killed %v err %v", out, killed, err)
 	}
 }
+
+// A permission_denied event, and the result's permission_denials, are reported
+// as one plain line each way (deduplicated): the answer stays the delegate's
+// own, with no raw event JSON and no session id.
+func TestClaudeStream_PermissionDeniedIsOnePlainLine(t *testing.T) {
+	denied := `{"type":"system","subtype":"permission_denied","session_id":"b14c1ec8-2372-413d-ab7f-c481cd77c9c9","tool_name":"Bash","tool_input":{"command":"ls  -la"},"message":"refused"}`
+	result := `{"type":"result","subtype":"success","is_error":false,"result":"I could not list it.","session_id":"b14c1ec8-2372-413d-ab7f-c481cd77c9c9","permission_denials":[{"tool_name":"Bash","tool_use_id":"t1","tool_input":{"command":"ls -la"}}]}`
+	out, killed, err := runStream(t, "acceptEdits", evHookOK, evInit, evTool, denied, result)
+	want := "I could not list it.\nPermission denied: Bash (ls -la) was refused at permission level \"acceptEdits\".\n"
+	if err != nil || killed || out != want {
+		t.Errorf("out %q want %q killed %v err %v", out, want, killed, err)
+	}
+	if strings.Contains(out, "session_id") || strings.Contains(out, "b14c1ec8") || strings.Contains(out, "{") {
+		t.Errorf("reply leaks event JSON or a session id: %q", out)
+	}
+}
