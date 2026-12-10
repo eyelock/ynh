@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eyelock/ynh/internal/assembler"
+	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/plugin"
 )
 
@@ -220,7 +221,8 @@ func TestCmdImage_InstalledHarnessBakesItsInstallSource(t *testing.T) {
 				wantSource, wantSHA = "https://github.com/eyelock/demo", "0123456789abcdef0123456789abcdef01234567"
 				var dir string
 				id, dir = installHookedWithScript(t, home)
-				ins := plugin.InstalledJSON{SourceType: "git", Source: wantSource, Ref: "main", SHA: wantSHA, InstalledAt: "2026-12-10T00:00:00Z"}
+				ins := plugin.InstalledJSON{SourceType: "git", Source: wantSource, Ref: "main", SHA: wantSHA, InstalledAt: "2026-12-10T00:00:00Z",
+					Resolved: []plugin.ResolvedSourceJSON{{Git: "https://github.com/eyelock/inc", Ref: "main", SHA: "fedcba9876543210fedcba9876543210fedcba98"}}}
 				if err := plugin.SaveInstalledJSON(dir, &ins); err != nil {
 					t.Fatal(err)
 				}
@@ -263,6 +265,12 @@ func TestCmdImage_InstalledHarnessBakesItsInstallSource(t *testing.T) {
 			}
 			if err := trustGate("local/hooked", inImage, io.Discard); err != nil {
 				t.Errorf("the gate refused the image's own harness: %v", err)
+			}
+			if kind == "git" {
+				rec, err := harness.LoadInstalledRecord("local/hooked", inImage)
+				if err != nil || rec == nil || len(rec.Resolved) != 1 || rec.Resolved[0].SHA != "fedcba9876543210fedcba9876543210fedcba98" {
+					t.Errorf("the image's install record lost its resolved SHAs: %+v (err %v)", rec, err)
+				}
 			}
 		})
 	}
