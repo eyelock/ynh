@@ -151,6 +151,26 @@ level (`auto_approve`) it opens at. `auto_approve` is for an `a2a` entry only: a
 > then started by its parent. It is the designed path; the record does not yet show it run
 > ([A2A delegates, not shown live](vendor-parity.md#l40-a2a-delegates-a-person-answering-a-baked-image-and-nesting-not-shown-live)).
 
+## Where a Codex delegate works (v0.18.2)
+
+A Codex delegate session starts in its parent's folder, the folder the delegate was asked to work in, so a file
+it writes by a relative path lands there, and its sandbox (`workspace-write`, as the permission level maps)
+covers that folder. Before v0.18.2 it started in ynh's sealed snapshot of the harness, so what it wrote went
+into the snapshot, where a later run of the same harness found it, and the parent's project was unchanged.
+
+The harness is read from the snapshot, which stays sealed and locked for the session, through inline `-c`
+overrides, the way `ynh agent run --backend codex` does it:
+
+- the harness's instructions as `developer_instructions`. Codex reads the project's own `AGENTS.md` from the
+  parent's folder itself, so ynh appends nothing to the harness's;
+- its agents, delegates and MCP servers, inline;
+- its hooks, only when the harness is accepted and current in `ynh trust`, each trusted by hash. ynh never
+  marks the parent's folder a trusted project in Codex, so the folder's own `.codex/` layer is not loaded on the
+  strength of the delegate harness's acceptance.
+
+Nothing is written into the parent's folder: no project symlinks and no consent step. A person's own `ynh run`
+on Codex still starts in the snapshot.
+
 ## A Codex delegate cannot carry skills (v0.18.2)
 
 A delegate session runs in its parent's folder. Codex loads skills only through symlinks in
