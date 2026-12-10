@@ -232,9 +232,11 @@ func TestProject_OpensExplicitly(t *testing.T) {
 		wantArgs                    []string
 		wantOpened                  string
 	}{
-		{"claude plan", Claude, ".claude/settings.json", `{"permissions":{"defaultMode":"plan"}}`, []string{"--permission-mode", "plan"}, "plan"},
+		{"claude plan", Claude, ".claude/settings.json", `{"permissions":{"defaultMode":"plan"}}`, []string{"--permission-mode", "plan", "--disallowedTools", "Bash"}, "plan"},
+		{"claude default withholds Bash", Claude, ".claude/settings.json", `{"permissions":{"defaultMode":"default"}}`, []string{"--permission-mode", "default", "--disallowedTools", "Bash"}, "default"},
+		{"claude dontAsk withholds Bash", Claude, ".claude/settings.json", `{"permissions":{"defaultMode":"dontAsk"}}`, []string{"--permission-mode", "dontAsk", "--disallowedTools", "Bash"}, "dontAsk"},
 		{"claude acceptEdits is exactly the edits mapping", Claude, ".claude/settings.json", `{"permissions":{"defaultMode":"acceptEdits"}}`, []string{"--permission-mode", "acceptEdits", "--disallowedTools", "Bash"}, "acceptEdits"},
-		{"claude unplaced opens default", Claude, ".claude/settings.json", `{"permissions":{"defaultMode":"auto"}}`, []string{"--permission-mode", "default"}, "default"},
+		{"claude unplaced opens default", Claude, ".claude/settings.json", `{"permissions":{"defaultMode":"auto"}}`, []string{"--permission-mode", "default", "--disallowedTools", "Bash"}, "default"},
 		{"codex sandbox", Codex, ".codex/config.toml", "sandbox_mode = \"read-only\"\n", []string{"--sandbox", "read-only"}, ""},
 		{"codex approval alone still passes --sandbox", Codex, ".codex/config.toml", "approval_policy = \"untrusted\"\n", []string{"-c", `approval_policy="untrusted"`, "--sandbox", "read-only"}, ""},
 		{"codex on-request approval alone is held at read-only", Codex, ".codex/config.toml", "approval_policy = \"on-request\"\n", []string{"-c", `approval_policy="on-request"`, "--sandbox", "read-only"}, ""},

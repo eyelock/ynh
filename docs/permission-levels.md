@@ -164,6 +164,11 @@ A run the check stops exits nonzero. The texts are from `cmd/ynh/claude_stream.g
 When the working folder's project settings set a mode narrower than the run's level, the run opens at
 the project's mode, ynh passes the vendor that mode explicitly (so a user setting cannot widen it), and
 the run prints a line naming the file and setting. A wider project mode loses to ynh's level. A project mode never refuses a run.
+On Claude Code, a project mode placed at `none` is passed as `--permission-mode <the project's own word>
+--disallowedTools Bash`: `default`, `plan` and `dontAsk` still run read-only commands on their own, so Bash
+is withheld as it is for a level of `none`. A mode ynh cannot place (such as `auto`) opens as
+`--permission-mode default --disallowedTools Bash`. `acceptEdits` is passed as the `edits` mapping, which
+also withholds Bash.
 User-level settings are not read: ynh's flags override them.
 
 ```
