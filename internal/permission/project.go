@@ -101,6 +101,12 @@ func claudeProject(path string) (*ProjectMode, error) {
 		lvl, word = None, "default"
 	}
 	args := []string{"--permission-mode", word}
+	if lvl == None {
+		// default, plan and dontAsk still run read-only commands (ynh #1099), so
+		// none keeps the project's own mode word and withholds Bash, as the none
+		// mapping does.
+		args = append(args, "--disallowedTools", "Bash")
+	}
 	if lvl == Edits {
 		// A project's edits is exactly the edits mapping: file edits, no commands.
 		if em, err := For(Claude, Edits); err == nil {

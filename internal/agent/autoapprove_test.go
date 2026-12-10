@@ -91,7 +91,7 @@ func TestBackendArgs_AutoApproveMapping(t *testing.T) {
 		// The old doctrine, kept as a regression guard: by default ynh
 		// passes no permission flag to any backend.
 		{"claude", "", nil},
-		{"claude", "none", []string{"--permission-mode", "default"}},
+		{"claude", "none", []string{"--permission-mode", "default", "--disallowedTools"}},
 		{"codex", "none", []string{"--sandbox", "read-only"}},
 		{"codex", "", nil},
 		{"cursor", "", nil},
