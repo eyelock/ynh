@@ -101,7 +101,7 @@ func TestResolveRunPermission_ProjectModeAndRoot(t *testing.T) {
 	}
 	// The project's mode is passed explicitly, so a user-level setting cannot
 	// widen the run, and it is what Claude's opened-mode check expects.
-	if !slices.Equal(rp.Args, []string{"--permission-mode", "plan"}) || rp.OpenedMode != "plan" {
+	if !slices.Equal(rp.Args, []string{"--permission-mode", "plan", "--disallowedTools", "Bash"}) || rp.OpenedMode != "plan" {
 		t.Errorf("args %q opened %q", rp.Args, rp.OpenedMode)
 	}
 	if !strings.Contains(strings.Join(rp.Lines, "\n"), "settings.json") {

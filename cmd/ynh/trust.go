@@ -1567,6 +1567,9 @@ func printA2ADelegates(w io.Writer, s trustStatus) {
 		if d.AutoApprove != "" {
 			_, _ = fmt.Fprintf(w, "%s    opens at %s when run unattended (%s)\n", pad, d.AutoApprove, d.From)
 		}
+		if d.Refusal != "" {
+			_, _ = fmt.Fprintf(w, "%s    REFUSED as a delegate: %s\n", pad, d.Refusal)
+		}
 		if len(d.Executables)+len(d.Hooks)+len(d.MCPServers)+len(d.Workspace) == 0 {
 			_, _ = fmt.Fprintf(w, "%s    runs no commands\n", pad)
 		}
