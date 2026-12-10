@@ -89,7 +89,7 @@ it. A level a vendor cannot hold exactly is refused at start, never widened.
 
 | Level | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
-| `none` | `--permission-mode default` | `--sandbox read-only` | `--no-ask-user --deny-tool shell --deny-tool write` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"deny","bash":"deny"}}` |
+| `none` | `--permission-mode default --disallowedTools Bash` | `--sandbox read-only` | `--no-ask-user --deny-tool shell --deny-tool write` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"deny","bash":"deny"}}` |
 | `edits` | `--permission-mode acceptEdits --disallowedTools Bash` | refused | `--no-ask-user --allow-tool write --deny-tool shell` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"allow","bash":"deny"}}` |
 | `all` | `--permission-mode bypassPermissions` | `--dangerously-bypass-approvals-and-sandbox` | `--no-ask-user --allow-all-tools` | `--force` | `--auto` |
 

@@ -48,7 +48,7 @@ func TestFor_Golden(t *testing.T) {
 	}
 	want := map[string]map[Level]cell{
 		Claude: {
-			None: {args: []string{"--permission-mode", "default"}}, Edits: {args: []string{"--permission-mode", "acceptEdits", "--disallowedTools", "Bash"}},
+			None: {args: []string{"--permission-mode", "default", "--disallowedTools", "Bash"}}, Edits: {args: []string{"--permission-mode", "acceptEdits", "--disallowedTools", "Bash"}},
 			All: {args: []string{"--permission-mode", "bypassPermissions"}},
 		},
 		Codex: {
