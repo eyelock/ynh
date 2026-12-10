@@ -53,6 +53,8 @@ A process that looked at the vendor's parent and found the shell now finds ynh.
 
 A delegate has no terminal to consent at, so a Codex delegate whose harness carries skills is refused in v0.18.2: see [A Codex delegate cannot carry skills](delegates-reference.md#a-codex-delegate-cannot-carry-skills-v0-18-2).
 
+For the same reason a Cursor delegate is refused in v0.18.2: see [A Cursor delegate is refused](delegates-reference.md#a-cursor-delegate-is-refused-v0-18-2).
+
 For vendors that need symlinks:
 
 ```bash

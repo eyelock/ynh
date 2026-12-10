@@ -127,9 +127,9 @@ func delegateRunStart(args []string, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("delegate %s: %w", resolved.ID, err)
 	}
-	// A Codex delegate that carries skills cannot start (ynh #1097): refused
+	// A delegate that cannot run (Codex with skills, ynh #1097; Cursor, ynh #1110): refused
 	// here, before a record or a session, with nothing written.
-	if why := codexSkillsRefusal(resolved.Harness, vendorName); why != "" {
+	if why := delegateRefusal(resolved.Harness, vendorName); why != "" {
 		return errors.New(why)
 	}
 	// The call's own choice wins over the entry's, the delegate's default and

@@ -110,7 +110,7 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 		}
 		// A Codex delegate that carries skills is refused when a task starts
 		// it (ynh #1097); the launch line says so now.
-		refusal := codexSkillsRefusal(rd.Harness, vendorName)
+		refusal := delegateRefusal(rd.Harness, vendorName)
 		if refusal != "" {
 			refused = append(refused, refusal)
 		}
