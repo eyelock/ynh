@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/eyelock/ynh/internal/vendor"
@@ -93,18 +91,6 @@ func buildCodexArgs(opts StartOptions, threadID string) []string {
 	// And its MCP servers, which codex reads from no file in the worktree
 	// either. Their header values reach the process in its environment (Next).
 	args = append(args, vendor.CodexMCP(opts.ConfigPath).Args...)
-	// And its instructions. codex reads AGENTS.md only from the worktree it
-	// runs in and from ~/.codex, never from the run directory, so the
-	// harness's own would not reach the worker. They go in as the
-	// developer_instructions override, the route `ynh run` uses for runtime
-	// text: nothing is written into the worktree, and they add to the
-	// project's own AGENTS.md instead of replacing it (ynh #987).
-	if opts.ConfigPath != "" {
-		if data, err := os.ReadFile(filepath.Join(opts.ConfigPath, (&vendor.Codex{}).InstructionsFile())); err == nil && len(strings.TrimSpace(string(data))) > 0 {
-			extra, _ := (&vendor.Codex{}).ApplyRuntimeInstructions(opts.ConfigPath, string(data))
-			args = append(args, extra...)
-		}
-	}
 	// A worker has no one to approve an MCP tool call, and codex exec's
 	// policy is "never", so approve the harness's own servers' tools as a
 	// one-shot `ynh run` does, unless the harness opts out (mcp_manual_approval).
@@ -112,12 +98,12 @@ func buildCodexArgs(opts StartOptions, threadID string) []string {
 	if !opts.MCPManualApproval && opts.TrustedHarness {
 		args = append(args, (&vendor.Codex{}).ApproveMCPTools(opts.ConfigPath, nil, nil)...)
 	}
-	// And its hooks, which codex reads from the project layer of its working
-	// directory, the worktree, and so would never find in ConfigPath. Passed
-	// only for an accepted harness; otherwise codex runs none, as before.
-	if opts.TrustedHooks {
-		args = append(args, vendor.CodexSessionHookArgs(opts.ConfigPath)...)
-	}
+	// And its instructions and hooks, which codex reads from AGENTS.md and the
+	// project layer of its working directory, the worktree, and so would never
+	// find in ConfigPath: inline, through the one function `ynh run` uses for a
+	// delegate session (ynh #987, #1110). Hooks only for an accepted harness;
+	// otherwise codex runs none.
+	args = append(args, vendor.CodexInlineArgs(opts.ConfigPath, opts.TrustedHooks, "")...)
 	args = append(args, "--json")
 	args = append(args, workspaceArgs(vendorCodex, opts.Workspace)...)
 	if opts.Model != "" {
