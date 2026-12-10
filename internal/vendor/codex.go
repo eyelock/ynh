@@ -42,6 +42,11 @@ type Codex struct {
 	// its harness from the run directory through inline -c overrides
 	// (CodexInlineArgs), writing nothing into the folder (ynh #1110).
 	WorkDir string
+	// Marker, when set, is the line a person's own run in the project puts in
+	// the session's developer instructions (CodexHarnessMarker), so a later
+	// --resume can tell this harness's sessions from any other Codex session
+	// started in the same folder (ynh #1116).
+	Marker string
 }
 
 func (c *Codex) Name() string        { return "codex" }

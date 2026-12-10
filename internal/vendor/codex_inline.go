@@ -45,3 +45,22 @@ func CodexInlineArgs(runDir string, hooksTrusted bool, extraInstructions string)
 	}
 	return args
 }
+
+// codexMarkerPrefix opens the marker line of a person's own Codex run in the
+// project. Codex records the -c developer_instructions text in the session's
+// rollout (checked live, codex-cli 0.175.0), so the line can be read back to
+// find this harness's sessions on --resume (ynh #1116).
+const codexMarkerPrefix = "(ynh-harness: "
+
+// CodexHarnessMarker is the marker line for the harness whose run directory
+// name is runName.
+func CodexHarnessMarker(runName string) string {
+	return codexMarkerPrefix + runName + ")"
+}
+
+// ResolveProjectSession returns the newest Codex session that started in
+// folder and carries this run's marker: a session the person started in the
+// same folder without ynh, or one of another harness, is never picked.
+func (c *Codex) ResolveProjectSession(folder string) (string, error) {
+	return resolveCodexSessionByMarker(folder, c.Marker)
+}

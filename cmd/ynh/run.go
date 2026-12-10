@@ -389,19 +389,42 @@ func cmdRun(args []string) (runErr error) {
 		h := fmt.Sprintf("%x", hashString(harnessDir))
 		runDirName = "_inline-" + h[:8]
 	}
-	// A Codex delegate session works in its parent's folder, the one the
-	// delegate launcher started this run in, and reads its harness from the
-	// sealed snapshot through inline -c overrides (vendor.CodexInlineArgs),
-	// writing nothing into the folder: no project symlinks, no composed
-	// AGENTS.md, no trusted-project override for the folder (ynh #1110). A
-	// person's own `ynh run` on Codex is unchanged.
-	codexInFolder := adapter.Name() == codexVendor && delegationNamesHarness(runDirName)
+	// A Codex session works in the folder it was started in, and reads its
+	// harness from the sealed snapshot through inline -c overrides
+	// (vendor.CodexInlineArgs), writing nothing into the folder: no project
+	// symlinks, no composed AGENTS.md, no trusted-project override for the
+	// folder. That is how a delegate session works in its parent's folder
+	// (ynh #1110) and how a person's own `ynh run` works in the project for a
+	// harness that carries no skills (ynh #1116). A harness with skills stays
+	// in its snapshot until ynh #1098, because Codex loads skills only from
+	// symlinks planted in the folder; the run says so.
+	codexInFolder := false
+	codexMarker := ""
+	if adapter.Name() == codexVendor {
+		delegateRun := delegationNamesHarness(runDirName)
+		switch {
+		case delegateRun:
+			codexInFolder = true
+		case ra.Action == "":
+			skills, skillsErr := delegateSkillNames(p)
+			switch {
+			case skillsErr != nil || len(skills) > 0:
+				// Unknown counts as carrying skills: staying in the snapshot is
+				// the behaviour before this change.
+				n := len(skills)
+				fmt.Fprintf(os.Stderr, "%s\n", codexSkillsSnapshotLine(p.Name, n))
+			default:
+				codexInFolder = true
+				codexMarker = vendor.CodexHarnessMarker(runDirName)
+			}
+		}
+	}
 	if codexInFolder {
 		folder, err := os.Getwd()
 		if err != nil {
 			return err
 		}
-		adapter = &vendor.Codex{WorkDir: folder}
+		adapter = &vendor.Codex{WorkDir: folder, Marker: codexMarker}
 	}
 	// A live session of this harness: warn, refuse or say nothing, as the
 	// harness and --on-live decide (docs/presence.md). A delegate's own run is
@@ -892,7 +915,7 @@ func cmdRun(args []string) (runErr error) {
 			// folder is never marked a trusted project (that would load its own
 			// .codex/ layer on the strength of this harness's acceptance).
 			hooksTrusted := codexHooksTrusted(loaded, adm, adapter.Name(), runDir, os.Stderr)
-			vendorArgs = append(vendor.CodexInlineArgs(runDir, hooksTrusted, ra.Instructions), vendorArgs...)
+			vendorArgs = append(vendor.CodexInlineArgs(runDir, hooksTrusted, codexInstructionsWithMarker(ra.Instructions, codexMarker)), vendorArgs...)
 		} else {
 			vendorArgs = append(codexHookTrustLaunchArgs(loaded, adm, adapter.Name(), runDir, os.Stderr), vendorArgs...)
 		}
@@ -1073,6 +1096,13 @@ func launchSession(adapter vendor.Adapter, runDir, harnessKey string, ra runArgs
 	if ra.Resume {
 		if !adapter.SupportsResume() {
 			return fmt.Errorf("%s does not support resuming sessions", adapter.Name())
+		}
+		if cx, ok := adapter.(*vendor.Codex); ok && cx.Marker != "" && ra.ResumeID == "" {
+			sessionID, err := resolveProjectCodexSession(cx, harnessKey)
+			if err != nil {
+				return err
+			}
+			return launchResume(adapter, runDir, sessionID, explicitPrompt, ra.Interactive, vendorArgs)
 		}
 		if sn, ok := adapter.(vendor.SnapshotSessions); ok && sn.SessionsKeyedBySnapshot() && ra.ResumeID == "" {
 			sessionID, err := resolveSnapshotSession(adapter, harnessKey, stderr)
