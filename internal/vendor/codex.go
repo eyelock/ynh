@@ -552,6 +552,8 @@ func codexCommand(codexBin, configPath, workDir string, extraArgs []string) *exe
 	// Use cmd.Dir instead of --cd for CWD control.
 	// The hooks ynh wrote run only when Codex trusts them; `ynh run` adds the
 	// overrides (CodexHookTrustArgs) to extraArgs when the harness is accepted.
+	// A delegate session instead gets CodexInlineArgs, which trusts the hooks
+	// inline by hash, and never CodexHookTrustArgs.
 	cmd := exec.Command(codexBin, extraArgs...)
 	cmd.Dir = configPath
 	if workDir != "" {
