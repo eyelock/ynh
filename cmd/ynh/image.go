@@ -527,6 +527,14 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("copying harness source: %w", err)
 	}
 
+	// An installed harness is baked with the install source it was accepted
+	// from (ynh #1109): its record names that source, and the image's copy
+	// carries no installed.json of its own, so the gate would read it as
+	// installed from (none) and refuse a run the operator accepted.
+	if trustID != "" {
+		fromProv = installedProvenance(p)
+	}
+
 	if err := bakeFromProvenance(harnessDst, fromProv, bakedTrust); err != nil {
 		return err
 	}
@@ -712,4 +720,37 @@ func bakeFromProvenance(harnessDst string, prov *plugin.InstalledJSON, rec *trus
 		rec.Source, rec.Ref, rec.SHA = prov.Source, prov.Ref, prov.SHA
 	}
 	return nil
+}
+
+// installedProvenance is the installed.json of an installed harness, rebuilt
+// from what its load read, for the image to carry. nil for a harness with no
+// recorded install.
+func installedProvenance(p *harness.Harness) *plugin.InstalledJSON {
+	pr := p.InstalledFrom
+	if pr == nil {
+		return nil
+	}
+	ins := &plugin.InstalledJSON{
+		SourceType:   pr.SourceType,
+		Source:       pr.Source,
+		Ref:          pr.Ref,
+		SHA:          pr.SHA,
+		Path:         pr.Path,
+		Namespace:    pr.Namespace,
+		RegistryName: pr.RegistryName,
+		InstalledAt:  pr.InstalledAt,
+		Format:       pr.Format,
+	}
+	if ff := pr.ForkedFrom; ff != nil {
+		ins.ForkedFrom = &plugin.ForkedFromJSON{
+			SourceType:   ff.SourceType,
+			Source:       ff.Source,
+			Ref:          ff.Ref,
+			SHA:          ff.SHA,
+			Path:         ff.Path,
+			RegistryName: ff.RegistryName,
+			Version:      ff.Version,
+		}
+	}
+	return ins
 }
