@@ -135,6 +135,17 @@ ynh checks the mode a one-shot Claude Code session opened in, before it does any
   --verbose --include-hook-events`, and a `UserPromptSubmit` and `PreToolUse` hook
   (`ynh permission-check --expect <mode>`) in `--settings`. ynh renders the answer itself, so the
   output still reads as text.
+- **A refusal is reported after the answer.** Every one-shot Claude Code run does this, not only a
+  delegate's reply. When Claude Code refuses a tool call, ynh prints one plain line for each refusal
+  after the answer: what was refused and the permission level (`none`, `edits` or `all`) the run
+  opened at. A command, file or URL is shown when Claude Code reports it:
+
+  ```
+  Permission denied: Bash (touch made-by-bash.txt) was refused at permission level "none".
+  ```
+
+  The line carries no event JSON and no session id. Claude's own `--permission-mode` word is not
+  named in it.
 - **A caller's own `--output-format` or `--input-format` is refused**, exit 1, because ynh needs the
   stream. A script that passed `--output-format json` to `ynh run` stops working:
 

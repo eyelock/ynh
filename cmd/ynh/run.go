@@ -286,7 +286,7 @@ func cmdRun(args []string) (runErr error) {
 	// vendor's arguments for it; an interactive one is unchanged, and with
 	// --auto-approve only caps its delegates (S4).
 	stopFile := "" // set when the opened-mode check is on (see below)
-	streamMode := ""
+	streamMode, streamLevel := "", ""
 	if action == "" && oneShot {
 		wd, wdErr := os.Getwd()
 		if wdErr != nil {
@@ -337,7 +337,7 @@ func cmdRun(args []string) (runErr error) {
 				return serr
 			}
 			vendorArgs = streamed
-			streamMode = rp.OpenedMode
+			streamMode, streamLevel = rp.OpenedMode, string(rp.Level)
 		}
 	} else if action == "" && ra.AutoApprove != "" {
 		if err := capInteractive(ra.AutoApprove); err != nil {
@@ -919,7 +919,7 @@ func cmdRun(args []string) (runErr error) {
 		endPresence := startPresence(sessionID, adapter.Name(), runDirName, prompt != "" && !ra.Interactive, isDelegateSession, inboxWired, inboxWhy)
 		defer endPresence()
 		if streamMode != "" {
-			removeStream := vendor.OnChildStdout(claudeStreamFilter(streamMode, os.Stdout))
+			removeStream := vendor.OnChildStdout(claudeStreamFilter(streamMode, streamLevel, os.Stdout))
 			defer removeStream()
 		}
 		launchErr := launchSessionFn(adapter, runDir, runDirName, ra, prompt, explicitPrompt, vendorArgs, os.Stderr)

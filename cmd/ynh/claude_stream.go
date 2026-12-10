@@ -51,11 +51,15 @@ type claudeStreamEvent struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 	// ToolName and ToolInput are on a permission_denied event: what was refused.
+	// The live event carries tool_use_id and message but no tool_input; the
+	// result's permission_denials carries the input, under the same tool_use_id.
 	ToolName  string          `json:"tool_name"`
+	ToolUseID string          `json:"tool_use_id"`
 	ToolInput json.RawMessage `json:"tool_input"`
 	// Denials is the result event's permission_denials.
 	Denials []struct {
 		ToolName  string          `json:"tool_name"`
+		ToolUseID string          `json:"tool_use_id"`
 		ToolInput json.RawMessage `json:"tool_input"`
 	} `json:"permission_denials"`
 }
@@ -72,7 +76,7 @@ func (e claudeStreamEvent) isDenial() bool {
 }
 
 // denialLine is the one plain line that reports a refusal: what was refused
-// and at which permission level. It carries nothing else of the event, so no
+// and at which ynh permission level (none, edits or all). It carries nothing else of the event, so no
 // vendor JSON and no session id reach the reply.
 func denialLine(tool string, input json.RawMessage, level string) string {
 	what := strings.TrimSpace(tool)
@@ -119,17 +123,28 @@ func (e claudeStreamEvent) usesTool() bool {
 // expected, or when a tool is about to be used, or the session ends, without a
 // successful UserPromptSubmit hook response. The answer is written only once
 // the session has been verified, so a refused session prints none.
-func claudeStreamFilter(expected string, out io.Writer) func(io.Reader, func()) error {
+//
+// expected is Claude's --permission-mode word, checked against the init; level
+// is ynh's permission level (none, edits or all), named in a denial line.
+func claudeStreamFilter(expected, level string, out io.Writer) func(io.Reader, func()) error {
 	return func(r io.Reader, kill func()) error {
 		sc := bufio.NewScanner(r)
 		sc.Buffer(make([]byte, 1<<20), 1<<26)
 		hookOK := false
 		var answer *claudeStreamEvent
-		var denials []string
-		addDenial := func(l string) {
-			if !slices.Contains(denials, l) {
-				denials = append(denials, l)
+		// One refusal is one line: the event and the result's entry for the
+		// same tool_use_id are one denial, and the later one (the result's,
+		// which carries the input) names it more fully.
+		type denial struct{ id, line string }
+		var denials []denial
+		addDenial := func(id, l string) {
+			for i, d := range denials {
+				if (id != "" && d.id == id) || (id == "" && d.id == "" && d.line == l) {
+					denials[i].line = l
+					return
+				}
 			}
+			denials = append(denials, denial{id, l})
 		}
 		for sc.Scan() {
 			line := sc.Bytes()
@@ -148,7 +163,7 @@ func claudeStreamFilter(expected string, out io.Writer) func(io.Reader, func()) 
 			}
 			switch {
 			case ev.isDenial():
-				addDenial(denialLine(ev.ToolName, ev.ToolInput, expected))
+				addDenial(ev.ToolUseID, denialLine(ev.ToolName, ev.ToolInput, level))
 			case ev.Type == "system" && ev.Subtype == "hook_response" && ev.HookEvent == "UserPromptSubmit" && ev.Outcome == "success":
 				hookOK = true
 			case ev.Type == "system" && ev.Subtype == "init":
@@ -165,7 +180,7 @@ func claudeStreamFilter(expected string, out io.Writer) func(io.Reader, func()) 
 				e := ev
 				answer = &e
 				for _, d := range ev.Denials {
-					addDenial(denialLine(d.ToolName, d.ToolInput, expected))
+					addDenial(d.ToolUseID, denialLine(d.ToolName, d.ToolInput, level))
 				}
 			}
 		}
@@ -182,7 +197,7 @@ func claudeStreamFilter(expected string, out io.Writer) func(io.Reader, func()) 
 			return err
 		}
 		for _, d := range denials {
-			if _, err := fmt.Fprintln(out, d); err != nil {
+			if _, err := fmt.Fprintln(out, d.line); err != nil {
 				return err
 			}
 		}
