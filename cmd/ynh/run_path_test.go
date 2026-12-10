@@ -471,3 +471,47 @@ func TestCmdRun_OpenCodeWorkspaceGrantDoesNotOutliveItsRun(t *testing.T) {
 		t.Errorf("the granted snapshot lost its rule")
 	}
 }
+
+// A snapshot's name is the hash of its tree: after a run that writes nothing
+// into it, hashing it again gives its name (ynh #1116), so Seal's re-check
+// never mistakes a clean snapshot for a written-into one.
+func TestCmdRun_SnapshotTreeHashEqualsItsName(t *testing.T) {
+	isolateRun(t)
+	work := t.TempDir()
+	harnessDir := filepath.Join(work, "my-dev")
+	writeSkillHarness(t, harnessDir, "my-dev")
+	t.Chdir(work)
+
+	var stderr strings.Builder
+	old := runsnap.Stderr
+	runsnap.Stderr = &stderr
+	t.Cleanup(func() { runsnap.Stderr = old })
+
+	for i := 0; i < 2; i++ {
+		if err := cmdRun([]string{harnessDir, "-v", "cursor", "--install"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root := filepath.Join(os.Getenv("YNH_HOME"), "run", runsnap.SnapshotsDirName)
+	names, _ := os.ReadDir(root)
+	checked := 0
+	for _, n := range names {
+		hs, _ := os.ReadDir(filepath.Join(root, n.Name()))
+		for _, h := range hs {
+			got, err := runsnap.HashTree(filepath.Join(root, n.Name(), h.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != h.Name() {
+				t.Errorf("snapshot %s hashes to %s", h.Name(), got)
+			}
+			checked++
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no snapshot found")
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("a clean snapshot was reported discarded: %q", stderr.String())
+	}
+}
