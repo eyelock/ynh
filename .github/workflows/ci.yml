@@ -94,6 +94,12 @@ jobs:
               - '.goreleaser.yml'
               - 'Dockerfile'
               - '.github/workflows/release.yml'
+              # The files that put flags on Claude Code's command line: the
+              # image's Claude must list every one (the "Image's Claude Code"
+              # step below), so a PR that adds a flag here runs it.
+              - 'cmd/ynh/claude_stream.go'
+              - 'internal/vendor/claude.go'
+              - 'internal/agent/claude.go'
             artifacts:
               - 'skills/**'
               - 'agents/**'
@@ -331,12 +337,16 @@ jobs:
 
       # A pin too old for ynh's flags (2.1.76 rejected --include-hook-events,
       # ynh #1107) starts no one-shot or delegate session in the image, and
-      # nothing else runs the image's Claude. Every flag ynh puts on a
-      # one-shot Claude run must appear in the image's `claude --help`.
-      - name: Image's Claude Code accepts every flag ynh passes
+      # nothing else runs the image's Claude. Every `--flag` string literal in
+      # the three files that build Claude Code's command line (the stream
+      # flags, the interactive and one-shot launch, the agent worker) must
+      # appear in the image's `claude --help`. A flag built any other way
+      # (a computed string, or a mode set in --settings) is not read here.
+      # The paths filter's packaging entry lists the same three files.
+      - name: Image's Claude Code lists every flag the Go launch files name
         run: |
-          flags="$(sed -n 's/^var claudeStreamArgs = \[\]string{\(.*\)}$/\1/p' cmd/ynh/claude_stream.go | grep -o '"--[a-z-]*"' | tr -d '"')"
-          [ -n "$flags" ] || { echo "no flags found in cmd/ynh/claude_stream.go"; exit 1; }
+          flags="$(grep -hoE '"--[A-Za-z][A-Za-z-]*' cmd/ynh/claude_stream.go internal/vendor/claude.go internal/agent/claude.go | tr -d '"' | sort -u)"
+          [ -n "$flags" ] || { echo "no flags found in the Claude launch files"; exit 1; }
           help="$(docker run --rm --entrypoint claude ynh:ci-check --help)"
           echo "claude $(docker run --rm --entrypoint claude ynh:ci-check --version)"
           rc=0
