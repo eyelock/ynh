@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -125,6 +126,11 @@ func delegateRunStart(args []string, stdout io.Writer) error {
 	vendorName, err := delegateVendor(resolved.Harness)
 	if err != nil {
 		return fmt.Errorf("delegate %s: %w", resolved.ID, err)
+	}
+	// A Codex delegate that carries skills cannot start (ynh #1097): refused
+	// here, before a record or a session, with nothing written.
+	if why := codexSkillsRefusal(resolved.Harness, vendorName); why != "" {
+		return errors.New(why)
 	}
 	// The call's own choice wins over the entry's, the delegate's default and
 	// the vendor's (delegation.Resolve).

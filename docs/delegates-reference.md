@@ -151,6 +151,28 @@ level (`auto_approve`) it opens at. `auto_approve` is for an `a2a` entry only: a
 > then started by its parent. It is the designed path; the record does not yet show it run
 > ([A2A delegates, not shown live](vendor-parity.md#l40-a2a-delegates-a-person-answering-a-baked-image-and-nesting-not-shown-live)).
 
+## A Codex delegate cannot carry skills (v0.18.2)
+
+A delegate session runs in its parent's folder. Codex loads skills only through symlinks in
+`<folder>/.codex/skills`, and `ynh run` plants them only with consent at a terminal; a delegate has no
+terminal, so a Codex delegate whose harness carries skills (its own, or from an include) cannot start. Writing
+the links would also put them in the parent's folder, often a shared checkout. So v0.18.2 refuses it, before
+anything starts and with nothing written into the parent's folder:
+
+```
+delegate <name> runs on Codex and carries <n> skill(s): a delegate runs in its parent's folder, and Codex loads
+skills only from symlinks in that folder's .codex/skills, which need consent at a terminal and which a delegate,
+having none, cannot get. Nothing was started or written. Run <name> on another vendor (set YNH_VENDOR, or its
+default_vendor), or use a harness without skills as the delegate. ...
+```
+
+The refusal comes from `ynh delegate-run start` and from a task sent to the delegate's A2A endpoint. It is said
+earlier too: the launch line of the parent prints `Refused: ...`, and `ynh trust show` lists the delegate with
+`REFUSED as a delegate` (the `refusal` field of the delegate in `a2a_delegates` in JSON). The parent still runs,
+and its other delegates are unaffected. A Codex delegate with no skills delegates as before, and so does a
+delegate with skills on Claude Code, Copilot CLI or OpenCode. Codex skills for a delegate, without writing into the
+parent's folder, are planned for v0.19.0 ([ynh #1098](https://github.com/eyelock/ynh/issues/1098)).
+
 ## The A2A endpoints
 
 `ynh run` opens one endpoint for each `delegates_to` entry whose transport is `a2a`, and closes them when

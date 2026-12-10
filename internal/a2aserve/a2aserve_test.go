@@ -699,3 +699,31 @@ func TestTaskAutoApproveNarrowsAndNeverWidens(t *testing.T) {
 		t.Errorf("a wider request must be refused, got %+v", task)
 	}
 }
+
+func TestARefusedDelegateStartsNothingAndSaysWhy(t *testing.T) {
+	folder := setup(t)
+	e, err := Open(Options{
+		Name: "reviewer", Label: "github.com/x/reviewer", Parent: "local/parent", Delegate: "local/reviewer",
+		Folder: folder, Supervisor: []string{os.Args[0]}, Refusal: "cannot run on Codex with skills",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	c, ctx := client(t, e, e.Token)
+	r, err := c.SendMessage(ctx, &a2a.SendMessageRequest{Message: a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("echo hi"))})
+	if err == nil {
+		task, _ := r.(*a2a.Task)
+		if task == nil || task.Status.State != a2a.TaskStateFailed || task.Status.Message == nil || !strings.Contains(messageText(task.Status.Message), "cannot run on Codex") {
+			t.Fatalf("a refused delegation must fail saying why, got %+v", r)
+		}
+	} else if !strings.Contains(err.Error(), "cannot run on Codex") {
+		t.Fatalf("the refusal is not in the error: %v", err)
+	}
+	if got := records(t); len(got) != 0 {
+		t.Fatalf("a refused delegation wrote a record: %v", got)
+	}
+	if es, _ := os.ReadDir(folder); len(es) != 0 {
+		t.Fatalf("the parent's folder was written to: %v", es)
+	}
+}
