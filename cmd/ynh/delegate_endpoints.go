@@ -81,7 +81,8 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 	var eps []*a2aserve.Endpoint
 	// What each delegate opens at, by name, for the launch line.
 	levels := map[string]permission.Level{}
-	// Delegates a task would be refused (a Codex delegate that carries skills).
+	// Delegates a task would be refused (a Codex delegate that carries skills,
+	// or a Cursor delegate).
 	var refused []string
 	closeAll := func() {
 		for _, e := range eps {
@@ -108,8 +109,8 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 			closeAll()
 			return nil, err
 		}
-		// A Codex delegate that carries skills is refused when a task starts
-		// it (ynh #1097); the launch line says so now.
+		// A Codex delegate that carries skills (ynh #1097), or a Cursor
+		// delegate, is refused when a task starts it; the launch line says so now.
 		refusal := delegateRefusal(rd.Harness, vendorName)
 		if refusal != "" {
 			refused = append(refused, refusal)
