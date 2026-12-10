@@ -69,6 +69,9 @@ type Options struct {
 	Model, Effort               string
 	DefaultModel, DefaultEffort string
 	Vendor                      string
+	// Refusal, when set, is why a task is refused before anything starts or is
+	// written: a delegate that cannot run in its parent's folder (ynh #1097).
+	Refusal string
 	// Folder is the working folder the delegate runs in: the parent's.
 	Folder string
 	// Supervisor starts the session process (see delegation.StartOptions).
@@ -427,6 +430,11 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 				Session: live[0], TakeBy: x.o.TakeBy,
 			})
 		}
+	}
+	// A Codex delegate that carries skills cannot start a session of its own
+	// (ynh #1097); nothing has been started or written yet.
+	if x.o.Refusal != "" {
+		return nil, "", errors.New(x.o.Refusal)
 	}
 	// A live session that takes no task (its vendor cannot be told one is
 	// waiting, say) is why this one goes headless, and the result says so.

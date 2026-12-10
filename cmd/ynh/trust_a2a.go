@@ -376,6 +376,9 @@ type a2aDelegateReport struct {
 	MCPServers  []mcpExec    `json:"mcp_servers,omitempty"`
 	Workspace   []string     `json:"workspace,omitempty"`
 	Problem     string       `json:"problem,omitempty"`
+	// Refusal is why a delegation to it is refused before it starts: it runs
+	// on Codex and carries skills (ynh #1097). Absent when it is not.
+	Refusal string `json:"refusal,omitempty"`
 }
 
 // a2aDelegateReports lists the whole tree of a2a delegates below p with its
@@ -389,6 +392,9 @@ func a2aDelegateReports(p *harness.Harness, store trustStore) []a2aDelegateRepor
 			r.Digest = executablesDigest(n.Set)
 			r.Executables, r.Hooks, r.MCPServers, r.Workspace = n.Set.Sensors, n.Set.Hooks, n.Set.MCPServers, n.Set.Workspace
 			r.AutoApprove, r.From = string(n.Level), string(n.From)
+			if v, err := delegateVendor(n.H); err == nil {
+				r.Refusal = codexSkillsRefusal(n.H, v)
+			}
 		}
 		if n.Installed {
 			r.ID = n.ID
