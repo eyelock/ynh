@@ -274,7 +274,7 @@ func TestEveryVendorRunsAsChildOfYnh(t *testing.T) {
 	}{
 		"claude":  {claudeCLI, func(cfg string) error { return launchClaude(cfg, "", nil) }},
 		"copilot": {copilotCLI, func(cfg string) error { return launchCopilot(cfg, "", nil) }},
-		"codex":   {codexCLI, func(cfg string) error { return launchCodex(cfg, nil) }},
+		"codex":   {codexCLI, func(cfg string) error { return launchCodex(cfg, "", nil) }},
 		"cursor":  {cursorCLI, func(cfg string) error { return launchCursor(cfg, nil) }},
 		"opencode": {opencodeCLI, func(cfg string) error {
 			old := opencodeVersionProbe
