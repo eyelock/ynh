@@ -329,6 +329,22 @@ jobs:
       - name: Build the container image
         run: docker buildx build --load --tag ynh:ci-check .
 
+      # A pin too old for ynh's flags (2.1.76 rejected --include-hook-events,
+      # ynh #1107) starts no one-shot or delegate session in the image, and
+      # nothing else runs the image's Claude. Every flag ynh puts on a
+      # one-shot Claude run must appear in the image's `claude --help`.
+      - name: Image's Claude Code accepts every flag ynh passes
+        run: |
+          flags="$(sed -n 's/^var claudeStreamArgs = \[\]string{\(.*\)}$/\1/p' cmd/ynh/claude_stream.go | grep -o '"--[a-z-]*"' | tr -d '"')"
+          [ -n "$flags" ] || { echo "no flags found in cmd/ynh/claude_stream.go"; exit 1; }
+          help="$(docker run --rm --entrypoint claude ynh:ci-check --help)"
+          echo "claude $(docker run --rm --entrypoint claude ynh:ci-check --version)"
+          rc=0
+          for f in $flags; do
+            echo "$help" | grep -q -- "$f" || { echo "::error::image's claude does not list $f: raise CLAUDE_CODE_VERSION in the Dockerfile"; rc=1; }
+          done
+          exit $rc
+
   registry:
     # ynh's telemetry registry is an OpenTelemetry Weaver registry (ynr
     # ADR-007): Weaver checks it, against the semantic conventions it pins.

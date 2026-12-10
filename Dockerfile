@@ -41,7 +41,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -v \
 
 # Stage 2a: Claude Code CLI (parallel)
 FROM node:26-alpine AS claude-cli
-ARG CLAUDE_CODE_VERSION=2.1.76
+ARG CLAUDE_CODE_VERSION=2.1.341
 RUN --mount=type=cache,target=/root/.npm \
     npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 
@@ -168,7 +168,7 @@ USER ynh
 
 # Image metadata — versions of all packaged binaries
 ARG VERSION=dev
-ARG CLAUDE_CODE_VERSION=2.1.76
+ARG CLAUDE_CODE_VERSION=2.1.341
 ARG CODEX_VERSION=0.114.0
 ARG YNR_VERSION
 LABEL org.opencontainers.image.title="ynh" \
