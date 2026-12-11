@@ -212,3 +212,55 @@ func TestRecord_KeepsWhatPrintWritesWhileOn(t *testing.T) {
 		t.Errorf("after stop, Recorded() = %#v, want empty and non-nil", r)
 	}
 }
+
+func TestHold_HoldsStderrAndFlushesNumbered(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "err")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	old := os.Stderr
+	os.Stderr = f
+	defer func() { os.Stderr = old }()
+
+	release := Hold()
+	defer release()
+	var other bytes.Buffer
+	Print(&other, Warning{Message: "to a buffer"}) // another stream prints at once
+	Print(os.Stderr, one)
+	Print(os.Stderr, Warning{Message: "second"})
+	if got, _ := os.ReadFile(f.Name()); len(got) != 0 {
+		t.Fatalf("held warnings were written early: %q", got)
+	}
+	if !strings.Contains(other.String(), "to a buffer") {
+		t.Errorf("a warning to another stream was held: %q", other.String())
+	}
+	Flush(os.Stderr)
+	got, _ := os.ReadFile(f.Name())
+	want := "warning 1 of 2: hooks are not active\n  Fix: add \"hooks\": true to the include\nwarning 2 of 2: second\n"
+	if string(got) != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	Flush(os.Stderr) // nothing held: nothing printed
+	if again, _ := os.ReadFile(f.Name()); string(again) != want {
+		t.Errorf("a second Flush printed more: %q", again)
+	}
+}
+
+func TestHold_ReleasePrintsWhatIsStillHeld(t *testing.T) {
+	f, _ := os.CreateTemp(t.TempDir(), "err")
+	defer func() { _ = f.Close() }()
+	old := os.Stderr
+	os.Stderr = f
+	defer func() { os.Stderr = old }()
+
+	release := Hold()
+	Print(os.Stderr, one)
+	release()
+	Print(os.Stderr, Warning{Message: "after"}) // no longer held
+	got, _ := os.ReadFile(f.Name())
+	want := "warning 1 of 1: hooks are not active\n  Fix: add \"hooks\": true to the include\nwarning: after\n"
+	if string(got) != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

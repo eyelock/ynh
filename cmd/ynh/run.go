@@ -41,6 +41,12 @@ func cmdRun(args []string) (runErr error) {
 
 	ra := parseRunArgs(args)
 
+	// Every warning the setup raises waits, and prints together, numbered, as
+	// the last thing before the vendor starts (warn.Flush below). The release
+	// prints any still held when the run ends early.
+	releaseWarnings := warn.Hold()
+	defer releaseWarnings()
+
 	// Mutual exclusivity: --harness-file + harness name
 	if ra.HarnessFile != "" && ra.HarnessName != "" {
 		return fmt.Errorf("cannot specify both a harness name and --harness-file")
@@ -948,6 +954,7 @@ func cmdRun(args []string) (runErr error) {
 			removeStream := vendor.OnChildStdout(claudeStreamFilter(streamMode, streamLevel, os.Stdout))
 			defer removeStream()
 		}
+		releaseWarnings()
 		launchErr := launchSessionFn(adapter, runDir, runDirName, ra, prompt, explicitPrompt, vendorArgs, os.Stderr)
 		return stoppedByOpenedModeCheck(stopFile, launchErr)
 	}
