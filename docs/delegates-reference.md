@@ -316,7 +316,9 @@ delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, 
 | `delegate_reply` (`task_id`, `message`, optional `wait`) | A message on the same task: the answer to a question. |
 
 **A refused delegation.** When the delegate's session is refused before it starts (a loop, the depth limit,
-a bad `YNH_DELEGATION_MAX_DEPTH`), `delegate_to_<name>` is not a tool error. It returns state `failed`, the
+a bad `YNH_DELEGATION_MAX_DEPTH`, a Codex delegate that carries skills
+([ynh #1097](https://github.com/eyelock/ynh/issues/1097)), or a Cursor delegate
+([ynh #1110](https://github.com/eyelock/ynh/issues/1110))), `delegate_to_<name>` is not a tool error. It returns state `failed`, the
 reason and its fix in `message`, and no `log_tail`. Its `task_id` is the A2A task id the endpoint made (a
 UUID such as `01a21da2-ff4a-7309-b2fb-9c806391c1f0`), not a `dlg-` handle, because no delegation was
 recorded: `delegate_list` does not show it, and `delegate_status`, `delegate_result`, `delegate_cancel`
