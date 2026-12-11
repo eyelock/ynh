@@ -147,14 +147,16 @@ func TestSwapIsAtomicUnderReaders(t *testing.T) {
 	wg.Wait()
 }
 
-// readThroughLink reads path, which resolves through the swapped link h. On
-// Linux a lookup that races the rename over h can return ENOENT although the
-// old and the new snapshot both exist (reproduced in a Linux container under
-// load on kernel 6.10, and seen in CI on 7.0: the failed read's own
-// diagnostics show both targets present and an immediate re-read clean). The
-// swap is still atomic for a reader that resolves again, so one miss is
-// retried; only a path that stays missing across the retries is a real
-// failure, as when a snapshot or link is really gone.
+// readThroughLink reads path, which resolves through the swapped link h. A
+// lookup that races the rename over h can return ENOENT although the swap is
+// atomic: the old snapshot cannot be missing, because build holds every
+// snapshot until cleanup, so Prune skips it, and the new one is complete
+// before the rename. Evidence: the red CI run on kernel 7.0 hit the miss, but
+// its diagnostics are not conclusive (h had moved between the read and the
+// checks, and only the after target was stat'ed); a Linux container under
+// load on kernel 6.10 reproduced the miss. A reader that resolves again
+// succeeds, so an ENOENT is retried up to 5 times; a path that stays missing
+// across all of them (a snapshot or link really gone) still fails.
 func readThroughLink(path string) ([]byte, error) {
 	var err error
 	for range 5 {
