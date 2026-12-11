@@ -141,7 +141,7 @@ func TestTrustGate_Scheme3ImageRecordRefusesInside(t *testing.T) {
 	if err := saveTrustStore(store); err != nil {
 		t.Fatal(err)
 	}
-	err = trustGate(id, loadInstalled(t, id), io.Discard)
+	err = decideTrust(id, loadInstalled(t, id), purposeRun, io.Discard).err()
 	if !isUntrusted(err) || !strings.Contains(err.Error(), settingsDigestNote) {
 		t.Fatalf("err = %v, want a refusal with scheme 4's note", err)
 	}
@@ -216,7 +216,7 @@ func TestTrustGateRefusalListsSettings(t *testing.T) {
 	id := installTrustedTestHarness(t, home, "hooked", hookedHarness)
 	p := loadInstalled(t, id)
 	p.EnvPassthrough = []string{"AWS_SECRET_ACCESS_KEY"}
-	err := trustGate(id, p, io.Discard)
+	err := decideTrust(id, p, purposeRun, io.Discard).err()
 	if !isUntrusted(err) {
 		t.Fatalf("err = %v, want a refusal", err)
 	}

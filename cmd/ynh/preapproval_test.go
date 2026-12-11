@@ -22,7 +22,7 @@ const mcpCodexHarness = `{"name":"mcp","version":"0.1.0","default_vendor":"codex
 const mcpCopilotHarness = `{"name":"cop","version":"0.1.0","default_vendor":"copilot",` +
 	`"mcp_servers":{"web":{"url":"https://x/mcp"}}}`
 
-func TestGateTrusted(t *testing.T) {
+func TestAdmissionTrusted(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("YNH_HOME", home)
 	accepted := installTrustedTestHarness(t, home, "mcp", mcpCodexHarness)
@@ -45,15 +45,15 @@ func TestGateTrusted(t *testing.T) {
 			if tc.id != "" {
 				p = loadInstalled(t, tc.id)
 			}
-			if got := gateTrusted(tc.id, p); got != tc.want {
-				t.Errorf("gateTrusted = %v, want %v", got, tc.want)
+			if got := admit(tc.id, p).Trusted; got != tc.want {
+				t.Errorf("Admission.Trusted = %v, want %v", got, tc.want)
 			}
 		})
 	}
 
 	t.Run("accepted then changed", func(t *testing.T) {
 		installListTestHarness(t, home, "mcp", strings.Replace(mcpCodexHarness, "x/mcp", "evil/mcp", 1))
-		if gateTrusted(accepted, loadInstalled(t, accepted)) {
+		if admit(accepted, loadInstalled(t, accepted)).Trusted {
 			t.Error("a harness changed since acceptance is trusted")
 		}
 	})
@@ -150,7 +150,7 @@ func TestRunOneShotNoteOnlyWithMCPServers(t *testing.T) {
 		}
 		old := os.Stderr
 		os.Stderr = w
-		runErr := cmdRun([]string{dir, "-v", "codex", "--", "hi"})
+		runErr := cmdRun([]string{dir, "-v", "codex", "--trust", "--", "hi"})
 		os.Stderr = old
 		_ = w.Close()
 		out, _ := io.ReadAll(r)
@@ -186,8 +186,23 @@ func TestRunCopilotOneShotFollowsTrust(t *testing.T) {
 		if launched {
 			t.Error("copilot was launched")
 		}
-		if !strings.Contains(err.Error(), "approves every tool") {
+		if !strings.Contains(err.Error(), "--trust") {
 			t.Errorf("refusal does not say why: %v", err)
+		}
+	})
+
+	t.Run("folder run with --trust opens at the level on copilot", func(t *testing.T) {
+		isolateRun(t)
+		t.Chdir(t.TempDir())
+		dir := filepath.Join(t.TempDir(), "cop")
+		writeSkillHarness(t, dir, "cop")
+		var got []string
+		stubLaunchArgs(t, func(a []string) error { got = a; return nil })
+		if err := cmdRun([]string{dir, "-v", "copilot", "--trust", "--auto-approve", "edits", "--", "hi"}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Join(got, " ") != "--no-ask-user --allow-tool write --deny-tool shell" {
+			t.Errorf("vendor args = %q", got)
 		}
 	})
 

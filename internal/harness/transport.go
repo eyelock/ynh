@@ -2,6 +2,7 @@ package harness
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/eyelock/ynh/internal/vendor"
 )
@@ -73,6 +74,16 @@ func checkTransportValue(v string) error {
 // native.
 func (h *Harness) CheckDelegateTransports(vendorName string) error {
 	if err := h.CheckTransports(); err != nil {
+		return fmt.Errorf("%s: %w", h.Name, err)
+	}
+	if err := h.CheckDelegateSettings(); err != nil {
+		return fmt.Errorf("%s: %w", h.Name, err)
+	}
+	if err := h.CheckAutoApprove(); err != nil {
+		// CheckNativeAutoApprove's message already names the harness.
+		if strings.HasPrefix(err.Error(), h.Name+": ") {
+			return err
+		}
 		return fmt.Errorf("%s: %w", h.Name, err)
 	}
 	if vendorName == "" {

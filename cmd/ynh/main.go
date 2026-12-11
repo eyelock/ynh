@@ -108,12 +108,16 @@ func main() {
 		err = cmdMCP(os.Args[2:])
 	case "mcp-exec":
 		err = cmdMCPExec(os.Args[2:])
+	case "permission-check":
+		err = cmdPermissionCheck(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
 	case "delegate-run":
 		err = cmdDelegateRun(os.Args[2:])
 	case "delegate-mcp":
 		err = cmdDelegateMCP(os.Args[2:])
 	case "parent-mcp":
 		err = cmdParentMCP(os.Args[2:])
+	case "inbox-hook":
+		err = cmdInboxHook(os.Args[2:], os.Stdin, os.Stdout)
 	case "inbox-mcp":
 		err = cmdInboxMCP(os.Args[2:])
 	case "mcp-headers":

@@ -99,6 +99,30 @@ Which vendor CLI to launch by default. Overridable with `-v` flag.
 
 If omitted, falls back to `~/.ynh/config.json` default.
 
+### default_model and default_effort (optional)
+
+From v0.18.1; v0.18.0 does not read them. The model and the reasoning effort (`low`, `medium` or `high`) this harness opens with when a parent runs it as a
+delegate, and neither the parent's call nor its `delegates_to` entry names one. Unset leaves the vendor's own
+default. They apply to a delegate session only, not to a plain `ynh run`. See
+[Model and effort](delegates-reference.md#model-and-effort).
+
+### auto_approve (optional)
+
+The [permission level](permission-levels.md) a session of this harness opens at when it runs with
+nobody to approve: a delegate session, `ynh run <id> -- "<task>"` and `ynh agent run --harness`. One of
+`none`, `edits` or `all`; any other value is refused when the harness is installed or loaded.
+
+```json
+{
+  "auto_approve": "edits"
+}
+```
+
+It is a ceiling: a `delegates_to` entry, a `delegate_to` call or `--auto-approve` may only narrow it.
+Omitted, an accepted harness opens at `all`. Interactive runs are unchanged: a person approves. A
+profile cannot change it. Declaring or changing it changes what `ynh trust accept` reviewed, so the
+harness must be accepted again.
+
 ### includes (optional)
 
 Additional sources to pull artifacts from. Each include is either a remote
@@ -240,13 +264,11 @@ harnesses that each name `./inc` get their own repos. The same applies to
 An include or delegate whose source is the harness's own repo (`"git": "."`)
 is refreshed from that repo on every run, so one committed after the first run
 is found without `ynh update`. Uncommitted work is not picked up: a `path` that
-is on disk but not committed fails the run, and `ynh doctor` says so. This works
-only when the harness sits at the root of its repository. A run clones the
-source, and git clones only a repository's root, so a harness in a subfolder of
-its repo, with `"git": "."` (or `"./sub"`), fails every run; the same holds for
-includes and delegates alike. Give such a source a Git URL, or keep the harness
-at the repo's root. `ynh doctor` reports the delegate case; it does not check
-includes yet. Every other source, including another repo on disk, is served from
+is on disk but not committed fails the run, and `ynh doctor` says so. A harness in a
+subfolder of its repository works too: a `"."` source means the repository the
+harness came from, fetched at its root, and the entry's `path` is taken
+relative to the harness's own folder. `ynh doctor` reports the delegate case
+(a `path` that is not committed); it does not check includes yet. Every other source, including another repo on disk, is served from
 the cache until `ynh update`; if a delegate or include `path` is missing from
 it, the error says the cached copy may be out of date and suggests `ynh update`.
 
@@ -312,7 +334,10 @@ Other harnesses this one can invoke as subagents.
 | `path` | no | Subdirectory within the repo (monorepo support). Must be a relative path with no `..` traversal. |
 | `profile` | no | One of the delegate harness's own profiles, applied to it. Not with `focus`. |
 | `focus` | no | One of the delegate harness's own focuses: its profile is applied, and its prompt becomes standing instructions in the delegate's agent. Not with `profile`. |
+| `model` | no | From v0.18.1. The model the delegate opens with unless the call names its own; wins over the delegate's `default_model`. See [Model and effort](delegates-reference.md#model-and-effort). |
+| `effort` | no | From v0.18.1. The reasoning effort (`low`, `medium` or `high`) the delegate opens with unless the call names its own; wins over the delegate's `default_effort`. |
 | `transport` | no | How the parent reaches this delegate: `a2a` (its own detached ynh session) or `native` (the vendor's subagents). Overrides the harness's `transport`; `a2a` when neither says. See [Transport](#transport). |
+| `auto_approve` | no | `none`, `edits` or `all`: the most this delegate's session may open at when this harness starts it. Narrows the delegate's own [`auto_approve`](#auto-approve-optional), never widens it. Part of this harness's trust review. It takes effect on `a2a` entries only: on a `native` entry it is accepted but does nothing, since a native delegate runs at its parent's level. See [Permission levels](permission-levels.md). |
 
 #### Transport
 
@@ -420,7 +445,7 @@ Boolean, default `false`. When `true`, `ynh run` and `ynh agent run` launch the 
 
 ### mcp_manual_approval (optional)
 
-Boolean, default `false`. A one-shot Codex run (`ynh run -v codex "prompt"`, or an `ynh agent run --backend codex` worker) has no one to approve an MCP tool call, and Codex refuses it. By default ynh approves the tools of the MCP servers the harness composes (its own and its included harnesses'), and nothing else. Set `true` to leave approval to Codex and the caller. The same setting stops the allow rule ynh gives a delegate's one-shot Claude Code session for those servers, which it adds only to a delegate's session and never to a harness run directly ([ynh #858](https://github.com/eyelock/ynh/issues/858); see [Claude Code Format](mcp.md#claude-code-format)). A profile may set it too, either way. See [Codex Format](mcp.md#codex-format).
+Boolean, default `false`. A one-shot Codex run (`ynh run -v codex "prompt"`, or an `ynh agent run --backend codex` worker) has no one to approve an MCP tool call, and Codex refuses it. By default ynh approves the tools of the MCP servers the harness composes (its own and its included harnesses'), and nothing else. Set `true` to leave approval to Codex and the caller. The same setting stops the allow rule ynh gives a trusted harness's one-shot Claude Code session for those servers ([ynh #858](https://github.com/eyelock/ynh/issues/858); see [Claude Code Format](mcp.md#claude-code-format)). A profile may set it too, either way. See [Codex Format](mcp.md#codex-format).
 
 ### on_live (optional)
 
@@ -597,15 +622,17 @@ When targeting an installed harness by name, the new include is pre-fetched imme
 
 `--replace` overwrites an existing URL+path combination instead of erroring.
 
-`--trust` accepts the installed harness again in the same step, when the change moved what it executes. It works only at full 40-character commit SHAs (the harness's own ref, every remote include that brings commands and every native delegate entry from another repository) and is recorded as `include --trust`. Without it, the command says the harness is no longer trusted and `ynh run` refuses it until `ynh trust accept`. `--trust` needs an installed harness id, not a path.
+`--trust` accepts the installed harness again in the same step, when the change moved what it executes. The change is checked before anything is written, so a refused call leaves the harness and its trust record as they were. It works only at full 40-character commit SHAs (the harness's own ref and every remote include that brings commands and every native delegate entry from another repository) and is recorded as `include --trust`. Without it, the command says the harness is no longer trusted and `ynh run` refuses it until `ynh trust accept`. `--trust` needs an installed harness id, not a path.
 
 ### Remove an include
 
 ```bash
-ynh include remove <harness> <url> [--path <subdir>]
+ynh include remove <harness> <url> [--path <subdir>] [--trust]
 ```
 
 If the same URL appears at multiple paths (monorepo), `--path` selects which entry to remove.
+
+Removing an include changes what an installed harness executes, so an accepted harness reads `changed` afterwards: without `--trust` the command says the harness is no longer trusted and names `ynh trust accept`. With `--trust` it records the new digest as accepted in the same step, under the same full-SHA rule as `include add`: everything that remains and brings commands must be pinned to a full 40-character commit SHA, or the removal is refused and nothing is changed.
 
 ### Update an include
 

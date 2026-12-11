@@ -1288,7 +1288,30 @@ func launchOpencodeArgs(configPath string, args []string) error {
 		return err
 	}
 	dir := filepath.Join(configPath, ".opencode")
-	return opencodeExec(bin, append([]string{opencodeCLI}, args...), opencodeEnviron(os.Environ(), dir))
+	return opencodeExec(bin, append([]string{opencodeCLI}, onceStandalone(args)...), opencodeEnviron(os.Environ(), dir))
+}
+
+// onceStandalone keeps the first --standalone and drops any repeat before the
+// "--" that ends the flags: opencode 2.5.1 refuses the flag twice ("2
+// occurrences", exit 1), and both the launch and the permission mapping at
+// none and edits add it (ynh #1108). What follows "--" is the prompt and is
+// left alone.
+func onceStandalone(args []string) []string {
+	out := make([]string, 0, len(args))
+	seen, flags := false, true
+	for _, a := range args {
+		if flags && a == "--" {
+			flags = false
+		}
+		if flags && a == "--standalone" {
+			if seen {
+				continue
+			}
+			seen = true
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 // OpenCode 2 has no flag that grants a folder beside the project (v2.2.3

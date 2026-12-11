@@ -9,6 +9,8 @@
     "run-labels",
     "trust-counts-composed-mcp-servers",
     "trust-folder-includes",
+    "trust-gate",
+    "trust-show-image",
     "workspace-folders"
   ]
 }

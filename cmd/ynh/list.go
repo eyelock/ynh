@@ -8,10 +8,12 @@ import (
 	"strings"
 
 	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/labels"
 	"github.com/eyelock/ynh/internal/migration"
 	"github.com/eyelock/ynh/internal/namespace"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/resolver"
 )
 
@@ -59,9 +61,13 @@ type listEntry struct {
 	VersionAvailable string `json:"version_available,omitempty"`
 	Description      string `json:"description,omitempty"`
 	DefaultVendor    string `json:"default_vendor"`
-	Path             string `json:"path"`
-	RefInstalled     string `json:"ref_installed,omitempty"`
-	RefAvailable     string `json:"ref_available,omitempty"`
+	// AutoApprove is the level the harness opens at when run unattended: its
+	// declared one, else "all". AutoApproveFrom is "harness" or "default".
+	AutoApprove     string `json:"auto_approve"`
+	AutoApproveFrom string `json:"auto_approve_from"`
+	Path            string `json:"path"`
+	RefInstalled    string `json:"ref_installed,omitempty"`
+	RefAvailable    string `json:"ref_available,omitempty"`
 	// SHAAvailable is the live upstream SHA for the harness source itself
 	// (probed via ls-remote against the recorded install ref). Distinct from
 	// RefAvailable, which for registry harnesses comes from the registry
@@ -157,6 +163,21 @@ type listDelegate struct {
 	// default, or the built-in default.
 	Transport     string `json:"transport"`
 	TransportFrom string `json:"transport_from"`
+	// Model and Effort are the model and reasoning effort the delegate opens
+	// with when the call names none, and ModelFrom and EffortFrom where each
+	// comes from (delegation.FromEntry, FromDelegateDefault or
+	// FromVendorDefault; a call's own choice is made per call, so is never
+	// here). ynh list knows only the entry's own; ynh info also reads the
+	// delegate harness's default, and says nothing of one it cannot read.
+	Model      string `json:"model,omitempty"`
+	ModelFrom  string `json:"model_from,omitempty"`
+	Effort     string `json:"effort,omitempty"`
+	EffortFrom string `json:"effort_from,omitempty"`
+	// AutoApprove is the level the entry declares for the delegate's
+	// unattended runs; AutoApproveFrom is "entry". Both absent when the entry
+	// declares none (the delegate's own level then applies).
+	AutoApprove     string `json:"auto_approve,omitempty"`
+	AutoApproveFrom string `json:"auto_approve_from,omitempty"`
 }
 
 func cmdList(args []string) error {
@@ -517,6 +538,8 @@ func buildListEntry(p *harness.Harness) listEntry {
 		VersionInstalled: p.Version,
 		Description:      p.Description,
 		DefaultVendor:    p.DefaultVendor,
+		AutoApprove:      string(p.AutoApproveOf()),
+		AutoApproveFrom:  string(p.AutoApproveOrigin()),
 		Path:             p.Dir,
 		Artifacts:        scanArtifactCounts(p.Dir),
 		Includes:         buildIncludes(p.Includes),
@@ -610,17 +633,32 @@ func buildDelegates(p *harness.Harness) []listDelegate {
 		if probeRef == "" {
 			probeRef = del.Ref
 		}
+		entryLevel, entryFrom := del.AutoApprove, ""
+		if entryLevel != "" {
+			entryFrom = string(permission.SourceEntry)
+		}
 		result = append(result, listDelegate{
-			Git:           del.Git,
-			Ref:           probeRef,
-			RefInstalled:  refInstalled,
-			IsPinned:      harness.IsPinnedRef(del.Ref),
-			Path:          del.Path,
-			Profile:       del.Profile,
-			Focus:         del.Focus,
-			Transport:     p.TransportOf(del),
-			TransportFrom: p.TransportOrigin(del),
+			AutoApprove:     entryLevel,
+			AutoApproveFrom: entryFrom,
+			Git:             del.Git,
+			Ref:             probeRef,
+			RefInstalled:    refInstalled,
+			IsPinned:        harness.IsPinnedRef(del.Ref),
+			Path:            del.Path,
+			Profile:         del.Profile,
+			Focus:           del.Focus,
+			Transport:       p.TransportOf(del),
+			TransportFrom:   p.TransportOrigin(del),
+			Model:           del.Model,
+			Effort:          del.Effort,
 		})
+		last := &result[len(result)-1]
+		if del.Model != "" {
+			last.ModelFrom = delegation.FromEntry
+		}
+		if del.Effort != "" {
+			last.EffortFrom = delegation.FromEntry
+		}
 	}
 	return result
 }

@@ -345,7 +345,7 @@ team-lead \
 stopping to ask you. ynh prints:
 
 ```
-Opened 1 A2A delegate endpoint(s): reviewer
+Opened 1 A2A delegate endpoint(s): reviewer (opens at all)
 Launching claude...
 ```
 
@@ -510,7 +510,7 @@ team-lead \
 ```
 
 ```
-Opened 2 A2A delegate endpoint(s): librarian,reviewer
+Opened 2 A2A delegate endpoint(s): librarian (opens at all), reviewer (opens at all)
 Launching claude...
 ```
 
@@ -583,5 +583,8 @@ and the `rm -rf` above removes it. Then close this terminal, or open a new one, 
   subagent.
 
 ## Next
+
+[A Delegate That Outlives Its Parent](delegate-outlives-parent.md) — end the parent mid-review and
+collect the result from a new one.
 
 [Native Delegation](delegation.md) — run a delegate as the vendor's own subagent instead.

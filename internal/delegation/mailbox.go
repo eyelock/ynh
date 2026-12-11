@@ -17,6 +17,11 @@ import (
 
 // DefaultTakeBy is how long a queued task may wait for the live session to
 // take it before the sender is told it is still waiting (and may choose).
+// AutoApproveInteractive is the auto_approve_from of a task queued to a live
+// interactive session (permission.SourceInteractive): a person approves each
+// action there, so the record shows no level.
+const AutoApproveInteractive = "interactive"
+
 const DefaultTakeBy = 5 * time.Minute
 
 // ErrNotQueued is what Take returns for a task another session already took,
@@ -45,10 +50,18 @@ type QueueOptions struct {
 	Task             string
 	Model            string
 	Profile, Focus   string
-	Folder           string
-	Supervisor       []string
-	Session          presence.Entry
-	TakeBy           time.Duration
+	AutoApprove      string
+	AutoApproveFrom  string
+	// FallbackModel and FallbackEffort are what the task opens with if it
+	// falls back to a headless session (the entry's, else the delegate's
+	// default, else the vendor's). Vendor is the delegate's vendor, which the
+	// effort is mapped onto.
+	FallbackModel, FallbackEffort Setting
+	Vendor                        string
+	Folder                        string
+	Supervisor                    []string
+	Session                       presence.Entry
+	TakeBy                        time.Duration
 }
 
 // LiveSessionsOf lists the live interactive sessions of the installed harness id
@@ -68,9 +81,43 @@ func LiveSessionsOf(delegate string) []presence.Entry {
 	return out
 }
 
+// LiveRefusalOf is why a live interactive session of the installed harness id
+// takes no task, when one is open and does not ("" when none is open, or one
+// accepts tasks). A task that goes headless because of it says why.
+func LiveRefusalOf(delegate string) string {
+	live, err := presence.List(false)
+	if err != nil {
+		return ""
+	}
+	run := namespace.IDToFSName(delegate)
+	for _, e := range live {
+		if e.Status == presence.StatusLive && e.Mode == presence.ModeInteractive && e.Harness == run {
+			if e.AcceptsTasks {
+				return ""
+			}
+			if e.NoTasksReason != "" {
+				return e.NoTasksReason
+			}
+		}
+	}
+	return ""
+}
+
 // Queue writes the task as a queued delegation addressed to a live session of
 // the delegate and puts it in the harness's mailbox. It starts nothing.
 func Queue(o QueueOptions) (*Record, string, error) {
+	// What the task would open with if it falls back is checked now, as a
+	// headless start checks it, so a fallback can never fail later for a
+	// model or effort that was never valid.
+	if err := CheckModel(o.FallbackModel.Value); err != nil {
+		return nil, "", fmt.Errorf("queueing a task: %w", err)
+	}
+	if err := CheckEffort(o.FallbackEffort.Value); err != nil {
+		return nil, "", fmt.Errorf("queueing a task: %w", err)
+	}
+	if _, err := VendorEffortArgs(o.Vendor, o.FallbackEffort.Value); err != nil {
+		return nil, "", fmt.Errorf("queueing a task: %w", err)
+	}
 	anc, err := Guard(o.Parent, o.Delegate, Chain(os.Getenv), os.Getenv)
 	if err != nil {
 		return nil, "", err
@@ -92,6 +139,13 @@ func Queue(o QueueOptions) (*Record, string, error) {
 	rec := &Record{
 		Handle: handle, Parent: o.Parent, Delegate: o.Delegate, Folder: folder,
 		Task: o.Task, Model: o.Model, Profile: o.Profile, Focus: o.Focus, Chain: anc,
+		AutoApproveFrom:     AutoApproveInteractive,
+		FallbackAutoApprove: o.AutoApprove, FallbackAutoApproveFrom: o.AutoApproveFrom,
+		// A live session runs with its own model and effort: the record says so
+		// and names no value (ynh #1074).
+		ModelFrom: FromLiveSession, EffortFrom: FromLiveSession, Vendor: o.Vendor,
+		FallbackModel: o.FallbackModel.Value, FallbackModelFrom: o.FallbackModel.From,
+		FallbackEffort: o.FallbackEffort.Value, FallbackEffortFrom: o.FallbackEffort.From,
 		Log:   strings.TrimSuffix(path, ".json") + ".log",
 		Route: RouteLive, Session: o.Session.SessionID, SessionCwd: o.Session.Cwd,
 		QueuedAt: &now, TakeBy: &by, Supervisor: o.Supervisor,
@@ -235,6 +289,13 @@ func settleLive(path string, rec *Record) (*Record, error) {
 			}
 			started = true
 			r.Route, r.Status = RouteHeadless, StatusStarted
+			// A headless session opens at the level the task resolved to.
+			r.AutoApprove, r.AutoApproveFrom = r.FallbackAutoApprove, r.FallbackAutoApproveFrom
+			r.FallbackAutoApprove, r.FallbackAutoApproveFrom = "", ""
+			// No live session's own model and effort apply to a headless one.
+			r.Model, r.ModelFrom = r.FallbackModel, r.FallbackModelFrom
+			r.Effort, r.EffortFrom = r.FallbackEffort, r.FallbackEffortFrom
+			r.FallbackModel, r.FallbackModelFrom, r.FallbackEffort, r.FallbackEffortFrom = "", "", "", ""
 			r.Error = "the live session ended before it took the task: started headless with the same task"
 		})
 		if err != nil || !started {

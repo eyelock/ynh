@@ -40,66 +40,45 @@ func isUntrusted(err error) bool {
 // run, so it can never collide with an installed harness id.
 const includeRecordPrefix = "include:"
 
-// checkTrustGate is the gate `ynh check` applies. A variable so the tests of
-// check's own refusals, which use harnesses a trust record cannot cover (an
+// checkTrustGate is the decision `ynh check` asks for. A variable so the tests
+// of check's own refusals, which use harnesses a trust record cannot cover (an
 // invalid profile makes a harness unreviewable), can stand it aside.
-var checkTrustGate = trustGate
+var checkTrustGate = func(id string, p *harness.Harness, stderr io.Writer) error {
+	return decideTrust(id, p, purposeCheck, stderr).err()
+}
 
 // maxListed caps how many executables a refusal lists before pointing at
 // `ynh trust show`, which lists them all.
 const maxListed = 8
 
-// trustGate decides whether a harness may run, before anything launches.
-// id is the harness's install id, "" for a run from a folder (design decision
-// 18: `ynh run ./dir`, --harness-file, a manifest in the current folder,
-// `ynh agent run --harness <path>`). p is the harness as loaded, before a
-// focus or profile reshapes it, which is the form a trust record covers.
-//
-// An installed harness, a local install or a remote one alike, must match an
-// accepted record (decision 1), and one whose includes cannot be read is
-// refused (decision 15). A folder run's own commands run unchecked, with one
-// line saying so; the commands its remote includes bring are refused unless
-// accepted (decision 3b). A refusal is an *untrustedError.
-func trustGate(id string, p *harness.Harness, stderr io.Writer) error {
-	if p == nil {
+// oneShotAcceptanceRefusal is the extra check of a one-shot run (a delegate
+// session, `ynh run <id> -- "<task>"`, `ynh agent run`) of an installed
+// harness, made on the Admission: the level it opens at is part of what
+// acceptance covers, so a harness that executes nothing, which an interactive
+// run lets through unaccepted, is refused until accepted (ynh #1058, N2). One
+// that executes something is already decided by decideTrust. A folder run has
+// no record to check and is left to the folder route.
+func oneShotAcceptanceRefusal(adm Admission) error {
+	if err := adm.err(); err != nil {
+		return err
+	}
+	if adm.ID == "" || adm.Harness == nil || adm.Status.State != trustNoCommands {
 		return nil
 	}
-	store, err := loadTrustStore()
-	if err != nil {
-		return untrustedf("refusing to run %s: the trust record could not be read: %v", gateName(id, p), err)
-	}
-	if id != "" {
-		return installedGate(id, p, store)
-	}
-	return folderGate(p, store, stderr)
+	p := adm.Harness
+	return untrustedf("refusing to run %s one-shot: you have not accepted it. It executes no commands, but a one-shot run opens at %s with nobody to approve (%s).\n"+
+		"Review it: ynh trust show %s\nThen accept:  ynh trust accept %s", adm.ID, p.AutoApproveOf(), p.AutoApproveOrigin(), adm.ID, adm.ID)
 }
 
-// gateTrusted reports whether the harness passed the gate as trusted: an
-// installed harness whose current commands match an accepted record (or that
-// has none). A folder run is never trusted, since the gate does not check its
-// own commands (design decisions 5, 5a, 5c, ynh #952). Every pre-approval
-// (MCP tools, Copilot's --allow-all-tools, --auto-approve) asks this, so none
-// can be given to a harness the gate did not vouch for.
-func gateTrusted(id string, p *harness.Harness) bool {
-	if id == "" || p == nil {
-		return false
-	}
-	store, err := loadTrustStore()
-	if err != nil {
-		return false
-	}
-	return installedGate(id, p, store) == nil
-}
-
-// copilotOneShotRefusal refuses a one-shot Copilot run of a harness that
-// is not trusted: Copilot's one-shot mode approves every tool, so there is no
-// narrower grant to give (decision 5b).
-func copilotOneShotRefusal(id string, p *harness.Harness) error {
+// oneShotFolderRefusal refuses a one-shot run of a harness from a folder
+// that was not accepted with --trust: a one-shot run opens at its level with
+// nobody to approve, and a folder has no record to vouch for it (S8, N2).
+func oneShotFolderRefusal(id string, p *harness.Harness) error {
 	if id == "" {
-		return untrustedf("refusing to run %s one-shot on copilot: a run from a folder is not trust-checked, and copilot's one-shot mode approves every tool.\n"+
-			"Install it and accept what it executes (ynh install <folder>, then ynh trust accept local/%s), run it interactively, or use another vendor.", p.Name, p.Name)
+		return untrustedf("refusing to run %s one-shot from a folder: it opens at %s with nobody to approve, and a folder is not trust-checked.\n"+
+			"Run it with --trust (its remote includes and a2a delegates must be pinned at a full SHA), or install it and accept it (ynh install <folder>, then ynh trust accept local/%s).", p.Name, p.AutoApproveOf(), p.Name)
 	}
-	return untrustedf("refusing to run %s one-shot on copilot: copilot's one-shot mode approves every tool, and you have not accepted what %s executes.\n"+
+	return untrustedf("refusing to run %s one-shot: you have not accepted what %s executes.\n"+
 		"Accept it: ynh trust accept %s", id, id, id)
 }
 
@@ -334,7 +313,7 @@ func remoteIncludes(p *harness.Harness, verb string) ([]remoteInclude, error) {
 // --trust, which fetches an include pinned to a full SHA (ynh #993).
 const (
 	updateFetchFix = "Fetch them with 'ynh update', then run it again."
-	folderFetchFix = "Fetch them by running it with --trust, once each remote include is pinned to a full 40-character commit SHA " +
+	folderFetchFix = "Fetch them by running it with --trust, once each remote include and native delegate is pinned to a full 40-character commit SHA " +
 		"(ynh run <folder> --trust, ynh check <folder> --trust, or ynh agent run --harness <folder> --trust). ynh update takes installed harnesses only."
 )
 

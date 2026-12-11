@@ -9,6 +9,7 @@ import (
 	"github.com/eyelock/ynh/internal/a2acli"
 	"github.com/eyelock/ynh/internal/a2aserve"
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/permission"
 )
 
 // openDelegateEndpoints opens one localhost A2A endpoint for each delegates_to
@@ -78,6 +79,10 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 	}
 	parentID = parentIDOf(p, parentID)
 	var eps []*a2aserve.Endpoint
+	// What each delegate opens at, by name, for the launch line.
+	levels := map[string]permission.Level{}
+	// Delegates a task would be refused (a Codex delegate that carries skills).
+	var refused []string
 	closeAll := func() {
 		for _, e := range eps {
 			_ = e.Close()
@@ -93,9 +98,28 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 		if src, serr := delegateEntrySource(p, d); serr == nil {
 			label = src.String()
 		}
+		vendorName, err := delegateVendor(rd.Harness)
+		if err != nil {
+			closeAll()
+			return nil, fmt.Errorf("delegate %s: %w", label, err)
+		}
+		step, err := delegateStep(rd.Harness, d, os.Getenv)
+		if err != nil {
+			closeAll()
+			return nil, err
+		}
+		// A Codex delegate that carries skills is refused when a task starts
+		// it (ynh #1097); the launch line says so now.
+		refusal := codexSkillsRefusal(rd.Harness, vendorName)
+		if refusal != "" {
+			refused = append(refused, refusal)
+		}
 		e, err := a2aserve.Open(a2aserve.Options{
 			Name: rd.Harness.Name, Label: label, Parent: parentID, Delegate: rd.ID,
 			Profile: rd.Profile, Focus: rd.Focus, Folder: folder,
+			Model: d.Model, Effort: d.Effort, Refusal: refusal,
+			DefaultModel: rd.Harness.DefaultModel, DefaultEffort: rd.Harness.DefaultEffort, Vendor: vendorName,
+			AutoApprove: step.Level, AutoApproveFrom: step.From,
 			Supervisor: []string{exe, "delegate-run", "supervise"},
 		})
 		if err != nil {
@@ -103,6 +127,7 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 			return nil, err
 		}
 		eps = append(eps, e)
+		levels[rd.Harness.Name] = step.Level
 	}
 	env, err := a2aserve.Env(eps)
 	if err != nil {
@@ -135,7 +160,10 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 		closeAll()
 		return nil, err
 	}
-	_, _ = fmt.Fprintf(stderr, "Opened %d A2A delegate endpoint(s): %s\n", len(eps), os.Getenv("YNH_DELEGATES"))
+	_, _ = fmt.Fprintf(stderr, "Opened %d A2A delegate endpoint(s): %s\n", len(eps), delegateLaunchList(os.Getenv("YNH_DELEGATES"), levels))
+	for _, r := range refused {
+		_, _ = fmt.Fprintf(stderr, "Refused: %s\n", r)
+	}
 	return &openedEndpoints{eps: eps, close: closeAll}, nil
 }
 
@@ -162,4 +190,18 @@ func scrubParentEndpoints() {
 			_ = os.Unsetenv(k)
 		}
 	}
+}
+
+// delegateLaunchList is the delegates of the launch line, each with the level
+// it opens at when run unattended: "reviewer (opens at all)" (ynh #1058, S2).
+// names is YNH_DELEGATES, comma-separated; a name with no level is shown bare.
+func delegateLaunchList(names string, levels map[string]permission.Level) string {
+	var out []string
+	for _, n := range strings.Split(names, ",") {
+		if l, ok := levels[n]; ok {
+			n += " (opens at " + string(l) + ")"
+		}
+		out = append(out, n)
+	}
+	return strings.Join(out, ", ")
 }

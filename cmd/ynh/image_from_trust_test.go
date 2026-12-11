@@ -154,21 +154,21 @@ func TestImageFromTrust_ColdIncludeWithoutTrustNamesTrust(t *testing.T) {
 	}
 }
 
-// A harness with nothing to accept builds as before, with or without --trust.
-func TestImageFromTrust_CommandlessBuildsAsBefore(t *testing.T) {
+// A harness with nothing to accept is refused without --trust, since the
+// image runs one-shot and needs an acceptance baked in (ynh #1058, N2), and
+// builds with it.
+func TestImageFromTrust_CommandlessNeedsTrust(t *testing.T) {
 	fakeHome(t)
 	dir := t.TempDir()
 	if err := writePluginJSONFile(dir, []byte(plainHarness)); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"plain", "--from", dir, "--dry-run"}, {"plain", "--from", dir, "--trust", "--dry-run"}} {
-		var out bytes.Buffer
-		if err := cmdImageTo(args, &out, io.Discard); err != nil {
-			t.Fatalf("%v: %v", args, err)
-		}
-		if strings.Contains(out.String(), "trust-digest") {
-			t.Errorf("%v: a commandless image carries a digest label", args)
-		}
+	err := cmdImageTo([]string{"plain", "--from", dir, "--dry-run"}, io.Discard, io.Discard)
+	if err == nil || !isUntrusted(err) || !strings.Contains(err.Error(), "--trust") {
+		t.Errorf("an unaccepted commandless image must be refused, naming --trust: %v", err)
+	}
+	if err := cmdImageTo([]string{"plain", "--from", dir, "--trust", "--dry-run"}, io.Discard, io.Discard); err != nil {
+		t.Errorf("--trust builds: %v", err)
 	}
 }
 
@@ -200,14 +200,14 @@ func TestImageFromTrust_BakedRecordReadsAcceptedInTheImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	ia := imageArgs{name: "hh", from: "file://" + src, ref: sha, trust: true, sha: sha}
-	rec, err := imageFromTrustRecord(p, cfg, ia, false, sha)
+	rec, _, err := imageFromTrustRecord(p, cfg, ia, false, sha)
 	if err != nil || rec == nil {
 		t.Fatalf("rec = %v, err = %v", rec, err)
 	}
 
 	// The image's home: the baked record, and the clone with no installed.json.
 	image := t.TempDir()
-	if err := writeImageTrust(image, "hh", *rec); err != nil {
+	if err := writeImageTrust(image, "hh", *rec, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := assembler.CopyTree(src, filepath.Join(image, "harnesses", "local--hh")); err != nil {
@@ -218,7 +218,7 @@ func TestImageFromTrust_BakedRecordReadsAcceptedInTheImage(t *testing.T) {
 	if inImage.InstalledFrom != nil {
 		t.Fatalf("the image's clone has provenance %+v; the test assumes none", inImage.InstalledFrom)
 	}
-	if err := trustGate("local/hh", inImage, io.Discard); err != nil {
+	if err := gateErr("local/hh", inImage, io.Discard); err != nil {
 		t.Fatalf("the gate refused the image's own harness: %v", err)
 	}
 	store, err := loadTrustStore()
@@ -246,7 +246,7 @@ func TestImageFromTrust_ImageKeepsSourceAndSHA(t *testing.T) {
 	}
 	url := "file://" + src
 	ia := imageArgs{name: "hh", from: url, ref: sha, trust: true, sha: sha}
-	rec, err := imageFromTrustRecord(p, cfg, ia, false, sha)
+	rec, _, err := imageFromTrustRecord(p, cfg, ia, false, sha)
 	if err != nil || rec == nil {
 		t.Fatalf("rec = %v, err = %v", rec, err)
 	}
@@ -263,7 +263,7 @@ func TestImageFromTrust_ImageKeepsSourceAndSHA(t *testing.T) {
 	if rec.Source != url || rec.SHA != sha {
 		t.Errorf("record source = %q, sha = %q, want %q, %q", rec.Source, rec.SHA, url, sha)
 	}
-	if err := writeImageTrust(image, "hh", *rec); err != nil {
+	if err := writeImageTrust(image, "hh", *rec, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -283,7 +283,7 @@ func TestImageFromTrust_ImageKeepsSourceAndSHA(t *testing.T) {
 	if st.Source != url || st.SHA != sha {
 		t.Errorf("trust show reports source %q at %q, want %q at %q", st.Source, st.SHA, url, sha)
 	}
-	if err := trustGate("local/hh", inImage, io.Discard); err != nil {
+	if err := decideTrust("local/hh", inImage, purposeRun, io.Discard).err(); err != nil {
 		t.Errorf("the gate refused the image's own harness: %v", err)
 	}
 }

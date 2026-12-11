@@ -95,6 +95,9 @@ type StartOptions struct {
 	// trusted (ynh #952). A backend pre-approves the MCP tools of the
 	// harness's servers only then.
 	TrustedHarness bool
+	// HarnessName is the harness the run loaded, which names its MCP tools to
+	// Claude Code (mcp__plugin_<harness>_<server>). Empty when none was loaded.
+	HarnessName string
 	// ConfigPath is the assembled harness directory (contains .claude/, CLAUDE.md, etc.).
 	ConfigPath string
 	// Sandbox is "srt" or "none".
@@ -111,6 +114,12 @@ type StartOptions struct {
 	// AutoApprove is "", "edits" or "all": the --auto-approve level, already
 	// validated for this backend. Empty passes no permission flag at all.
 	AutoApprove string
+	// ProjectArgs, when set, are the arguments that open the worker in the
+	// project's own narrower permission mode (D5), passed in place of the
+	// level's; ProjectMode is the --permission-mode Claude Code is expected to
+	// report for it.
+	ProjectArgs []string
+	ProjectMode string
 	// Model overrides the default model. Empty means backend default.
 	Model string
 	// Effort is "", "low", "medium" or "high": the reasoning effort to ask

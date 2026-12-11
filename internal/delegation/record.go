@@ -101,11 +101,40 @@ type Record struct {
 	Parent   string `json:"parent"`
 	Delegate string `json:"delegate"`
 	// Folder is the parent's working folder, the delegate's too.
-	Folder  string `json:"folder"`
-	Task    string `json:"task"`
-	Model   string `json:"model,omitempty"`
-	Profile string `json:"profile,omitempty"`
-	Focus   string `json:"focus,omitempty"`
+	Folder string `json:"folder"`
+	Task   string `json:"task"`
+	// Model and Effort are what the delegate was started with, and ModelFrom
+	// and EffortFrom where each came from (call, entry, delegate_default; a
+	// vendor_default is no value, so the vendor's own applies; nor is a
+	// live_session, a task queued at a live session, which runs with its own). Vendor is the
+	// delegate's vendor, which Effort was mapped onto.
+	Model      string `json:"model,omitempty"`
+	ModelFrom  string `json:"model_from,omitempty"`
+	Effort     string `json:"effort,omitempty"`
+	EffortFrom string `json:"effort_from,omitempty"`
+	Vendor     string `json:"vendor,omitempty"`
+	Profile    string `json:"profile,omitempty"`
+	Focus      string `json:"focus,omitempty"`
+	// AutoApprove is the permission level the delegate opens at, and
+	// AutoApproveFrom where it came from, one of permission.Sources (call,
+	// entry, harness, flag, delegate_default, caller_cap, project, default; or
+	// interactive for a task queued to a live session) (ynh #1058).
+	AutoApprove string `json:"auto_approve,omitempty"`
+	// FallbackAutoApprove and FallbackAutoApproveFrom hold the level a task
+	// queued to a live interactive session would open at if it fell back to a
+	// headless session; until then the record shows AutoApproveFrom
+	// "interactive" and no level, because a person approves there.
+	// FallbackModel, FallbackEffort and their _from words are what such a task
+	// opens with if it falls back to headless: the entry's, else the
+	// delegate's default, else the vendor's (the value empty). Until then the
+	// record's ModelFrom and EffortFrom are live_session.
+	FallbackModel           string `json:"fallback_model,omitempty"`
+	FallbackModelFrom       string `json:"fallback_model_from,omitempty"`
+	FallbackEffort          string `json:"fallback_effort,omitempty"`
+	FallbackEffortFrom      string `json:"fallback_effort_from,omitempty"`
+	FallbackAutoApprove     string `json:"fallback_auto_approve,omitempty"`
+	FallbackAutoApproveFrom string `json:"fallback_auto_approve_from,omitempty"`
+	AutoApproveFrom         string `json:"auto_approve_from,omitempty"`
 	// Chain is the ancestry of the delegate: the canonical ids of the
 	// harnesses above it, root first, ending with Parent (Guard).
 	Chain []string `json:"chain,omitempty"`
@@ -117,9 +146,12 @@ type Record struct {
 	// the live interactive session it was queued at (and, once taken, the one
 	// that took it) and SessionCwd that session's working folder; all three
 	// are in every result so the sender knows which session it talks to.
-	Route      string `json:"route,omitempty"`
-	Session    string `json:"session,omitempty"`
-	SessionCwd string `json:"session_cwd,omitempty"`
+	Route string `json:"route,omitempty"`
+	// RouteReason says why a task went headless although a live session of
+	// the delegate was open: that session takes no tasks, and why.
+	RouteReason string `json:"route_reason,omitempty"`
+	Session     string `json:"session,omitempty"`
+	SessionCwd  string `json:"session_cwd,omitempty"`
 	// QueuedAt and TakeBy: when the task was queued, and the time after which
 	// the sender is told it is still waiting and may choose (cancel and resend
 	// with on_live headless). Nothing switches to headless by itself while the

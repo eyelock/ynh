@@ -40,6 +40,13 @@ reads the env file, replaces ${VAR} in the command's arguments and in its own
 environment values with the file's variables only (an unknown reference is an
 error), then becomes the command, so stdin and stdout are the server's.`,
 
+	"permission-check": `ynh permission-check --expect <mode> --event <user_prompt|pre_tool>
+
+Internal. The hook of the opened-mode check: ynh run adds it (as UserPromptSubmit
+and PreToolUse hooks) to a one-shot Claude Code session, and it stops the
+session when Claude opens in a different permission mode than the level ynh
+resolved (the same message as ynh agent run).`,
+
 	"delegate-run": `ynh delegate-run <start|status|cancel|supervise> ...
 
 Internal. Run a delegates_to delegate as its own detached ynh session, and keep
@@ -81,6 +88,12 @@ delegate"). The question goes on the delegation record at --record.
 
 ynh run writes the entry that calls this, for a delegate's session; it is not
 meant to be typed.`,
+
+	"inbox-hook": `ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop>
+
+Internal. The hook ynh adds to an interactive session that can take delegated
+tasks: it prints a line telling the model a task is waiting in the harness's
+inbox, in the form the vendor passes to the model, and nothing otherwise.`,
 
 	"inbox-mcp": `ynh inbox-mcp --harness <run name> [--session <session id>]
 
@@ -563,6 +576,9 @@ are shown and covered by what you accept.
   ynh trust show <dir>           A folder's remote includes that bring commands,
                                  with each one's state, to review before
                                  'ynh trust accept <dir>'
+  ynh trust show --image <ref>   An image's trust labels, read without starting
+                                 it; --full runs the image's own ynh (no
+                                 network, no mounts) to list what it executes
   ynh trust accept <harness>     Record that you have read them. A step for a
                                  person who has reviewed them: a remote include
                                  or native delegate entry with no full SHA ref
@@ -591,8 +607,15 @@ bring until you run 'ynh trust accept <dir>', or pass --trust to 'ynh run',
 'ynh check' or 'ynh agent run --harness' to fetch and accept them in the same
 step (each include pinned to a full SHA). Review them first with
 'ynh trust show <dir>'. A harness with nothing to review
-(no-commands) needs no acceptance. 'ynh install --trust' accepts in the same step,
-at full commit SHAs. See docs/trust.md.
+(no-commands) needs no acceptance to run interactively; a one-shot run, a
+delegate session and 'ynh agent run' need it accepted, since acceptance covers
+the level they open at. 'ynh trust accept' of an installed harness
+whose ref floats (a branch or tag) records the exact commit that was installed,
+and the harness reads as changed if it later moves; floating includes and native
+delegate entries are accepted at the commit they are at now, and an install that
+recorded no full commit SHA is refused (reinstall with --ref). 'ynh install --trust'
+accepts in the same step, at full commit SHAs (the harness's own ref, its
+remote includes' and its native delegates'). See docs/trust.md.
 
 The record lives in $YNH_HOME/trust.json, deliberately outside the harness
 directory: a harness carrying its own trust record would be authorising

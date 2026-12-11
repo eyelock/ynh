@@ -307,7 +307,7 @@ The version is injected into the ynh/ynd binaries via ldflags.
 Vendor CLI versions are pinned in the Dockerfile via build args (`CLAUDE_CODE_VERSION`, `CODEX_VERSION`). Update these periodically:
 
 ```bash
-docker compose build --build-arg CLAUDE_CODE_VERSION=2.2.0 --build-arg CODEX_VERSION=0.115.0
+docker compose build --build-arg CLAUDE_CODE_VERSION=2.1.341 --build-arg CODEX_VERSION=0.115.0
 ```
 
 ## Image Metadata

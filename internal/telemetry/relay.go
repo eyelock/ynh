@@ -55,13 +55,23 @@ type relayReady struct {
 }
 
 // StartRelay runs `<bin> relay --spool <spoolDir> --format json
-// --exit-on-stdin-eof` and waits, for at most readyTimeout, for its first
+// --exit-on-stdin-eof [extra...]` and waits, for at most readyTimeout, for its first
 // line: the endpoint. Its stdin is a pipe ynh holds open until Stop, and its stderr is kept in a bounded buffer for Stop to report
 // if it fails. Anything other than a well-formed loopback endpoint in time
 // is a failure, and the process is killed before StartRelay returns, so a
-// relay that cannot be used is never left running.
-func StartRelay(bin, spoolDir string, readyTimeout time.Duration) (*Relay, error) {
-	cmd := exec.Command(bin, "relay", "--spool", spoolDir, "--format", "json", "--exit-on-stdin-eof")
+// relay that cannot be used is never left running. extra are further relay
+// arguments, such as --resource-attr.
+func StartRelay(bin, spoolDir string, readyTimeout time.Duration, extra ...string) (*Relay, error) {
+	return StartRelayAfter(bin, spoolDir, readyTimeout, time.After, extra...)
+}
+
+// StartRelayAfter is StartRelay with the clock that decides "too late" passed
+// in: after(readyTimeout) is the channel that fires when the wait is over. A
+// test uses it to start the wait only once the relay has shown signs of life,
+// instead of racing a short wall-clock bound against a loaded machine.
+func StartRelayAfter(bin, spoolDir string, readyTimeout time.Duration, after func(time.Duration) <-chan time.Time, extra ...string) (*Relay, error) {
+	args := append([]string{"relay", "--spool", spoolDir, "--format", "json", "--exit-on-stdin-eof"}, extra...)
+	cmd := exec.Command(bin, args...)
 	// The relay's stdin is a pipe only ynh holds, and never writes to. When
 	// ynh exits, by any means, kill -9 included, the kernel closes it, and
 	// --exit-on-stdin-eof makes the relay drain and exit as on SIGTERM. So
@@ -96,8 +106,7 @@ func StartRelay(bin, spoolDir string, readyTimeout time.Duration) (*Relay, error
 		close(r.done)
 	}()
 
-	timer := time.NewTimer(readyTimeout)
-	defer timer.Stop()
+	timedOut := after(readyTimeout)
 	select {
 	case line := <-lines:
 		endpoint, perr := parseRelayReady(line)
@@ -107,7 +116,7 @@ func StartRelay(bin, spoolDir string, readyTimeout time.Duration) (*Relay, error
 		}
 		r.Endpoint = endpoint
 		return r, nil
-	case <-timer.C:
+	case <-timedOut:
 		r.kill()
 		return nil, fmt.Errorf("relay printed no endpoint within %v%s", readyTimeout, r.stderrNote())
 	}

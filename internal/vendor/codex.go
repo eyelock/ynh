@@ -36,7 +36,13 @@ func init() {
 const codexCLI = "codex"
 
 // Codex implements the Adapter interface for OpenAI Codex CLI.
-type Codex struct{}
+type Codex struct {
+	// WorkDir, when set, is the folder Codex starts in instead of the run
+	// directory: a delegate session works in its parent's folder and reads
+	// its harness from the run directory through inline -c overrides
+	// (CodexInlineArgs), writing nothing into the folder (ynh #1110).
+	WorkDir string
+}
 
 func (c *Codex) Name() string        { return "codex" }
 func (c *Codex) DisplayName() string { return "OpenAI Codex" }
@@ -76,18 +82,18 @@ func (c *Codex) Clean(entries []SymlinkEntry) error {
 // the harness's agents and delegates written there (CodexAgentArgs).
 
 func (c *Codex) LaunchInteractive(configPath string, extraArgs []string) error {
-	return launchCodex(configPath, codexInteractiveArgs(configPath, extraArgs, os.Stderr))
+	return launchCodex(configPath, c.WorkDir, codexInteractiveArgs(configPath, extraArgs, os.Stderr))
 }
 
 func (c *Codex) LaunchNonInteractive(configPath string, prompt string, extraArgs []string) error {
-	return launchCodex(configPath, codexExecArgs(configPath, prompt, extraArgs, os.Stderr))
+	return launchCodex(configPath, c.WorkDir, codexExecArgs(configPath, prompt, extraArgs, os.Stderr))
 }
 
 func (c *Codex) LaunchWithInitialPrompt(configPath, prompt string, extraArgs []string) error {
 	// Positional arg without exec starts an interactive session with the prompt
 	// pre-loaded as the first user message (documented: codex "query").
 	args := append(codexInteractiveArgs(configPath, extraArgs, os.Stderr), prompt)
-	return launchCodex(configPath, args)
+	return launchCodex(configPath, c.WorkDir, args)
 }
 
 // codexAgentArgsWarned is CodexAgentArgs and CodexMCPArgs, printing their
@@ -135,7 +141,7 @@ func (c *Codex) LaunchResume(configPath, sessionID, prompt string, interactive b
 		return err
 	}
 	args = withCodexRunArgs(args, codexAgentArgsWarned(configPath, os.Stderr))
-	return launchCodex(configPath, args)
+	return launchCodex(configPath, c.WorkDir, args)
 }
 
 // withCodexRunArgs puts the agents' registration right after the resume
@@ -476,11 +482,20 @@ func (c *Codex) GenerateMarketplaceIndex(cfg MarketplaceIndexConfig, plugins []M
 		Interface: iface{DisplayName: cfg.Name},
 	}
 	for _, p := range plugins {
+		path := "./plugins/" + p.Name
+		if p.Source != nil {
+			// Codex's marketplace lists local plugins only (docs/vendor-parity.md):
+			// an entry published elsewhere cannot be carried.
+			if p.Source.Type != "local" {
+				return nil, &UnsupportedSourceError{Vendor: "Codex", Entry: p.Name, Type: p.Source.Type}
+			}
+			path = p.Source.Path
+		}
 		idx.Plugins = append(idx.Plugins, indexPlugin{
 			Name: p.Name,
 			Source: source{
 				Source: "local",
-				Path:   "./plugins/" + p.Name,
+				Path:   path,
 			},
 			Policy: policy{
 				Installation: "AVAILABLE",
@@ -519,24 +534,37 @@ func (c *Codex) GenerateMCPConfig(servers map[string]plugin.MCPServer) (map[stri
 	}, nil
 }
 
-func launchCodex(configPath string, extraArgs []string) error {
+func launchCodex(configPath, workDir string, extraArgs []string) error {
 	codexBin, err := exec.LookPath(codexCLI)
 	if err != nil {
 		return err
 	}
+	cmd := codexCommand(codexBin, configPath, workDir, extraArgs)
+	return runChildProcess(cmd)
+}
 
+// codexCommand is the Codex process for a launch: it starts in workDir when
+// one is given (a delegate session's parent folder), else in configPath, the
+// run directory. Either way the MCP servers' header values are passed in the
+// environment, read from configPath.
+func codexCommand(codexBin, configPath, workDir string, extraArgs []string) *exec.Cmd {
 	// Launch as child process so ynh stays alive for signal handling.
 	// Use cmd.Dir instead of --cd for CWD control.
 	// The hooks ynh wrote run only when Codex trusts them; `ynh run` adds the
 	// overrides (CodexHookTrustArgs) to extraArgs when the harness is accepted.
+	// A delegate session instead gets CodexInlineArgs, which trusts the hooks
+	// inline by hash, and never CodexHookTrustArgs.
 	cmd := exec.Command(codexBin, extraArgs...)
 	cmd.Dir = configPath
+	if workDir != "" {
+		cmd.Dir = workDir
+	}
 	// The values of the servers' headers are passed in the environment, never
 	// on the command line (CodexMCP).
 	if env := CodexMCP(configPath).Env; len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}
-	return runChildProcess(cmd)
+	return cmd
 }
 
 // Workspace folders: "--add-dir" is a global flag of the codex command
