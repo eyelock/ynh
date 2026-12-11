@@ -527,6 +527,14 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("copying harness source: %w", err)
 	}
 
+	// An installed harness is baked with the install source it was accepted
+	// from (ynh #1109): its record names that source, and the image's copy
+	// carries no installed.json of its own, so the gate would read it as
+	// installed from (none) and refuse a run the operator accepted.
+	if trustID != "" {
+		fromProv = installedProvenance(trustID, p)
+	}
+
 	if err := bakeFromProvenance(harnessDst, fromProv, bakedTrust); err != nil {
 		return err
 	}
@@ -694,13 +702,16 @@ func harnessSHA(p *harness.Harness, ia imageArgs) string {
 	return ""
 }
 
-// bakeFromProvenance keeps a remote --from source inside the image (ynh
-// #1040). The image's harness/ folder is a clone with no installed.json of its
+// bakeFromProvenance keeps a harness's install source inside the image. Two
+// callers: a remote --from source (ynh #1040) and an installed harness's own
+// record (ynh #1109). The image's harness/ folder has no installed.json of its
 // own, so without this the image's ynh reports the harness as (local) and its
 // baked trust record has no source or commit to name. prov is nil for a local
-// folder, which has no source worth keeping: its path means nothing inside an
-// image. The record is given the same source, ref and commit, which is what
-// the image's gate compares it against, so it still reads accepted.
+// --from folder, which has no source worth keeping: its path means nothing
+// inside an image. An installed folder harness is the exception: its host path
+// is baked as the source because the acceptance is keyed to it, and the image's
+// gate compares the record against it. The record is given the same source,
+// ref and commit, so it still reads accepted.
 func bakeFromProvenance(harnessDst string, prov *plugin.InstalledJSON, rec *trustRecord) error {
 	if prov == nil {
 		return nil
@@ -712,4 +723,42 @@ func bakeFromProvenance(harnessDst string, prov *plugin.InstalledJSON, rec *trus
 		rec.Source, rec.Ref, rec.SHA = prov.Source, prov.Ref, prov.SHA
 	}
 	return nil
+}
+
+// installedProvenance is the installed.json of an installed harness, for the
+// image to carry. It is the install record itself (pointer- or tree-form), so
+// the resolved include and delegate SHAs recorded at install survive; only when
+// no record can be loaded is it rebuilt from what the harness's load read,
+// which has no resolved SHAs. nil for a harness with no recorded install.
+func installedProvenance(id string, p *harness.Harness) *plugin.InstalledJSON {
+	if rec, err := harness.LoadInstalledRecord(id, p); err == nil && rec != nil {
+		return rec
+	}
+	pr := p.InstalledFrom
+	if pr == nil {
+		return nil
+	}
+	ins := &plugin.InstalledJSON{
+		SourceType:   pr.SourceType,
+		Source:       pr.Source,
+		Ref:          pr.Ref,
+		SHA:          pr.SHA,
+		Path:         pr.Path,
+		Namespace:    pr.Namespace,
+		RegistryName: pr.RegistryName,
+		InstalledAt:  pr.InstalledAt,
+		Format:       pr.Format,
+	}
+	if ff := pr.ForkedFrom; ff != nil {
+		ins.ForkedFrom = &plugin.ForkedFromJSON{
+			SourceType:   ff.SourceType,
+			Source:       ff.Source,
+			Ref:          ff.Ref,
+			SHA:          ff.SHA,
+			Path:         ff.Path,
+			RegistryName: ff.RegistryName,
+			Version:      ff.Version,
+		}
+	}
+	return ins
 }
