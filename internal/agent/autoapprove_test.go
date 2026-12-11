@@ -538,8 +538,9 @@ func TestRunLoop_AcceptedHarnessOpensAtItsLevel(t *testing.T) {
 			opts.AutoApprove = tt.flag
 			opts.WorktreeDir = t.TempDir()
 			opts.YNHBinary = filepath.Join(t.TempDir(), "no-such-ynh")
-			opts.TrustGate = func(*harness.Harness, string) error { return nil }
-			opts.Trusted = func(*harness.Harness, string) bool { return true }
+			opts.Admit = func(*harness.Harness, string, string) Admission {
+				return Admission{MCPApprove: true, AutoApprove: true}
+			}
 			_, err := RunLoop(opts)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || len(mb.startOpts) != 0 {
