@@ -222,7 +222,7 @@ where the build config copied each entry into `plugins/`.
   `~/.ynh/cache/`, like an install, is renamed on load so a remote that has
   not moved keeps working.
 
-- **0.19**: `ynd migrate` folds a root build config into the registry index.
+- **0.22**: `ynd migrate` folds a root build config into the registry index.
   `ynd marketplace build` reads a build config for this release only, with a
   warning; the release after refuses it ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)).
 
