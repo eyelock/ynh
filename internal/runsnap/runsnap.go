@@ -2,11 +2,13 @@
 // snapshots behind a stable link (ynh #765).
 //
 // A run assembles into a staging folder, hashes the tree, and seals it as
-// <run>/.snapshots/<name>/<hash>, reusing the snapshot already there when the
-// hash matches. <run>/<name> is then swapped, atomically, to a symlink to the
+// <run>/.snapshots/<name>/<hash>, reusing the snapshot already there when it still
+// hashes to the same value. <run>/<name> is then swapped, atomically, to a symlink to the
 // snapshot. A session that already holds a snapshot keeps reading it
-// unchanged however many later runs build or reuse others, because nothing
-// ever rewrites a sealed snapshot's path.
+// unchanged however many later runs build or reuse others, because a
+// snapshot a session holds is never rewritten: Seal replaces a written-into
+// snapshot at the same path only when no session holds it, and otherwise
+// seals a sibling beside it.
 //
 // Every function here that changes <run>/<name> or .snapshots/<name> must be
 // called under the caller's assembly lock (assembler.LockRunDir) for that
@@ -130,12 +132,20 @@ func HashTree(root string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// Seal hashes the staged tree, seals it as a snapshot (or discards it and
-// reuses the existing snapshot with the same hash), takes a shared lock on the
-// snapshot's lock file at lockPath(hash), and swaps <runRoot>/<name> to a link
-// to the snapshot. On error nothing is left locked and the staging folder is
-// removed.
-func Seal(runRoot, name, staging string, lockPath func(hash string) string) (*Snapshot, error) {
+// Stderr is where Seal reports a written-into snapshot it discarded.
+var Stderr io.Writer = os.Stderr
+
+// Seal hashes the staged tree and seals it as a snapshot, taking a shared lock
+// on the snapshot's lock file at lockPath(key) and swapping <runRoot>/<name>
+// to a link to the snapshot. key is the snapshot's folder name: the tree hash,
+// or <hash>.<n> for a sibling.
+//
+// A snapshot already at the hash is re-hashed before it is reused, because a
+// vendor may have written into it. Equal: reused. Different and held by a
+// session: left alone, and the next sibling <hash>.<n> is tried. Different and
+// unheld: replaced, or, when it cannot be removed, passed over like a held one. One line on Stderr says so for each snapshot discarded.
+// On error nothing is left locked and the staging folder is removed.
+func Seal(runRoot, name, staging string, lockPath func(key string) string) (*Snapshot, error) {
 	fail := func(err error) (*Snapshot, error) {
 		_ = os.RemoveAll(staging)
 		return nil, err
@@ -144,30 +154,68 @@ func Seal(runRoot, name, staging string, lockPath func(hash string) string) (*Sn
 	if err != nil {
 		return fail(err)
 	}
-	dest := filepath.Join(runRoot, SnapshotsDirName, name, hash)
+	base := filepath.Join(runRoot, SnapshotsDirName, name)
+	var key, dest string
 	reused := false
-	if fi, err := os.Lstat(dest); err == nil && fi.IsDir() {
-		reused = true
-		_ = os.RemoveAll(staging)
-	} else {
-		if err := os.Chmod(staging, 0o700); err != nil {
-			return fail(fmt.Errorf("sealing snapshot: %w", err))
+	for n := 0; ; n++ {
+		key = hash
+		if n > 0 {
+			key = fmt.Sprintf("%s.%d", hash, n)
 		}
-		if err := os.Rename(staging, dest); err != nil {
-			return fail(fmt.Errorf("sealing snapshot: %w", err))
+		dest = filepath.Join(base, key)
+		fi, err := os.Lstat(dest)
+		if err != nil || !fi.IsDir() {
+			if err := sealInto(staging, dest); err != nil {
+				return fail(err)
+			}
+			break
 		}
+		got, err := HashTree(dest)
+		if err == nil && got == hash {
+			reused = true
+			_ = os.RemoveAll(staging)
+			break
+		}
+		unlock, ok := tryLockExclusive(lockPath(key))
+		if !ok {
+			continue // a session holds the written-into snapshot
+		}
+		rmErr := os.RemoveAll(dest)
+		unlock()
+		if rmErr != nil {
+			// A vendor wrote something that cannot be removed (a read-only
+			// folder with files in it). Failing would fail every later run of
+			// the harness, so pass it over as a held one is; Prune retries.
+			_, _ = fmt.Fprintf(Stderr, "ynh: snapshot %s of %s had been written into and could not be removed (%v); using a new one\n", key, name, rmErr)
+			continue
+		}
+		_, _ = fmt.Fprintf(Stderr, "ynh: snapshot %s of %s had been written into; rebuilt it\n", key, name)
+		if err := sealInto(staging, dest); err != nil {
+			return fail(err)
+		}
+		break
 	}
-	release, err := LockShared(lockPath(hash))
+	release, err := LockShared(lockPath(key))
 	if err != nil {
 		return nil, err
 	}
 	link := filepath.Join(runRoot, name)
-	if err := swapLink(link, filepath.Join(SnapshotsDirName, name, hash)); err != nil {
+	if err := swapLink(link, filepath.Join(SnapshotsDirName, name, key)); err != nil {
 		release()
 		return nil, err
 	}
-	Prune(runRoot, name, hash, lockPath)
+	Prune(runRoot, name, key, lockPath)
 	return &Snapshot{Name: name, Hash: hash, Dir: dest, Link: link, Reused: reused, release: release}, nil
+}
+
+func sealInto(staging, dest string) error {
+	if err := os.Chmod(staging, 0o700); err != nil {
+		return fmt.Errorf("sealing snapshot: %w", err)
+	}
+	if err := os.Rename(staging, dest); err != nil {
+		return fmt.Errorf("sealing snapshot: %w", err)
+	}
+	return nil
 }
 
 // Prune deletes every snapshot of name except current that no session holds:
@@ -175,7 +223,7 @@ func Seal(runRoot, name, staging string, lockPath func(hash string) string) (*Sn
 // with it. A snapshot it cannot lock, or cannot remove, is left for the next
 // run. The caller must hold the assembly lock for name, which is what stops a
 // run from taking a shared lock between the check and the removal.
-func Prune(runRoot, name, current string, lockPath func(hash string) string) {
+func Prune(runRoot, name, current string, lockPath func(key string) string) {
 	base := filepath.Join(runRoot, SnapshotsDirName, name)
 	entries, err := os.ReadDir(base)
 	if err != nil {
