@@ -75,6 +75,10 @@ Nothing is written to your `~/.codex/config.toml`. The overrides are table-form,
 
 `ynh agent run --backend codex` follows the same rule, passing the hooks a different way. Its worker runs in the task's worktree, so Codex never reads the run directory's `.codex/hooks.json`; for an accepted harness ynh declares each hook inline (`-c hooks.<Event>=[...]`) with its hash trusted (`hooks.state`), on every turn including resumed ones, and trusts no project. A harness that is not accepted gets the same stderr line and no hooks. A package from `ynd export` is a plugin: Codex reads its hooks only after you trust them with `/hooks`.
 
+#### Codex logs `hook: SessionStart Failed` or `hook: Stop Failed`
+
+Codex runs every hook it finds, not only the harness's: the user's own `~/.codex/hooks.json` runs beside the harness's `.codex/hooks.json`, each reported on its own line. When a one-shot run logs `hook: SessionStart` twice, once `Failed` and once `Completed`, the failed one is almost always a global hook whose command no longer exists or exits non-zero, not the harness's hook ([ynh #1101](https://github.com/eyelock/ynh/issues/1101)). To tell which, run once with `CODEX_HOME` pointing at a copy of `~/.codex` without `hooks.json`: a harness whose hooks are accepted logs only `Completed`. Fix or remove the failing entry in `~/.codex/hooks.json`; ynh does not touch it.
+
 ### on_session_end semantics
 
 `on_session_end` is for cleanup and bookkeeping that is worth doing and safe to lose: flush a log, write a summary, remove a scratch file. Do not put anything on it that must happen.
