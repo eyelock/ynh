@@ -60,13 +60,23 @@ func baseYnhVersion(image string) string {
 // "dev-feat-x-abc1234-dirty") counts as newer than every release, so building
 // from a branch on a released base warns. A base version that is not a
 // release is unknown and stays silent.
+//
+// The exception is a dev builder against a base whose version carries a
+// suffix ("0.18.0-may-check", "0.18.0-rc.1"): such a base is a local or
+// pre-release build, often of the very code the builder is, and a dev build
+// has no release number to order it against. Warning there is a false alarm,
+// so it stays silent.
 func baseVersionWarning(base, builder string) (warn.Warning, bool) {
 	baseVer := baseYnhVersion(base)
 	b, ok := parseRelease(baseVer)
 	if !ok {
 		return warn.Warning{}, false
 	}
-	if y, ok := parseRelease(builder); ok && compareRelease(b, y) >= 0 {
+	y, builderIsRelease := parseRelease(builder)
+	if builderIsRelease && compareRelease(b, y) >= 0 {
+		return warn.Warning{}, false
+	}
+	if !builderIsRelease && b.pre != "" {
 		return warn.Warning{}, false
 	}
 	return warn.Warning{
