@@ -137,6 +137,8 @@ Both `ynh version --format json` and `ynd version --format json` emit:
 
 Downstream tooling (for example) reads `capabilities` and refuses to run against an older ynh than it requires.
 
+Capabilities `0.12.0` is trust digest scheme 4 ([#1007](https://github.com/eyelock/ynh/issues/1007)): the `digest` in `ynh trust`, `ynh trust show` and the trust record is the full SHA-256 (`sha256:` and 64 hexadecimal characters, where it was 16), and it now covers `env_passthrough`, `mcp_manual_approval` and `default_vendor`, so every accepted harness reads `changed` once. A consumer that compares digests as opaque strings needs no change; one that assumed 16 characters does.
+
 Capabilities `0.11.0` adds the error code `untrusted`, the refusal of the trust gate ([#950](https://github.com/eyelock/ynh/issues/950)): `ynh check --format json` writes it in the error envelope, and `ynh agent run --format json` carries it as `error_code` in its result, with exit code 1. `ynh run` and an `ynh agent run` of an installed harness refuse until `ynh trust accept <harness>`, so a consumer that branches on error codes must handle it. The error-code enum is closed, so adding a member bumps the version.
 
 The feature `trust-show-image` announces a new command shape, with no capabilities bump (a new schema is additive, as `trust-folder-includes` was): `ynh trust show --image <ref> --format json` prints the trust labels of an image on the host that would run it, with the image's own trust show block under `--full` ([trust-show-image.schema.json](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/trust-show-image.schema.json); [#1025](https://github.com/eyelock/ynh/issues/1025)). It is not enveloped, like `ynh trust show <folder>`.

@@ -63,8 +63,8 @@ The job then starts with no trust records, and accepts only what it pins itself.
      Location: <YNH_HOME>/harnesses/<reviewer id>
      Launcher: <YNH_HOME>/bin/reviewer
      Vendor:   claude
-   Accepted <reviewer id> (install --trust, with <id>): 1 command(s), sha256:abab6f64cd7a3573, opens at edits when run unattended
-   Accepted <id> (install --trust): 0 command(s), sha256:855db543ebead33f, opens at all when run unattended
+   Accepted <reviewer id> (install --trust, with <id>): 1 command(s), sha256:<64 hex>, opens at edits when run unattended
+   Accepted <id> (install --trust): 0 command(s), sha256:<64 hex>, opens at all when run unattended
    ```
 
    Here team's entry narrows reviewer to `edits`. `<id>` is the harness's id, which `ynh ls` also
@@ -128,7 +128,7 @@ Installed harness "reviewer"
   Location: <YNH_HOME>/harnesses/<reviewer id>
   Launcher: <YNH_HOME>/bin/reviewer
   Vendor:   claude
-Accepted <reviewer id> (run --trust, with local/team): 1 command(s), sha256:abab6f64cd7a3573, opens at edits when run unattended
+Accepted <reviewer id> (run --trust, with local/team): 1 command(s), sha256:<64 hex>, opens at edits when run unattended
 ynh: team runs from a folder, so its own commands are not trust-checked; the commands its remote includes bring are.
 auto-approve: all (default)
 Opened 1 A2A delegate endpoint(s): reviewer
@@ -156,7 +156,7 @@ ynh check local/<name>
 ```
 
 ```
-Accepted local/reviewer (install --trust): 2 command(s), sha256:b6a68a3387879e68
+Accepted local/reviewer (install --trust): 2 command(s), sha256:<64 hex>
 ...
   ✓  lint  pass  30ms
 

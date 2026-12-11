@@ -55,8 +55,8 @@ Whatever the delegate's transport, accept the **parent**. Its acceptance covers 
      Location: <YNH_HOME>/harnesses/local--reviewer
      Launcher: <YNH_HOME>/bin/reviewer
      Vendor:   claude
-   Accepted local/reviewer (accept, with local/team): 1 command(s), sha256:abab6f64cd7a3573, opens at all when run unattended
-   Accepted local/team (accept): 0 command(s), sha256:9ec767637d0d49d6, opens at all when run unattended
+   Accepted local/reviewer (accept, with local/team): 1 command(s), sha256:<64 hex>, opens at all when run unattended
+   Accepted local/team (accept): 0 command(s), sha256:<64 hex>, opens at all when run unattended
      opens at all when run unattended (default)
    ```
 
