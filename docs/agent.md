@@ -641,6 +641,11 @@ a worker started gets one too, with `exit_code` 1 (or 21 for a resume) and the
 refusal as its `reason`. The result's `exit_code` is always the code the
 process exits with.
 
+The result also carries `warnings`: one `{message, fix}` for each warning the run
+printed on stderr, in order, with `fix` an empty string when nothing clears it,
+and `[]` when there were none. It is a list, unlike the integer `warnings` count
+in `ynh doctor`'s summary.
+
 The one exception is a command line that cannot be parsed at all: an unknown
 flag, a flag missing its value, a value of the wrong type, `--task` with
 `--focus`, or neither of them. That is rejected before a run exists, so it

@@ -289,6 +289,13 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	telemetryOpts := telemetryOptions
 	telemetryOpts.Labels = runLabels
 
+	// With --format json the result repeats every warning the run printed, so
+	// a consumer reading stdout does not have to scrape stderr for them.
+	// Recording starts before telemetry, whose notices are warnings too.
+	if resultFormat == "json" {
+		defer warn.Record()()
+	}
+
 	// Telemetry starts only once the arguments are good: an argument error is
 	// not a run. With no destination this is a no-op and changes nothing.
 	tel := telemetry.Setup(config.Version, telemetryOpts, stderr)
@@ -338,11 +345,6 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 		return codexHooksTrusted(h, adm, backend, configDir, stderr)
 	}
 
-	// With --format json the result repeats every warning the run printed, so
-	// a consumer reading stdout does not have to scrape stderr for them.
-	if resultFormat == "json" {
-		defer warn.Record()()
-	}
 	result, err := agent.RunLoop(opts)
 	if resultFormat == "json" {
 		result.Warnings = warn.Recorded()
