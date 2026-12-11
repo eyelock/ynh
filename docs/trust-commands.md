@@ -16,6 +16,7 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 |---|---|
 | `ynh trust`, `ynh trust ls` | One line per installed harness: `HARNESS`, `STATE`, `VIA`, `COMMANDS`, `SOURCE` |
 | `ynh trust show <id>` | Everything the harness runs, the scripts behind it, the [permission level](permission-levels.md) it opens at when run unattended, each `a2a` delegate with its own state and level, its digest, and, when accepted, the accepted digest, date and route |
+| `ynh trust show <folder>` | The commands the folder's remote includes bring, as a run of that folder would execute them, or that it has none |
 | `ynh trust accept <id>` | Records the harness's current digest as accepted, and accepts each of its `a2a` delegates under the delegate's own id, at the commit it is installed at, installing one that is not installed. A remote include that brings commands, or a native delegate entry from another repository, with no full 40-character SHA ref is accepted at the commit it is at now, which is recorded (`floating` in the record) and printed; nothing is refused for floating |
 | `ynh trust accept <folder>` | Records the remote includes of a folder, for runs of that folder |
 
@@ -23,7 +24,7 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 |---|---|---|
 | `--format` | `text`, `json` | `text` |
 
-`ynh trust show` takes an installed id only, not a folder.
+`ynh trust show` takes an installed id or a folder. For a folder it shows the commands its remote includes bring, or says it has none.
 
 ### Output
 
