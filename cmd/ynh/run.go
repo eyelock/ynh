@@ -42,8 +42,10 @@ func cmdRun(args []string) (runErr error) {
 	ra := parseRunArgs(args)
 
 	// Every warning the setup raises waits, and prints together, numbered, as
-	// the last thing before the vendor starts (warn.Flush below). The release
-	// prints any still held when the run ends early.
+	// the last thing before the vendor starts: the child-start hook below
+	// releases them, so the warnings a vendor adapter raises in its own launch
+	// call are in the batch too. The release also prints any still held when
+	// the run ends early or the launch fails before a child starts.
 	releaseWarnings := warn.Hold()
 	defer releaseWarnings()
 
@@ -944,6 +946,7 @@ func cmdRun(args []string) (runErr error) {
 		// snap.Release holds the shared lock on the snapshot until the child
 		// has exited.
 		removeHook := vendor.OnChildStart(func() {
+			releaseWarnings()
 			unlockRun()
 			launchRec.markStarted()
 		})
@@ -954,7 +957,6 @@ func cmdRun(args []string) (runErr error) {
 			removeStream := vendor.OnChildStdout(claudeStreamFilter(streamMode, streamLevel, os.Stdout))
 			defer removeStream()
 		}
-		releaseWarnings()
 		launchErr := launchSessionFn(adapter, runDir, runDirName, ra, prompt, explicitPrompt, vendorArgs, os.Stderr)
 		return stoppedByOpenedModeCheck(stopFile, launchErr)
 	}
