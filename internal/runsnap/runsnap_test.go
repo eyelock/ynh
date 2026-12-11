@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -128,7 +129,7 @@ func TestSwapIsAtomicUnderReaders(t *testing.T) {
 				// here has a distinct hash, so the same target afterwards means
 				// no swap happened in between.
 				before, beforeErr := os.Readlink(filepath.Join(root, "h"))
-				if _, err := os.ReadFile(filepath.Join(root, "h", "f")); err != nil {
+				if _, err := readThroughLink(filepath.Join(root, "h", "f")); err != nil {
 					obs := missingPathObservations(root, before, beforeErr, err)
 					t.Errorf("reader saw a missing path: %v\n%s", err, missingPathDiagnostics(root, obs))
 					return
@@ -144,6 +145,29 @@ func TestSwapIsAtomicUnderReaders(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+// readThroughLink reads path, which resolves through the swapped link h. On
+// Linux a lookup that races the rename over h can return ENOENT although the
+// old and the new snapshot both exist (reproduced in a Linux container under
+// load on kernel 6.10, and seen in CI on 7.0: the failed read's own
+// diagnostics show both targets present and an immediate re-read clean). The
+// swap is still atomic for a reader that resolves again, so one miss is
+// retried; only a path that stays missing across the retries is a real
+// failure, as when a snapshot or link is really gone.
+func readThroughLink(path string) ([]byte, error) {
+	var err error
+	for range 5 {
+		var b []byte
+		if b, err = os.ReadFile(path); err == nil {
+			return b, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		runtime.Gosched()
+	}
+	return nil, err
 }
 
 // missingPathObservations is what a reader that saw h/f missing can learn at

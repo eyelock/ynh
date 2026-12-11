@@ -263,7 +263,7 @@ func TestCmdImage_InstalledHarnessBakesItsInstallSource(t *testing.T) {
 			if st.Source != wantSource || st.SHA != wantSHA {
 				t.Errorf("in the image: source %q at %q, want %q at %q", st.Source, st.SHA, wantSource, wantSHA)
 			}
-			if err := trustGate("local/hooked", inImage, io.Discard); err != nil {
+			if err := decideTrustIn(store, "local/hooked", inImage, purposeRun, io.Discard).Refusal; err != nil {
 				t.Errorf("the gate refused the image's own harness: %v", err)
 			}
 			if kind == "git" {
