@@ -94,6 +94,14 @@ jobs:
               - '.goreleaser.yml'
               - 'Dockerfile'
               - '.github/workflows/release.yml'
+              # The files that put flags on Claude Code's command line: the
+              # image's Claude must list every one (the "Image's Claude Code"
+              # step below), so a PR that adds a flag here runs it.
+              - 'cmd/ynh/claude_stream.go'
+              - 'internal/vendor/claude.go'
+              - 'internal/agent/claude.go'
+              - 'internal/permission/vendor.go'
+              - 'internal/permission/project.go'
             artifacts:
               - 'skills/**'
               - 'agents/**'
@@ -138,7 +146,7 @@ jobs:
       # against the release's checksums, which are first verified against their
       # sigstore bundle; move YNR_VERSION in the Dockerfile when the relay's
       # contract changes.
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532  # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Install ynr for the relay test
         run: |
           # The Dockerfile is the one place the version is pinned.
@@ -329,6 +337,30 @@ jobs:
       - name: Build the container image
         run: docker buildx build --load --tag ynh:ci-check .
 
+      # A pin too old for ynh's flags (2.1.76 rejected --include-hook-events,
+      # ynh #1107) starts no one-shot or delegate session in the image, and
+      # nothing else runs the image's Claude. Every `--flag` string literal in
+      # the three files that build Claude Code's command line (the stream
+      # flags, the interactive and one-shot launch, the agent worker) must
+      # appear in the image's `claude --help`; so must the permission flags in
+      # internal/permission/vendor.go and project.go, which also hold other
+      # vendors' flags, so only their lines naming --permission-mode or
+      # --disallowedTools are read (a new Claude flag there needs its pattern
+      # added). A flag built any other way (a computed string, or a mode set in
+      # --settings) is not read here. The paths filter's packaging entry lists
+      # the same five files.
+      - name: Image's Claude Code lists every flag the Go launch files name
+        run: |
+          flags="$({ cat cmd/ynh/claude_stream.go internal/vendor/claude.go internal/agent/claude.go; grep -hE 'permission-mode|disallowedTools' internal/permission/vendor.go internal/permission/project.go; } | grep -oE '"--[A-Za-z][A-Za-z-]*' | tr -d '"' | sort -u)"
+          [ -n "$flags" ] || { echo "no flags found in the Claude launch files"; exit 1; }
+          help="$(docker run --rm --entrypoint claude ynh:ci-check --help)"
+          echo "claude $(docker run --rm --entrypoint claude ynh:ci-check --version)"
+          rc=0
+          for f in $flags; do
+            echo "$help" | grep -q -- "$f" || { echo "::error::image's claude does not list $f: raise CLAUDE_CODE_VERSION in the Dockerfile"; rc=1; }
+          done
+          exit $rc
+
   registry:
     # ynh's telemetry registry is an OpenTelemetry Weaver registry (ynr
     # ADR-007): Weaver checks it, against the semantic conventions it pins.
@@ -377,7 +409,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7
         with:
           go-version-file: go.mod
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532  # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Install ynr and its stub vendor, checked against the release checksums
         env:
           GH_TOKEN: ${{ github.token }}
