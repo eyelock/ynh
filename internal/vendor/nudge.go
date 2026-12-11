@@ -24,8 +24,10 @@ const (
 	NudgeOutputQuiet = 2 * time.Second
 	// NudgeHumanQuiet is how long the person must have typed nothing.
 	NudgeHumanQuiet = 3 * time.Second
-	// NudgeEnterDelay is the gap between the nudge's text and its Enter.
-	NudgeEnterDelay = 150 * time.Millisecond
+	// NudgeEnterDelay is the gap between the nudge's text and its Enter. Codex
+	// (0.166 and 0.177.1) takes an Enter within about 150 ms of a long line as
+	// part of a paste and leaves the line unsent; 200 ms and over submits it.
+	NudgeEnterDelay = 400 * time.Millisecond
 	// nudgePoll is how often the wrapper asks whether a nudge is due.
 	nudgePoll = 200 * time.Millisecond
 )

@@ -57,9 +57,13 @@ func TestRunChildPTYTypesTheNudge(t *testing.T) {
 		}
 	}()
 
+	// Through runChildProcess, as `ynh run` launches a vendor: it points the
+	// child's stdin and stderr at ynh's own terminal first, which a direct call
+	// to runChildPTY with a fresh command would not.
+	defer OnChildNudge(*src)()
 	cmd := exec.Command("sh", "-c", `read x; echo "got:[$x]"`)
 	errCh := make(chan error, 1)
-	go func() { errCh <- runChildPTY(cmd, src) }()
+	go func() { errCh <- runChildProcess(cmd) }()
 	select {
 	case err := <-errCh:
 		if err != nil {

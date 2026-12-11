@@ -177,7 +177,7 @@ What makes a nudge safe, from spike [ynh #908](https://github.com/eyelock/ynh/is
 
 - **The vendor says it is idle.** ynh's `on_stop` hook marks the session idle and `before_prompt` marks it busy again. Output silence alone is not enough: a nudge typed into a trust, update or permission dialog would answer the dialog.
 - **A person is never glued onto.** Nothing is typed while the person has unsent text, has typed in the last 3 seconds, or the vendor's output has moved in the last 2 seconds. Terminal replies on stdin are not counted as typing.
-- **One line, sent apart.** The text goes first and Enter 150 ms later.
+- **One line, sent apart.** The text goes first and Enter 400 ms later.
 - **Once per task.** A task already announced to the model is not typed again.
 
 ### When it goes wrong

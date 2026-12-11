@@ -32,6 +32,11 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 		attrs = &syscall.SysProcAttr{}
 	}
 	attrs.Setsid, attrs.Setctty = true, true
+	// The vendor's three streams are the pty's slave: the pty package fills
+	// only the ones that are nil, and runChildProcess has already pointed
+	// stdin and stderr at ynh's own terminal, where Setctty (which takes the
+	// controlling terminal from stdin) fails with EPERM.
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
 
 	size, serr := pty.GetsizeFull(os.Stdout)
 	if serr != nil {
