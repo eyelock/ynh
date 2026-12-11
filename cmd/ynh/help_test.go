@@ -319,7 +319,7 @@ func TestVendorHelpListsEveryVendor(t *testing.T) {
 }
 
 // TestImageHelpListsEveryFlag keeps `ynh image --help` level with
-// parseImageArgs: every flag its switch accepts must appear in the help.
+// parseImageArgs: every flag its switch accepts must have a help line of its own.
 func TestImageHelpListsEveryFlag(t *testing.T) {
 	_, thisFile, _, ok := runtime.Caller(0)
 	if !ok {
@@ -344,8 +344,12 @@ func TestImageHelpListsEveryFlag(t *testing.T) {
 	}
 	help := commandHelp["image"]
 	for _, m := range flags {
-		if !strings.Contains(help, m[1]) {
-			t.Errorf("ynh image --help does not list %s", m[1])
+		// The flag must open a help line of its own. Matching it anywhere in
+		// the text is not enough: --trust's description names --from and --ref,
+		// so deleting either flag's own line would still pass.
+		own := regexp.MustCompile(`(?m)^\s+` + regexp.QuoteMeta(m[1]) + `(\s|$)`)
+		if !own.MatchString(help) {
+			t.Errorf("ynh image --help has no line of its own for %s", m[1])
 		}
 	}
 }
