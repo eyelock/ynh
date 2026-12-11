@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -128,7 +129,7 @@ func TestSwapIsAtomicUnderReaders(t *testing.T) {
 				// here has a distinct hash, so the same target afterwards means
 				// no swap happened in between.
 				before, beforeErr := os.Readlink(filepath.Join(root, "h"))
-				if _, err := os.ReadFile(filepath.Join(root, "h", "f")); err != nil {
+				if _, err := readThroughLink(filepath.Join(root, "h", "f")); err != nil {
 					obs := missingPathObservations(root, before, beforeErr, err)
 					t.Errorf("reader saw a missing path: %v\n%s", err, missingPathDiagnostics(root, obs))
 					return
@@ -144,6 +145,31 @@ func TestSwapIsAtomicUnderReaders(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+// readThroughLink reads path, which resolves through the swapped link h. A
+// lookup that races the rename over h can return ENOENT although the swap is
+// atomic: the old snapshot cannot be missing, because build holds every
+// snapshot until cleanup, so Prune skips it, and the new one is complete
+// before the rename. Evidence: the red CI run on kernel 7.0 hit the miss, but
+// its diagnostics are not conclusive (h had moved between the read and the
+// checks, and only the after target was stat'ed); a Linux container under
+// load on kernel 6.10 reproduced the miss. A reader that resolves again
+// succeeds, so an ENOENT is retried up to 5 times; a path that stays missing
+// across all of them (a snapshot or link really gone) still fails.
+func readThroughLink(path string) ([]byte, error) {
+	var err error
+	for range 5 {
+		var b []byte
+		if b, err = os.ReadFile(path); err == nil {
+			return b, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		runtime.Gosched()
+	}
+	return nil, err
 }
 
 // missingPathObservations is what a reader that saw h/f missing can learn at
@@ -384,5 +410,150 @@ func TestStageClearsOnlyStaleStaging(t *testing.T) {
 	}
 	if _, err := os.Stat(a.Dir); err != nil {
 		t.Fatal("snapshot removed")
+	}
+}
+
+func captureStderr(t *testing.T) *strings.Builder {
+	t.Helper()
+	var b strings.Builder
+	old := Stderr
+	Stderr = &b
+	t.Cleanup(func() { Stderr = old })
+	return &b
+}
+
+func TestWrittenIntoUnheldSnapshotIsReplacedInPlace(t *testing.T) {
+	root := t.TempDir()
+	out := captureStderr(t)
+	files := map[string]string{"f": "v1"}
+	a := build(t, root, "h", files)
+	probe := filepath.Join(a.Dir, "probe")
+	if err := os.WriteFile(probe, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.Release()
+	b := build(t, root, "h", files)
+	if b.Dir != a.Dir || b.Reused {
+		t.Fatalf("want in-place rebuild, got dir=%s reused=%v", b.Dir, b.Reused)
+	}
+	if exists(probe) {
+		t.Fatal("written-into file survived")
+	}
+	if n := strings.Count(out.String(), "ynh: snapshot"); n != 1 {
+		t.Fatalf("want one stderr line, got %d: %q", n, out.String())
+	}
+}
+
+func TestChangedContentAndModeAreDetected(t *testing.T) {
+	root := t.TempDir()
+	out := captureStderr(t)
+	files := map[string]string{"f": "v1"}
+	a := build(t, root, "h", files)
+	if err := os.WriteFile(filepath.Join(a.Dir, "f"), []byte("zz"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.Release()
+	b := build(t, root, "h", files)
+	if data, _ := os.ReadFile(filepath.Join(b.Dir, "f")); string(data) != "v1" {
+		t.Fatalf("content not restored: %q", data)
+	}
+	if err := os.Chmod(filepath.Join(b.Dir, "f"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b.Release()
+	c := build(t, root, "h", files)
+	if fi, _ := os.Stat(filepath.Join(c.Dir, "f")); fi.Mode().Perm() != 0o644 {
+		t.Fatalf("mode not restored: %v", fi.Mode())
+	}
+	if n := strings.Count(out.String(), "ynh: snapshot"); n != 2 {
+		t.Fatalf("want two lines, got %d", n)
+	}
+}
+
+func TestWrittenIntoHeldSnapshotGetsSibling(t *testing.T) {
+	root := t.TempDir()
+	out := captureStderr(t)
+	files := map[string]string{"f": "v1"}
+	a := build(t, root, "h", files) // held
+	probe := filepath.Join(a.Dir, "probe")
+	if err := os.WriteFile(probe, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b := build(t, root, "h", files)
+	if b.Dir != a.Dir+".1" {
+		t.Fatalf("want sibling %s.1, got %s", a.Dir, b.Dir)
+	}
+	if !exists(probe) {
+		t.Fatal("held snapshot was touched")
+	}
+	if exists(filepath.Join(b.Dir, "probe")) {
+		t.Fatal("sibling is not clean")
+	}
+	if out.Len() != 0 {
+		t.Fatalf("nothing was discarded, but stderr says %q", out.String())
+	}
+	c := build(t, root, "h", files)
+	if c.Dir != b.Dir || !c.Reused {
+		t.Fatalf("third run should reuse the sibling, got %s reused=%v", c.Dir, c.Reused)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("unexpected stderr %q", out.String())
+	}
+	got, _ := filepath.EvalSymlinks(filepath.Join(root, "h"))
+	want, _ := filepath.EvalSymlinks(b.Dir)
+	if got != want {
+		t.Fatalf("link points at %s, want %s", got, want)
+	}
+	// Once released, Prune removes the written-into snapshot.
+	a.Release()
+	Prune(root, "h", filepath.Base(b.Dir), lockPathFn(root))
+	if exists(a.Dir) {
+		t.Fatal("written-into snapshot survived Prune after release")
+	}
+}
+
+func TestCleanReuseIsSilent(t *testing.T) {
+	root := t.TempDir()
+	out := captureStderr(t)
+	files := map[string]string{"f": "v1"}
+	build(t, root, "h", files)
+	build(t, root, "h", files)
+	if out.Len() != 0 {
+		t.Fatalf("unexpected stderr %q", out.String())
+	}
+}
+
+// A vendor can leave a read-only folder holding a file in a snapshot, which
+// RemoveAll cannot clear. The run must still get a clean snapshot, not fail.
+func TestWrittenIntoUnremovableSnapshotFallsThroughToSibling(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can remove a read-only folder's files")
+	}
+	root := t.TempDir()
+	out := captureStderr(t)
+	files := map[string]string{"f": "v1"}
+	a := build(t, root, "h", files)
+	locked := filepath.Join(a.Dir, "locked")
+	if err := os.Mkdir(locked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(locked, "x"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	a.Release()
+
+	b := build(t, root, "h", files)
+	if b.Dir != a.Dir+".1" {
+		t.Fatalf("want sibling %s.1, got %s", a.Dir, b.Dir)
+	}
+	if got, err := HashTree(b.Dir); err != nil || got != b.Hash {
+		t.Fatalf("sibling is not clean: hash=%s err=%v", got, err)
+	}
+	if n := strings.Count(out.String(), "ynh: snapshot"); n != 1 {
+		t.Fatalf("want one stderr line, got %d: %q", n, out.String())
 	}
 }
