@@ -34,8 +34,9 @@ func isolateRun(t *testing.T) {
 	t.Setenv("YNH_PROFILE", "")
 	t.Setenv("YNH_VENDOR", "")
 	t.Setenv("YNH_HARNESS_FILE", "")
-	// A test run inside a ynh Claude session inherits its stop file; a mismatch
-	// test would write to it and make the live session report failed (ynw-nfctw).
+	// The loop above clears an inherited stop file. This registers a restore for
+	// the variable even when none was set, so the os.Setenv cmdRun makes for its
+	// own stop file does not leak into later tests (ynw-nfctw).
 	t.Setenv(permission.StopEnv, "")
 }
 
