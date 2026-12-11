@@ -135,13 +135,14 @@ func cmdMigrate(args []string) error {
 			return fmt.Errorf("folding %s: %w", fold.config, err)
 		}
 		fmt.Printf("Folded %s into the registry index (%d added, %d already listed)\n", fold.config, len(fold.result.Added), len(fold.result.Already))
-		migrated++
 	}
 
-	if migrated == 0 {
-		fmt.Println("Nothing to migrate.")
-	} else {
+	// The fold is not a directory: it is reported above, and not counted here.
+	switch {
+	case migrated > 0:
 		fmt.Printf("Migrated %d director(ies).\n", migrated)
+	case fold == nil:
+		fmt.Println("Nothing to migrate.")
 	}
 	return nil
 }
@@ -197,7 +198,8 @@ symlink or holds one, is listed as left alone and nothing in it is moved.
 A marketplace.json build config at the root (one that lists "harnesses"
 with typed entries) is folded into the registry index, which is created if
 there is none, and removed. A name listed in both with a different source
-refuses and changes nothing. The build config is read by ynd marketplace
+refuses and changes nothing, and so does a harness outside the index's
+metadata.harnessRoot. The build config is read by ynd marketplace
 build for one release only.
 
 Usage:

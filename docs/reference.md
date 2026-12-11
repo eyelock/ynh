@@ -151,7 +151,7 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 | `ynd diff <source>` | `-v`, `--harness`, `--profile`, `--focus` |
 | `ynd export <source>` | `-v`, `-o`, `--harness`, `--profile`, `--focus`, `--path`, `--merged`, `--clean` |
 | `ynd marketplace build` | `-v`, `-o`, `--clean` |
-| `ynd migrate <path>` | `-n`/`--dry-run`, `-y`/`--yes`. Moves a harness to the current manifest layout in place |
+| `ynd migrate <path>` | `-n`/`--dry-run`, `-y`/`--yes`. Moves a harness to the current manifest layout in place, and folds a root build config into the registry index (refuses a name conflict, or a harness outside `metadata.harnessRoot`, changing nothing) |
 | `ynd validate-output` | `--schema <name\|path>`, JSON on stdin. Validates a response against a CLI schema |
 | `ynd version` | `--format <text\|json>` |
 | `ynd help` | Also `ynd <command> --help` |

@@ -526,13 +526,20 @@ still uses them, names this command as the fix, and leaves the tree
 untouched. Installs ynh copied under `~/.ynh/harnesses/` are its own and are
 converted on load.
 
+**Folding a build config.** `ynd migrate` also folds a root build config (a `./marketplace.json` that lists `harnesses` with typed entries, [ynh #395](https://github.com/eyelock/ynh/issues/395)) into the registry index, `.agents/harness/marketplace.json`, then removes the build config. The target itself is where it looks, not the tree beneath it. The index is created when there is none; when the root holds a legacy `registry.json` and no index, that is converted first and the build config folds into the result, so no legacy entry is lost. A `harness` entry goes in `harnesses` and a `plugin` entry in `plugins`; an entry's name is read from its manifest (for a remote source, taken from its path or repository), and its `description` and `version` become the entry's own fields. An entry already listed with the same source is left as it is. Everything is checked before anything is changed, and two cases refuse, leaving every file as it was and exiting non-zero:
+
+- **A conflicting name.** A name already in the index (or in the converted `registry.json`) with a different source, or listed in the other list, refuses.
+- **A harness outside `metadata.harnessRoot`.** When the index sets `metadata.harnessRoot`, a `harness` entry whose local path is not under it refuses, because the index would read that path relative to `harnessRoot` and so point at something else. Move the harness under `harnessRoot`, or list it by hand.
+
+The build config is read by `ynd marketplace build` for this release only. See [docs/migration.md](migration.md#for-marketplace-builders-the-build-config-folds-into-the-registry-index).
+
 | Flag | Description |
 |------|-------------|
-| `-n, --dry-run` | List what would be migrated and change nothing. |
+| `-n, --dry-run` | List what would be migrated and folded, and change nothing. |
 | `-y, --yes` | Skip the confirmation. Also honoured via `YNH_YES` or `CI`. |
 | `-h, --help` | Show help |
 
-This command deletes `.harness.json`, so it lists what it will touch and asks
+This command deletes `.harness.json` and the build config, so it lists what it will touch and asks
 first. The prompt refuses on EOF, so a piped or scripted run without `-y`
 declines and exits non-zero rather than migrating unattended. See
 [Exit codes](#exit-codes).

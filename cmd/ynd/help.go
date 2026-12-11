@@ -228,7 +228,9 @@ either: every other command refuses a tree that still uses them.
 Folds a marketplace.json build config at the root (typed entries, listing
 "harnesses") into the registry index, creating the index when there is none,
 and removes the build config. A name listed in both with a different source
-refuses, and nothing is changed.
+refuses, and so does a harness outside the index's metadata.harnessRoot; either
+way nothing is changed. A legacy registry.json at the same root is converted
+first and keeps its entries.
 
 Safe to run more than once: it does nothing once the new layout exists.
 
