@@ -117,7 +117,7 @@ func TestNudgeSource(t *testing.T) {
 	t.Run("nothing due when not idle", func(t *testing.T) {
 		idleHome(t)
 		queueTask(t, run, "dlg-1")
-		if got := nudgeSource(run, "s1").Pending(); got != "" {
+		if got := nudgeSource(run, "s1", "", "").Pending(); got != "" {
 			t.Errorf("due while busy: %q", got)
 		}
 	})
@@ -125,14 +125,14 @@ func TestNudgeSource(t *testing.T) {
 		idleHome(t)
 		queueTask(t, run, "dlg-1")
 		presence.SetIdle("s1", true)
-		if got := nudgeSource(run, "s1").Pending(); !strings.Contains(got, "1 task waiting") {
+		if got := nudgeSource(run, "s1", "", "").Pending(); !strings.Contains(got, "1 task waiting") {
 			t.Errorf("not due: %q", got)
 		}
 	})
 	t.Run("nothing due with no task", func(t *testing.T) {
 		idleHome(t)
 		presence.SetIdle("s1", true)
-		if got := nudgeSource(run, "s1").Pending(); got != "" {
+		if got := nudgeSource(run, "s1", "", "").Pending(); got != "" {
 			t.Errorf("due with an empty inbox: %q", got)
 		}
 	})
@@ -141,11 +141,11 @@ func TestNudgeSource(t *testing.T) {
 		queueTask(t, run, "dlg-1")
 		presence.SetIdle("s1", true)
 		writeAnnounced("s1", map[string]bool{}, []string{"dlg-1"})
-		if got := nudgeSource(run, "s1").Pending(); got != "" {
+		if got := nudgeSource(run, "s1", "", "").Pending(); got != "" {
 			t.Errorf("announced task due again: %q", got)
 		}
 		queueTask(t, run, "dlg-2")
-		if got := nudgeSource(run, "s1").Pending(); !strings.Contains(got, "1 task waiting") {
+		if got := nudgeSource(run, "s1", "", "").Pending(); !strings.Contains(got, "1 task waiting") {
 			t.Errorf("new task not due: %q", got)
 		}
 	})
@@ -154,7 +154,7 @@ func TestNudgeSource(t *testing.T) {
 		queueTask(t, run, "dlg-1")
 		queueTask(t, run, "dlg-2")
 		presence.SetIdle("s1", true)
-		src := nudgeSource(run, "s1")
+		src := nudgeSource(run, "s1", "", "")
 		src.Sent(src.Pending())
 		if presence.IsIdle("s1") {
 			t.Error("idle after typing")
@@ -170,12 +170,71 @@ func TestNudgeSource(t *testing.T) {
 	})
 }
 
+// The nudge is held while any delegate of the session has a question
+// outstanding: the idle marker is still set then, and a typed line could land
+// in the client's elicitation dialog or answer it.
+func TestNudgeSource_HeldWhileDelegateQuestionOutstanding(t *testing.T) {
+	const run, parent, folder = "local--none", "local/ynw", "/work/folder"
+	ask := func(t *testing.T, status delegation.Status, q delegation.Question) {
+		t.Helper()
+		path := delegation.RecordPath(parent, folder, "q-1")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rec := &delegation.Record{Handle: "q-1", Parent: parent, Delegate: "local/dlg", Folder: folder,
+			Status: status, Questions: []delegation.Question{q}, CreatedAt: time.Now()}
+		data, _ := json.Marshal(rec)
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	due := func(t *testing.T) string {
+		t.Helper()
+		return nudgeSource(run, "s1", parent, folder).Pending()
+	}
+	setup := func(t *testing.T) {
+		idleHome(t)
+		queueTask(t, run, "dlg-1")
+		presence.SetIdle("s1", true)
+	}
+	t.Run("held while a question is open", func(t *testing.T) {
+		setup(t)
+		ask(t, delegation.StatusRunning, delegation.Question{ID: "1", Text: "which?", AskedAt: time.Now()})
+		if got := due(t); got != "" {
+			t.Errorf("nudge due with a question outstanding: %q", got)
+		}
+	})
+	t.Run("due once the question is answered", func(t *testing.T) {
+		setup(t)
+		a, at := "yes", time.Now()
+		ask(t, delegation.StatusRunning, delegation.Question{ID: "1", Text: "which?", AskedAt: at, Answer: &a, AnsweredAt: &at})
+		if got := due(t); !strings.Contains(got, "1 task waiting") {
+			t.Errorf("not due after the answer: %q", got)
+		}
+	})
+	t.Run("due once the question lapsed", func(t *testing.T) {
+		setup(t)
+		at := time.Now()
+		ask(t, delegation.StatusRunning, delegation.Question{ID: "1", Text: "which?", AskedAt: at, LapsedAt: &at})
+		if got := due(t); !strings.Contains(got, "1 task waiting") {
+			t.Errorf("not due after the lapse: %q", got)
+		}
+	})
+	t.Run("a finished delegation's open question does not hold it", func(t *testing.T) {
+		setup(t)
+		ask(t, delegation.StatusFailed, delegation.Question{ID: "1", Text: "which?", AskedAt: time.Now()})
+		if got := due(t); !strings.Contains(got, "1 task waiting") {
+			t.Errorf("held by a finished delegation: %q", got)
+		}
+	})
+}
+
 // With idle_nudge off nothing is registered, so runChildProcess keeps the
 // inherit path (a registered source would put the child in a pty).
 func TestStartNudge_OffRegistersNothing(t *testing.T) {
 	idleHome(t)
 	var w strings.Builder
-	remove := startNudge(&w, false, true, "", "local--none", "s1")
+	remove := startNudge(&w, false, true, "", "local--none", "s1", "", "")
 	defer remove()
 	if w.String() != "" {
 		t.Errorf("said %q", w.String())
@@ -191,7 +250,7 @@ func TestStartNudge_OnRegistersASource(t *testing.T) {
 		t.Skip("typing a nudge is not supported on this platform")
 	}
 	var w strings.Builder
-	remove := startNudge(&w, true, true, "", "local--none", "s1")
+	remove := startNudge(&w, true, true, "", "local--none", "s1", "", "")
 	if !vendor.NudgeRegistered() {
 		t.Error("no source registered with idle_nudge on")
 	}

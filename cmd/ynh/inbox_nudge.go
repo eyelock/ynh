@@ -34,14 +34,47 @@ func nudgeNotice(want, wired bool, why string) string {
 	return ""
 }
 
-// nudgeSource is the nudge for session of the installed harness run. A task is
+// questionOutstanding reports whether a delegate of this session (a delegation
+// of parent started from folder, the pair the session's delegate_* tools
+// use) has a question open and is not finished. Such a question may be on
+// screen as a client dialog (an elicitation put to this session's client) or
+// waiting for the model's delegate_reply: either way a typed line could land
+// in it or answer it, so the nudge is held until it is answered or lapses.
+func questionOutstanding(parent, folder string) bool {
+	if parent == "" || folder == "" {
+		return false
+	}
+	recs, err := delegation.List(parent, folder)
+	if err != nil {
+		return false
+	}
+	for _, r := range recs {
+		if r.Status.Final() {
+			continue
+		}
+		for _, q := range r.Questions {
+			if q.Open() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// nudgeSource is the nudge for session of the installed harness run, whose
+// delegates are those of parent started from folder. A task is
 // due once: the handles the on_stop hook announced and the ones already typed
 // share the session's announced file, so a model that declined a task is not
 // asked again.
-func nudgeSource(run, session string) vendor.NudgeSource {
+func nudgeSource(run, session, parent, folder string) vendor.NudgeSource {
 	return vendor.NudgeSource{
 		Pending: func() string {
 			if !presence.IsIdle(session) {
+				return ""
+			}
+			// Held while a delegate's question is outstanding: the idle
+			// marker is still set then, and the question may be a dialog.
+			if questionOutstanding(parent, folder) {
 				return ""
 			}
 			es, err := delegation.Inbox(run)
@@ -85,7 +118,7 @@ func nudgeSource(run, session string) vendor.NudgeSource {
 // startNudge registers the nudge for this run when idle_nudge asks for it and
 // the session can take it, printing why not otherwise. It returns the function
 // that removes the registration.
-func startNudge(w io.Writer, want, wired bool, why, run, session string) func() {
+func startNudge(w io.Writer, want, wired bool, why, run, session, parent, folder string) func() {
 	if msg := nudgeNotice(want, wired, why); msg != "" {
 		_, _ = fmt.Fprintln(w, "nudge: "+msg)
 		return func() {}
@@ -93,5 +126,5 @@ func startNudge(w io.Writer, want, wired bool, why, run, session string) func() 
 	if !want {
 		return func() {}
 	}
-	return vendor.OnChildNudge(nudgeSource(run, session))
+	return vendor.OnChildNudge(nudgeSource(run, session, parent, folder))
 }
