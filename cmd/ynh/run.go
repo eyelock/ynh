@@ -41,6 +41,14 @@ func cmdRun(args []string) (runErr error) {
 
 	ra := parseRunArgs(args)
 
+	// Every warning the setup raises waits, and prints together, numbered, as
+	// the last thing before the vendor starts: the child-start hook below
+	// releases them, so the warnings a vendor adapter raises in its own launch
+	// call are in the batch too. The release also prints any still held when
+	// the run ends early or the launch fails before a child starts.
+	releaseWarnings := warn.Hold()
+	defer releaseWarnings()
+
 	// Mutual exclusivity: --harness-file + harness name
 	if ra.HarnessFile != "" && ra.HarnessName != "" {
 		return fmt.Errorf("cannot specify both a harness name and --harness-file")
@@ -938,6 +946,7 @@ func cmdRun(args []string) (runErr error) {
 		// snap.Release holds the shared lock on the snapshot until the child
 		// has exited.
 		removeHook := vendor.OnChildStart(func() {
+			releaseWarnings()
 			unlockRun()
 			launchRec.markStarted()
 		})

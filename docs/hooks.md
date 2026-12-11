@@ -128,6 +128,19 @@ warning: hook event on_session_end has no equivalent on cursor, so it is not wri
 
 `ynd validate` and `ynd lint` report the same thing as a **warning**, not an error, for the vendors the harness targets (its `default_vendor`, or every vendor when it sets none). Today all six events map on Claude Code, Codex, Cursor and Copilot; OpenCode maps five and declares `on_session_end` unsupported, so this fires for an `on_session_end` hook on OpenCode and for a matcher the vendor cannot honour (see [Matchers](#matchers)). `make check-vendor-parity` requires every canonical event to be either mapped or declared unsupported, with a reason, for every vendor, so a new event cannot be forgotten on one of them.
 
+### How `ynh run` prints these warnings
+
+The samples above show a warning on its own, as `ynd preview`, `ynd export` and `ynh agent run` print it. `ynh run` holds every warning its setup raises (assembly, workspace folders, hooks, isolation) and prints them together, numbered, after `Launching <vendor>...` and just before the vendor starts, so none scrolls away behind the vendor's own output:
+
+```
+Launching cursor...
+warning 1 of 2: hook matcher "Bash" on before_tool is written to Cursor as-is, but Cursor matches tool types such as Shell, Read and Write, so a Claude tool name like Bash will not match
+  Fix: use Cursor's tool types in the matcher on before_tool, such as Shell for Bash and Write for Edit
+warning 2 of 2: hook event on_stop: Cursor's CLI does not run stop hooks in print mode (confirmed live), so those hooks will not fire this session
+```
+
+The warnings a vendor adapter raises in its own launch (Cursor's print-mode hooks above, for one) are in the same batch. The ones that are not: a warning raised after the vendor's process has started, and the plain notes ynh prints as it goes ("ynh: ... runs from a folder", "auto-approve: ...", the `session:` notes), which are not warnings and print where they happen. A run that stops before it launches prints what it held, still numbered, as it ends.
+
 ## Manifest Format
 
 Hooks are declared under the top-level `hooks` key in `.agents/harness/plugin.json`. Each event maps to an array of hook entries:
