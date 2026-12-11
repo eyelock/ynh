@@ -16,7 +16,9 @@ import (
 
 // SnapshotSessions is an optional capability of the vendors that start in the
 // harness's snapshot and keep their own session store, keyed by the directory
-// a session started in: Codex and Cursor.
+// a session started in: Cursor, and Codex for a harness that carries skills. A
+// Codex run of a harness with no skills starts in the project and is resumed by
+// marker instead (ResolveProjectSession).
 //
 // A snapshot is a new folder whenever the harness changes, so "the last
 // session in this directory" means nothing to them. Instead ynh finds the

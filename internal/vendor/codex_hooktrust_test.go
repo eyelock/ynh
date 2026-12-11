@@ -161,3 +161,57 @@ func TestCodexSessionHookArgsNoHooks(t *testing.T) {
 		t.Errorf("no hook file: args = %q, want none", args)
 	}
 }
+
+// A harness hook written `./scripts/guard.sh` names the script ynh copied into
+// the run directory. A session that runs in the project, a parent's folder or a
+// worktree would resolve it there, so the inline hooks anchor it to the run
+// directory's absolute path, and trust that text (ynh #1122).
+func TestCodexSessionHookArgsAnchorsRelativeScripts(t *testing.T) {
+	runDir := filepath.Join(t.TempDir(), "run dir")
+	if err := os.MkdirAll(runDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeCodexHooks(t, runDir, map[string][]plugin.HookEntry{
+		"before_tool": {{Command: "./scripts/guard.sh --strict", Matcher: "Bash"}, {Command: "/usr/local/bin/lint.sh"}, {Command: "make check"}},
+	})
+	dir, err := filepath.EvalSymlinks(runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(CodexSessionHookArgs(runDir), "\n")
+	anchored := "'" + dir + "'/scripts/guard.sh --strict"
+	for _, want := range []string{
+		`command=` + tomlString(anchored),
+		// The trusted hash is the anchored text, not the relative one.
+		codexHookIdentity{"pre_tool_use", "Bash", anchored, 600}.hash(),
+		// Anything else is written as declared.
+		`command="/usr/local/bin/lint.sh"`,
+		`command="make check"`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("overrides lack %q\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, `"./scripts/guard.sh`) {
+		t.Errorf("a ./ command is left relative to the session's folder:\n%s", joined)
+	}
+	if strings.Contains(joined, codexHookIdentity{"pre_tool_use", "Bash", "./scripts/guard.sh --strict", 600}.hash()) {
+		t.Errorf("the relative command's hash is trusted:\n%s", joined)
+	}
+}
+
+// Fires for an accepted harness, does not for an unaccepted one: the same
+// function serves a person's run in the project, a delegate session and
+// `ynh agent run --backend codex`, so one test covers all three (ynh #1116, B).
+func TestCodexInlineArgsAnchorsHooksOnlyWhenAccepted(t *testing.T) {
+	runDir := t.TempDir()
+	writeCodexHooks(t, runDir, map[string][]plugin.HookEntry{"before_tool": {{Command: "./scripts/guard.sh"}}})
+	dir, _ := filepath.EvalSymlinks(runDir)
+	accepted := strings.Join(CodexInlineArgs(runDir, true, ""), "\n")
+	if !strings.Contains(accepted, dir+"'/scripts/guard.sh") {
+		t.Errorf("an accepted harness's hook is not anchored to its run directory:\n%s", accepted)
+	}
+	if got := strings.Join(CodexInlineArgs(runDir, false, ""), "\n"); strings.Contains(got, "hooks") || strings.Contains(got, "guard.sh") {
+		t.Errorf("an unaccepted harness's hook is passed:\n%s", got)
+	}
+}

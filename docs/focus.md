@@ -127,8 +127,11 @@ Where a vendor refuses, ynh stops before launching with an error naming it
 (for example `codex cannot resume a session interactively with a prompt; drop
 --resume or the prompt`). The prompt is never dropped silently.
 
-On Codex and Cursor, `--resume` continues the newest session that started in any
-snapshot of the harness, by id, in the newest snapshot. With none found it stops
+On Cursor, and on Codex for a harness that carries skills, `--resume` continues the
+newest session that started in any snapshot of the harness, by id, in the newest
+snapshot. On Codex for a harness with no skills, which starts in your project, it
+continues the newest session in that folder that carries the harness's marker line.
+With none found it stops
 with an error naming the harness and suggesting `--resume=<id>`; it never falls
 back to the vendor's own "last session".
 

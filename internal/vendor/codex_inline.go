@@ -13,9 +13,11 @@ import (
 // hooksTrusted, its hooks as session-flag overrides trusted by hash.
 //
 // It is what a Codex session needs when it does not run in runDir: a worker
-// (`ynh agent run`) in the task's worktree, and a delegate session (`ynh run`)
-// in its parent's folder (ynh #1110). Both read the harness from runDir
-// through this one function, so they cannot drift. The agents and delegates
+// (`ynh agent run`) in the task's worktree, a delegate session (`ynh run`) in
+// its parent's folder (ynh #1110), and a person's own run of a harness with no
+// skills in the project (ynh #1116). All read the harness from runDir through
+// this one function, so they cannot drift; a hook's `./` command is anchored to
+// runDir there (CodexSessionHookArgs). The agents and delegates
 // (CodexAgentArgs) and MCP servers (CodexMCP) are inline too and come from
 // their own functions.
 //

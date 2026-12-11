@@ -181,6 +181,16 @@ func CodexHookTrustArgs(runDir string) []string {
 	}
 }
 
+// anchorToRunDir rewrites a hook command that starts with `./` to start with
+// dir's absolute path, quoted as one shell word; any other command is returned
+// as it is, as the plugin export does (pluginRootCommand).
+func anchorToRunDir(dir, cmd string) string {
+	if rest, ok := strings.CutPrefix(cmd, "./"); ok {
+		return shellQuote(dir) + "/" + rest
+	}
+	return cmd
+}
+
 // codexSessionFlagsSource is the source Codex names for hooks given as -c
 // overrides, in a hook's key.
 const codexSessionFlagsSource = "/<session-flags>/config.toml"
@@ -191,10 +201,20 @@ const codexSessionFlagsSource = "/<session-flags>/config.toml"
 // the hooks are declared inline as -c overrides instead (as the worker's agents
 // and MCP servers are), under the key Codex gives a session-flags hook, with
 // each one's current hash trusted. It returns nil when there is no hook.
+//
+// None of these sessions runs in runDir, so a hook command written `./x`, the
+// harness's own script ynh copied into runDir, would resolve against the
+// session's folder instead: the project, the parent's folder or the worktree.
+// Each such command is anchored to runDir's absolute path, and the hash trusts
+// that anchored text, so an accepted harness's hook runs the harness's copy and
+// never a file of the same name in the project.
 func CodexSessionHookArgs(runDir string) []string {
-	hooks, _, _ := readCodexHooks(runDir)
+	hooks, dir, _ := readCodexHooks(runDir)
 	if len(hooks) == 0 {
 		return nil
+	}
+	for i := range hooks {
+		hooks[i].Command = anchorToRunDir(dir, hooks[i].Command)
 	}
 	// Hooks of an event keep their file order, and an event's groups and
 	// handlers are indexed from zero, as Codex keys them.

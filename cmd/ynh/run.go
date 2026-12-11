@@ -910,7 +910,9 @@ func cmdRun(args []string) (runErr error) {
 
 		// Codex hook and project trust, granted only for an accepted harness.
 		if codexInFolder {
-			// A delegate in its parent's folder: the harness's instructions and
+			// A session in a folder that is not the run directory (a delegate in
+			// its parent's folder, or a person's own run in the project): the
+			// harness's instructions and
 			// hooks go inline, the hooks only for an accepted harness, and the
 			// folder is never marked a trusted project (that would load its own
 			// .codex/ layer on the strength of this harness's acceptance).
@@ -1213,9 +1215,11 @@ func launchBound(adapter vendor.Adapter, binder vendor.SessionBinder, runDir, ha
 	return binder.LaunchWithSessionID(runDir, id, prompt, ra.Interactive, vendorArgs)
 }
 
-// resolveSnapshotSession is --resume for Codex and Cursor, which key their
-// sessions by the directory they started in, and a harness starts in a new
-// snapshot folder whenever it changes. It finds the newest session that started
+// resolveSnapshotSession is --resume for Cursor, and for Codex when it starts in
+// the snapshot (a harness with skills), which key their sessions by the
+// directory they started in, and a harness starts in a new snapshot folder
+// whenever it changes. A Codex run in the project resumes by marker instead
+// (resolveProjectCodexSession). It finds the newest session that started
 // in any snapshot of the harness; the caller resumes it in the newest snapshot.
 //
 // There is no fall back: a vendor's own "last session" could be another
