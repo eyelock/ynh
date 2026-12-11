@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -41,14 +42,15 @@ func TestRunChildPTYTypesTheNudge(t *testing.T) {
 		Sent: func(s string) { due.Store(false); sent.Store(s) },
 	}
 
+	var outMu sync.Mutex
 	var out bytes.Buffer
-	outCh := make(chan struct{})
-	go func() {
-		defer close(outCh)
+	go func() { // ends with the process: a pty read does not always return on Close
 		buf := make([]byte, 4096)
 		for {
 			n, err := master.Read(buf)
+			outMu.Lock()
 			out.Write(buf[:n])
+			outMu.Unlock()
 			if err != nil {
 				return
 			}
@@ -66,11 +68,18 @@ func TestRunChildPTYTypesTheNudge(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		t.Fatal("the nudge was not typed within 20s")
 	}
-	_ = slave.Close()
-	_ = master.Close()
-	<-outCh
-	if !strings.Contains(out.String(), "got:[ynh inbox: 1 task waiting]") {
-		t.Errorf("the vendor did not receive the nudge as one submitted line; terminal showed %q", out.String())
+	want := "got:[ynh inbox: 1 task waiting]"
+	var shown string
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		outMu.Lock()
+		shown = out.String()
+		outMu.Unlock()
+		if strings.Contains(shown, want) {
+			break
+		}
+	}
+	if !strings.Contains(shown, want) {
+		t.Errorf("the vendor did not receive the nudge as one submitted line; terminal showed %q", shown)
 	}
 	if s, _ := sent.Load().(string); s == "" {
 		t.Error("Sent was not called")
