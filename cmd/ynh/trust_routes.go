@@ -573,8 +573,13 @@ func acceptWithTree(id string, p *harness.Harness, via string, stdout io.Writer)
 	if len(set.Problems) > 0 {
 		return fmt.Errorf("%s", unavailableMessage(id, set.Problems))
 	}
-	rec := newAcceptance(p, set, via, time.Now().UTC().Format(time.RFC3339))
-	if _, err := acceptA2ATree(p, id, via, map[string]trustRecord{id: rec}, stdout); err != nil {
+	now := time.Now().UTC().Format(time.RFC3339)
+	rec := newAcceptance(p, set, via, now)
+	records := map[string]trustRecord{id: rec}
+	if err := addFolderIncludeRecords(records, p, via, now); err != nil {
+		return err
+	}
+	if _, err := acceptA2ATree(p, id, via, records, stdout); err != nil {
 		return err
 	}
 	printAccepted(stdout, id, p, set, rec)
