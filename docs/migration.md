@@ -179,6 +179,38 @@ ynh install david@eyelock/assistants   # reinstall under the namespace
 You can also keep them flat — ynh loads both layouts. Flat installs get a
 synthetic `local/unknown` namespace if provenance is missing.
 
+## For marketplace builders: the build config folds into the registry index
+
+`ynd marketplace build` used to read a separate build config, a root
+`marketplace.json` listing `harnesses` with typed entries. The registry index,
+`.agents/harness/marketplace.json`, is now also the build input
+([ynh #395](https://github.com/eyelock/ynh/issues/395)), with the entries a
+build config held in its `harnesses` and its new `plugins` list. **The build
+config is read for this release only**: `ynd marketplace build` still builds
+from it, but prints a warning naming `ynd migrate`, and the release after
+refuses it with the same line ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)).
+
+```bash
+ynd migrate --dry-run .     # what would be folded
+ynd migrate .               # fold ./marketplace.json into .agents/harness/marketplace.json
+```
+
+`ynd migrate` creates the registry index when there is none and adds to it when
+there is, then removes the build config. A `harness` entry goes in `harnesses`
+and a `plugin` entry in `plugins`; an entry's name is read from its manifest
+(for a remote source, taken from its path or repository), its `description` and
+`version` overrides become the entry's own fields, and its source is written in
+the registry's form: a `./` path stays one, a repository is a `github` or `url`
+source, and one with a `path` is a `git-subdir` source. A name listed in both
+with a different source refuses, and nothing is changed. So does a `harness`
+entry whose path is not under the index's `metadata.harnessRoot`, because the
+index reads a harness's path relative to `harnessRoot`: move the harness under
+it, or list it by hand. When the root also holds a legacy `registry.json` and
+no index, it is converted first and the build config folds into the result, so
+the legacy entries stay and the name check covers them. Note that a registry
+index builds no content: the vendor indexes point at each entry's source,
+where the build config copied each entry into `plugins/`.
+
 ## Backward compatibility timeline
 
 - **0.2.x**: `.harness.json` and `registry.json` were converted transparently,
@@ -194,6 +226,10 @@ synthetic `local/unknown` namespace if provenance is missing.
   that still has one is refused with `ynd migrate <path>`; a clone in
   `~/.ynh/cache/`, like an install, is renamed on load so a remote that has
   not moved keeps working.
+
+- **0.22**: `ynd migrate` folds a root build config into the registry index.
+  `ynd marketplace build` reads a build config for this release only, with a
+  warning; the release after refuses it ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)).
 
 Dropping a format entirely means deleting its migrator file and unregistering
 it from the chains. No other code changes: the pattern is designed for
