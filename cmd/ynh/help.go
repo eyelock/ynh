@@ -204,6 +204,10 @@ Flags:
                            and starts it
   --no-workspace           Grant none of the harness's requested workspace folders
                            for this run (see docs/workspace.md)
+  --auto-approve none|edits|all
+                           Narrow the permission level of a one-shot run; on an
+                           interactive session, cap the delegates it starts. May
+                           only narrow (see docs/permission-levels.md)
   --label key:value        A label for the run (repeatable; key: removes one).
                            Merged over config.json, the harness manifest and
                            YNH_LABELS; see docs/telemetry.md
@@ -665,11 +669,13 @@ Flags:
                               accept the commands its remote includes bring, if
                               each is pinned to a full commit SHA. Refused for
                               an installed harness
-  --auto-approve edits|all    Approve the worker's file edits, or everything,
-                              without prompting (off by default; claude,
-                              codex, cursor, opencode). Only for runs inside
-                              containment you own; refused if the project sets
-                              its own permission mode. Not restored on --resume.
+  --auto-approve none|edits|all
+                              Narrow the worker's permission level for this
+                              run. With --harness the default is the harness's
+                              level (all unless it declares less); without it,
+                              no level. A request may only narrow, and a narrower
+                              project permission mode wins. Not restored on
+                              --resume. See docs/permission-levels.md
   --convergence-sensor <name> Sensor that decides the run is done
   --sensor-overlay <json>     Substitute sensor declarations
   --emit-jsonl <path>         Write the trajectory as NDJSON

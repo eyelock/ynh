@@ -431,8 +431,9 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 			})
 		}
 	}
-	// A Codex delegate that carries skills cannot start a session of its own
-	// (ynh #1097); nothing has been started or written yet.
+	// A Codex delegate that carries skills (ynh #1097) and a Cursor delegate
+	// (ynh #1110) cannot start a session of their own; nothing has been
+	// started or written yet.
 	if x.o.Refusal != "" {
 		return nil, "", errors.New(x.o.Refusal)
 	}

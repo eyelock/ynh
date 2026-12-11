@@ -17,6 +17,15 @@ import (
 // fallbacks cmdRun reads.
 func isolateRun(t *testing.T) {
 	t.Helper()
+	// A test run inside a ynh session inherits that session's YNH_* variables
+	// (delegation handle and record, auto-approve cap and source, ...), which
+	// change what cmdRun does. Unset every one; t.Setenv restores them after.
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "YNH_") {
+			t.Setenv(k, "")
+			_ = os.Unsetenv(k)
+		}
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("YNH_HOME", filepath.Join(home, ".ynh"))
@@ -469,5 +478,67 @@ func TestCmdRun_OpenCodeWorkspaceGrantDoesNotOutliveItsRun(t *testing.T) {
 	// The first snapshot is untouched.
 	if !strings.Contains(agentIn(granted), "external_directory") {
 		t.Errorf("the granted snapshot lost its rule")
+	}
+}
+
+// A snapshot's name is the hash of its tree: after a launch that writes
+// nothing into it, hashing it again gives its name (ynh #1116), so Seal's
+// re-check never mistakes a clean snapshot for a written-into one. Each vendor
+// has its own launch path, so each is run through the launch stub.
+func TestCmdRun_SnapshotTreeHashEqualsItsName(t *testing.T) {
+	for _, vendorName := range []string{"claude", "codex", "opencode", "cursor", "copilot"} {
+		t.Run(vendorName, func(t *testing.T) {
+			isolateRun(t)
+			work := t.TempDir()
+			harnessDir := filepath.Join(work, "my-dev")
+			writeSkillHarness(t, harnessDir, "my-dev")
+			t.Chdir(work)
+
+			var stderr strings.Builder
+			old := runsnap.Stderr
+			runsnap.Stderr = &stderr
+			t.Cleanup(func() { runsnap.Stderr = old })
+
+			// A vendor that plants project symlinks asks first; --install
+			// gives that consent and returns before any launch.
+			if vendorName == "cursor" || vendorName == "codex" {
+				if err := cmdRun([]string{harnessDir, "-v", vendorName, "--install"}); err != nil {
+					t.Fatalf("--install: %v", err)
+				}
+			}
+
+			launches := 0
+			stubLaunch(t, func(string, runArgs) error { launches++; return nil })
+			for i := 0; i < 2; i++ {
+				if err := cmdRun([]string{harnessDir, "-v", vendorName}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if launches != 2 {
+				t.Fatalf("launch ran %d times, want 2", launches)
+			}
+			root := filepath.Join(os.Getenv("YNH_HOME"), "run", runsnap.SnapshotsDirName)
+			names, _ := os.ReadDir(root)
+			checked := 0
+			for _, n := range names {
+				hs, _ := os.ReadDir(filepath.Join(root, n.Name()))
+				for _, h := range hs {
+					got, err := runsnap.HashTree(filepath.Join(root, n.Name(), h.Name()))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got != h.Name() {
+						t.Errorf("snapshot %s hashes to %s", h.Name(), got)
+					}
+					checked++
+				}
+			}
+			if checked == 0 {
+				t.Fatal("no snapshot found")
+			}
+			if strings.Contains(stderr.String(), "had been written into") {
+				t.Fatalf("a clean snapshot was reported discarded: %q", stderr.String())
+			}
+		})
 	}
 }

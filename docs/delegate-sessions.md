@@ -268,7 +268,7 @@ since they need ynh at runtime.
 Several live sessions of one harness are the normal case once delegates are sessions: two reviews by the
 same delegate, say. A later `ynh run` must not empty and rebuild the run dir under a live session
 ([ynh #765](https://github.com/eyelock/ynh/issues/765)). So a run dir is a content-addressed snapshot
-behind a stable link: each run assembles into a staging folder, reuses an identical snapshot or adds a
+behind a stable link: each run assembles into a staging folder, reuses an identical snapshot (after checking no vendor has written into it) or adds a
 new one, swaps the link atomically, and launches the vendor on the snapshot's real path, so the session
 reads its own snapshot to the end. A snapshot nobody holds is deleted by the next run. The steps and the
 Codex and Cursor limit are in the [reference](delegates-reference.md#run-dir-snapshots).
