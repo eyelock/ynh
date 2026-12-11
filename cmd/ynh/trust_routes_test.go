@@ -793,3 +793,66 @@ func TestTrustShowFolder_ListsIncludesAndTheirState(t *testing.T) {
 		t.Fatalf("after accept: %v %s", err, out.String())
 	}
 }
+
+// A folder install and a run of that folder share the records of its remote
+// includes (ynh #1006, H3): accepting local/<name> by install --trust or by
+// trust accept lets the folder run with no further accept, and accepting the
+// folder alone leaves local/<name> refused.
+func TestFolderInstall_SharesIncludeRecordsWithFolderRun(t *testing.T) {
+	folderGateErr := func(folder string) error {
+		p, err := harness.LoadDir(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return gateErr("", p, io.Discard)
+	}
+
+	t.Run("install --trust", func(t *testing.T) {
+		fakeHome(t)
+		folder := installFolder(t, "sha")
+		if err := folderGateErr(folder); !isUntrusted(err) {
+			t.Fatalf("before: folder run = %v, want refused", err)
+		}
+		if out, err := installOut(t, folder, "--trust"); err != nil {
+			t.Fatalf("install: %v\n%s", err, out)
+		}
+		if err := folderGateErr(folder); err != nil {
+			t.Fatalf("folder run after install --trust: %v", err)
+		}
+	})
+
+	t.Run("trust accept local/name", func(t *testing.T) {
+		fakeHome(t)
+		folder := installFolder(t, "sha")
+		if out, err := installOut(t, folder); err != nil {
+			t.Fatalf("install: %v\n%s", err, out)
+		}
+		if err := folderGateErr(folder); !isUntrusted(err) {
+			t.Fatalf("before: folder run = %v, want refused", err)
+		}
+		if err := cmdTrustTo([]string{"accept", "local/fld"}, io.Discard, io.Discard); err != nil {
+			t.Fatalf("accept: %v", err)
+		}
+		if err := folderGateErr(folder); err != nil {
+			t.Fatalf("folder run after trust accept local/fld: %v", err)
+		}
+	})
+
+	t.Run("accepting the folder alone leaves the install refused", func(t *testing.T) {
+		fakeHome(t)
+		folder := installFolder(t, "sha")
+		if out, err := installOut(t, folder); err != nil {
+			t.Fatalf("install: %v\n%s", err, out)
+		}
+		if err := cmdTrustTo([]string{"accept", folder}, io.Discard, io.Discard); err != nil {
+			t.Fatalf("accept folder: %v", err)
+		}
+		if err := folderGateErr(folder); err != nil {
+			t.Fatalf("folder run: %v", err)
+		}
+		p, _ := harness.LoadByID("local/fld")
+		if err := gateErr("local/fld", p, io.Discard); !isUntrusted(err) {
+			t.Fatalf("local/fld = %v, want refused", err)
+		}
+	})
+}
