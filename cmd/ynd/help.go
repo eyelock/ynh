@@ -192,7 +192,9 @@ Build vendor-native marketplace indexes. Two inputs:
   entry and the vendor, and nothing is written; pass -v for the vendors that can.
 
   The build config (otherwise). A marketplace.json listing typed entries is
-  built into a marketplace of exported plugins.
+  built into a marketplace of exported plugins. Read for this release only:
+  it prints a warning naming ynd migrate, which folds it into the registry
+  index, and the next release refuses it.
 
 Flags:
   -o, --output <dir>     Registry index: the root the indexes are written
@@ -222,6 +224,11 @@ provenance into .agents/harness/installed.json, writes plugin.json without
 that field, and removes .harness.json. Converts a registry.json ynh wrote to
 .agents/harness/marketplace.json. This is the only command that converts
 either: every other command refuses a tree that still uses them.
+
+Folds a marketplace.json build config at the root (typed entries, listing
+"harnesses") into the registry index, creating the index when there is none,
+and removes the build config. A name listed in both with a different source
+refuses, and nothing is changed.
 
 Safe to run more than once: it does nothing once the new layout exists.
 
