@@ -2,8 +2,12 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/presence"
@@ -144,5 +148,35 @@ func TestInboxHookOnStopDeliveringATaskIsNotIdle(t *testing.T) {
 func TestAppleScriptString(t *testing.T) {
 	if got := appleScriptString(`a "b" \c`); got != `"a \"b\" \\c"` {
 		t.Errorf("%s", got)
+	}
+}
+
+// On Linux the notification is notify-send: a stub on PATH records that it was
+// invoked with the title and the line (ynw-fbuaq).
+func TestIdleNoticeNotify_LinuxInvokesNotifySend(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("notify-send is the Linux notifier")
+	}
+	dir := t.TempDir()
+	out := filepath.Join(dir, "called")
+	stub := "#!/bin/sh\nprintf '%s|%s' \"$1\" \"$2\" > " + out + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "notify-send"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	postOSNotification("ynh: a task is waiting", "local--eno: 1 task from local/ynw")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		b, err := os.ReadFile(out)
+		if err == nil && len(b) > 0 {
+			if got := string(b); got != "ynh: a task is waiting|local--eno: 1 task from local/ynw" {
+				t.Errorf("notify-send called with %q", got)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("notify-send was not invoked")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

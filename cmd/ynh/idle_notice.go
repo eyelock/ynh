@@ -83,7 +83,11 @@ var idleNoticeTTY = func() io.WriteCloser {
 // idleNoticeNotify posts an OS notification, where the OS has one: macOS
 // through osascript, Linux through notify-send when installed. It never waits
 // for the notifier and never fails. Replaceable for tests.
-var idleNoticeNotify = func(title, body string) {
+var idleNoticeNotify = postOSNotification
+
+// postOSNotification is idleNoticeNotify's real body, named so a test can call it
+// while the test guard replaces the variable.
+func postOSNotification(title, body string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
