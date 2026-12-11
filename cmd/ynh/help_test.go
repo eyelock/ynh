@@ -317,3 +317,35 @@ func TestVendorHelpListsEveryVendor(t *testing.T) {
 		t.Errorf("ynh run --help lacks %q", want)
 	}
 }
+
+// TestImageHelpListsEveryFlag keeps `ynh image --help` level with
+// parseImageArgs: every flag its switch accepts must appear in the help.
+func TestImageHelpListsEveryFlag(t *testing.T) {
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot locate test file")
+	}
+	src, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "image.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(src)
+	start := strings.Index(body, "func parseImageArgs(")
+	if start < 0 {
+		t.Fatal("parseImageArgs not found in image.go")
+	}
+	body = body[start:]
+	if end := strings.Index(body, "\n}\n"); end >= 0 {
+		body = body[:end]
+	}
+	flags := regexp.MustCompile(`case "(--[a-z-]+)"`).FindAllStringSubmatch(body, -1)
+	if len(flags) == 0 {
+		t.Fatal("no flags found in parseImageArgs")
+	}
+	help := commandHelp["image"]
+	for _, m := range flags {
+		if !strings.Contains(help, m[1]) {
+			t.Errorf("ynh image --help does not list %s", m[1])
+		}
+	}
+}
