@@ -132,6 +132,17 @@ func refuseUnpinnedWith(what, flag string, reasons []string, closing string) err
 		flag, what, strings.Join(reasons, "\n  "), closing)
 }
 
+// imageSourceUnpinnedClosing and imageIncludeUnpinnedClosing end the refusal
+// of an image --from --trust build that floats. The build has nothing
+// installed, so 'ynh trust accept' is no way out: the fix is the pin itself.
+const (
+	imageSourceUnpinnedClosing  = "Fix: build again with --ref <40-character commit SHA>"
+	imageIncludeUnpinnedClosing = "Fix: pin each of these to a 40-character commit SHA in the harness's manifest, then build again"
+	// A Git source is built at its --ref commit, so building again with the
+	// same --ref reads the same floating includes: the pins need a new commit.
+	imageIncludeUnpinnedGitClosing = "Fix: pin each of these to a 40-character commit SHA in the harness's manifest, commit that, then build again with --ref <the new commit's 40-character SHA>"
+)
+
 // ownRefClosing ends the refusal of `ynh trust accept` for a harness whose
 // install recorded no full commit SHA. The shared line sends the operator back
 // to 'ynh trust accept', which is the command that just refused; it needs a
