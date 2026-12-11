@@ -476,8 +476,9 @@ the vendor CLI as its child.
    into it. Equal: the run uses it and discards the staging folder. Different and held by no session: the
    snapshot is replaced in place. Different and held by a session: it is left alone and a sibling
    `<hash>.<n>` is sealed (and reused by later runs). A snapshot that cannot be removed is passed over the same
-   way. Each snapshot discarded prints one line on stderr, `ynh: snapshot <key> of <name> had been written
-   into; rebuilt it`. With no snapshot at that hash, the folder is renamed to
+   way. Each written-into snapshot prints one line on stderr: `ynh: snapshot <key> of <name> had been written
+   into; rebuilt it` when it was replaced, or `ynh: snapshot <key> of <name> had been written into and could
+   not be removed (<err>); using a new one` when it could not be removed. With no snapshot at that hash, the folder is renamed to
    `$YNH_HOME/run/.snapshots/<name>/<hash>`.
 3. `$YNH_HOME/run/<name>` is a symlink, swapped to the snapshot atomically. Existing project symlinks and the
    legacy bare-name alias keep resolving.

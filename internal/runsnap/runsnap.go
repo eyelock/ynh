@@ -5,8 +5,10 @@
 // <run>/.snapshots/<name>/<hash>, reusing the snapshot already there when it still
 // hashes to the same value. <run>/<name> is then swapped, atomically, to a symlink to the
 // snapshot. A session that already holds a snapshot keeps reading it
-// unchanged however many later runs build or reuse others, because nothing
-// ever rewrites a sealed snapshot's path.
+// unchanged however many later runs build or reuse others, because a
+// snapshot a session holds is never rewritten: Seal replaces a written-into
+// snapshot at the same path only when no session holds it, and otherwise
+// seals a sibling beside it.
 //
 // Every function here that changes <run>/<name> or .snapshots/<name> must be
 // called under the caller's assembly lock (assembler.LockRunDir) for that
