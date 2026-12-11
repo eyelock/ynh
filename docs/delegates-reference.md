@@ -193,6 +193,21 @@ and its other delegates are unaffected. A Codex delegate with no skills delegate
 delegate with skills on Claude Code, Copilot CLI or OpenCode. Codex skills for a delegate, without writing into the
 parent's folder, are planned for v0.19.0 ([ynh #1098](https://github.com/eyelock/ynh/issues/1098)).
 
+## A Cursor delegate is refused (v0.18.2)
+
+A delegate session starts in its parent's folder, but `cursor-agent` runs in ynh's sealed snapshot of the
+harness, because the harness's instructions, rules, skills, agents and MCP servers reach Cursor only as files
+in the folder it starts in. A Cursor delegate would therefore run in the snapshot, not the parent's folder: it
+could not change the project it was asked to work on, and what it wrote would land in a snapshot that later
+runs reuse. Started in the parent's folder instead, it would run without its harness, and trusting that folder
+would widen the trust gate. So v0.18.2 refuses a Cursor delegate, before anything starts and with nothing
+written, in the same places and the same way as [a Codex delegate with skills](#a-codex-delegate-cannot-carry-skills-v0-18-2):
+`ynh delegate-run start` and a task sent to the delegate's A2A endpoint fail with an error that says why, the
+parent's launch line prints `Refused: ...`, and `ynh trust show` lists it as `REFUSED as a delegate`. The
+parent and its other delegates are unaffected, and a person's own `ynh run` on Cursor is unchanged. Run the
+delegate on another vendor (set `YNH_VENDOR`, or its `default_vendor`). Cursor delegates are planned for
+v0.19.0 ([ynh #1098](https://github.com/eyelock/ynh/issues/1098)).
+
 ## The A2A endpoints
 
 `ynh run` opens one endpoint for each `delegates_to` entry whose transport is `a2a`, and closes them when
@@ -273,7 +288,9 @@ delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, 
 | `delegate_reply` (`task_id`, `message`, optional `wait`) | A message on the same task: the answer to a question. |
 
 **A refused delegation.** When the delegate's session is refused before it starts (a loop, the depth limit,
-a bad `YNH_DELEGATION_MAX_DEPTH`), `delegate_to_<name>` is not a tool error. It returns state `failed`, the
+a bad `YNH_DELEGATION_MAX_DEPTH`, a Codex delegate that carries skills
+([ynh #1097](https://github.com/eyelock/ynh/issues/1097)), or a Cursor delegate
+([ynh #1110](https://github.com/eyelock/ynh/issues/1110))), `delegate_to_<name>` is not a tool error. It returns state `failed`, the
 reason and its fix in `message`, and no `log_tail`. Its `task_id` is the A2A task id the endpoint made (a
 UUID such as `01a21da2-ff4a-7309-b2fb-9c806391c1f0`), not a `dlg-` handle, because no delegation was
 recorded: `delegate_list` does not show it, and `delegate_status`, `delegate_result`, `delegate_cancel`
