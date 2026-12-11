@@ -171,7 +171,7 @@ An `on_stop` hook wakes the model for a task once per session, and not at all on
 
 ### The typed nudge
 
-A session left idle at its prompt runs no hook, so a task waits until a person presses Enter. With `"idle_nudge": true` in the harness ([`idle_nudge`](harnesses.md#idle-nudge-optional)), `ynh run` runs the vendor in a pty it owns and types the waiting line, plus Enter, into the idle session. It is off by default, and only a session that takes tasks (Claude Code, Codex, Copilot CLI) is nudged, on macOS and Linux.
+A session left idle at its prompt runs no hook, so a task waits until a person presses Enter. With `"idle_nudge": true` in the harness ([`idle_nudge`](harnesses.md#idle-nudge-optional)), `ynh run` runs the vendor in a pty it owns and types the waiting line, plus Enter, into the idle session. It is off by default, and only a session that takes tasks (Claude Code, Codex, Copilot CLI) is nudged, on macOS and Linux. When no nudge is typed because the session takes no tasks, `ynh run` says why; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output fall back to the vendor keeping the terminal, silently.
 
 What makes a nudge safe, from spike [ynh #908](https://github.com/eyelock/ynh/issues/908):
 

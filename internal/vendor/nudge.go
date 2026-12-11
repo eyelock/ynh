@@ -140,3 +140,7 @@ func oneLine(text string) string {
 	}
 	return string(b)
 }
+
+// NudgeRegistered reports whether a nudge source is registered. Without one
+// runChildProcess keeps the inherit path and no pty is used.
+func NudgeRegistered() bool { return currentNudgeSource() != nil }

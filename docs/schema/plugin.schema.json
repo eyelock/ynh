@@ -160,7 +160,7 @@
       "enum": ["model", "client"]
     },
     "idle_nudge": {
-      "description": "Make `ynh run` own the vendor's terminal and type a one-line nudge into the session when it is idle and a delegated task waits in its inbox, so the session takes the task without a person prompting it. Default false: nothing is typed and the vendor keeps the terminal. It acts only on an interactive session that takes tasks (Claude Code, Codex, Copilot CLI), with the vendor's own idle signal from ynh's inbox hooks; it holds while a person is typing or has unsent text. macOS and Linux; on another platform ynh warns and leaves the terminal alone. A Wheelhouse sets it on every seat. A launch-time setting; it does not change an export.",
+      "description": "Make `ynh run` own the vendor's terminal and type a one-line nudge into the session when it is idle and a delegated task waits in its inbox, so the session takes the task without a person prompting it. Default false: nothing is typed and the vendor keeps the terminal. It acts only on an interactive session that takes tasks (Claude Code, Codex, Copilot CLI), with the vendor's own idle signal from ynh's inbox hooks; it holds while a person is typing or has unsent text. If the session takes no tasks or the platform is unsupported, `ynh run` says why no nudge will be typed; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output are silent and the vendor keeps the terminal. macOS and Linux; on another platform ynh warns and leaves the terminal alone. A Wheelhouse sets it on every seat. A launch-time setting; it does not change an export.",
       "type": "boolean"
     },
     "profiles": {
