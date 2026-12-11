@@ -169,7 +169,8 @@ overrides, the way `ynh agent run --backend codex` does it:
   strength of the delegate harness's acceptance.
 
 Nothing is written into the parent's folder: no project symlinks and no consent step. A person's own `ynh run`
-on Codex still starts in the snapshot.
+of a harness with no skills works the same way, in the project, with the same inline overrides; only a harness that
+carries skills still starts in the snapshot ([ynh #1098](https://github.com/eyelock/ynh/issues/1098)).
 
 ## A Codex delegate cannot carry skills (v0.18.2)
 
@@ -477,5 +478,7 @@ the vendor CLI as its child.
 A baked image's pre-assembled run dir is used as it is. Limit: Codex and Cursor project symlinks point through
 the stable link, so they show the newest snapshot, not the session's. Both key state by the folder a session
 starts in, so `--resume` finds the newest session that started in any snapshot of the harness and resumes it by
-id in the newest snapshot, and Cursor gets `--trust` for an accepted harness ([Vendors](vendors.md#vendor-notes),
+id in the newest snapshot, and Cursor gets `--trust` for an accepted harness. (A Codex run of a harness with no
+skills starts in the project, not a snapshot, so its `--resume` looks for the harness's marker line in sessions
+that started in that folder instead.) ([Vendors](vendors.md#vendor-notes),
 [Cursor resume across snapshots, not shown live](vendor-parity.md#l38-cursor-resume-and-interactive-trust-across-snapshots-not-shown-live)).

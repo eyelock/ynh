@@ -13,9 +13,11 @@ import (
 // hooksTrusted, its hooks as session-flag overrides trusted by hash.
 //
 // It is what a Codex session needs when it does not run in runDir: a worker
-// (`ynh agent run`) in the task's worktree, and a delegate session (`ynh run`)
-// in its parent's folder (ynh #1110). Both read the harness from runDir
-// through this one function, so they cannot drift. The agents and delegates
+// (`ynh agent run`) in the task's worktree, a delegate session (`ynh run`) in
+// its parent's folder (ynh #1110), and a person's own run of a harness with no
+// skills in the project (ynh #1116). All read the harness from runDir through
+// this one function, so they cannot drift; a hook's `./` command is anchored to
+// runDir there (CodexSessionHookArgs). The agents and delegates
 // (CodexAgentArgs) and MCP servers (CodexMCP) are inline too and come from
 // their own functions.
 //
@@ -44,4 +46,23 @@ func CodexInlineArgs(runDir string, hooksTrusted bool, extraInstructions string)
 		args = append(args, CodexSessionHookArgs(runDir)...)
 	}
 	return args
+}
+
+// codexMarkerPrefix opens the marker line of a person's own Codex run in the
+// project. Codex records the -c developer_instructions text in the session's
+// rollout (checked live, codex-cli 0.175.0), so the line can be read back to
+// find this harness's sessions on --resume (ynh #1116).
+const codexMarkerPrefix = "(ynh-harness: "
+
+// CodexHarnessMarker is the marker line for the harness whose run directory
+// name is runName.
+func CodexHarnessMarker(runName string) string {
+	return codexMarkerPrefix + runName + ")"
+}
+
+// ResolveProjectSession returns the newest Codex session that started in
+// folder and carries this run's marker: a session the person started in the
+// same folder without ynh, or one of another harness, is never picked.
+func (c *Codex) ResolveProjectSession(folder string) (string, error) {
+	return resolveCodexSessionByMarker(folder, c.Marker)
 }

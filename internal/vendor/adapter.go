@@ -196,7 +196,9 @@ type Adapter interface {
 	// a keypress. Emit an explicit id, or the vendor's continue-last form
 	// (claude --continue, opencode -c) — never neither. `ynh run --resume`
 	// does not use codex resume --last or cursor --continue: it resolves an id
-	// from the harness's snapshots and refuses when it finds none.
+	// from the harness's snapshots (or, for a Codex run in the project, from
+	// the harness's marker line in that folder's sessions) and refuses when it
+	// finds none.
 	//
 	// prompt, when non-empty, is delivered to the resumed session. With
 	// interactive true the session stays open after the prompt is answered

@@ -42,6 +42,11 @@ type Codex struct {
 	// its harness from the run directory through inline -c overrides
 	// (CodexInlineArgs), writing nothing into the folder (ynh #1110).
 	WorkDir string
+	// Marker, when set, is the line a person's own run in the project puts in
+	// the session's developer instructions (CodexHarnessMarker), so a later
+	// --resume can tell this harness's sessions from any other Codex session
+	// started in the same folder (ynh #1116).
+	Marker string
 }
 
 func (c *Codex) Name() string        { return "codex" }
@@ -78,8 +83,10 @@ func (c *Codex) Clean(entries []SymlinkEntry) error {
 	return cleanSymlinks(entries)
 }
 
-// Every launch runs Codex in configPath, ynh's run directory, and registers
-// the harness's agents and delegates written there (CodexAgentArgs).
+// A launch runs Codex in configPath, ynh's run directory, unless it is given a
+// folder to work in (a delegate's parent folder, or the project for a person's
+// own run of a harness with no skills), and either way registers the harness's
+// agents and delegates written there (CodexAgentArgs).
 
 func (c *Codex) LaunchInteractive(configPath string, extraArgs []string) error {
 	return launchCodex(configPath, c.WorkDir, codexInteractiveArgs(configPath, extraArgs, os.Stderr))
