@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eyelock/ynh/internal/namespace"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/runsnap"
 )
@@ -33,6 +34,9 @@ func isolateRun(t *testing.T) {
 	t.Setenv("YNH_PROFILE", "")
 	t.Setenv("YNH_VENDOR", "")
 	t.Setenv("YNH_HARNESS_FILE", "")
+	// A test run inside a ynh Claude session inherits its stop file; a mismatch
+	// test would write to it and make the live session report failed (ynw-nfctw).
+	t.Setenv(permission.StopEnv, "")
 }
 
 // writeSkillHarness drops a current-format harness with one skill at dir.

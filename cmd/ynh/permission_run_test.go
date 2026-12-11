@@ -309,6 +309,9 @@ func TestRun_OneShotClaudeCarriesTheOpenedModeCheck(t *testing.T) {
 }
 
 func TestCmdPermissionCheck(t *testing.T) {
+	// Never write to the stop file of a ynh session this test runs inside (ynw-nfctw).
+	stop := filepath.Join(t.TempDir(), "stop")
+	t.Setenv(permission.StopEnv, stop)
 	run := func(expect, event, input string) (stdout, stderr string, err error) {
 		var out, errb strings.Builder
 		err = cmdPermissionCheck([]string{"--expect", expect, "--event", event}, strings.NewReader(input), &out, &errb)
