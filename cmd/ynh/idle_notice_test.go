@@ -117,6 +117,30 @@ func TestInboxHookRecordsTheTurn(t *testing.T) {
 	}
 }
 
+// An on_stop hook that delivers a task to the model starts a turn no
+// before_prompt marks: the session must read busy, and the idle notice must not
+// ring for that task while the turn runs (ynw-xzei9).
+func TestInboxHookOnStopDeliveringATaskIsNotIdle(t *testing.T) {
+	isolateRun(t)
+	const run = "local--eno"
+	t.Setenv(inboxSessionEnv, "s-deliver")
+	queueTask(t, "local/eno", "local/ynw", "review it")
+	var out strings.Builder
+	if err := cmdInboxHook([]string{"--harness", run, "--vendor", "claude", "--event", "on_stop"}, strings.NewReader("{}"), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"decision":"block"`) {
+		t.Fatalf("the hook did not deliver the task: %q", out.String())
+	}
+	var tty bytes.Buffer
+	var n int
+	announced := idleNoticeStep(run, "s-deliver", map[string]bool{}, &tty, func(string, string) { n++ })
+	if n != 0 || tty.Len() != 0 {
+		t.Errorf("rang mid-turn for a delivered task: %d notifications, tty %q", n, tty.String())
+	}
+	_ = announced
+}
+
 func TestAppleScriptString(t *testing.T) {
 	if got := appleScriptString(`a "b" \c`); got != `"a \"b\" \\c"` {
 		t.Errorf("%s", got)

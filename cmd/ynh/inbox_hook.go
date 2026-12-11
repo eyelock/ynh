@@ -157,6 +157,10 @@ func cmdInboxHook(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	if len(fresh) > 0 {
 		writeAnnounced(session, announced, fresh)
+		// The block that delivers the task starts a turn no before_prompt will
+		// mark, so the session is busy again, not idle: the idle notice must not
+		// ring for a task the model already has.
+		writeActivity(session, activityBusy)
 	}
 	_, err = fmt.Fprintln(stdout, out)
 	return err
