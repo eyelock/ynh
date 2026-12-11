@@ -1,5 +1,5 @@
 {
-  "capabilities": "0.11.0",
+  "capabilities": "0.12.0",
   "ynh_version": "0.3.1",
   "exit_code": 13,
   "reason": "stuck: sensors unchanged for 3 turns",
@@ -71,6 +71,12 @@
       "exit_code": 1,
       "duration_ms": 903,
       "known_count": 12
+    }
+  ],
+  "warnings": [
+    {
+      "message": "workspace: \"../shared\" not granted: no workspace allow-list is set and the harness is not trusted",
+      "fix": "run 'ynh trust accept local/demo', or set YNH_WORKSPACE_ROOTS"
     }
   ],
   "changed_files": [

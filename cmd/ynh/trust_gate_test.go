@@ -598,3 +598,27 @@ func TestTrustGate_WorkspaceOnlyRefusalListsFolders(t *testing.T) {
 		t.Errorf("refusal claims it executes something:\n%s", msg)
 	}
 }
+
+// The result of ynh agent run --format json always carries a warnings list,
+// [] when the run printed none (ynh #807).
+func TestAgentRunResultCarriesAWarningsList(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YNH_HOME", home)
+	t.Setenv("YNH_AGENT_SESSION", "")
+	vendorShims(t, "a refused run must not start a worker")
+	id := installListTestHarness(t, home, "hooked", hookedHarness)
+
+	_, raw, _ := runAgentRefused(t, "--task", "t", "--no-plan", "--harness", id)
+	var res struct {
+		Warnings []struct {
+			Message string `json:"message"`
+			Fix     string `json:"fix"`
+		} `json:"warnings"`
+	}
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Warnings == nil || !strings.Contains(raw, `"warnings": [`) {
+		t.Errorf("result has no warnings list:\n%s", raw)
+	}
+}
