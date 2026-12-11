@@ -2,7 +2,7 @@ module github.com/eyelock/ynh
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/a2aproject/a2a-go/v2 v2.9.0
