@@ -22,6 +22,7 @@
   * [Namespacing](/namespacing.md)
   * [Vendor Support](/vendors.md)
   * [Vendor Feature Parity](/vendor-parity.md)
+  * [Vendor Support Tiers](/vendor-tiers.md)
 
 * **Trust**
   * [Your First Trusted Harness](/tutorial/first-trusted-harness.md)
