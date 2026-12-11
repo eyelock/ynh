@@ -228,6 +228,8 @@ type Harness struct {
 	// DelegateQuestions is where a delegate's question goes: "model", "client" or
 	// empty, which is auto by session (delegate_questions).
 	DelegateQuestions string
+	// IdleNudge types a nudge into an idle live session (idle_nudge).
+	IdleNudge bool
 	// Workspace is the manifest's requested workspace folders, as written.
 	Workspace []string
 	// Labels is the manifest's run labels, as written; validated when a run
@@ -838,6 +840,7 @@ func loadDirWithProvenance(contentDir string, ins *plugin.InstalledJSON) (*Harne
 	p.MCPManualApproval = hj.MCPManualApproval
 	p.OnLive = hj.OnLive
 	p.DelegateQuestions = hj.DelegateQuestions
+	p.IdleNudge = hj.IdleNudge
 	if len(hj.Workspace) > 0 {
 		p.Workspace = hj.Workspace
 	}
@@ -1130,6 +1133,7 @@ func LoadFile(path string) (*Harness, error) {
 	p.MCPManualApproval = hj.MCPManualApproval
 	p.OnLive = hj.OnLive
 	p.DelegateQuestions = hj.DelegateQuestions
+	p.IdleNudge = hj.IdleNudge
 	if len(hj.Workspace) > 0 {
 		p.Workspace = hj.Workspace
 	}

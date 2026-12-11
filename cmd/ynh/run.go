@@ -948,6 +948,7 @@ func cmdRun(args []string) (runErr error) {
 			removeStream := vendor.OnChildStdout(claudeStreamFilter(streamMode, streamLevel, os.Stdout))
 			defer removeStream()
 		}
+		defer startNudge(os.Stderr, p.IdleNudge && interactiveSession, inboxWired, inboxWhy, runDirName, sessionID)()
 		launchErr := launchSessionFn(adapter, runDir, runDirName, ra, prompt, explicitPrompt, vendorArgs, os.Stderr)
 		return stoppedByOpenedModeCheck(stopFile, launchErr)
 	}
