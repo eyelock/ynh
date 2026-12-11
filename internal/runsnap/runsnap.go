@@ -141,7 +141,7 @@ var Stderr io.Writer = os.Stderr
 // A snapshot already at the hash is re-hashed before it is reused, because a
 // vendor may have written into it. Equal: reused. Different and held by a
 // session: left alone, and the next sibling <hash>.<n> is tried. Different and
-// unheld: replaced. One line on Stderr says so for each snapshot discarded.
+// unheld: replaced, or, when it cannot be removed, passed over like a held one. One line on Stderr says so for each snapshot discarded.
 // On error nothing is left locked and the staging folder is removed.
 func Seal(runRoot, name, staging string, lockPath func(key string) string) (*Snapshot, error) {
 	fail := func(err error) (*Snapshot, error) {
@@ -181,7 +181,11 @@ func Seal(runRoot, name, staging string, lockPath func(key string) string) (*Sna
 		rmErr := os.RemoveAll(dest)
 		unlock()
 		if rmErr != nil {
-			return fail(fmt.Errorf("replacing snapshot %s: %w", dest, rmErr))
+			// A vendor wrote something that cannot be removed (a read-only
+			// folder with files in it). Failing would fail every later run of
+			// the harness, so pass it over as a held one is; Prune retries.
+			_, _ = fmt.Fprintf(Stderr, "ynh: snapshot %s of %s had been written into and could not be removed (%v); using a new one\n", key, name, rmErr)
+			continue
 		}
 		_, _ = fmt.Fprintf(Stderr, "ynh: snapshot %s of %s had been written into; rebuilt it\n", key, name)
 		if err := sealInto(staging, dest); err != nil {

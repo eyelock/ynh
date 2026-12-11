@@ -496,3 +496,38 @@ func TestCleanReuseIsSilent(t *testing.T) {
 		t.Fatalf("unexpected stderr %q", out.String())
 	}
 }
+
+// A vendor can leave a read-only folder holding a file in a snapshot, which
+// RemoveAll cannot clear. The run must still get a clean snapshot, not fail.
+func TestWrittenIntoUnremovableSnapshotFallsThroughToSibling(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can remove a read-only folder's files")
+	}
+	root := t.TempDir()
+	out := captureStderr(t)
+	files := map[string]string{"f": "v1"}
+	a := build(t, root, "h", files)
+	locked := filepath.Join(a.Dir, "locked")
+	if err := os.Mkdir(locked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(locked, "x"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	a.Release()
+
+	b := build(t, root, "h", files)
+	if b.Dir != a.Dir+".1" {
+		t.Fatalf("want sibling %s.1, got %s", a.Dir, b.Dir)
+	}
+	if got, err := HashTree(b.Dir); err != nil || got != b.Hash {
+		t.Fatalf("sibling is not clean: hash=%s err=%v", got, err)
+	}
+	if n := strings.Count(out.String(), "ynh: snapshot"); n != 1 {
+		t.Fatalf("want one stderr line, got %d: %q", n, out.String())
+	}
+}
