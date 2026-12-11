@@ -17,6 +17,15 @@ import (
 // fallbacks cmdRun reads.
 func isolateRun(t *testing.T) {
 	t.Helper()
+	// A test run inside a ynh session inherits that session's YNH_* variables
+	// (delegation handle and record, auto-approve cap and source, ...), which
+	// change what cmdRun does. Unset every one; t.Setenv restores them after.
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "YNH_") {
+			t.Setenv(k, "")
+			_ = os.Unsetenv(k)
+		}
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("YNH_HOME", filepath.Join(home, ".ynh"))
