@@ -22,12 +22,21 @@ JSON output is `{"sessions": [...]}`, oldest first; an empty listing is `{"sessi
 
 A session whose delegates have asked it a question nobody has answered also has `open_questions` in JSON (the delegate, its handle, the question, `asked_at` and `waiting_seconds`), and the text listing prints one line under the table for each: `ynh:<id>: reviewer asks (waiting 3m0s): which branch?`. The question belongs to the newest live, non-delegate session of the parent harness in the folder the delegation ran in. See [Questions from a delegate](delegate-sessions.md#questions-from-a-delegate).
 
+### A2A endpoints, the second source
+
+A session that opens A2A delegate endpoints records their card addresses (`endpoints` in its record; never the token). `ynh ps` asks each endpoint of a live session for its agent card, all at once, giving up on any one after 500 ms, so a dead endpoint costs a listing half a second at most. The answer is merged with the local records:
+
+- An endpoint that answers, for a delegate with no local record, lists as a delegate of its own: `source` is `endpoint`, `address` is `a2a:<card URL>`, `owner_session` is the session that opened it, and it has no start time (`-` in the table).
+- A local delegate record whose endpoint does not answer reads as `unreachable`.
+- A local delegate record whose endpoint answers is listed as before, with `endpoint` set.
+
 ### Status
 
 | `status` | Meaning |
 |---|---|
 | `live` | The wrapper process is running. |
 | `orphaned` | A delegate that is running while the session that started it (`owner_session`) is not. |
+| `unreachable` | A delegate whose record says it runs, but whose A2A endpoint (opened by the session that started it) no longer answers. It does not read as alive. |
 | `dead` | The wrapper process is gone and the record has no clean-exit marker: a crash or a kill. |
 | `ended` | The session exited cleanly (`ended` is true). |
 

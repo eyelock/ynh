@@ -9,9 +9,11 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
+	"github.com/eyelock/ynh/internal/a2aserve"
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/presence"
 	"github.com/eyelock/ynh/internal/vendor"
@@ -21,9 +23,9 @@ import (
 // startPresence records the session this run is about to launch and returns
 // the function that ends it. The record is best effort: a failure to write it
 // is reported on stderr and never stops the launch.
-func startPresence(id, vendorName, harness string, oneShot, isDelegate, acceptsTasks bool, noTasksWhy string) func() {
+func startPresence(id, vendorName, harness string, oneShot, isDelegate, acceptsTasks bool, noTasksWhy string, endpoints []presence.Endpoint) func() {
 	cwd, _ := os.Getwd()
-	rec := presence.Record{SessionID: id, Harness: harness, Vendor: vendorName, Cwd: cwd, Mode: presence.ModeInteractive, AcceptsTasks: acceptsTasks && !isDelegate && !oneShot}
+	rec := presence.Record{SessionID: id, Harness: harness, Vendor: vendorName, Cwd: cwd, Mode: presence.ModeInteractive, AcceptsTasks: acceptsTasks && !isDelegate && !oneShot, Endpoints: endpoints}
 	if !rec.AcceptsTasks && !isDelegate && !oneShot {
 		rec.NoTasksReason = noTasksWhy
 	}
@@ -44,6 +46,19 @@ func startPresence(id, vendorName, harness string, oneShot, isDelegate, acceptsT
 		removePID()
 		s.End()
 	}
+}
+
+// presenceEndpoints is what a run records of its open A2A endpoints: each
+// delegate's name and card address, never its token.
+func presenceEndpoints(o *openedEndpoints) []presence.Endpoint {
+	if o == nil {
+		return nil
+	}
+	var out []presence.Endpoint
+	for _, e := range o.eps {
+		out = append(out, presence.Endpoint{Name: e.Opts.Name, Delegate: e.Opts.Delegate, Card: e.CardURL})
+	}
+	return out
 }
 
 // ownerSession names the live session that started a delegate: the newest
@@ -78,6 +93,12 @@ func presenceHarnessMatches(recorded, parent string) bool {
 // its delegates have asked it that nobody has answered.
 type psSession struct {
 	presence.Entry
+	// Source is "endpoint" for a delegate known only from its A2A endpoint
+	// (it has no local record); absent for a session ynh recorded.
+	Source string `json:"source,omitempty"`
+	// Endpoint is the card URL of the delegate's A2A endpoint, when the
+	// session has one.
+	Endpoint      string       `json:"endpoint,omitempty"`
 	OpenQuestions []psQuestion `json:"open_questions,omitempty"`
 }
 
@@ -108,6 +129,7 @@ func listPresence(all bool) (psResult, error) {
 	if err != nil {
 		return res, err
 	}
+	mergeEndpoints(&res, probeEndpoint)
 	recs, lerr := delegation.ListAll()
 	if lerr != nil {
 		return res, nil // the questions are extra; the listing stands without them
@@ -146,6 +168,80 @@ func listPresence(all bool) (psResult, error) {
 		})
 	}
 	return res, nil
+}
+
+// probeEndpoint asks one A2A endpoint whether it answers (bounded by
+// a2aserve.ProbeTimeout); a test replaces it.
+var probeEndpoint = a2aserve.Probe
+
+// StatusUnreachable and SourceEndpoint mark what the A2A endpoint source adds
+// to the local record (docs/presence.md).
+const (
+	statusUnreachable = "unreachable"
+	sourceEndpoint    = "endpoint"
+)
+
+// mergeEndpoints is the second source of `ynh ps`: the A2A endpoints each live
+// session opened for its delegates. Every endpoint is asked at once, so the
+// listing waits one a2aserve.ProbeTimeout at most. An endpoint that answers
+// lends its address to the delegate's local record, or, when the delegate has
+// none, shows as a delegate of its own (source "endpoint"). A live delegate
+// record whose endpoint does not answer reads as unreachable, not alive.
+func mergeEndpoints(res *psResult, probe func(card, name string) bool) {
+	type ask struct {
+		owner int
+		ep    presence.Endpoint
+		up    bool
+	}
+	var asks []*ask
+	for i, s := range res.Sessions {
+		if s.Status != presence.StatusLive || s.Mode == presence.ModeDelegate {
+			continue
+		}
+		for _, ep := range s.Endpoints {
+			asks = append(asks, &ask{owner: i, ep: ep})
+		}
+	}
+	if len(asks) == 0 {
+		return
+	}
+	var wg sync.WaitGroup
+	for _, a := range asks {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			a.up = probe(a.ep.Card, a.ep.Name)
+		}()
+	}
+	wg.Wait()
+	n := len(res.Sessions)
+	for _, a := range asks {
+		owner := res.Sessions[a.owner]
+		matched := false
+		for i := 0; i < n; i++ {
+			d := &res.Sessions[i]
+			if d.Mode != presence.ModeDelegate || d.OwnerSession != owner.SessionID ||
+				d.Status == presence.StatusDead || d.Status == presence.StatusEnded ||
+				(d.Harness != a.ep.Name && !presenceHarnessMatches(d.Harness, a.ep.Delegate)) {
+				continue
+			}
+			matched = true
+			d.Endpoint = a.ep.Card
+			if !a.up {
+				d.Status = statusUnreachable
+			}
+		}
+		if a.up && !matched {
+			res.Sessions = append(res.Sessions, psSession{
+				Entry: presence.Entry{Record: presence.Record{
+					SessionID: "a2a:" + a.ep.Card, Harness: a.ep.Name, Vendor: owner.Vendor, Cwd: owner.Cwd,
+					Mode: presence.ModeDelegate, OwnerSession: owner.SessionID,
+					Address: "a2a:" + a.ep.Card, State: presence.StateAlive, LastBeat: time.Now().UTC(),
+				}, Status: presence.StatusLive},
+				Source: sourceEndpoint, Endpoint: a.ep.Card,
+			})
+		}
+	}
 }
 
 func cmdPs(args []string) error { return cmdPsTo(args, os.Stdout, os.Stderr) }
@@ -192,7 +288,7 @@ func cmdPsTo(args []string, stdout, stderr io.Writer) error {
 	_, _ = fmt.Fprintln(tw, "ADDRESS\tHARNESS\tVENDOR\tMODE\tSTATUS\tSTATE\tWRAPPER\tVENDOR PID\tSTARTED\tCWD")
 	for _, e := range res.Sessions {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%s\t%s\n", e.Address, e.Harness, e.Vendor, e.Mode,
-			e.Status, e.State, e.WrapperPID, e.VendorPID, e.StartedAt.Local().Format(time.DateTime), e.Cwd)
+			e.Status, e.State, e.WrapperPID, e.VendorPID, startedText(e.StartedAt), e.Cwd)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -259,4 +355,13 @@ func checkOnLive(runName, id, setting, flag string, stderr io.Writer) error {
 		Fix:     "pass --on-live=refuse, or set on_live to refuse in the harness, to stop this",
 	})
 	return nil
+}
+
+// startedText is a start time for the table, "-" for a delegate known only
+// from its endpoint, which has none.
+func startedText(t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	return t.Local().Format(time.DateTime)
 }
