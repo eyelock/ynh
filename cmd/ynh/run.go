@@ -46,23 +46,12 @@ func cmdRun(args []string) (runErr error) {
 		return fmt.Errorf("cannot specify both a harness name and --harness-file")
 	}
 
-	// Mutual exclusivity: --focus + --profile
-	// --profile may repeat, one per harness (see harness.Selection). YNH_PROFILE
-	// is a single value, used only when no flag was given.
-	profileValues := ra.ProfileFlags
-	if len(profileValues) == 0 {
-		if env := os.Getenv("YNH_PROFILE"); env != "" {
-			profileValues = []string{env}
-		}
-	}
-	if ra.FocusFlag != "" && len(profileValues) > 0 {
-		return fmt.Errorf("cannot use --focus and --profile together (focus includes a profile)")
-	}
-	sel, selErr := harness.ParseSelection(profileValues, ra.FocusFlag)
+	// --profile may repeat, one per harness; YNH_PROFILE is the single-value
+	// fallback; --focus and --profile exclude each other (harness.ResolveSelection).
+	sel, selErr := harness.ResolveSelection(ra.ProfileFlags, ra.FocusFlag)
 	if selErr != nil {
 		return selErr
 	}
-	profileName := sel.Profile
 
 	// Mutual exclusivity: --focus + trailing prompt
 	if ra.FocusFlag != "" && ra.Prompt != "" {
@@ -149,15 +138,13 @@ func cmdRun(args []string) (runErr error) {
 	explicitPrompt := ra.Prompt
 
 	// Resolve focus → profile + prompt
+	var focusPrompt, profileName string
+	profileName, focusPrompt, err = harness.ResolveFocus(p, sel, ra.FocusFlag)
+	if err != nil {
+		return err
+	}
 	if ra.FocusFlag != "" && sel.FocusNS == "" {
-		focus, ok := p.Focuses[ra.FocusFlag]
-		if !ok {
-			return fmt.Errorf("focus %q not defined in harness", ra.FocusFlag)
-		}
-		if focus.Profile != "" {
-			profileName = focus.Profile
-		}
-		ra.Prompt = focus.Prompt
+		ra.Prompt = focusPrompt
 	}
 
 	// A bare launch wakes with the harness's launch_focus. Only this command
