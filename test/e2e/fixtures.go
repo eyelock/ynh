@@ -4,6 +4,8 @@ package e2e
 
 import (
 	"fmt"
+	"net/http/cgi"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +27,8 @@ type fixtureRepo struct {
 	// URL is the file:// URL of the bare repository. Includes and delegates
 	// point at it, and git installs fetch from it.
 	URL string
+	// Bare is the path of the bare repository URL names.
+	Bare string
 	// Clone is a working clone checked out at SHA. Tests install harnesses
 	// from it by path, and ynh's editors write into it.
 	Clone string
@@ -48,7 +52,7 @@ func newFixtureRepo(t *testing.T) fixtureRepo {
 	root := t.TempDir()
 	src := filepath.Join(root, "src")
 	bare := filepath.Join(root, "assistants.git")
-	repo := fixtureRepo{URL: "file://" + bare, Clone: filepath.Join(root, "clone")}
+	repo := fixtureRepo{URL: "file://" + bare, Bare: bare, Clone: filepath.Join(root, "clone")}
 
 	initRepo(t, src)
 	writeFixture(t, src, "minimal/.agents/harness/plugin.json", harnessManifest("minimal",
@@ -155,4 +159,39 @@ func gitOutput(t *testing.T, dir string, args ...string) string {
 		t.Fatalf("git %s failed: %v", strings.Join(args, " "), err)
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// fixtureHost is the https:// host serve gives the fixture. It does not
+// resolve; git is told to reach it through the loopback server.
+const fixtureHost = "https://fixture.invalid"
+
+// serve exposes the bare repository over smart HTTP on a loopback port, with
+// `git http-backend`, and returns the URL a test gives ynh. The server stops
+// with the test.
+//
+// `ynh delegate add` refuses file:// URLs and local paths, and ynh passes only
+// https://, git@ and file:// URLs to git (anything else is read as shorthand and
+// rewritten), so the URL is https://fixture.invalid/... and a url.insteadOf
+// entry, set in the environment of every git the test starts, sends it to the
+// loopback server. ynh runs its normal remote fetch over real HTTP. Nothing
+// needs the network, secrets or a fixed port, and git is the only requirement.
+func (repo fixtureRepo) serve(t *testing.T) string {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatalf("git is required to serve the fixture: %v", err)
+	}
+	srv := httptest.NewServer(&cgi.Handler{
+		Path: git,
+		Args: []string{"http-backend"},
+		Env: []string{
+			"GIT_PROJECT_ROOT=" + filepath.Dir(repo.Bare),
+			"GIT_HTTP_EXPORT_ALL=1",
+		},
+	})
+	t.Cleanup(srv.Close)
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "url."+srv.URL+"/.insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_0", fixtureHost+"/")
+	return fixtureHost + "/" + filepath.Base(repo.Bare)
 }
