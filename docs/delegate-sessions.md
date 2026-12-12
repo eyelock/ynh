@@ -181,6 +181,8 @@ What makes a nudge safe, from spike [ynh #908](https://github.com/eyelock/ynh/is
 - **One line, sent apart.** The text goes first and Enter 400 ms later.
 - **Once per task.** A task already announced to the model is not typed again.
 
+**Job control changes with the setting on.** With `idle_nudge` on, the vendor runs in its own session (`Setsid`, in `internal/vendor/nudge_unix.go`) so ynh can own its terminal. Its process group is then orphaned and the kernel discards `SIGTSTP`, so Ctrl-Z in the session prints the vendor's "suspended" message (Claude Code prints "run fg") and nothing stops. Found in a live run ([ynh #1133 comment](https://github.com/eyelock/ynh/pull/1133#issuecomment-7631841642)). Not yet checked at an interactive terminal: Ctrl-Z itself, terminal resize, and Linux. Leave the setting off where Ctrl-Z matters.
+
 ### When it goes wrong
 
 - **Queued, not taken within take-by (5 minutes):** the task stays `submitted` and the result says `queued at live session <id>, ... not taken yet`. Nothing switches to headless by itself while that session is alive: the sender may wait, or cancel and resend with `on_live: headless`.
