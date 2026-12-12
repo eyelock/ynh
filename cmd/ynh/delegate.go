@@ -75,7 +75,7 @@ func cmdDelegateAdd(args []string, stdout io.Writer) error {
 	}
 
 	harnessRef, url := positional[0], positional[1]
-	if err := checkDelegateURLScheme(url); err != nil {
+	if err := resolver.CheckGitURLScheme(url); err != nil {
 		return err
 	}
 
@@ -235,7 +235,7 @@ func cmdDelegateUpdate(args []string, stdout io.Writer) error {
 	}
 
 	harnessRef, url := positional[0], positional[1]
-	if err := checkDelegateURLScheme(url); err != nil {
+	if err := resolver.CheckGitURLScheme(url); err != nil {
 		return err
 	}
 
@@ -264,26 +264,6 @@ func cmdDelegateUpdate(args []string, stdout io.Writer) error {
 
 	_, _ = fmt.Fprintf(stdout, "Updated delegate %q\n", url)
 	return nil
-}
-
-// checkDelegateURLScheme refuses a delegate URL whose scheme is not https://
-// or ssh://, before anything is fetched or stored. http:// and git:// are
-// unauthenticated, unencrypted transports for code that runs with the parent's
-// tools, and NormalizeGitURL would mangle them into an unusable git@http::
-// form (ynh #1175). file:// and local paths are refused separately, with their
-// own message. A scheme-less value (git@host:path, host/owner/repo shorthand)
-// is left to the existing checks.
-func checkDelegateURLScheme(url string) error {
-	i := strings.Index(url, "://")
-	if i < 0 {
-		return nil
-	}
-	switch scheme := strings.ToLower(url[:i]); scheme {
-	case "https", "ssh", "file":
-		return nil
-	default:
-		return fmt.Errorf("delegate %q uses %s://, which is not accepted: use https://, an SSH form (git@host:owner/repo.git or ssh://host/owner/repo.git) or the host/owner/repo shorthand", url, scheme)
-	}
 }
 
 // validateDelegateTarget verifies the resolved basePath points to exactly one

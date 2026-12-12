@@ -77,7 +77,7 @@ var subcommandHelp = map[string]subHelp{
 	"include add": {
 		Usage:   "ynh include add <harness> <url|path> [flags]",
 		Summary: "Add an include to a harness: a Git URL, or a path to a directory on disk (recorded as a local include). With --pick, the picks are checked against the content before anything is written.",
-		Args:    []argHelp{harnessArg, {"<url|path>", "Git URL of the source, or a filesystem path (absolute, ./, ../, ~/, or an existing directory)"}},
+		Args:    []argHelp{harnessArg, {"<url|path>", "Git URL of the source (https://host/owner/repo, git@host:owner/repo.git, ssh://host/owner/repo or host/owner/repo; http://, git:// and other schemes are refused), or a filesystem path (absolute, ./, ../, ~/, or an existing directory)"}},
 		Flags: []flagHelp{
 			pathFlag,
 			{"--pick <items>", "Comma-separated artifacts to take, e.g. skills/commit,agents/reviewer.md, or a top-level skill folder by name"},

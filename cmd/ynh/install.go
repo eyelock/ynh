@@ -62,7 +62,8 @@ func cmdInstall(args []string) error {
 	// 1. Starts with . or /, or is an existing relative path such as
 	//    harnesses/x (isLocalPath stats it) → local path
 	// 2. Starts with git@ → Git SSH URL
-	// 3. Starts with https:// or http:// → Git HTTPS URL
+	// 3. Starts with https:// or ssh:// → Git URL (http://, git:// and other
+	//    schemes are refused by resolver.CheckGitURLScheme)
 	// 4. Contains @ (not matching 2/3) → registry lookup name@registry-name
 	// 5. Contains / → Git URL shorthand when host-qualified; a host-less
 	//    shorthand that isn't on disk is reported as a missing local path

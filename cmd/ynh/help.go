@@ -124,6 +124,9 @@ Creates ~/.ynh and its subdirectories if they do not exist.`,
 
 Install a harness from a Git URL, a registry id, or a local path.
 
+A Git URL is https://host/owner/repo, git@host:owner/repo.git, ssh://host/owner/repo
+or the host/owner/repo shorthand. http://, git:// and any other scheme are refused.
+
 Flags:
   --path <subdir>    Install from a subdirectory of the repository
   --ref <ref>        Pin to a tag, branch or commit
