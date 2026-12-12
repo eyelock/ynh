@@ -249,7 +249,7 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 		}
 	}
 
-	sel, selErr := harness.ParseSelection(profileValues, opts.Focus)
+	sel, selErr := harness.ResolveSelection(profileValues, opts.Focus)
 	if selErr != nil {
 		return cliError(stderr, structured, errCodeInvalidInput, selErr.Error())
 	}
@@ -260,10 +260,6 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	if opts.Focus != "" && opts.Task != "" {
 		return cliError(stderr, structured, errCodeInvalidInput,
 			"cannot use --focus and --task together (focus includes a prompt)")
-	}
-	if opts.Focus != "" && len(profileValues) > 0 {
-		return cliError(stderr, structured, errCodeInvalidInput,
-			"cannot use --focus and --profile together (focus includes a profile)")
 	}
 
 	// On --resume the task is restored from the checkpoint, so it need not be
