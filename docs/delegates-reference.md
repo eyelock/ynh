@@ -388,14 +388,16 @@ The MCP server runs outside Codex's sandbox, so this route needs no sandbox netw
 `ynh doctor` checks these for a harness with A2A delegates (none for one with only `native` delegates), as
 warnings that never fail a run. It reads the vendor's settings on disk, so it cannot confirm a rule given on
 a command line (`--allowedTools`, `--allow-tool`, `-c`) and warns anyway. For Claude Code it reads the three
-settings files as JSON, `permissions.allow` and `permissions.deny` apart (a rule in a project file counts
-whether or not Claude Code trusts the workspace, so the check can pass while the calls are denied), and warns when a deny rule names
+settings files as JSON, `permissions.allow` and `permissions.deny` apart (a rule only in a project file
+counts only when Claude Code trusts the workspace, read from `~/.claude.json`, with symlinks resolved on both sides),
+and warns when a deny rule names
 the server or one of its tools even if an allow rule is also there. For Copilot CLI it only looks for the
 allow entry's text; a denied entry is not seen.
 
 | Finding | Fix |
 |---|---|
 | Claude Code: a `permissions.deny` rule for `mcp__plugin_<harness>_ynh-delegates` (or one of its tools), or no allow rule for it in `~/.claude/settings.json`, `.claude/settings.json` or `.claude/settings.local.json` | remove the deny rule; add the allow rule to `permissions.allow` in `~/.claude/settings.json`, or pass `--allowedTools` |
+| Claude Code: the allow rule is only in `.claude/settings.json` or `.claude/settings.local.json`, and `~/.claude.json` records no trust for the folder or a parent (or cannot be read, which is said separately) | add the rule to `~/.claude/settings.json`, trust the workspace in Claude Code, or pass `--allowedTools`; fix `~/.claude.json` if it is unreadable. Trust is read only from `~/.claude.json` |
 | Copilot CLI: no `ynh-delegates` entry in `~/.copilot/config.json`, `~/.copilot/settings.json` or `.copilot/settings.json` | add it to the allowed tools, or pass `--allow-tool=ynh-delegates` |
 | Codex: `~/.codex/config.toml` sets `mcp_servers.ynh-delegates.default_tools_approval_mode` to something other than `approve`, or the harness sets `mcp_manual_approval` and the config does not approve it | remove the line or set it to `"approve"`; drop `mcp_manual_approval` |
 | Cursor | not checked, and said so |

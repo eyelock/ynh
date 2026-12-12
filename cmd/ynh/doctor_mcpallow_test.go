@@ -113,6 +113,48 @@ func TestDoctorMCPAllow_ClaudeProjectRuleTrusted(t *testing.T) {
 	}
 }
 
+func TestDoctorMCPAllow_ClaudeProjectRuleSymlinkedCwd(t *testing.T) {
+	fakeHome(t)
+	installA2AHarness(t, "desk", "claude")
+	p := probeFor(t)
+	real, err := filepath.EvalSymlinks(p.cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	write(t, filepath.Join(real, ".claude", "settings.json"), projectOnlyRule)
+	claudeTrust(t, p.home, real) // Claude records the real path
+	p.cwd = link                 // os.Getwd can give the logical one
+	if got := findingsOf(checkMCPAllowWith(p)); got != "" {
+		t.Errorf("trust recorded under the real path covers a symlinked cwd:\n%s", got)
+	}
+}
+
+func TestDoctorMCPAllow_ClaudeProjectRuleUnreadableState(t *testing.T) {
+	for name, body := range map[string]string{
+		"unparseable": `{"projects": {`,
+		"non-bool":    `{"projects": {"/x": {"hasTrustDialogAccepted": "yes"}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeHome(t)
+			installA2AHarness(t, "desk", "claude")
+			p := probeFor(t)
+			write(t, filepath.Join(p.cwd, ".claude", "settings.json"), projectOnlyRule)
+			write(t, filepath.Join(p.home, ".claude.json"), body)
+			got := findingsOf(checkMCPAllowWith(p))
+			if !strings.Contains(got, "warn") || !strings.Contains(got, "could not be read") {
+				t.Errorf("want a warning that trust could not be read:\n%s", got)
+			}
+			if strings.Contains(got, "calls are denied") {
+				t.Errorf("an unreadable state file must not be reported as untrusted:\n%s", got)
+			}
+		})
+	}
+}
+
 func TestDoctorMCPAllow_ClaudeMalformedSettings(t *testing.T) {
 	fakeHome(t)
 	installA2AHarness(t, "desk", "claude")

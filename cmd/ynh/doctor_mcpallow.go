@@ -66,12 +66,21 @@ func mcpAllowFindings(id string, h *harness.Harness, adapter vendor.Adapter, pro
 		// workspace is trusted.
 		userFile := filepath.Join(probe.home, ".claude", "settings.json")
 		projectOnly := allowed && !slices.Contains(allowFiles, userFile)
-		if projectOnly && !claudeWorkspaceTrusted(probe.home, probe.cwd) {
-			out = append(out, doctorFinding{Severity: sevWarn, Subject: id,
-				Message: fmt.Sprintf("the allow rule for the ynh-delegates MCP tools is only in %s, which Claude Code ignores while the workspace %s is untrusted, so a headless run's delegate_* calls are denied. Trust is read from ~/.claude.json only: a rule passed as --allowedTools is not seen", strings.Join(allowFiles, ", "), probe.cwd),
-				Remedy:  fmt.Sprintf(`add "%s" to permissions.allow in ~/.claude/settings.json, or trust the workspace in Claude Code, or pass --allowedTools %s`, prefix, prefix)})
-			allowed = false
-			if !denied {
+		if projectOnly {
+			trusted, terr := claudeWorkspaceTrusted(probe.home, probe.cwd)
+			switch {
+			case terr != nil:
+				out = append(out, doctorFinding{Severity: sevWarn, Subject: id,
+					Message: fmt.Sprintf("the allow rule for the ynh-delegates MCP tools is only in %s, which Claude Code ignores while the workspace %s is untrusted, but whether it is trusted could not be read: ~/.claude.json is unreadable (%v)", strings.Join(allowFiles, ", "), probe.cwd, terr),
+					Remedy:  fmt.Sprintf(`fix ~/.claude.json, or add "%s" to permissions.allow in ~/.claude/settings.json, or pass --allowedTools %s`, prefix, prefix)})
+				allowed = false
+			case !trusted:
+				out = append(out, doctorFinding{Severity: sevWarn, Subject: id,
+					Message: fmt.Sprintf("the allow rule for the ynh-delegates MCP tools is only in %s, which Claude Code ignores while the workspace %s is untrusted, so a headless run's delegate_* calls are denied. Trust is read from ~/.claude.json only: a rule passed as --allowedTools is not seen", strings.Join(allowFiles, ", "), probe.cwd),
+					Remedy:  fmt.Sprintf(`add "%s" to permissions.allow in ~/.claude/settings.json, or trust the workspace in Claude Code, or pass --allowedTools %s`, prefix, prefix)})
+				allowed = false
+			}
+			if !allowed && !denied {
 				return out
 			}
 		}
@@ -83,7 +92,7 @@ func mcpAllowFindings(id string, h *harness.Harness, adapter vendor.Adapter, pro
 		case !allowed:
 			out = append(out, doctorFinding{Severity: sevWarn, Subject: id,
 				Message: "no allow rule for the ynh-delegates MCP tools in Claude Code's settings, so a headless run's delegate_* calls are denied. Read from the settings files only: a rule passed as --allowedTools is not seen",
-				Remedy:  fmt.Sprintf(`add "%s" to permissions.allow in .claude/settings.json (or ~/.claude/settings.json), or pass --allowedTools %s`, prefix, prefix)})
+				Remedy:  fmt.Sprintf(`add "%s" to permissions.allow in ~/.claude/settings.json (a project .claude/settings.json counts only in a workspace Claude Code trusts), or pass --allowedTools %s`, prefix, prefix)})
 		}
 		return out
 	case "copilot":
@@ -153,28 +162,52 @@ func claudeMCPRules(paths []string, prefix string) (allowFiles []string, denied 
 
 // claudeWorkspaceTrusted reports whether Claude Code's state file
 // (~/.claude.json) records the trust dialog as accepted for dir or one of its
-// parents. A missing or unreadable file means not trusted.
-func claudeWorkspaceTrusted(home, dir string) bool {
+// parents. A missing file means not trusted. A file that exists but cannot be
+// read or parsed (including a non-bool hasTrustDialogAccepted) comes back as
+// err, so the caller can say trust could not be read rather than that the
+// workspace is untrusted. Claude Code keys projects by real path while
+// os.Getwd can give a symlinked one, so symlinks are resolved on both sides.
+func claudeWorkspaceTrusted(home, dir string) (trusted bool, err error) {
 	b, err := os.ReadFile(filepath.Join(home, ".claude.json"))
 	if err != nil {
-		return false
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, err
 	}
 	var doc struct {
 		Projects map[string]struct {
 			Trusted bool `json:"hasTrustDialogAccepted"`
 		} `json:"projects"`
 	}
-	if json.Unmarshal(b, &doc) != nil {
-		return false
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return false, err
 	}
-	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
-		if doc.Projects[d].Trusted {
-			return true
+	keys := map[string]bool{}
+	for k, v := range doc.Projects {
+		if !v.Trusted {
+			continue
 		}
-		if d == filepath.Dir(d) {
-			return false
+		keys[filepath.Clean(k)] = true
+		if r, err := filepath.EvalSymlinks(k); err == nil {
+			keys[r] = true
 		}
 	}
+	starts := []string{filepath.Clean(dir)}
+	if r, err := filepath.EvalSymlinks(dir); err == nil && r != starts[0] {
+		starts = append(starts, r)
+	}
+	for _, start := range starts {
+		for d := start; ; d = filepath.Dir(d) {
+			if keys[d] {
+				return true, nil
+			}
+			if d == filepath.Dir(d) {
+				break
+			}
+		}
+	}
+	return false, nil
 }
 
 // settingsAllowPrefix reports whether any of the files holds a quoted rule
