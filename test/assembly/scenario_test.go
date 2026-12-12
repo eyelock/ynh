@@ -61,9 +61,9 @@ func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
 		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com",
-		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null"}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
@@ -185,11 +185,22 @@ func newScene(t *testing.T, b backend) *scene {
 			"rootsrv": map[string]any{"command": "echo", "args": []string{"root"}, "env": map[string]string{"T": "${ROOT_TOKEN}"}},
 		},
 		"env_passthrough": []string{"ROOT_TOKEN"},
+		// A folder the harness asks for, which the allow-list below grants
+		// (the harness is run from a path, so it has no trust record to grant
+		// it). OpenCode takes a grant as a rule in each agent file.
+		"workspace": []string{"../shared"},
+	}
+	if err := os.MkdirAll(filepath.Join(fx, "shared"), 0o755); err != nil {
+		t.Fatal(err)
 	}
 	data, _ := json.MarshalIndent(manifest, "", "  ")
 	write(t, filepath.Join(s.harness, ".agents", "harness", "plugin.json"), string(data), 0o644)
 	write(t, filepath.Join(s.harness, "AGENTS.md"), "# Root instructions\n\nAlways say hello.\n", 0o644)
 	write(t, filepath.Join(s.harness, "skills", "greet", "SKILL.md"), "---\nname: greet\ndescription: greets\n---\nSay hello.\n", 0o644)
+	// An agent with a tool list: OpenCode turns it into a permissions block,
+	// and a workspace grant is a rule in a block (an agent with none inherits
+	// allow-all and is left alone, as the delegate's agent file is).
+	write(t, filepath.Join(s.harness, "agents", "reviewer.md"), "---\nname: reviewer\ndescription: reviews\ntools: Read, Grep\n---\nReview.\n", 0o644)
 	write(t, filepath.Join(s.harness, "rules", "style.md"), "# Style\n\nBe brief.\n", 0o644)
 	write(t, filepath.Join(s.harness, "scripts", "guard.sh"), "#!/bin/sh\nexit 0\n", 0o755)
 	write(t, filepath.Join(s.harness, "scripts", "start.sh"), "#!/bin/sh\necho started\n", 0o755)
@@ -197,26 +208,29 @@ func newScene(t *testing.T, b backend) *scene {
 	git(t, s.harness, "add", "-A")
 	git(t, s.harness, "commit", "-q", "-m", "fixture")
 
-	// Only what the three commands need: no operator state reaches them.
-	env := []string{}
-	for _, kv := range os.Environ() {
-		name, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(name, "YNH_") || strings.HasPrefix(name, "OTEL_") || strings.HasPrefix(name, "YNR_") ||
-			name == "HOME" || name == "TMPDIR" || name == "PATH" || name == "XDG_STATE_HOME" ||
-			name == "ROOT_TOKEN" || name == "INC_TOKEN" {
-			continue
-		}
-		env = append(env, kv)
+	// An allow-list, not the operator's environment: the three commands and
+	// the stand-in get only what is named here, so nothing on the machine
+	// running the test (CODEX_HOME, CLAUDE_CONFIG_DIR, XDG_CONFIG_HOME, a
+	// vendor's own variables) can change the result. Every home a vendor or
+	// ynh reads is a folder under the scene. PATH keeps the operator's, after
+	// the stand-in, because the commands run git and the stand-in runs sh.
+	home := filepath.Join(base, "home")
+	s.env = []string{
+		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),
+		"HOME=" + home,
+		"YNH_HOME=" + s.home,
+		"TMPDIR=" + tmp,
+		"XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
+		"XDG_DATA_HOME=" + filepath.Join(home, ".local", "share"),
+		"XDG_CACHE_HOME=" + filepath.Join(home, ".cache"),
+		"XDG_STATE_HOME=" + filepath.Join(base, "state"),
+		"CODEX_HOME=" + filepath.Join(home, ".codex"),
+		"CLAUDE_CONFIG_DIR=" + filepath.Join(home, ".claude"),
+		"YNH_WORKSPACE_ROOTS=" + fx,
+		"LANG=C",
+		"ROOT_TOKEN=" + rootToken,
+		"INC_TOKEN=" + incToken,
 	}
-	s.env = append(env,
-		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"HOME="+filepath.Join(base, "home"),
-		"YNH_HOME="+s.home,
-		"TMPDIR="+tmp,
-		"XDG_STATE_HOME="+filepath.Join(base, "state"),
-		"ROOT_TOKEN="+rootToken,
-		"INC_TOKEN="+incToken,
-	)
 	s.norm.add(filepath.Dir(ynhBin), "<BIN>")
 	s.norm.add(fx, "<FIXTURES>")
 	s.norm.add(s.home, "<YNH_HOME>")

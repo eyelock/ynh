@@ -53,6 +53,7 @@ const (
 	whyNoLaunch = "preview assembles delegates without Launch (preview.go:351): the native delegate's MCP servers are inline in its agent file, and no launch file or env file is written"
 	whyPassthru = "preview writes no Codex env_passthrough names (preview.go:277-406); ynh run (run.go:674) and agent run (loop.go:1884) do"
 	whyRunStart = "ynh run adds YNH_SESSION_ID to Codex's env_passthrough names for the inbox (inboxEnvNames, run.go:674)"
+	whyGrant    = "OpenCode's workspace grant is a rule in each agent file that has a permissions block: ynh run writes it into the staged tree before the seal (run.go:746-760) and agent run at Start (opencode.go:45-47); preview decides no grant and never writes it. Agent run and ynh run agree, so only preview has an entry"
 	whySessCtx  = "OpenCode's launch files (PrepareLaunch: the composed AGENTS.md and the session context) are written by ynh run before the seal, and by agent run at Start (opencode.go:41-47); preview never writes them"
 )
 
@@ -140,6 +141,7 @@ var expected = map[string][]drift{
 		both("run-only", ".opencode/ynh-runtime.md", whyRuntime),
 		[]drift{
 			{"agent", "differs", ".opencode/AGENTS.md", whyRuntime},
+			{"preview", "differs", ".opencode/agents/reviewer.md", whyGrant},
 			{"preview", "run-only", ".opencode/AGENTS.md", whySessCtx},
 			{"preview", "run-only", ".opencode/ynh-session-context.md", whySessCtx},
 		},
@@ -266,6 +268,42 @@ func TestAssemblyDriftToday(t *testing.T) {
 						if _, ok := a.run[p]; !ok {
 							t.Errorf("ynh run's snapshot lacks %s", p)
 						}
+					}
+				})
+
+				// The harness requests ../shared and the scene's allow-list grants
+				// it. A granted folder is a rule in each agent file: ynh run writes
+				// it into the staged tree before the seal (run.go:746-760), agent
+				// run at Start (opencode.go:45-47), and preview never does.
+				t.Run("opencode workspace grant", func(t *testing.T) {
+					const rule = "<FIXTURES>/shared/**"
+					granted := func(tr tree) (with, without []string) {
+						for p, c := range tr {
+							if strings.HasPrefix(p, ".opencode/agents/") && strings.HasSuffix(p, ".md") {
+								if strings.Contains(c, rule) {
+									with = append(with, p)
+								} else {
+									without = append(without, p)
+								}
+							}
+						}
+						sort.Strings(with)
+						sort.Strings(without)
+						return
+					}
+					for name, tr := range map[string]tree{"ynh run": a.run, "agent run": a.agent} {
+						with, without := granted(tr)
+						// The delegate's agent file has no permissions block and inherits
+						// allow-all, so a grant leaves it alone; the root's agent has one.
+						if fmt.Sprint(with) != "[.opencode/agents/reviewer.md]" || fmt.Sprint(without) != "[.opencode/agents/ndel.md]" {
+							t.Errorf("%s: the folder is granted in %v and not in %v, want only the agent with permissions", name, with, without)
+						}
+					}
+					if with, _ := granted(a.preview); len(with) > 0 {
+						t.Errorf("preview granted the folder in %v, which it never did at develop 96f9bd53", with)
+					}
+					if with, _ := granted(a.probe); len(with) > 0 {
+						t.Errorf("agent run's folder already held the grant in %v when Start checked OpenCode's version: it is written at Start now", with)
 					}
 				})
 			}
