@@ -167,7 +167,7 @@ Fetch them by running it with --trust, once each remote include and native deleg
 
 A refusal names each executable by its own kind: `hook <event>`, `MCP server <name>` or `sensor <name> (<field>)`. The note about an acceptance made under an older digest scheme names only the kinds the harness declares, so a harness with only an MCP server reads `the scripts that MCP servers run`, not `sensors`.
 
-Delegates keep their own gate: an A2A delegate that declares commands is refused until you accept it, and workspace grants, Codex's hook trust and Cursor's `--trust` follow the record. See [Sensors: what a command sensor can reach](sensors.md#what-a-command-sensor-can-reach), [Hooks](hooks.md#codex-hook-trust) and [Workspace Folders](workspace.md).
+Delegates keep their own gate: an A2A delegate that declares commands is refused until you accept it, and workspace grants, Codex's hook trust and the `--trust` an `ynh agent run` worker passes to Cursor follow the record. See [Sensors: what a command sensor can reach](sensors.md#what-a-command-sensor-can-reach), [Hooks](hooks.md#codex-hook-trust) and [Workspace Folders](workspace.md).
 
 What the gate does not do: it does not sandbox. It decides whether a run starts, on what you reviewed; it does not limit what an accepted command can reach.
 
@@ -217,7 +217,7 @@ Pin it to a 40-character commit SHA: reinstall at one, for example 'ynh install 
 
 Notes on the routes:
 
-- `ynh run --trust` is ynh's own flag. It is not passed on to Cursor.
+- `ynh run --trust` is ynh's own flag. It is not passed on to Cursor, and a person's own `ynh run` on Cursor never passes `--trust`: Cursor asks for Workspace Trust itself.
 - An **installed harness never takes `--trust` at run time**: it is refused, with the commands that do accept it (`ynh trust accept <harness>`, or `ynh install --trust`). A run-time `--trust` that you type from habit would otherwise accept whatever the harness had become.
 - `include add --trust`, `include update --trust` and `include remove --trust` build the harness as it would be after the change, in memory, and judge that before writing anything. What an include brings is only known once it is fetched, so `include add` and `include update` fetch it first. If something is unpinned, or the includes cannot be read in full, the call is refused with the reason and nothing is written: the harness's manifest and its trust record are exactly as they were, and nothing is printed as done.
   The refusal names a way out that works on a harness left unchanged: pin each remote include to a full SHA and run it again with `--trust`, or make the change without `--trust` and then run `ynh trust accept <harness>`, which accepts an include that floats at the commit installed now. For an include that cannot be read in full it says to make the change without `--trust`, run `ynh update <harness>` to fetch the includes, and then `ynh trust accept <harness>`; `ynh update` has nothing to fetch before the change is made.
@@ -255,7 +255,7 @@ For a trusted harness, on a one-shot run (an interactive run approves nothing in
 | `ynh agent run --auto-approve` | granted | granted | granted | granted | granted |
 | Workspace folders | granted | granted | granted | granted | granted |
 | Codex hooks and project trust | - | granted | - | - | - |
-| Cursor `--trust` | - | - | - | granted | - |
+| Cursor `--trust`, on the workers of `ynh agent run` only (a person's own `ynh run` never passes it) | - | - | - | granted | - |
 
 The same rule covers the workers of `ynh agent run` on every backend, decided for the backend that runs (a resumed session's, not the flag's). `granted` is given to a trusted harness; `asks` means the vendor has no way for ynh to approve in advance, so it asks as it always did; `-` means the grant is not one that vendor has. Claude Code's grant is `--allowedTools=mcp__plugin_<harness>_<server>` for each server the harness declares, on a run you start directly as well as on a delegate's. Copilot's one-shot mode approves every tool, so its own MCP tools are covered by that grant, and a Copilot one-shot run of a harness that is not trusted is refused before launch (exit 1). A harness that sets `mcp_manual_approval`, at the top level or in the profile that runs, gets no MCP approval from ynh on Claude Code or Codex, the two vendors where ynh approves a harness's own MCP tools by name: the vendor asks. It withholds nothing on Copilot: a trusted harness's one-shot run still passes `--allow-all-tools`, which covers its own MCP tools whether or not the setting is on, so on Copilot only a harness that is not trusted is stopped. Cursor and OpenCode ask either way. A run from a folder, or an installed harness you have not accepted, gets none of this: the vendor asks, `--auto-approve` is refused (exit 1, error code `untrusted`), and when there are MCP servers to approve ynh says so once on stderr.
 

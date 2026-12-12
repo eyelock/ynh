@@ -243,7 +243,7 @@ func TestCmdRun_HarnessFileCurrentFormat(t *testing.T) {
 	}
 }
 
-// Without a terminal, `ynh run -v cursor` refuses to install symlinks: it
+// Without a terminal, `ynh run -v codex` (a harness with skills, which stays in its snapshot) refuses to install symlinks: it
 // returns the consent error, links nothing and records nothing.
 func TestCmdRun_NoTerminalRefusesSymlinkInstall(t *testing.T) {
 	isolateRun(t)
@@ -251,17 +251,18 @@ func TestCmdRun_NoTerminalRefusesSymlinkInstall(t *testing.T) {
 	harnessDir := filepath.Join(work, "my-dev")
 	writeSkillHarness(t, harnessDir, "my-dev")
 	t.Chdir(work)
+	t.Setenv("CODEX_HOME", t.TempDir())
 
 	orig := stdinIsTerminal
 	stdinIsTerminal = func() bool { return false }
 	defer func() { stdinIsTerminal = orig }()
 
-	err := cmdRun([]string{harnessDir, "-v", "cursor"})
+	err := cmdRun([]string{harnessDir, "-v", "codex"})
 	if err == nil || !strings.Contains(err.Error(), "no terminal") || !strings.Contains(err.Error(), "--install") {
 		t.Fatalf("err = %v, want the consent refusal naming --install", err)
 	}
-	if _, statErr := os.Lstat(filepath.Join(work, ".cursor")); !os.IsNotExist(statErr) {
-		t.Errorf("a .cursor/ was created despite the refusal: %v", statErr)
+	if _, statErr := os.Lstat(filepath.Join(work, ".codex")); !os.IsNotExist(statErr) {
+		t.Errorf("a .codex/ was created despite the refusal: %v", statErr)
 	}
 	if _, statErr := os.Stat(filepath.Join(os.Getenv("YNH_HOME"), "symlinks.json")); !os.IsNotExist(statErr) {
 		t.Errorf("symlinks.json was written despite the refusal: %v", statErr)
@@ -277,16 +278,17 @@ func TestCmdRun_ConsentFixLineRunsAsPrinted(t *testing.T) {
 	harnessDir := filepath.Join(work, "my-dev")
 	writeSkillHarness(t, harnessDir, "my-dev")
 	t.Chdir(work)
+	t.Setenv("CODEX_HOME", t.TempDir())
 
 	orig := stdinIsTerminal
 	stdinIsTerminal = func() bool { return false }
 	defer func() { stdinIsTerminal = orig }()
 
-	err := cmdRun([]string{harnessDir, "-v", "cursor"})
+	err := cmdRun([]string{harnessDir, "-v", "codex"})
 	if err == nil {
 		t.Fatal("want the consent refusal")
 	}
-	m := regexp.MustCompile("`ynh run (\\S+) -v cursor --install`").FindStringSubmatch(err.Error())
+	m := regexp.MustCompile("`ynh run (\\S+) -v codex --install`").FindStringSubmatch(err.Error())
 	if m == nil {
 		t.Fatalf("no printed command in %q", err)
 	}
@@ -297,7 +299,7 @@ func TestCmdRun_ConsentFixLineRunsAsPrinted(t *testing.T) {
 	if ref == "my-dev" {
 		t.Fatalf("printed ref is the bare harness name %q", ref)
 	}
-	if err := cmdRun([]string{ref, "-v", "cursor", "--install"}); err != nil {
+	if err := cmdRun([]string{ref, "-v", "codex", "--install"}); err != nil {
 		t.Fatalf("the printed command does not work: %v", err)
 	}
 }

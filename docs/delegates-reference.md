@@ -239,7 +239,7 @@ would widen the trust gate. So v0.18.2 refuses a Cursor delegate, before anythin
 written, in the same places and the same way as [a Codex delegate with skills](#a-codex-delegate-cannot-carry-skills-v0-18-2):
 `ynh delegate-run start` and a task sent to the delegate's A2A endpoint fail with an error that says why, the
 parent's launch line prints `Refused: ...`, and `ynh trust show` lists it as `REFUSED as a delegate`. The
-parent and its other delegates are unaffected, and a person's own `ynh run` on Cursor is unchanged. Run the
+parent and its other delegates are unaffected, and a person's own `ynh run` on Cursor starts in the project from v0.19.0 (see [Vendor Notes](vendors.md#vendor-notes)). Run the
 delegate on another vendor (set `YNH_VENDOR`, or its `default_vendor`). Cursor delegates are planned for
 v0.19.0 ([ynh #1098](https://github.com/eyelock/ynh/issues/1098)).
 
@@ -512,10 +512,12 @@ the vendor CLI as its child.
 5. The run launches the vendor on the snapshot's real path, never the stable link.
 6. The run deletes each snapshot that is neither current nor locked.
 
-A baked image's pre-assembled run dir is used as it is. Limit: Codex and Cursor project symlinks point through
-the stable link, so they show the newest snapshot, not the session's. Both key state by the folder a session
+A baked image's pre-assembled run dir is used as it is. Limit: Codex project symlinks point through
+the stable link, so they show the newest snapshot, not the session's. Codex keys state by the folder a session
 starts in, so `--resume` finds the newest session that started in any snapshot of the harness and resumes it by
-id in the newest snapshot, and Cursor gets `--trust` for an accepted harness. (A Codex run of a harness with no
+id in the newest snapshot. (A Codex run of a harness with no
 skills starts in the project, not a snapshot, so its `--resume` looks for the harness's marker line in sessions
-that started in that folder instead.) ([Vendors](vendors.md#vendor-notes),
-[Cursor resume across snapshots, not shown live](vendor-parity.md#l38-cursor-resume-and-interactive-trust-across-snapshots-not-shown-live)).
+that started in that folder instead.) A person's own Cursor run never starts in a snapshot: from v0.19.0 it starts
+in the project, never gets `--trust` (Cursor asks for Workspace Trust itself), and `--resume` finds the newest
+chat ynh launched there by a launch log ynh keeps. ([Vendors](vendors.md#vendor-notes),
+[Cursor resume and interactive trust, not shown live](vendor-parity.md#l38-cursor-resume-and-interactive-trust-not-shown-live)).

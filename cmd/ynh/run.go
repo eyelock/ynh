@@ -426,6 +426,25 @@ func cmdRun(args []string) (runErr error) {
 		}
 		adapter = &vendor.Codex{WorkDir: folder, Marker: codexMarker}
 	}
+	// A person's own Cursor run starts in the project and never passes --trust:
+	// Cursor asks for workspace trust itself (ynh #1116 C, #1149). The
+	// harness's instructions, rules, skills, agents and MCP servers cannot
+	// reach cursor-agent there without writing into the project, so ynh writes
+	// nothing there and says so. A Cursor delegate is refused before it gets
+	// here (ynh #1110).
+	cursorInProject := false
+	if adapter.Name() == cursorVendor && ra.Action == "" && !delegationNamesHarness(runDirName) {
+		folder, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		cursorInProject = true
+		adapter = &vendor.Cursor{
+			WorkDir:   folder,
+			LaunchLog: filepath.Join(config.CacheDir(), "cursor-launches", runDirName+".json"),
+		}
+		fmt.Fprintln(os.Stderr, vendor.CursorProjectLaunchLine(folder))
+	}
 	// A live session of this harness: warn, refuse or say nothing, as the
 	// harness and --on-live decide (docs/presence.md). A delegate's own run is
 	// not checked: it is started by a parent for this harness on purpose.
@@ -715,7 +734,7 @@ func cmdRun(args []string) (runErr error) {
 		// shared, reused snapshot they would pile up across runs and leak
 		// into other sessions. They are part of the hash, so runs with
 		// different instructions get different snapshots.
-		if ra.Instructions != "" && !codexInFolder {
+		if ra.Instructions != "" && !codexInFolder && !cursorInProject {
 			extraArgs, err := adapter.ApplyRuntimeInstructions(runDir, ra.Instructions)
 			if err != nil {
 				return fmt.Errorf("applying runtime instructions: %w", err)
@@ -774,7 +793,7 @@ func cmdRun(args []string) (runErr error) {
 
 	// Inject per-invocation instructions into the vendor's pipeline (a host
 	// assembly already did, before sealing).
-	if ra.Instructions != "" && !instructionsApplied && !codexInFolder {
+	if ra.Instructions != "" && !instructionsApplied && !codexInFolder && !cursorInProject {
 		extraArgs, err := adapter.ApplyRuntimeInstructions(runDir, ra.Instructions)
 		if err != nil {
 			return fmt.Errorf("applying runtime instructions: %w", err)
@@ -799,7 +818,7 @@ func cmdRun(args []string) (runErr error) {
 	default:
 		// For vendors that need symlinks, check if they're installed in cwd.
 		// Not for a Codex delegate: nothing is planted in its parent's folder.
-		if adapter.NeedsSymlinks() && !codexInFolder {
+		if adapter.NeedsSymlinks() && !codexInFolder && !cursorInProject {
 			projectDir, err := os.Getwd()
 			if err != nil {
 				return err
@@ -924,7 +943,9 @@ func cmdRun(args []string) (runErr error) {
 		// Cursor's Workspace Trust, on the same terms: a snapshot is a new
 		// folder whenever the harness changes, and cursor-agent asks once per
 		// folder.
-		vendorArgs = append(cursorTrustLaunchArgs(adm, adapter.Name()), vendorArgs...)
+		if !cursorInProject {
+			vendorArgs = append(cursorTrustLaunchArgs(adm, adapter.Name()), vendorArgs...)
+		}
 
 		// The A2A endpoints of the delegates whose transport is a2a, open for
 		// as long as the session runs (docs/delegate-sessions.md).
@@ -975,6 +996,14 @@ func cmdRun(args []string) (runErr error) {
 		}
 		nudgeFolder, _ := os.Getwd()
 		defer startNudge(os.Stderr, p.IdleNudge && interactiveSession, inboxWired, inboxWhy, runDirName, sessionID, harnessID, nudgeFolder)()
+		if cu, ok := adapter.(*vendor.Cursor); ok && cu.LaunchLog != "" && !ra.Resume {
+			// Note the launch so --resume can tell this run's chat from one the
+			// person started in the folder without ynh. A failure to note it
+			// costs only a later resume, so it is said, not fatal.
+			if err := vendor.NoteCursorLaunch(cu.LaunchLog, cu.WorkDir, time.Now()); err != nil {
+				fmt.Fprintf(os.Stderr, "ynh: could not note this Cursor launch (%v); --resume will not find this session\n", err)
+			}
+		}
 		launchErr := launchSessionFn(adapter, runDir, runDirName, ra, prompt, explicitPrompt, vendorArgs, os.Stderr)
 		return stoppedByOpenedModeCheck(stopFile, launchErr)
 	}
@@ -1103,6 +1132,13 @@ func launchSession(adapter vendor.Adapter, runDir, harnessKey string, ra runArgs
 		}
 		if cx, ok := adapter.(*vendor.Codex); ok && cx.Marker != "" && ra.ResumeID == "" {
 			sessionID, err := resolveProjectCodexSession(cx, harnessKey)
+			if err != nil {
+				return err
+			}
+			return launchResume(adapter, runDir, sessionID, explicitPrompt, ra.Interactive, vendorArgs)
+		}
+		if cu, ok := adapter.(*vendor.Cursor); ok && cu.WorkDir != "" && ra.ResumeID == "" {
+			sessionID, err := resolveProjectCursorSession(cu, harnessKey)
 			if err != nil {
 				return err
 			}

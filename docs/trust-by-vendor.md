@@ -21,7 +21,7 @@ does not check its own commands.
 | Claude Code | no MCP allow rule from trust; allow the tools yourself with `-- --allowedTools=mcp__plugin_<harness>_<server>` or in your Claude settings | the same |
 | Codex | its own MCP servers' tools approved (`-c mcp_servers.<server>.default_tools_approval_mode="approve"`), unless the manifest sets `mcp_manual_approval`; its hooks trusted (`-c hooks.state=...`) | neither: `MCP tools are not pre-approved for <name>`, and `warning: codex: hooks not trusted, so Codex will skip them` |
 | Copilot CLI | the run, with `--allow-all-tools`, which approves every tool | refused, exit 1: `Error: refusing to run <name> one-shot on copilot: a run from a folder is not trust-checked, and copilot's one-shot mode approves every tool.` |
-| Cursor | `--trust`, so Cursor's Workspace Trust does not prompt | no `--trust` |
+| Cursor | nothing: a person's own run starts in the project and never passes `--trust`, so Cursor asks for Workspace Trust itself (ynh prints a line saying the harness does not come with it) | the same |
 | OpenCode | nothing beyond every vendor's | the same |
 
 A delegate's own one-shot Claude Code session gets an allow rule for its own MCP

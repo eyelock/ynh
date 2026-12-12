@@ -40,7 +40,24 @@ const cursorCLI = "agent"
 
 // Cursor implements the Adapter interface for Cursor Agent CLI.
 // Uses .cursor/rules/ for rules and .cursorrules at project root.
-type Cursor struct{}
+// Cursor is the Cursor Agent CLI adapter. WorkDir, when set, is the folder a
+// person's own run starts in (the project, ynh #1116 C) instead of the sealed
+// snapshot; LaunchLog is where ynh notes each such launch so --resume can tell
+// its own sessions from the ones the person started there without ynh
+// (see CursorLaunchLog).
+type Cursor struct {
+	WorkDir   string
+	LaunchLog string
+}
+
+// dir is the folder cursor-agent starts in: the project when WorkDir is set,
+// else configPath (the snapshot).
+func (c *Cursor) dir(configPath string) string {
+	if c.WorkDir != "" {
+		return c.WorkDir
+	}
+	return configPath
+}
 
 func (c *Cursor) Name() string        { return "cursor" }
 func (c *Cursor) DisplayName() string { return "Cursor" }
@@ -86,20 +103,20 @@ func (c *Cursor) Clean(entries []SymlinkEntry) error {
 }
 
 func (c *Cursor) LaunchInteractive(configPath string, extraArgs []string) error {
-	return launchCursor(configPath, extraArgs)
+	return launchCursor(c.dir(configPath), extraArgs)
 }
 
 func (c *Cursor) LaunchNonInteractive(configPath string, prompt string, extraArgs []string) error {
 	warn.Print(os.Stderr, CursorPrintModeWarnings(configPath)...)
 	args := append([]string{"-p", prompt}, extraArgs...)
-	return launchCursor(configPath, args)
+	return launchCursor(c.dir(configPath), args)
 }
 
 func (c *Cursor) LaunchWithInitialPrompt(configPath, prompt string, extraArgs []string) error {
 	// Positional arg without -p starts an interactive session with the prompt
 	// pre-loaded as the first user message (documented: agent "query").
 	args := append(extraArgs, prompt)
-	return launchCursor(configPath, args)
+	return launchCursor(c.dir(configPath), args)
 }
 
 func (c *Cursor) SupportsInitialPrompt() bool { return true }
@@ -119,7 +136,7 @@ func (c *Cursor) LaunchResume(configPath, sessionID, prompt string, interactive 
 	if prompt != "" && !interactive {
 		warn.Print(os.Stderr, CursorPrintModeWarnings(configPath)...)
 	}
-	return launchCursor(configPath, cursorResumeArgs(sessionID, prompt, interactive, extraArgs))
+	return launchCursor(c.dir(configPath), cursorResumeArgs(sessionID, prompt, interactive, extraArgs))
 }
 
 // cursorResumeArgs is a resume's arguments: the session selector, then the
@@ -566,7 +583,7 @@ func launchCursor(configPath string, extraArgs []string) error {
 	// Use symlink-based installation (--install) to integrate with projects.
 	// Launch as child process so ynh stays alive for signal handling.
 	cmd := exec.Command(agentBin, extraArgs...)
-	cmd.Dir = configPath
+	cmd.Dir = configPath // the snapshot, or the project for a person's own run
 	return runChildProcess(cmd)
 }
 
