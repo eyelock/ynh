@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eyelock/ynh/internal/namespace"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/runsnap"
 )
@@ -33,6 +34,10 @@ func isolateRun(t *testing.T) {
 	t.Setenv("YNH_PROFILE", "")
 	t.Setenv("YNH_VENDOR", "")
 	t.Setenv("YNH_HARNESS_FILE", "")
+	// The loop above clears an inherited stop file. This registers a restore for
+	// the variable even when none was set, so the os.Setenv cmdRun makes for its
+	// own stop file does not leak into later tests (ynw-nfctw).
+	t.Setenv(permission.StopEnv, "")
 }
 
 // writeSkillHarness drops a current-format harness with one skill at dir.
