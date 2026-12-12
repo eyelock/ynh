@@ -338,8 +338,9 @@ ynh resolves install arguments in this order:
 | Argument form | Resolution |
 |---|---|
 | Starts with `.` or `/`, or a relative path that exists on disk | Local path |
-| Starts with `git@` | Git SSH URL |
-| Starts with `https://` or `http://` | Git HTTPS URL |
+| Starts with `git@` or `ssh://` | Git SSH URL |
+| Starts with `https://` | Git HTTPS URL |
+| Starts with `http://`, `git://` or any other scheme | Refused before anything is fetched; see [Git URL forms](reference.md#ynh-commands) |
 | Contains `@` (not SSH) | Registry lookup as `name@registry-name` |
 | Contains `/`, first segment has a `.` or `:` (a host) | Git URL shorthand (e.g., `github.com/user/repo`) |
 | Contains `/`, first segment has no `.` or `:`, not on disk | Error: reported as a missing local path (e.g. `harnesses/x`, or a bare `org/repo`). Pass `./harnesses/x`, a host-qualified `github.com/org/repo`, or `git@alias:org/repo.git` for an SSH alias |
