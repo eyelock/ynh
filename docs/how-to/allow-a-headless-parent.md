@@ -29,7 +29,7 @@ The parent has an `a2a` delegate that is installed and trusted ([Add a delegate]
 
    | Parent | What to do |
    |---|---|
-   | Claude Code | add `mcp__plugin_<harness>_ynh-delegates` to `permissions.allow` in `~/.claude/settings.json`, `.claude/settings.json` or `.claude/settings.local.json`; for the harness `boss` that is `mcp__plugin_boss_ynh-delegates`. Or pass `--allowedTools mcp__plugin_<harness>_ynh-delegates` |
+   | Claude Code | add `mcp__plugin_<harness>_ynh-delegates` to `permissions.allow` in your user settings, `~/.claude/settings.json`; for the harness `boss` that is `mcp__plugin_boss_ynh-delegates`. Or pass `--allowedTools mcp__plugin_<harness>_ynh-delegates`. A project `.claude/settings.json` or `.claude/settings.local.json` counts only in a workspace Claude Code trusts: it ignores a project allow rule while the workspace is untrusted, the usual case for a headless parent in a fresh folder ([ynh #858](https://github.com/eyelock/ynh/issues/858)) |
    | Codex | nothing: ynh sets `mcp_servers.ynh-delegates.default_tools_approval_mode="approve"` for a one-shot run, unless your config or `-c` already sets it |
    | Copilot CLI | allow the tool in `~/.copilot/config.json`, `~/.copilot/settings.json` or `.copilot/settings.json`, or pass `--allow-tool=ynh-delegates` |
    | OpenCode | nothing |
@@ -49,6 +49,11 @@ The parent has an `a2a` delegate that is installed and trusted ([Add a delegate]
 
 4. Run `ynh doctor` again. A rule given on a command line is still warned about; the check is only for
    settings files.
+
+   > **Watch out**: `ynh doctor` also counts a Claude Code rule in the project's `.claude/settings.json`
+   > or `.claude/settings.local.json`, whether or not Claude Code trusts the workspace, so it can pass
+   > while the parent's calls are still denied. Put the rule in `~/.claude/settings.json` or pass
+   > `--allowedTools`.
 
 > **Known issue.** A headless parent answers a delegate's question with its model, not a person
 > ([known limit](../vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
@@ -91,3 +96,6 @@ and limit L12 on develop `31909df7`, 2026-11-27; the `--allowedTools mcp__<serve
 on Claude Code in the v0.18.0 acceptance, 2026-11-26; the `permissions.allow` form was not run, and the
 rule that Claude Code ignores a project allow rule in an untrusted workspace is from
 [Approval on a delegate's one-shot run](../mcp.md#claude-code-format) ([ynh #858](https://github.com/eyelock/ynh/issues/858)).
+Step 2's Claude Code row and the `ynh doctor` panel in step 4, 2026-12-12, against develop `d6b5a3b4`:
+the places from the same [ynh #858](https://github.com/eyelock/ynh/issues/858) rule, and what `ynh doctor` reads from
+`a2aAllowSources` in `cmd/ynh/doctor_a2acli.go`. Not run on any vendor.
