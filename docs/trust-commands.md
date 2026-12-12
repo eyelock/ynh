@@ -141,6 +141,7 @@ naming what can move. A local folder needs no pin for its own files; its remote 
 | `ynh install ./<folder> --trust` | the installed harness, as `local/<name>`, and its `a2a` delegates | every remote include that brings commands, and every delegate entry from another repository |
 | `ynh run ./<folder> --trust` | the folder's remote includes and native delegates (with the includes they bring), fetching any not in the cache, and its `a2a` delegates | every remote include that brings commands, and every delegate entry from another repository |
 | `ynh agent run --harness ./<folder> --trust` | the same | the same |
+| `ynh check ./<folder> --trust` | the same, then runs the folder's sensors | the same |
 | `ynh image <name> --from <source> --trust` | the harness built into the image, baked as `via: image` | `--ref` for a Git source, and every remote include that brings commands, and every delegate entry from another repository |
 | `ynh update local/<name> --trust`, for a harness installed from a folder | the harness again, after the update | every remote include that brings commands, and every delegate entry from another repository |
 | `ynh include add local/<name> <url> --ref <sha> --trust`, `ynh include update ... --trust`, `ynh include remove ... --trust`, for a harness installed from a folder | the harness again, after the change | every remote include that brings commands, and every delegate entry from another repository |
@@ -152,9 +153,10 @@ Refusals:
 | `ynh trust accept <id>` or `<folder>` with a remote include or native delegate entry not at a full SHA | not a refusal: `Accepted ...`, then `Floating, accepted at what is installed now (what it executes reads as changed if it moves):` and one line each, for example `native delegate ...: no ref, so it floats with the default branch; accepted at commit <sha>, the one installed` (or `no commit could be told, so none is recorded`) |
 | a ref that can move | `Error: --trust refuses to accept this install: it is not pinned to a full commit SHA, so what runs could change under the acceptance:` then each ref, such as `the harness's own ref: "main" is a tag or branch, which can move` or `a2a delegate <source>: "main" is a tag or branch, which can move` |
 | `ynh run <id> --trust` on an installed id | `Error: --trust is for a run from a folder; an installed harness is accepted with 'ynh trust accept <id>', or at install with 'ynh install --trust'` |
+| `ynh check <id> --trust` on an installed id | `Error: check execution failed: --trust is for a check of a folder; an installed harness is accepted with 'ynh trust accept <id>'`, exit 2 |
 | `ynh include add`, `update` or `remove ... --trust`, when a remote include that stays in the harness is not pinned | `Error: --trust refuses to accept <id> after this change: it is not pinned to a full commit SHA, so what runs could change under the acceptance:` then each include that can move, then `The include change was not made.` and the way out; nothing is written |
 
-`ynh check` has no `--trust`. `ynh run --trust` is ynh's own flag and is not passed on to the vendor.
+`ynh run --trust` is ynh's own flag and is not passed on to the vendor.
 
 ## Related
 
