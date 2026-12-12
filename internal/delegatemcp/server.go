@@ -785,6 +785,17 @@ func (s *Server) replyTo(ctx context.Context, handle, message string, wait time.
 	if strings.TrimSpace(message) == "" {
 		return Result{}, errors.New("message is required: it is the answer to the delegate's question")
 	}
+	// The record decides whether there is a question to answer, before the
+	// endpoint is asked: its task follows the record a poll behind, so a task
+	// the record shows finished can still be working there, and would accept
+	// a second reply as if it were an answer (ynh #1165).
+	rec, err := delegation.Load(path)
+	if err != nil {
+		return Result{}, err
+	}
+	if a2aserve.OpenQuestion(rec) == nil {
+		return Result{}, errors.New("the delegate has no open question: a message on a task is an answer, and this task is not asking")
+	}
 	s.mu.Lock()
 	t, known := s.a2a[handle]
 	s.mu.Unlock()
