@@ -28,6 +28,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/eyelock/ynh/internal/config"
 )
 
 // SnapshotsDirName is the folder under the run directory that holds every
@@ -239,6 +241,8 @@ func Prune(runRoot, name, current string, lockPath func(key string) string) {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(base, hash)); err == nil {
+			// The Codex secrets file lives in the cache, not in the snapshot.
+			_ = config.RemoveMCPEnv(filepath.Join(base, hash))
 			_ = os.Remove(lockPath(hash))
 		}
 		unlock()
