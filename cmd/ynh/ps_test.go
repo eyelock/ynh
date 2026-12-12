@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/eyelock/ynh/internal/a2aserve"
+	"github.com/eyelock/ynh/internal/clischema"
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/delegation/delegationtest"
 	"github.com/eyelock/ynh/internal/presence"
+	"github.com/eyelock/ynh/internal/pslist"
 )
 
 func TestPsListsLiveSessionsAsJSON(t *testing.T) {
@@ -27,7 +29,7 @@ func TestPsListsLiveSessionsAsJSON(t *testing.T) {
 	if err := cmdPsTo([]string{"--json"}, &out, &errb); err != nil {
 		t.Fatal(err)
 	}
-	var res psResult
+	var res pslist.Result
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
 		t.Fatalf("%v: %s", err, out.String())
 	}
@@ -87,11 +89,11 @@ func TestPsListsOpenQuestionsWithAgeAgainstTheOwningSession(t *testing.T) {
 	if err := cmdPsTo([]string{"--json"}, &out, &errb); err != nil {
 		t.Fatal(err)
 	}
-	var res psResult
+	var res pslist.Result
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
 		t.Fatal(err)
 	}
-	var seat *psSession
+	var seat *pslist.Session
 	for i := range res.Sessions {
 		if res.Sessions[i].SessionID == "seat1" {
 			seat = &res.Sessions[i]
@@ -127,7 +129,7 @@ func TestPsListsOpenQuestionsWithAgeAgainstTheOwningSession(t *testing.T) {
 
 // psWithEndpoints records a live parent session that opened the given
 // endpoints, and lists with the real probe.
-func psWithEndpoints(t *testing.T, eps ...*a2aserve.Endpoint) psResult {
+func psWithEndpoints(t *testing.T, eps ...*a2aserve.Endpoint) pslist.Result {
 	t.Helper()
 	var rec []presence.Endpoint
 	for _, e := range eps {
@@ -138,7 +140,7 @@ func psWithEndpoints(t *testing.T, eps ...*a2aserve.Endpoint) psResult {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.End)
-	res, err := listPresence(false)
+	res, err := pslist.List(false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +155,7 @@ func TestPsShowsADelegateThatHasOnlyAnEndpoint(t *testing.T) {
 	}
 	defer func() { _ = ep.Close() }()
 	res := psWithEndpoints(t, ep)
-	var got *psSession
+	var got *pslist.Session
 	for i := range res.Sessions {
 		if res.Sessions[i].Source == "endpoint" {
 			got = &res.Sessions[i]
@@ -162,13 +164,26 @@ func TestPsShowsADelegateThatHasOnlyAnEndpoint(t *testing.T) {
 	if got == nil {
 		t.Fatalf("no endpoint-only delegate in %+v", res.Sessions)
 	}
-	if got.Harness != "reviewer" || got.Mode != presence.ModeDelegate || got.Status != presence.StatusLive ||
+	if got.Harness != "reviewer" || got.Mode != presence.ModeDelegate || got.Status != pslist.StatusIdle ||
 		got.OwnerSession != "parent1" || got.Endpoint != ep.CardURL || got.Address != "a2a:"+ep.CardURL {
 		t.Errorf("entry = %+v", got)
 	}
 	var out, errb bytes.Buffer
 	if err := cmdPsTo([]string{"--json"}, &out, &errb); err != nil || !strings.Contains(out.String(), `"source": "endpoint"`) {
 		t.Errorf("json lacks the endpoint delegate: %v %s", err, out.String())
+	}
+	// The output, with the new endpoints and source fields, validates against
+	// its own published schema.
+	schema, err := clischema.Get("ps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc any
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := schema.Validate(doc); err != nil {
+		t.Errorf("ps --json does not validate against ps.schema.json: %v\n%s", err, out.String())
 	}
 	out.Reset()
 	if err := cmdPsTo(nil, &out, &errb); err != nil || !strings.Contains(out.String(), "a2a:"+ep.CardURL) {
@@ -188,7 +203,7 @@ func TestPsMarksARecordWhoseEndpointStoppedAnswering(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.End()
-	status := func(res psResult) (string, string, int) {
+	status := func(res pslist.Result) (string, string, int) {
 		n := 0
 		var st, card string
 		for _, s := range res.Sessions {
@@ -207,11 +222,11 @@ func TestPsMarksARecordWhoseEndpointStoppedAnswering(t *testing.T) {
 	if err := ep.Close(); err != nil {
 		t.Fatal(err)
 	}
-	res, err = listPresence(false)
+	res, err = pslist.List(false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st, _, n := status(res); st != "unreachable" || n != 1 {
+	if st, _, n := status(res); st != pslist.StatusUnreachable || n != 1 {
 		t.Errorf("stopped: status %q n %d, want unreachable and no extra entry", st, n)
 	}
 }
@@ -229,7 +244,7 @@ func TestPsBoundsAnEndpointThatNeverAnswers(t *testing.T) {
 	}
 	defer s.End()
 	start := time.Now()
-	res, err := listPresence(false)
+	res, err := pslist.List(false)
 	if err != nil {
 		t.Fatal(err)
 	}

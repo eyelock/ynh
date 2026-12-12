@@ -14,7 +14,7 @@ ynh ps [--all] [--format text|json | --json]
 
 | Flag | Meaning |
 |---|---|
-| `--all` | Include ended and dead sessions (history). Without it, only live and orphaned sessions are listed. |
+| `--all` | Include ended and dead sessions (history). Without it, only live, orphaned, unreachable and idle sessions are listed. |
 | `--format text\|json` | Output format, text by default. |
 | `--json` | Same as `--format json`. |
 
@@ -26,7 +26,7 @@ A session whose delegates have asked it a question nobody has answered also has 
 
 A session that opens A2A delegate endpoints records their card addresses (`endpoints` in its record; never the token). `ynh ps` asks each endpoint of a live session for its agent card, all at once, giving up on any one after 500 ms, so a dead endpoint costs a listing half a second at most. The answer is merged with the local records:
 
-- An endpoint that answers, for a delegate with no local record, lists as a delegate of its own: `source` is `endpoint`, `address` is `a2a:<card URL>`, `owner_session` is the session that opened it, and it has no start time (`-` in the table).
+- An endpoint that answers, for a delegate with no local record, lists as a delegate of its own: `status` is `idle` while no task of it is running (`live` while one is), `source` is `endpoint`, `address` is `a2a:<card URL>`, `owner_session` is the session that opened it, and it has no start time (`-` in the table).
 - A local delegate record whose endpoint does not answer reads as `unreachable`.
 - A local delegate record whose endpoint answers is listed as before, with `endpoint` set.
 
@@ -36,6 +36,7 @@ A session that opens A2A delegate endpoints records their card addresses (`endpo
 |---|---|
 | `live` | The wrapper process is running. |
 | `orphaned` | A delegate that is running while the session that started it (`owner_session`) is not. |
+| `idle` | A delegate known only from its A2A endpoint, which answers, while no task of it is running. It has no local record, so it has no process to check. |
 | `unreachable` | A delegate whose record says it runs, but whose A2A endpoint (opened by the session that started it) no longer answers. It does not read as alive. |
 | `dead` | The wrapper process is gone and the record has no clean-exit marker: a crash or a kill. |
 | `ended` | The session exited cleanly (`ended` is true). |

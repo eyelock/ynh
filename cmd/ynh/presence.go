@@ -9,13 +9,12 @@ import (
 	"io"
 	"os"
 	"strings"
-	"sync"
 	"text/tabwriter"
 	"time"
 
-	"github.com/eyelock/ynh/internal/a2aserve"
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/presence"
+	"github.com/eyelock/ynh/internal/pslist"
 	"github.com/eyelock/ynh/internal/vendor"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -78,170 +77,11 @@ func ownerSession(recordPath string) string {
 	}
 	owner := ""
 	for _, e := range live {
-		if e.Mode != presence.ModeDelegate && e.Cwd == rec.Folder && presenceHarnessMatches(e.Harness, rec.Parent) {
+		if e.Mode != presence.ModeDelegate && e.Cwd == rec.Folder && pslist.HarnessMatches(e.Harness, rec.Parent) {
 			owner = e.SessionID // List is oldest first, so the newest wins
 		}
 	}
 	return owner
-}
-
-func presenceHarnessMatches(recorded, parent string) bool {
-	return recorded != "" && (recorded == parent || strings.HasSuffix(parent, "/"+recorded))
-}
-
-// psSession is one session of `ynh ps`: its presence entry and the questions
-// its delegates have asked it that nobody has answered.
-type psSession struct {
-	presence.Entry
-	// Source is "endpoint" for a delegate known only from its A2A endpoint
-	// (it has no local record); absent for a session ynh recorded.
-	Source string `json:"source,omitempty"`
-	// Endpoint is the card URL of the delegate's A2A endpoint, when the
-	// session has one.
-	Endpoint      string       `json:"endpoint,omitempty"`
-	OpenQuestions []psQuestion `json:"open_questions,omitempty"`
-}
-
-// psQuestion is an open question from a delegate, with how long it has waited.
-type psQuestion struct {
-	Delegate       string `json:"delegate"`
-	Handle         string `json:"handle"`
-	Question       string `json:"question"`
-	AskedAt        string `json:"asked_at"`
-	WaitingSeconds int    `json:"waiting_seconds"`
-}
-
-// psResult is the JSON shape of `ynh ps --format json`.
-type psResult struct {
-	Sessions []psSession `json:"sessions"`
-}
-
-// listPresence is what `ynh ps` and the ynh_ps MCP tool return. A delegate's
-// open question is listed against the newest live non-delegate session of the
-// parent harness in the folder the delegation ran in: the session whose chat
-// it surfaces in.
-func listPresence(all bool) (psResult, error) {
-	es, err := presence.List(all)
-	res := psResult{Sessions: make([]psSession, len(es))}
-	for i, e := range es {
-		res.Sessions[i].Entry = e
-	}
-	if err != nil {
-		return res, err
-	}
-	mergeEndpoints(&res, probeEndpoint)
-	recs, lerr := delegation.ListAll()
-	if lerr != nil {
-		return res, nil // the questions are extra; the listing stands without them
-	}
-	now := time.Now()
-	for _, rec := range recs {
-		if rec.Status.Final() {
-			continue
-		}
-		var q *delegation.Question
-		for i := range rec.Questions {
-			if rec.Questions[i].Open() {
-				q = &rec.Questions[i]
-				break
-			}
-		}
-		if q == nil {
-			continue
-		}
-		owner := -1
-		for i, e := range es {
-			if e.Status == presence.StatusLive && e.Mode != presence.ModeDelegate && e.Cwd == rec.Folder && presenceHarnessMatches(e.Harness, rec.Parent) {
-				owner = i // oldest first, so the newest wins
-			}
-		}
-		if owner < 0 {
-			continue
-		}
-		name := rec.Delegate
-		if i := strings.LastIndex(name, "/"); i >= 0 {
-			name = name[i+1:]
-		}
-		res.Sessions[owner].OpenQuestions = append(res.Sessions[owner].OpenQuestions, psQuestion{
-			Delegate: name, Handle: rec.Handle, Question: q.Text,
-			AskedAt: q.AskedAt.UTC().Format(time.RFC3339), WaitingSeconds: int(now.Sub(q.AskedAt).Seconds()),
-		})
-	}
-	return res, nil
-}
-
-// probeEndpoint asks one A2A endpoint whether it answers (bounded by
-// a2aserve.ProbeTimeout); a test replaces it.
-var probeEndpoint = a2aserve.Probe
-
-// StatusUnreachable and SourceEndpoint mark what the A2A endpoint source adds
-// to the local record (docs/presence.md).
-const (
-	statusUnreachable = "unreachable"
-	sourceEndpoint    = "endpoint"
-)
-
-// mergeEndpoints is the second source of `ynh ps`: the A2A endpoints each live
-// session opened for its delegates. Every endpoint is asked at once, so the
-// listing waits one a2aserve.ProbeTimeout at most. An endpoint that answers
-// lends its address to the delegate's local record, or, when the delegate has
-// none, shows as a delegate of its own (source "endpoint"). A live delegate
-// record whose endpoint does not answer reads as unreachable, not alive.
-func mergeEndpoints(res *psResult, probe func(card, name string) bool) {
-	type ask struct {
-		owner int
-		ep    presence.Endpoint
-		up    bool
-	}
-	var asks []*ask
-	for i, s := range res.Sessions {
-		if s.Status != presence.StatusLive || s.Mode == presence.ModeDelegate {
-			continue
-		}
-		for _, ep := range s.Endpoints {
-			asks = append(asks, &ask{owner: i, ep: ep})
-		}
-	}
-	if len(asks) == 0 {
-		return
-	}
-	var wg sync.WaitGroup
-	for _, a := range asks {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			a.up = probe(a.ep.Card, a.ep.Name)
-		}()
-	}
-	wg.Wait()
-	n := len(res.Sessions)
-	for _, a := range asks {
-		owner := res.Sessions[a.owner]
-		matched := false
-		for i := 0; i < n; i++ {
-			d := &res.Sessions[i]
-			if d.Mode != presence.ModeDelegate || d.OwnerSession != owner.SessionID ||
-				d.Status == presence.StatusDead || d.Status == presence.StatusEnded ||
-				(d.Harness != a.ep.Name && !presenceHarnessMatches(d.Harness, a.ep.Delegate)) {
-				continue
-			}
-			matched = true
-			d.Endpoint = a.ep.Card
-			if !a.up {
-				d.Status = statusUnreachable
-			}
-		}
-		if a.up && !matched {
-			res.Sessions = append(res.Sessions, psSession{
-				Entry: presence.Entry{Record: presence.Record{
-					SessionID: "a2a:" + a.ep.Card, Harness: a.ep.Name, Vendor: owner.Vendor, Cwd: owner.Cwd,
-					Mode: presence.ModeDelegate, OwnerSession: owner.SessionID,
-					Address: "a2a:" + a.ep.Card, State: presence.StateAlive, LastBeat: time.Now().UTC(),
-				}, Status: presence.StatusLive},
-				Source: sourceEndpoint, Endpoint: a.ep.Card,
-			})
-		}
-	}
 }
 
 func cmdPs(args []string) error { return cmdPsTo(args, os.Stdout, os.Stderr) }
@@ -271,7 +111,7 @@ func cmdPsTo(args []string, stdout, stderr io.Writer) error {
 	if format != "text" && format != "json" {
 		return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("invalid --format value %q (want text or json)", format))
 	}
-	res, err := listPresence(all)
+	res, err := pslist.List(all)
 	if err != nil {
 		return err
 	}

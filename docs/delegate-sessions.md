@@ -230,8 +230,9 @@ rule holds whichever vendor the parent runs on.
   harness that was run (the root's own delegate is level 1). Set `YNH_DELEGATION_MAX_DEPTH` to a
   whole number above 0 to change it.
 - **Live sessions.** A delegation is refused while 16 sessions are live under the same `YNH_HOME`,
-  which bounds a chain that is wide rather than deep. The count is every live session `ynh ps` lists,
-  whatever its launch mode (an interactive or one-shot `ynh run` counts, not only delegates), or the
+  which bounds a chain that is wide rather than deep. The count is the live local session records, which are
+  the sessions `ynh ps` lists except the delegates only an A2A endpoint knows (source `endpoint`, idle or live), which have
+  no record and are not counted, while a record `ynh ps` reads as unreachable still is, whatever its launch mode (an interactive or one-shot `ynh run` counts, not only delegates), or the
   delegations started and not yet final when there are more of those. Set `YNH_DELEGATION_MAX_LIVE`
   to a whole number above 0 to change it. A session whose process is gone is settled first and does
   not count. The refusal's Fix line names `ynh ps`, `ynh stop` and `ynh reap`
