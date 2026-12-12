@@ -49,7 +49,7 @@ const (
 	whySession  = "preview writes the plugin manifest but not the session one the vendor loads (preview.go:396); ynh run writes both"
 	whyProject  = "ynh run composes the project's AGENTS.md into Codex's (ComposeProjectInstructions, run.go:719); agent run and preview do not"
 	whyRuntime  = "ynh run appends --instructions into the tree (ApplyRuntimeInstructions, run.go:738); agent run has no way to be given them"
-	whyStale    = "the launch file's env-file path: ynh run writes the staging folder, which the seal then renames, so the sealed snapshot names a path that no longer exists; agent run names its own folder (found writing this test: the path is not there when claude is handed it)"
+	whyStale    = "the launch file's env-file path: ynh run writes the staging folder, which the seal then renames, so the sealed snapshot names a path that no longer exists; agent run names its own folder (found writing this test: the path is not there when claude is handed it; the bug is ynh #1186, and this entry goes when it is fixed)"
 	whyNoLaunch = "preview assembles delegates without Launch (preview.go:351): the native delegate's MCP servers are inline in its agent file, and no launch file or env file is written"
 	whyPassthru = "preview writes no Codex env_passthrough names (preview.go:277-406); ynh run (run.go:674) and agent run (loop.go:1884) do"
 	whyRunStart = "ynh run adds YNH_SESSION_ID to Codex's env_passthrough names for the inbox (inboxEnvNames, run.go:674)"
