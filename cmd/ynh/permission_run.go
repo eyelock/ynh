@@ -85,22 +85,8 @@ func resolveRunPermission(p *harness.Harness, vendorName, flag, dir string, isDe
 // merged into OPENCODE_CONFIG_CONTENT by permission.MergeEnv, which keeps the
 // caller's own nested keys.
 func (rp *runPermission) applyEnv() error {
-	if len(rp.Env) > 0 {
-		merged, err := permission.MergeEnv(os.Environ(), rp.Env)
-		if err != nil {
-			return err
-		}
-		for _, kv := range rp.Env {
-			name, _, _ := strings.Cut(kv, "=")
-			for i := len(merged) - 1; i >= 0; i-- {
-				if v, ok := strings.CutPrefix(merged[i], name+"="); ok {
-					if err := os.Setenv(name, v); err != nil {
-						return err
-					}
-					break
-				}
-			}
-		}
+	if err := setMergedEnv(rp.Env); err != nil {
+		return err
 	}
 	return os.Setenv(permission.CapEnv, string(rp.Level))
 }
@@ -296,4 +282,28 @@ func stoppedByOpenedModeCheck(stopFile string, launchErr error) error {
 		return fmt.Errorf("the session was stopped by the opened-mode check: %s", msg)
 	}
 	return launchErr
+}
+
+// setMergedEnv sets add in the process environment, merging OpenCode's inline
+// config into the one already there instead of replacing it.
+func setMergedEnv(add []string) error {
+	if len(add) == 0 {
+		return nil
+	}
+	merged, err := permission.MergeEnv(os.Environ(), add)
+	if err != nil {
+		return err
+	}
+	for _, kv := range add {
+		name, _, _ := strings.Cut(kv, "=")
+		for i := len(merged) - 1; i >= 0; i-- {
+			if v, ok := strings.CutPrefix(merged[i], name+"="); ok {
+				if err := os.Setenv(name, v); err != nil {
+					return err
+				}
+				break
+			}
+		}
+	}
+	return nil
 }

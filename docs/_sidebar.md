@@ -12,6 +12,7 @@
   * [Harness Manifest](/harnesses.md)
   * [Hooks](/hooks.md)
   * [Workspace Folders](/workspace.md)
+  * [Tool Deny](/tool-deny.md)
   * [MCP Servers](/mcp.md)
   * [Profiles](/profiles.md)
   * [Focus](/focus.md)

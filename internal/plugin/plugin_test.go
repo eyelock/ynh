@@ -433,3 +433,16 @@ func TestHarnessJSON_MarshalWithoutRemovalsKeepsFieldOrder(t *testing.T) {
 		t.Errorf("got %s, want %s", out, want)
 	}
 }
+
+func TestHarnessJSON_ToolsDeny(t *testing.T) {
+	var hj HarnessJSON
+	if err := json.Unmarshal([]byte(`{"name":"h","version":"0.1.0","tools":{"deny":["Agent"]}}`), &hj); err != nil {
+		t.Fatal(err)
+	}
+	if hj.Tools == nil || len(hj.Tools.Deny) != 1 || hj.Tools.Deny[0] != "Agent" {
+		t.Errorf("Tools = %+v", hj.Tools)
+	}
+	if err := json.Unmarshal([]byte(`{"name":"h","version":"0.1.0","tools":{"allow":["x"]}}`), &HarnessJSON{}); err == nil {
+		t.Error("an unknown key in tools must be refused")
+	}
+}
