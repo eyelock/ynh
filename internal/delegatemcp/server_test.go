@@ -293,6 +293,24 @@ func TestReplyAnswersAQuestion(t *testing.T) {
 	}
 }
 
+// A second reply is refused as soon as the record shows the question answered,
+// without waiting for the run to finish: the endpoint's task follows the record
+// a poll behind, so a second reply it did not record as an answer would fall
+// through and follow the record, returning the run's state, not an error (ynh #1165).
+func TestReplyRefusedOnceTheQuestionIsAnswered(t *testing.T) {
+	s := newSession(t, setup(t), "", nil)
+	r := s.call("delegate_to_reviewer", map[string]any{"task": "ask:which branch?", "wait": 5}).StructuredContent
+	if r.State != "input-required" {
+		t.Fatalf("asking = %+v", r)
+	}
+	s.call("delegate_reply", map[string]any{"task_id": r.TaskID, "message": "main"})
+	for i := 0; i < 5; i++ {
+		if e := s.call("delegate_reply", map[string]any{"task_id": r.TaskID, "message": "again"}); !e.IsError {
+			t.Fatalf("reply %d to an answered question = %+v, want a tool error", i, e)
+		}
+	}
+}
+
 func TestToolsDeclareOutputSchemas(t *testing.T) {
 	s := newSession(t, setup(t), "", nil)
 	r := s.rpc("tools/list", map[string]any{})
