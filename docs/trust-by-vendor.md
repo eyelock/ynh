@@ -1,4 +1,4 @@
-<!-- Reference. Each row was run on a build of ynh v0.18.0 (develop), 2026-11-27, with stand-in vendor CLIs on PATH that print the arguments ynh passes them, comparing an installed, accepted harness with the same harness run from its folder. -->
+<!-- Reference. Each row was run on a build of ynh v0.18.0 (develop), 2026-11-27, with stand-in vendor CLIs on PATH that print the arguments ynh passes them, comparing an installed, accepted harness with the same harness run from its folder. The Claude Code row was run again on 2026-12-12, on a build of this branch over develop 678c2259, with a stand-in claude: a one-shot run of an installed, accepted harness declaring one MCP server got `--allowedTools=mcp__plugin_<harness>_<server>`, and the same harness run from its folder (with `--trust`) got none. -->
 
 # What an Accepted Harness Gets, by Vendor
 
