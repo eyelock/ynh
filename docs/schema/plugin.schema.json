@@ -159,6 +159,10 @@
       "description": "Where a question from one of this harness's delegates goes. Absent, it is auto by session: an interactive parent gets `client` and a headless parent (`claude -p`, `codex exec`, `copilot -p`, `opencode run`) gets `model`. `model`: the question comes back in the delegate tool's result, naming the delegate that asked, and the harness's model puts it to the person in the parent's chat. `client`: ynh first puts it to the client's own question prompts, for a client that has them (Claude Code's Tasks, and elicitation in the interactive UIs of Codex, Copilot CLI and OpenCode); a client with none, or one that declines, falls back to the result. Set either to force it whatever the session. A launch-time setting; it does not change an export.",
       "enum": ["model", "client"]
     },
+    "idle_nudge": {
+      "description": "Make `ynh run` own the vendor's terminal and type a one-line nudge into the session when it is idle and a delegated task waits in its inbox, so the session takes the task without a person prompting it. Default false: nothing is typed and the vendor keeps the terminal. It acts only on an interactive session that takes tasks (Claude Code, Codex, Copilot CLI), with the vendor's own idle signal from ynh's inbox hooks; it holds while a person is typing or has unsent text. If the session takes no tasks or the platform is unsupported, `ynh run` says why no nudge will be typed; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output are silent and the vendor keeps the terminal. macOS and Linux; on another platform ynh warns and leaves the terminal alone. A Wheelhouse sets it on every seat. A launch-time setting; it does not change an export.",
+      "type": "boolean"
+    },
     "profiles": {
       "description": "Named configuration variants. Merge semantics: mcp_servers are deep-merged (profile keys win), hooks use per-event replace (profile event replaces default, absent events inherited), includes are appended to the base harness's includes when the profile is active. Set a server to null to remove it.",
       "type": "object",

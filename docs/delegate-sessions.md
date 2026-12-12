@@ -169,6 +169,20 @@ The model finishes the person's request first, says a task is waiting and from w
 
 An `on_stop` hook wakes the model for a task once per session, and not at all on the stop that a block itself caused (`stop_hook_active`), so a model that declines a task is not woken again in a loop. `before_prompt` repeats while the task waits: the person's next prompt is the cue. A session left idle at its prompt runs no hook, so a person presses Enter on any prompt; the terminal bell and the typed nudge are separate. Measured live on Claude Code 2.1.326, Codex 0.166.0 and Copilot CLI 1.0.113 ([ynh #907](https://github.com/eyelock/ynh/issues/907)).
 
+### The typed nudge
+
+A session left idle at its prompt runs no hook, so a task waits until a person presses Enter. With `"idle_nudge": true` in the harness ([`idle_nudge`](harnesses.md#idle-nudge-optional)), `ynh run` runs the vendor in a pty it owns and types the waiting line, plus Enter, into the idle session. It is off by default, and only a session that takes tasks (Claude Code, Codex, Copilot CLI) is nudged, on macOS and Linux. When no nudge is typed because the session takes no tasks, `ynh run` says why; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output fall back to the vendor keeping the terminal, silently.
+
+What makes a nudge safe, from spike [ynh #908](https://github.com/eyelock/ynh/issues/908):
+
+- **The vendor says it is idle.** ynh's `on_stop` hook marks the session idle and `before_prompt` marks it busy again. Output silence alone is not enough: a nudge typed into a trust, update or permission dialog would answer the dialog.
+- **A person is never glued onto.** Nothing is typed while the person has unsent text, has typed in the last 3 seconds, or the vendor's output has moved in the last 2 seconds. Terminal replies on stdin are not counted as typing.
+- **A delegate's question is never typed into.** Nothing is typed while a delegate of the session (a delegation of this harness started from the session's folder, not yet finished) has a question open. The idle marker is still set then, and the question may be on screen as a client dialog (an elicitation put to this session's client): a typed line could land in it or answer it. The nudge goes once the question is answered or lapses, or the delegation ends.
+- **One line, sent apart.** The text goes first and Enter 400 ms later.
+- **Once per task.** A task already announced to the model is not typed again.
+
+**Job control changes with the setting on.** With `idle_nudge` on, the vendor runs in its own session (`Setsid`, in `internal/vendor/nudge_unix.go`) so ynh can own its terminal. Its process group is then orphaned and the kernel discards `SIGTSTP`, so Ctrl-Z in the session prints the vendor's "suspended" message (Claude Code prints "run fg") and nothing stops. Found in a live run ([ynh #1133 comment](https://github.com/eyelock/ynh/pull/1133#issuecomment-7631841642)). Not yet checked at an interactive terminal: Ctrl-Z itself, terminal resize, and Linux. Leave the setting off where Ctrl-Z matters.
+
 ### When it goes wrong
 
 - **Queued, not taken within take-by (5 minutes):** the task stays `submitted` and the result says `queued at live session <id>, ... not taken yet`. Nothing switches to headless by itself while that session is alive: the sender may wait, or cancel and resend with `on_live: headless`.

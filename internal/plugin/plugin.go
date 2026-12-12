@@ -68,6 +68,11 @@ type HarnessJSON struct {
 	// interactive parent, model for a headless one. A launch concern, like
 	// OnLive.
 	DelegateQuestions string `json:"delegate_questions,omitempty"`
+	// IdleNudge makes `ynh run` own the vendor's terminal and type a one-line
+	// nudge into the session when it is idle and a task waits in its inbox
+	// (docs/delegate-sessions.md, "The typed nudge"). Off by default. A launch
+	// concern, like OnLive.
+	IdleNudge bool `json:"idle_nudge,omitempty"`
 	// Agent carries loop defaults a harness can set once rather than every
 	// caller passing flags.
 	Agent *AgentConfig `json:"agent,omitempty"`

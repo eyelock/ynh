@@ -88,7 +88,7 @@ func path(id string) string { return filepath.Join(Dir(), id+".json") }
 // SideFileSuffixes are the small files other ynh processes keep beside a
 // session's record (the inbox hooks' announced tasks, its turn activity). They
 // go when the session ends or its record is removed, so none is kept for ever.
-var SideFileSuffixes = []string{".announced", ".activity"}
+var SideFileSuffixes = []string{".announced", ".activity", ".idle"}
 
 // removeSideFiles deletes the files kept beside session id's record.
 func removeSideFiles(id string) {
@@ -284,4 +284,43 @@ func Alive(r Record) bool {
 		return false
 	}
 	return start == r.StartTime
+}
+
+// idlePath is the marker the inbox hooks keep for session id: the file exists
+// while the vendor has said, through its stop hook, that the session's turn
+// ended and nothing has begun since. It is the vendor's own idle signal, the
+// one the typed nudge waits for (docs/delegate-sessions.md, "The typed nudge").
+func idlePath(id string) string {
+	if id == "" || strings.ContainsAny(id, `/\`) {
+		return ""
+	}
+	return filepath.Join(Dir(), id+".idle")
+}
+
+// SetIdle records that the vendor reported session id idle (true) or busy
+// (false). It never fails the caller: a marker that cannot be written reads as
+// busy, which only holds a nudge back.
+func SetIdle(id string, idle bool) {
+	p := idlePath(id)
+	if p == "" {
+		return
+	}
+	if !idle {
+		_ = os.Remove(p)
+		return
+	}
+	if _, err := os.Stat(Dir()); err != nil {
+		return // no record dir: the session is not recorded, so nothing waits on it
+	}
+	_ = os.WriteFile(p, nil, 0o644)
+}
+
+// IsIdle reports whether the vendor last reported session id idle.
+func IsIdle(id string) bool {
+	p := idlePath(id)
+	if p == "" {
+		return false
+	}
+	_, err := os.Stat(p)
+	return err == nil
 }

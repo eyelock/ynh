@@ -6,6 +6,7 @@ toolchain go1.26.12
 
 require (
 	github.com/a2aproject/a2a-go/v2 v2.9.0
+	github.com/creack/pty v1.1.24
 	github.com/eyelock/ynr/spoolexporter v0.5.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	go.opentelemetry.io/otel v1.47.0
