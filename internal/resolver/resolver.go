@@ -1436,11 +1436,11 @@ func cloneAtSHA(dir, url, sha string) error {
 // NormalizeGitURL ensures a full Git URL from shorthand.
 // Local paths (starting with / or .) are returned as-is.
 // Shorthand like "github.com/user/repo" becomes "git@github.com:user/repo.git" (SSH).
-// SSH URLs (git@...), HTTPS URLs, and file:// URLs are passed through unchanged.
+// SSH URLs (git@... and ssh://...), HTTPS URLs, and file:// URLs are passed through unchanged.
 // (file:// is a valid git transport for local bare repos and lets the E2E suite
 // exercise the cloner against controlled fixtures without going to the network.)
 func NormalizeGitURL(url string) string {
-	if strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "git@") || strings.HasPrefix(url, "file://") {
+	if strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "git@") || strings.HasPrefix(url, "ssh://") || strings.HasPrefix(url, "file://") {
 		return url
 	}
 	if strings.HasPrefix(url, "/") || strings.HasPrefix(url, ".") {
