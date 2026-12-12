@@ -314,7 +314,7 @@ delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, 
 | `delegate_status` (`task_id`, optional `wait`) | The state. When `input-required`, `message` is `<delegate> asks: <question>`. |
 | `delegate_result` (`task_id`, optional `wait`) | The result once completed; the state for one still going. |
 | `delegate_cancel` (`task_id`) | Cancels and stops the run's process group. |
-| `delegate_reply` (`task_id`, `message`, optional `wait`) | A message on the same task: the answer to a question. |
+| `delegate_reply` (`task_id`, `message`, optional `wait`) | A message on the same task: the answer to a question. A reply when no question is open (already answered, withdrawn, or the task finished) is a tool error; a withdrawn question counts, where the reply used to be dropped without an error. |
 
 **A refused delegation.** When the delegate's session is refused before it starts (a loop, the depth limit,
 a bad `YNH_DELEGATION_MAX_DEPTH`, a Codex delegate that carries skills
@@ -458,7 +458,7 @@ next. When the wait runs out it returns `unanswered` and the question stays open
 `ask_parent` again with `question_id` to keep waiting, with `question_id` and `withdraw` to close it, or
 carry on. A delegation that has ended shows its final state, whatever it left open. A task on the CLI route
 left `input-required` stays so until it is next spoken to. Each answer is recorded against the question it was
-given for; a late elicited answer for a question already answered is dropped.
+given for; a late elicited answer for a question already answered is dropped. `delegate_reply` refuses a reply once no question is open, a withdrawn one included. `a2a send --task-id` is not checked against the record this way: on a withdrawn question the endpoint drops the message and returns the run's state, with no error.
 
 **Allowing `ask_parent`.** Codex's `ynh run` approves it with the harness's own servers; Copilot CLI's
 `--allow-all-tools` and OpenCode need nothing. For Claude Code, `ynh run` adds

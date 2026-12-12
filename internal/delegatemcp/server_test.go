@@ -295,7 +295,8 @@ func TestReplyAnswersAQuestion(t *testing.T) {
 
 // A second reply is refused as soon as the record shows the question answered,
 // without waiting for the run to finish: the endpoint's task follows the record
-// a poll behind and would otherwise take it as another answer (ynh #1165).
+// a poll behind, so a second reply it did not record as an answer would fall
+// through and follow the record, returning the run's state, not an error (ynh #1165).
 func TestReplyRefusedOnceTheQuestionIsAnswered(t *testing.T) {
 	s := newSession(t, setup(t), "", nil)
 	r := s.call("delegate_to_reviewer", map[string]any{"task": "ask:which branch?", "wait": 5}).StructuredContent
