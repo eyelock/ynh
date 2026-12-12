@@ -58,7 +58,7 @@ What a harness delivers when you launch it with `ynh run` (or its launcher), int
 | Vendor telemetry through the relay (`--telemetry-relay`) | Y [L13](#l13-ynh-run-does-not-wire-every-vendor-s-own-telemetry) | Y [L19](#l19-vendor-telemetry-through-the-relay) | Y | X [L19](#l19-vendor-telemetry-through-the-relay) | X [L19](#l19-vendor-telemetry-through-the-relay) |
 | Permission level `none` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | Permission level `edits` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
-| Tool deny (`tools.deny`, for example `Agent`) | Y | X [L44](#l44-codex-and-cursor-cannot-deny-a-tool) | P [L45](#l45-copilot-cannot-deny-a-subagent-tool) | X [L44](#l44-codex-and-cursor-cannot-deny-a-tool) | U [L46](#l46-opencode-tool-deny-not-shown-live) |
+| Tool deny (`tools.deny`, for example `Agent`) | Y | P [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | P [L45](#l45-copilot-cannot-deny-a-subagent-tool) | X [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | U [L46](#l46-opencode-tool-deny-not-shown-live) |
 | Permission level `all` (one-shot runs and delegates; the default) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 
 ## ynh agent run
@@ -76,6 +76,7 @@ Where the backends of `ynh agent run` differ. Its flags and behaviour are in [Th
 | `--auto-approve edits` | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | – | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | `--auto-approve all` | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | Y |
 | `--sandbox srt` | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | P [L18](#l18-sandbox-srt) |
+| Tool deny (`tools.deny`) | P [L47](#l47-agent-run-does-not-apply-tools-deny) | P [L47](#l47-agent-run-does-not-apply-tools-deny) | – | P [L47](#l47-agent-run-does-not-apply-tools-deny) | P [L47](#l47-agent-run-does-not-apply-tools-deny) |
 | Telemetry (ynh's own spans and events) | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | Y |
 | Vendor telemetry through the relay (`--telemetry-relay`) | Y | Y | – | X [L19](#l19-vendor-telemetry-through-the-relay) | X [L19](#l19-vendor-telemetry-through-the-relay) |
 
@@ -503,13 +504,13 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Workaround:** none needed: a cell that cannot be held exactly is refused, never widened.
 - **Detail:** [Permission levels](permission-levels.md).
 
-### L44: Codex and Cursor cannot deny a tool
+### L44: Codex denies only the shell tool, Cursor denies none
 
-- **What:** `tools.deny` in a harness manifest is not enforced on Codex or Cursor: the tool stays available and `ynh run` names each one on stderr (`ynh: tools.deny "Agent" is not enforced on codex: ...`).
-- **Owner:** the vendor: neither CLI has a flag or setting that removes a tool from the session.
-- **Evidence:** `codex exec --help` (codex-cli 0.172.0) lists no tool deny flag, and Codex's custom agents cannot restrict tools ([L31](#l31-codex-agents-cannot-restrict-tools)). `agent --help` (cursor-agent 2026.11.13) lists no tool deny flag, and Cursor's `cli.json` permissions deny only Shell, Read, Write, WebFetch and MCP, not a subagent tool. Not shown live: the finding is that the documented surface has no deny, checked by reading the CLIs' own help.
+- **What:** `tools.deny` in a harness manifest is enforced on Codex for `Bash` only, as `--disable shell_tool` (a scoped `Bash(...)` denies the whole shell tool). Every other name stays available on Codex, and every name on Cursor: `ynh run` names each one on stderr (`ynh: tools.deny "Agent" is not enforced on codex: ...`).
+- **Owner:** the vendor: Codex's `--disable <FEATURE>` removes the shell tool but not the subagent tool, and Cursor documents no tool deny that `agent --help` shows.
+- **Evidence:** live on codex-cli 0.177.1, 2026-12-12, running `codex exec` directly (not through `ynh run`, whose launch carries the flag in the stand-in test `TestRun_ToolsDenyReachesVendor`): with `--disable shell_tool` the model listed no `exec_command` tool and could not run `echo`, in two runs; without it `exec_command` was listed. With `--disable multi_agent` and with `--disable multi_agent_v2` the model still listed `spawn_agent` (`codex features list`: `multi_agent` deprecated, `multi_agent_v2` stable and off), so `Agent` is not denied. Codex's custom agents cannot restrict tools ([L31](#l31-codex-agents-cannot-restrict-tools)). `agent --help` (cursor-agent 2026.11.22) lists no tool deny flag and says nothing about `cli.json`; that Cursor's `cli.json` permissions can deny a tool (Shell, Read, Write, WebFetch, MCP) is not verified here, and not wired. Not shown live through ynh on either vendor.
 - **Tracking:** none.
-- **Workaround:** do not rely on `tools.deny` for containment on these vendors; use a vendor that holds it, or wake workers only through a path you control.
+- **Workaround:** do not rely on `tools.deny` for containment on these vendors beyond Codex's `Bash`; use a vendor that holds it, or wake workers only through a path you control.
 - **Detail:** [Tool deny](tool-deny.md).
 
 ### L45: Copilot cannot deny a subagent tool
@@ -528,4 +529,13 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Evidence:** the stand-in test `TestRun_ToolsDenyReachesVendor` shows the launch carries the block. `opencode debug config` (OpenCode 2.5.1) printed no config sources for the block, so it could not be used to check the keys.
 - **Tracking:** none.
 - **Workaround:** none needed beyond running `ynh run -v opencode` with an `Agent` deny and asking the session to start a subagent.
+- **Detail:** [Tool deny](tool-deny.md).
+
+### L47: agent run does not apply tools.deny
+
+- **What:** `ynh agent run` loads a harness but passes its `tools.deny` to no backend, so the worker keeps every tool. Each denied tool is named on stderr (`ynh: tools.deny "Agent" is not enforced under agent run on claude: ...`), once per tool.
+- **Owner:** ynh: the backends' launches in `internal/agent` do not read it. Applying it is left out of the change that added the warning and needs its own issue.
+- **Evidence:** `TestWarnToolsDenyNotApplied` shows the line per denied tool; the claim that nothing is passed is from reading `internal/agent`, where `ToolsDeny` is read only for that warning.
+- **Tracking:** none yet. Marked **P**, not **N**, because `N` needs a linked issue: it becomes **N** with its issue once the roadmap places one.
+- **Workaround:** use `ynh run`, where Claude Code, Copilot CLI, OpenCode and (for `Bash`) Codex apply it.
 - **Detail:** [Tool deny](tool-deny.md).

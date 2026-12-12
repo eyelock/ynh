@@ -24,8 +24,15 @@ const (
 	// (ynh #1058, as the permission levels).
 	opencodeToolDenyKey = "permission"
 
-	codexToolDenyUnsupported  = "codex exec has no tool deny flag (`codex exec --help`), and its custom agents cannot restrict tools"
-	cursorToolDenyUnsupported = "cursor-agent has no tool deny flag (`agent --help`), and its cli.json permissions deny only Shell, Read, Write, WebFetch and MCP, not a subagent tool"
+	// Codex has --disable <FEATURE> (`codex exec --help`, codex-cli 0.177.1).
+	// `--disable shell_tool` removed the shell tool live (the model listed no
+	// exec_command and could not run echo, twice). `--disable multi_agent` and
+	// `--disable multi_agent_v2` did not reliably remove spawn_agent, so Agent
+	// has no deny there.
+	codexShellToolFeature = "shell_tool"
+
+	codexToolDenyUnsupported  = "codex has no tool deny for it: `codex exec --help` lists no deny flag, `--disable` removed the shell tool but not the subagent tool (spawn_agent stayed under multi_agent and multi_agent_v2, codex-cli 0.177.1), and its custom agents cannot restrict tools"
+	cursorToolDenyUnsupported = "cursor-agent has no tool deny flag (`agent --help` lists none); whether its cli.json permissions can deny a tool is not verified"
 )
 
 // ToolDenial is what a vendor does with a manifest's tools.deny.
@@ -102,13 +109,23 @@ func ToolDenyArgs(vendorName string, deny []string) (ToolDenial, error) {
 			d.Args = []string{"--standalone"}
 			d.Env = []string{"OPENCODE_CONFIG_CONTENT=" + string(b)}
 		}
-	case "codex", "cursor":
-		why := codexToolDenyUnsupported
-		if vendorName == "cursor" {
-			why = cursorToolDenyUnsupported
-		}
+	case "codex":
+		shellDenied := false
 		for _, t := range deny {
-			d.Unsupported = append(d.Unsupported, ToolDenyGap{t, why})
+			// A scoped name (Bash(git push:*)) denies the whole shell tool:
+			// over-restricting is safe.
+			if name, _, _ := splitToolSpec(t); name == "Bash" {
+				if !shellDenied {
+					d.Args = append(d.Args, "--disable", codexShellToolFeature)
+					shellDenied = true
+				}
+				continue
+			}
+			d.Unsupported = append(d.Unsupported, ToolDenyGap{t, codexToolDenyUnsupported})
+		}
+	case "cursor":
+		for _, t := range deny {
+			d.Unsupported = append(d.Unsupported, ToolDenyGap{t, cursorToolDenyUnsupported})
 		}
 	default:
 		return d, fmt.Errorf("%w %q: no tool deny declaration", ErrUnknownVendor, vendorName)

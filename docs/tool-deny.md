@@ -25,8 +25,9 @@ Names are Claude Code's spelling: `Agent` (and its older name `Task`), `Bash`, `
 | Claude Code | `--disallowedTools=<names>` | all |
 | Copilot CLI | `--deny-tool <rule>` | `Bash`, `Write`/`Edit`/`MultiEdit`/`NotebookEdit`, `Read`, MCP tools; not `Agent` ([L45](vendor-parity.md#l45-copilot-cannot-deny-a-subagent-tool)) |
 | OpenCode | `permission` block in `OPENCODE_CONFIG_CONTENT`, with `--standalone` | the names with a permission key, including `Agent`; not shown live ([L46](vendor-parity.md#l46-opencode-tool-deny-not-shown-live)) |
-| Codex, Cursor | none | none ([L44](vendor-parity.md#l44-codex-and-cursor-cannot-deny-a-tool)) |
+| Codex | `--disable shell_tool` | `Bash` only; not `Agent` ([L44](vendor-parity.md#l44-codex-denies-only-the-shell-tool-cursor-denies-none)) |
+| Cursor | none | none ([L44](vendor-parity.md#l44-codex-denies-only-the-shell-tool-cursor-denies-none)) |
 
 A tool a vendor cannot deny is never dropped silently: it stays available and `ynh run` prints one line on stderr naming the tool and the vendor.
 
-`ynh agent run` does not read `tools.deny` yet.
+`ynh agent run` does not apply `tools.deny` yet: it prints one stderr line per denied tool saying so ([L47](vendor-parity.md#l47-agent-run-does-not-apply-tools-deny)).

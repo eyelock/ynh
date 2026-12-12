@@ -12,21 +12,27 @@ import (
 // supports (docs/tool-deny.md): the vendor CLI is stood in by captureLaunch,
 // which records the arguments the vendor would be started with.
 func TestRun_ToolsDenyReachesVendor(t *testing.T) {
-	const manifest = `{"name":"h","version":"0.1.0","tools":{"deny":["Agent"]}}`
 	cases := []struct {
 		vendor  string
 		args    []string // must appear, in order, in the launch
 		openEnv string   // OPENCODE_CONFIG_CONTENT must hold this
 		absent  bool     // no deny argument at all
+		deny    string   // tools.deny entries as JSON; default ["Agent"]
 	}{
 		{vendor: "claude", args: []string{"--disallowedTools=Agent"}},
 		{vendor: "opencode", args: []string{"--standalone"}, openEnv: `"task":"deny"`},
 		{vendor: "codex", absent: true},
+		{vendor: "codex", deny: `["Bash"]`, args: []string{"--disable", "shell_tool"}},
 		{vendor: "cursor", absent: true},
 		{vendor: "copilot", absent: true}, // Copilot documents no deny for a subagent
 	}
 	for _, c := range cases {
-		t.Run(c.vendor, func(t *testing.T) {
+		deny := c.deny
+		if deny == "" {
+			deny = `["Agent"]`
+		}
+		manifest := `{"name":"h","version":"0.1.0","tools":{"deny":` + deny + `}}`
+		t.Run(c.vendor+deny, func(t *testing.T) {
 			isolateRun(t)
 			t.Setenv("OPENCODE_CONFIG_CONTENT", "")
 			_ = os.Unsetenv("OPENCODE_CONFIG_CONTENT")

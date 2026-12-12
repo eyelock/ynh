@@ -20,6 +20,7 @@ func TestToolDenyArgs(t *testing.T) {
 		{"opencode", []string{"Agent", "Task", "Edit"}, []string{"--standalone"}, `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"deny","task":"deny"}}`, 0},
 		{"opencode", []string{"mcp__s__t"}, nil, "", 1},
 		{"codex", []string{"Agent"}, nil, "", 1},
+		{"codex", []string{"Bash", "Bash(git push:*)", "Agent"}, []string{"--disable", "shell_tool"}, "", 1},
 		{"cursor", []string{"Agent"}, nil, "", 1},
 	}
 	for _, c := range cases {
