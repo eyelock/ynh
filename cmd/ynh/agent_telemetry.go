@@ -17,6 +17,7 @@ import (
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/namespace"
 	"github.com/eyelock/ynh/internal/telemetry"
+	"github.com/eyelock/ynh/internal/warn"
 )
 
 // telemetryOptions tunes the spool. Production uses the format's defaults;
@@ -175,7 +176,10 @@ func telemetryRelaySetting(flag bool, stderr io.Writer) bool {
 		case "0", "false", "no", "off":
 			return false
 		}
-		_, _ = fmt.Fprintf(stderr, "ynh: %s=%q is not on or off; the telemetry relay stays off\n", telemetryRelayEnv, v)
+		warn.Print(stderr, warn.Warning{
+			Message: fmt.Sprintf("%s=%q is not on or off; the telemetry relay stays off", telemetryRelayEnv, v),
+			Fix:     fmt.Sprintf("set %s to on or off", telemetryRelayEnv),
+		})
 		return false
 	}
 	cfg, err := config.Load()

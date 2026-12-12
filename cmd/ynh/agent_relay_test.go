@@ -353,6 +353,8 @@ func TestCmdAgentRun_TelemetryRelay(t *testing.T) {
 				result := normalisedResult(t, stdout.Bytes())
 				delete(result, "worktree")
 				delete(result, "session_dir")
+				// A run's own warnings (the grpc notice) are not the relay's doing.
+				delete(result, "warnings")
 				if baseline == nil {
 					baseline = result
 				} else {

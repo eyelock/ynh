@@ -236,6 +236,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		Capabilities: config.CapabilitiesVersion,
 		YnhVersion:   config.Version,
 		ChangedFiles: []string{},
+		Warnings:     []warn.Warning{},
 	}
 	defer func() { result.finalise(err) }()
 

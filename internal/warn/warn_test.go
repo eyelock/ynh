@@ -186,3 +186,29 @@ func TestRender_PlainPrefixesEveryMessageLine(t *testing.T) {
 		t.Errorf("got %q, want %q", b.String(), want)
 	}
 }
+
+func TestRecord_KeepsWhatPrintWritesWhileOn(t *testing.T) {
+	var out bytes.Buffer
+	Print(&out, Warning{Message: "before"})
+	stop := Record()
+	Print(&out, Warning{Message: "one", Fix: "do x"})
+	PrintNumbered(&out, Warning{Message: "two"}, Warning{Message: "three"})
+	got := Recorded()
+	want := []Warning{{"one", "do x"}, {"two", ""}, {"three", ""}}
+	if len(got) != len(want) {
+		t.Fatalf("recorded %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("recorded[%d] = %v, want %v", i, got[i], want[i])
+		}
+	}
+	if !strings.Contains(out.String(), "warning: one") {
+		t.Errorf("Print stopped printing: %q", out.String())
+	}
+	stop()
+	Print(&out, Warning{Message: "after"})
+	if r := Recorded(); r == nil || len(r) != 0 {
+		t.Errorf("after stop, Recorded() = %#v, want empty and non-nil", r)
+	}
+}

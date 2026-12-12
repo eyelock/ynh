@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eyelock/ynh/internal/warn"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
@@ -202,15 +203,21 @@ func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
 			// (certificates, compression) still write nothing.
 			if name, ok := protocolUnsupported(os.Getenv); ok {
 				if dir := spoolFolder(); dir != "" {
-					_, _ = fmt.Fprintf(stderr, "ynh: %s is not http/json or http/protobuf, and ynh sends only OTLP/HTTP; writing this run to the spool instead\n", name)
+					warn.Print(stderr, warn.Warning{
+						Message: fmt.Sprintf("%s is not http/json or http/protobuf, and ynh sends only OTLP/HTTP; writing this run to the spool instead", name),
+						Fix:     fmt.Sprintf("set %s to http/json or http/protobuf to send it to the endpoint", name),
+					})
 					t.dest = DestinationSpool
 					t.activate(dir, nil)
 					break
 				}
-				_, _ = fmt.Fprintf(stderr, "ynh: %s is not http/json or http/protobuf, and ynh sends only OTLP/HTTP; there is no spool (YNR_SPOOL, or $XDG_STATE_HOME/ynr/spool/local), so nothing was recorded for this run\n", name)
+				warn.Print(stderr, warn.Warning{
+					Message: fmt.Sprintf("%s is not http/json or http/protobuf, and ynh sends only OTLP/HTTP; there is no spool (YNR_SPOOL, or $XDG_STATE_HOME/ynr/spool/local), so nothing was recorded for this run", name),
+					Fix:     fmt.Sprintf("set %s to http/json or http/protobuf, or set YNR_SPOOL", name),
+				})
 				break
 			}
-			_, _ = fmt.Fprintf(stderr, "ynh: %s; no telemetry is written for this run\n", unsupported)
+			warn.Print(stderr, warn.Warning{Message: fmt.Sprintf("%s; no telemetry is written for this run", unsupported)})
 		} else {
 			t.activate("", spool.NewHTTPSender(opts))
 		}
@@ -273,7 +280,10 @@ func stripOperatorLabels(stderr io.Writer) {
 	}
 	_ = os.Setenv(resourceEnv, kept)
 	if stderr != nil {
-		_, _ = fmt.Fprintf(stderr, "ynh: dropped %s from OTEL_RESOURCE_ATTRIBUTES: run labels are set with --label, YNH_LABELS, config.json or the manifest\n", strings.Join(dropped, ", "))
+		warn.Print(stderr, warn.Warning{
+			Message: fmt.Sprintf("dropped %s from OTEL_RESOURCE_ATTRIBUTES", strings.Join(dropped, ", ")),
+			Fix:     "set run labels with --label, YNH_LABELS, config.json or the manifest",
+		})
 	}
 }
 
