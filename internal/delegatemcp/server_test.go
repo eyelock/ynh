@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/delegation/delegationtest"
 	"github.com/eyelock/ynh/internal/parentmcp"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/presence"
 )
 
@@ -314,6 +316,41 @@ func TestToolsDeclareOutputSchemas(t *testing.T) {
 	want := "delegate_cancel delegate_list delegate_reply delegate_result delegate_status delegate_to_reviewer ynh_ps"
 	if strings.Join(sorted(names), " ") != want {
 		t.Errorf("tools = %v, want %s", names, want)
+	}
+}
+
+// delegate_to_<name>'s description is all the model reads when it picks the
+// tool, so it says a live session may get the task and what on_live does.
+func TestDelegateToDescriptionNamesTheLiveRoute(t *testing.T) {
+	s := newSession(t, setup(t), "", nil)
+	r := s.rpc("tools/list", map[string]any{})
+	var l struct {
+		Tools []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(r.Result, &l); err != nil {
+		t.Fatal(err)
+	}
+	for _, tl := range l.Tools {
+		switch tl.Name {
+		case "delegate_to_reviewer":
+			for _, want := range []string{"live interactive session", "submitted", "route live", "on_live", "route headless"} {
+				if !strings.Contains(tl.Description, want) {
+					t.Errorf("delegate_to_reviewer description lacks %q: %s", want, tl.Description)
+				}
+			}
+			if strings.Contains(tl.Description, "as its own session") {
+				t.Errorf("description still says every call starts its own session: %s", tl.Description)
+			}
+		case "delegate_status":
+			for _, want := range []string{"submitted", "rejected"} {
+				if !strings.Contains(tl.Description, want) {
+					t.Errorf("delegate_status description lacks %q: %s", want, tl.Description)
+				}
+			}
+		}
 	}
 }
 
@@ -804,4 +841,36 @@ func listed(t *testing.T, s *session) Result {
 		t.Fatalf("delegate_list: %v %+v", err, l)
 	}
 	return l.StructuredContent.Delegations[0]
+}
+
+// delegate_status, delegate_result and delegate_list carry the level the
+// delegate opened at and where it came from (ynh #1058).
+func TestResultCarriesTheLevelAndItsSource(t *testing.T) {
+	s := New(Config{})
+	r := s.resultOf(&delegation.Record{Handle: "dlg-1", Delegate: "local/reviewer", Status: delegation.StatusRunning, AutoApprove: "edits", AutoApproveFrom: "entry"})
+	if r.AutoApprove != "edits" || r.AutoApproveFrom != "entry" {
+		t.Errorf("result = %+v", r)
+	}
+	b, _ := json.Marshal(r)
+	if !strings.Contains(string(b), `"auto_approve":"edits"`) || !strings.Contains(string(b), `"auto_approve_from":"entry"`) {
+		t.Errorf("json = %s", b)
+	}
+}
+
+// The result's auto_approve_from enum is built from permission.Sources, so it
+// accepts every word a record can carry, and a test keeps it in step.
+func TestResultSchemaSourcesMatchPermissionSources(t *testing.T) {
+	props := resultSchema["properties"].(map[string]any)["auto_approve_from"].(map[string]any)["enum"].([]string)
+	var want []string
+	for _, s := range permission.Sources {
+		want = append(want, string(s))
+	}
+	if !slices.Equal(props, want) {
+		t.Errorf("schema enum %v, want %v", props, want)
+	}
+	for _, w := range []string{"harness", "flag", "interactive"} {
+		if !slices.Contains(props, w) {
+			t.Errorf("%s missing from the schema", w)
+		}
+	}
 }

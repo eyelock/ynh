@@ -17,11 +17,14 @@ import (
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/backend"
 	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/inboxmcp"
 	"github.com/eyelock/ynh/internal/labels"
 	"github.com/eyelock/ynh/internal/migration"
 	"github.com/eyelock/ynh/internal/namespace"
 	"github.com/eyelock/ynh/internal/parentmcp"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/runsnap"
@@ -269,8 +272,77 @@ func cmdRun(args []string) (runErr error) {
 	// harness is refused before anything launches.
 	trusted := gateTrusted(harnessID, loaded)
 	oneShot := prompt != "" && !ra.Interactive
-	if action == "" && oneShot && !trusted && adapter.Name() == "copilot" {
-		return copilotOneShotRefusal(harnessID, loaded)
+	if action == "" && oneShot {
+		if err := oneShotAcceptanceGate(harnessID, loaded); err != nil {
+			return err
+		}
+	}
+	// A one-shot run opens at its level with nobody to approve, so a folder
+	// run needs --trust (S8) and is otherwise refused, on every vendor.
+	if action == "" && oneShot && !trusted && (harnessID != "" || !ra.Trust) {
+		return oneShotFolderRefusal(harnessID, loaded)
+	}
+	// The level this run opens at (D1-D6): a one-shot run is passed the
+	// vendor's arguments for it; an interactive one is unchanged, and with
+	// --auto-approve only caps its delegates (S4).
+	stopFile := "" // set when the opened-mode check is on (see below)
+	streamMode := ""
+	if action == "" && oneShot {
+		wd, wdErr := os.Getwd()
+		if wdErr != nil {
+			return wdErr
+		}
+		rp, perr := resolveRunPermission(loaded, adapter.Name(), ra.AutoApprove, wd, os.Getenv(delegationHandleEnv) != "", os.Getenv, os.Geteuid())
+		if perr != nil {
+			return perr
+		}
+		for _, l := range rp.Lines {
+			fmt.Fprintln(os.Stderr, l)
+		}
+		if err := rp.applyEnv(); err != nil {
+			return err
+		}
+		vendorArgs = append(append([]string{}, rp.Args...), vendorArgs...)
+		// A delegate's record shows the level the session actually opens at,
+		// after its own project narrowing (D5).
+		if path := os.Getenv(delegationRecordEnv); path != "" {
+			if _, err := delegation.Update(path, func(r *delegation.Record) {
+				r.AutoApprove, r.AutoApproveFrom = string(rp.Level), string(rp.From)
+			}); err != nil {
+				fmt.Fprintf(os.Stderr, "ynh: could not record the level on the delegation: %v\n", err)
+			}
+		}
+		// Claude Code reports the mode it opened in; a mismatch with the
+		// resolved level stops the session (ynw-c5hme). Other vendors report
+		// none to check.
+		checked, herr := openedModeSettings(adapter.Name(), rp.OpenedMode, vendorArgs)
+		if herr != nil {
+			return herr
+		}
+		vendorArgs = checked
+		// A session the check stops still ends the vendor with exit 0, so the
+		// hook leaves a note here and this run then exits nonzero.
+		if adapter.Name() == permission.Claude && rp.OpenedMode != "" {
+			id, _ := sessions.NewID()
+			stopFile = filepath.Join(os.TempDir(), "ynh-permission-stop-"+id)
+			_ = os.Remove(stopFile)
+			if err := os.Setenv(permission.StopEnv, stopFile); err != nil {
+				return err
+			}
+			defer func() { _ = os.Remove(stopFile) }()
+			// ynh reads the session's stream, so a session whose hooks never
+			// ran is refused, and renders the answer itself.
+			streamed, serr := withClaudeStream(vendorArgs)
+			if serr != nil {
+				return serr
+			}
+			vendorArgs = streamed
+			streamMode = rp.OpenedMode
+		}
+	} else if action == "" && ra.AutoApprove != "" {
+		if err := capInteractive(ra.AutoApprove); err != nil {
+			return err
+		}
 	}
 
 	// Print per-source status
@@ -316,6 +388,43 @@ func cmdRun(args []string) (runErr error) {
 		h := fmt.Sprintf("%x", hashString(harnessDir))
 		runDirName = "_inline-" + h[:8]
 	}
+	// A Codex session works in the folder it was started in, and reads its
+	// harness from the sealed snapshot through inline -c overrides
+	// (vendor.CodexInlineArgs), writing nothing into the folder: no project
+	// symlinks, no composed AGENTS.md, no trusted-project override for the
+	// folder. That is how a delegate session works in its parent's folder
+	// (ynh #1110) and how a person's own `ynh run` works in the project for a
+	// harness that carries no skills (ynh #1116). A harness with skills stays
+	// in its snapshot until ynh #1098, because Codex loads skills only from
+	// symlinks planted in the folder; the run says so.
+	codexInFolder := false
+	codexMarker := ""
+	if adapter.Name() == codexVendor {
+		delegateRun := delegationNamesHarness(runDirName)
+		switch {
+		case delegateRun:
+			codexInFolder = true
+		case ra.Action == "":
+			skills, skillsErr := delegateSkillNames(p)
+			switch {
+			case skillsErr != nil || len(skills) > 0:
+				// Unknown counts as carrying skills: staying in the snapshot is
+				// the behaviour before this change.
+				n := len(skills)
+				fmt.Fprintf(os.Stderr, "%s\n", codexSkillsSnapshotLine(p.Name, n))
+			default:
+				codexInFolder = true
+				codexMarker = vendor.CodexHarnessMarker(runDirName)
+			}
+		}
+	}
+	if codexInFolder {
+		folder, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		adapter = &vendor.Codex{WorkDir: folder, Marker: codexMarker}
+	}
 	// A live session of this harness: warn, refuse or say nothing, as the
 	// harness and --on-live decide (docs/presence.md). A delegate's own run is
 	// not checked: it is started by a parent for this harness on purpose.
@@ -343,6 +452,19 @@ func cmdRun(args []string) (runErr error) {
 	wsDecided := false
 	preassembledDir, preassembled := findPreassembledVendorDir(runDirName, p.Name, vendorName)
 	var endpoints *openedEndpoints
+	// This run's session id, the key of its presence record. inboxWired is set
+	// when an interactive session is given the ynh-inbox server and can take a
+	// task delegated to its harness (docs/delegate-sessions.md).
+	sessionID, _ := sessions.NewID()
+	inboxWired := false
+	// Whether this session can take a task, and if not why (shown on the
+	// result of a task that went headless instead).
+	interactiveSession := !oneShot && !delegationNamesHarness(runDirName)
+	inboxWhy := ""
+	if interactiveSession {
+		inboxWhy = inboxRefusal(adapter.Name(), harnessID != "", p.MCPManualApproval, adapter.Name() != "codex" || workspaceTrusted(harnessID, loaded))
+	}
+	inboxEligible := interactiveSession && inboxWhy == ""
 	decideWorkspace := func() error {
 		if wsDecided {
 			return nil
@@ -416,7 +538,17 @@ func cmdRun(args []string) (runErr error) {
 		// Generate vendor-native hook config files, and copy in the scripts
 		// those hooks run from the harness. The hooks are the root's and
 		// those of the included harnesses that consented to them.
-		hookWarnings, err := assembler.WriteComposedSessionHooks(runDir, adapter, p, resolved, assembler.DelegateServerNames(delegateMCP)...)
+		// An interactive session that can take a delegated task also gets ynh's
+		// own before_prompt and on_stop hooks, which tell it one is waiting.
+		hookRoot := p
+		if action == "" && inboxEligible {
+			exe, exeErr := os.Executable()
+			if exeErr != nil {
+				return fmt.Errorf("finding the ynh binary: %w", exeErr)
+			}
+			hookRoot = withInboxHooks(p, exe, runDirName, adapter.Name())
+		}
+		hookWarnings, err := assembler.WriteComposedSessionHooks(runDir, adapter, hookRoot, resolved, assembler.DelegateServerNames(delegateMCP)...)
 		if err != nil {
 			return err
 		}
@@ -487,6 +619,25 @@ func cmdRun(args []string) (runErr error) {
 				servers[parentmcp.ServerName] = *pentry
 			}
 		}
+		// An interactive session of an installed harness gets ynh's inbox
+		// server, so a task another session delegates to this harness can be
+		// taken here, on the vendors the spike showed honour its launch-time
+		// allow rule. A folder or inline run has no installed id to address, so
+		// it takes no tasks and records accepts_tasks: false.
+		if action == "" && inboxEligible {
+			ientry, iErr := inboxMCPEntry(runDirName)
+			if iErr != nil {
+				return iErr
+			}
+			if _, taken := servers[inboxmcp.ServerName]; taken {
+				return fmt.Errorf("the harness declares an MCP server named %q, which ynh uses to take a delegated task in an interactive session\n  Fix: rename the server", inboxmcp.ServerName)
+			}
+			if servers == nil {
+				servers = map[string]plugin.MCPServer{}
+			}
+			servers[inboxmcp.ServerName] = *ientry
+			inboxWired = true
+		}
 		if len(servers) > 0 {
 			if err := os.MkdirAll(dataDir, 0o755); err != nil {
 				return fmt.Errorf("creating plugin data dir: %w", err)
@@ -500,7 +651,7 @@ func cmdRun(args []string) (runErr error) {
 				return fmt.Errorf("writing MCP config: %w", err)
 			}
 			if adapter.Name() == "codex" {
-				if err := vendor.WriteCodexEnvPassthrough(runDir, harness.ComposedEnvPassthrough(p, resolver.IncludedHarnesses(resolved))); err != nil {
+				if err := vendor.WriteCodexEnvPassthrough(runDir, append(harness.ComposedEnvPassthrough(p, resolver.IncludedHarnesses(resolved)), inboxEnvNames(inboxWired)...)); err != nil {
 					return fmt.Errorf("writing env_passthrough names: %w", err)
 				}
 			}
@@ -543,7 +694,7 @@ func cmdRun(args []string) (runErr error) {
 
 		// Codex runs in the run directory, so it never reads the project's own
 		// AGENTS.md: compose it in after the harness's (ynh #690).
-		if adapter.Name() == "codex" {
+		if adapter.Name() == "codex" && !codexInFolder {
 			if cwd, cwdErr := os.Getwd(); cwdErr == nil {
 				pi, err := vendor.ComposeProjectInstructions(runDir, cwd)
 				if err != nil {
@@ -563,7 +714,7 @@ func cmdRun(args []string) (runErr error) {
 		// shared, reused snapshot they would pile up across runs and leak
 		// into other sessions. They are part of the hash, so runs with
 		// different instructions get different snapshots.
-		if ra.Instructions != "" {
+		if ra.Instructions != "" && !codexInFolder {
 			extraArgs, err := adapter.ApplyRuntimeInstructions(runDir, ra.Instructions)
 			if err != nil {
 				return fmt.Errorf("applying runtime instructions: %w", err)
@@ -622,7 +773,7 @@ func cmdRun(args []string) (runErr error) {
 
 	// Inject per-invocation instructions into the vendor's pipeline (a host
 	// assembly already did, before sealing).
-	if ra.Instructions != "" && !instructionsApplied {
+	if ra.Instructions != "" && !instructionsApplied && !codexInFolder {
 		extraArgs, err := adapter.ApplyRuntimeInstructions(runDir, ra.Instructions)
 		if err != nil {
 			return fmt.Errorf("applying runtime instructions: %w", err)
@@ -646,7 +797,8 @@ func cmdRun(args []string) (runErr error) {
 		return cmdCleanVendor(adapter, p.Name)
 	default:
 		// For vendors that need symlinks, check if they're installed in cwd.
-		if adapter.NeedsSymlinks() {
+		// Not for a Codex delegate: nothing is planted in its parent's folder.
+		if adapter.NeedsSymlinks() && !codexInFolder {
 			projectDir, err := os.Getwd()
 			if err != nil {
 				return err
@@ -736,6 +888,13 @@ func cmdRun(args []string) (runErr error) {
 			vendorArgs = append([]string{parentAllowRule(p.Name)}, vendorArgs...)
 		}
 
+		// The launch-time allow rule for the ynh-inbox tools, so the session
+		// takes a delegated task with no prompt.
+		if inboxWired {
+			vendorArgs = append(inboxAllowArgs(adapter.Name(), p.Name), vendorArgs...)
+			_ = os.Setenv(inboxSessionEnv, sessionID)
+		}
+
 		// Workspace folders the harness requested and the operator granted,
 		// as the vendor's own flags, ahead of the caller's pass-through args.
 		if wsErr := decideWorkspace(); wsErr != nil {
@@ -748,7 +907,18 @@ func cmdRun(args []string) (runErr error) {
 		vendorArgs = append(wsArgs, vendorArgs...)
 
 		// Codex hook and project trust, granted only for an accepted harness.
-		vendorArgs = append(codexHookTrustLaunchArgs(loaded, harnessID, adapter.Name(), runDir, os.Stderr), vendorArgs...)
+		if codexInFolder {
+			// A session in a folder that is not the run directory (a delegate in
+			// its parent's folder, or a person's own run in the project): the
+			// harness's instructions and
+			// hooks go inline, the hooks only for an accepted harness, and the
+			// folder is never marked a trusted project (that would load its own
+			// .codex/ layer on the strength of this harness's acceptance).
+			hooksTrusted := codexHooksTrusted(loaded, harnessID, adapter.Name(), runDir, os.Stderr)
+			vendorArgs = append(vendor.CodexInlineArgs(runDir, hooksTrusted, codexInstructionsWithMarker(ra.Instructions, codexMarker)), vendorArgs...)
+		} else {
+			vendorArgs = append(codexHookTrustLaunchArgs(loaded, harnessID, adapter.Name(), runDir, os.Stderr), vendorArgs...)
+		}
 		// Cursor's Workspace Trust, on the same terms: a snapshot is a new
 		// folder whenever the harness changes, and cursor-agent asks once per
 		// folder.
@@ -774,7 +944,7 @@ func cmdRun(args []string) (runErr error) {
 		}
 		// The vendor's own telemetry, through a relay that lives as long as
 		// the session (the child ynh supervises).
-		stopRelay, relayArgs := startRunRelay(adapter.Name(), ra.Relay, ra.RelayEndpoint, os.Stderr)
+		stopRelay, relayArgs := startRunRelay(adapter.Name(), ra.Relay, ra.RelayEndpoint, runLabels, os.Stderr)
 		defer stopRelay()
 		vendorArgs = append(relayArgs, vendorArgs...)
 		vendorArgs = append(delegateQuietArgs(adapter.Name(), vendorArgs, os.Getenv(delegationHandleEnv)), vendorArgs...)
@@ -795,9 +965,14 @@ func cmdRun(args []string) (runErr error) {
 			launchRec.markStarted()
 		})
 		defer removeHook()
-		endPresence := startPresence(adapter.Name(), runDirName, prompt != "" && !ra.Interactive, isDelegateSession)
+		endPresence := startPresence(sessionID, adapter.Name(), runDirName, prompt != "" && !ra.Interactive, isDelegateSession, inboxWired, inboxWhy)
 		defer endPresence()
-		return launchSessionFn(adapter, runDir, runDirName, ra, prompt, explicitPrompt, vendorArgs, os.Stderr)
+		if streamMode != "" {
+			removeStream := vendor.OnChildStdout(claudeStreamFilter(streamMode, os.Stdout))
+			defer removeStream()
+		}
+		launchErr := launchSessionFn(adapter, runDir, runDirName, ra, prompt, explicitPrompt, vendorArgs, os.Stderr)
+		return stoppedByOpenedModeCheck(stopFile, launchErr)
 	}
 }
 
@@ -922,6 +1097,13 @@ func launchSession(adapter vendor.Adapter, runDir, harnessKey string, ra runArgs
 		if !adapter.SupportsResume() {
 			return fmt.Errorf("%s does not support resuming sessions", adapter.Name())
 		}
+		if cx, ok := adapter.(*vendor.Codex); ok && cx.Marker != "" && ra.ResumeID == "" {
+			sessionID, err := resolveProjectCodexSession(cx, harnessKey)
+			if err != nil {
+				return err
+			}
+			return launchResume(adapter, runDir, sessionID, explicitPrompt, ra.Interactive, vendorArgs)
+		}
 		if sn, ok := adapter.(vendor.SnapshotSessions); ok && sn.SessionsKeyedBySnapshot() && ra.ResumeID == "" {
 			sessionID, err := resolveSnapshotSession(adapter, harnessKey, stderr)
 			if err != nil {
@@ -1031,9 +1213,11 @@ func launchBound(adapter vendor.Adapter, binder vendor.SessionBinder, runDir, ha
 	return binder.LaunchWithSessionID(runDir, id, prompt, ra.Interactive, vendorArgs)
 }
 
-// resolveSnapshotSession is --resume for Codex and Cursor, which key their
-// sessions by the directory they started in, and a harness starts in a new
-// snapshot folder whenever it changes. It finds the newest session that started
+// resolveSnapshotSession is --resume for Cursor, and for Codex when it starts in
+// the snapshot (a harness with skills), which key their sessions by the
+// directory they started in, and a harness starts in a new snapshot folder
+// whenever it changes. A Codex run in the project resumes by marker instead
+// (resolveProjectCodexSession). It finds the newest session that started
 // in any snapshot of the harness; the caller resumes it in the newest snapshot.
 //
 // There is no fall back: a vendor's own "last session" could be another
@@ -1251,6 +1435,7 @@ type runArgs struct {
 	OnLive        string   // --on-live=refuse|allow: what to do when a session of the harness is live; not forwarded
 	NoWorkspace   bool     // --no-workspace: grant none of the harness's workspace folders; not forwarded
 	Labels        []string // --label key:value, repeatable; key: removes a label; not forwarded
+	AutoApprove   string   // --auto-approve none|edits|all: narrows a one-shot run, caps an interactive one's delegates; not forwarded
 	Trust         bool     // --trust: accept the folder run's full-SHA-pinned remote includes; not forwarded
 	Relay         bool     // --telemetry-relay: collect the vendor's own telemetry into the spool; not forwarded
 	RelayEndpoint string   // --telemetry-relay-endpoint: a standing relay's loopback endpoint; not forwarded
@@ -1262,6 +1447,7 @@ var ynhValueFlags = map[string]bool{
 	"-v": true, "--profile": true, "--focus": true,
 	"--harness-file": true, "--session-name": true, "--instructions": true,
 	"--label": true, "--on-live": true, "--telemetry-relay-endpoint": true,
+	"--auto-approve": true,
 }
 
 func parseRunArgs(args []string) runArgs {
@@ -1347,6 +1533,11 @@ func parseRunArgs(args []string) runArgs {
 			ra.Relay = true
 		case flagArgs[i] == "--trust":
 			ra.Trust = true
+		case flagArgs[i] == "--auto-approve" && i+1 < len(flagArgs):
+			ra.AutoApprove = flagArgs[i+1]
+			i++
+		case strings.HasPrefix(flagArgs[i], "--auto-approve="):
+			ra.AutoApprove = strings.TrimPrefix(flagArgs[i], "--auto-approve=")
 		case flagArgs[i] == "--telemetry-relay-endpoint" && i+1 < len(flagArgs):
 			ra.RelayEndpoint = flagArgs[i+1]
 			i++

@@ -106,6 +106,23 @@ delegate, and neither the parent's call nor its `delegates_to` entry names one. 
 default. They apply to a delegate session only, not to a plain `ynh run`. See
 [Model and effort](delegates-reference.md#model-and-effort).
 
+### auto_approve (optional)
+
+The [permission level](permission-levels.md) a session of this harness opens at when it runs with
+nobody to approve: a delegate session, `ynh run <id> -- "<task>"` and `ynh agent run --harness`. One of
+`none`, `edits` or `all`; any other value is refused when the harness is installed or loaded.
+
+```json
+{
+  "auto_approve": "edits"
+}
+```
+
+It is a ceiling: a `delegates_to` entry, a `delegate_to` call or `--auto-approve` may only narrow it.
+Omitted, an accepted harness opens at `all`. Interactive runs are unchanged: a person approves. A
+profile cannot change it. Declaring or changing it changes what `ynh trust accept` reviewed, so the
+harness must be accepted again.
+
 ### includes (optional)
 
 Additional sources to pull artifacts from. Each include is either a remote
@@ -247,13 +264,11 @@ harnesses that each name `./inc` get their own repos. The same applies to
 An include or delegate whose source is the harness's own repo (`"git": "."`)
 is refreshed from that repo on every run, so one committed after the first run
 is found without `ynh update`. Uncommitted work is not picked up: a `path` that
-is on disk but not committed fails the run, and `ynh doctor` says so. This works
-only when the harness sits at the root of its repository. A run clones the
-source, and git clones only a repository's root, so a harness in a subfolder of
-its repo, with `"git": "."` (or `"./sub"`), fails every run; the same holds for
-includes and delegates alike. Give such a source a Git URL, or keep the harness
-at the repo's root. `ynh doctor` reports the delegate case; it does not check
-includes yet. Every other source, including another repo on disk, is served from
+is on disk but not committed fails the run, and `ynh doctor` says so. A harness in a
+subfolder of its repository works too: a `"."` source means the repository the
+harness came from, fetched at its root, and the entry's `path` is taken
+relative to the harness's own folder. `ynh doctor` reports the delegate case
+(a `path` that is not committed); it does not check includes yet. Every other source, including another repo on disk, is served from
 the cache until `ynh update`; if a delegate or include `path` is missing from
 it, the error says the cached copy may be out of date and suggests `ynh update`.
 
@@ -322,6 +337,7 @@ Other harnesses this one can invoke as subagents.
 | `model` | no | From v0.18.1. The model the delegate opens with unless the call names its own; wins over the delegate's `default_model`. See [Model and effort](delegates-reference.md#model-and-effort). |
 | `effort` | no | From v0.18.1. The reasoning effort (`low`, `medium` or `high`) the delegate opens with unless the call names its own; wins over the delegate's `default_effort`. |
 | `transport` | no | How the parent reaches this delegate: `a2a` (its own detached ynh session) or `native` (the vendor's subagents). Overrides the harness's `transport`; `a2a` when neither says. See [Transport](#transport). |
+| `auto_approve` | no | `none`, `edits` or `all`: the most this delegate's session may open at when this harness starts it. Narrows the delegate's own [`auto_approve`](#auto-approve-optional), never widens it. Part of this harness's trust review. It takes effect on `a2a` entries only: on a `native` entry it is accepted but does nothing, since a native delegate runs at its parent's level. See [Permission levels](permission-levels.md). |
 
 #### Transport
 
@@ -367,7 +383,7 @@ Delegates form a graph too, and ynh flattens it: starting from the root's `deleg
 - **Each agent's prompt lists the delegates it declares itself**, under "Delegates", and tells it to hand back to the main session: it reports to the session that invoked it. It does not list the root or itself.
 - **One harness, one selection.** A [profile or focus](#profile-or-focus-of-a-delegate) is per entry. The same harness reached with two different selections (or one with a selection and one without) is an error naming both routes, as one agent cannot be both. Two different harnesses with the same `name` are an error too.
 
-A delegate's relative `git` source resolves against the delegate's own directory. `ynh trust` lists the MCP servers of every `native` delegate reached this way. The parent's trust digest covers what runs inside the parent's process. A `native` delegate is a subagent of the parent's session, so its MCP servers and its selected focus prompt are in the digest. An `a2a` delegate is its own ynh session under its own trust grant, so its servers and focus prompt are reviewed there, not in the parent's digest. For every delegate, of either transport, the digest covers the entry as written (git URL, local folder, path, ref), its selection (profile, focus) and its settled transport, so repointing an entry, or flipping it between `a2a` and `native`, changes the digest, since it changes what the parent may start or run. A parent accepted before v0.18.0 that has delegates reads `changed` once. `ynh install` and `ynh update` fetch the whole graph, and each delegate's own includes, each nested source checked against `allowed_remote_sources`, so `ynh trust` can read every delegate's servers before the first run.
+A delegate's relative `git` source resolves against the delegate's own directory. `ynh trust` lists the MCP servers of every `native` delegate reached this way. The parent's trust digest covers what runs inside the parent's process. A `native` delegate is a subagent of the parent's session, so its MCP servers and its selected focus prompt are in the digest. An `a2a` delegate is its own ynh session under its own trust grant, so its servers and focus prompt are reviewed there, not in the parent's digest. A native entry must also be at a full 40-character SHA for `--trust` to accept it (`ynh trust accept` accepts a floating one at the commit it is at now and records it), whether its `git` is a URL or a path to another repository; only the harness's own repository (`.`) is exempt. For every delegate, of either transport, the digest covers the entry as written (git URL, local folder, path, ref), its selection (profile, focus) and its settled transport, so repointing an entry, or flipping it between `a2a` and `native`, changes the digest, since it changes what the parent may start or run. A parent accepted before v0.18.0 that has delegates reads `changed` once. `ynh install` and `ynh update` fetch the whole graph, and each delegate's own includes, each nested source checked against `allowed_remote_sources`, so `ynh trust` can read every delegate's servers before the first run.
 
 #### Profile or focus of a delegate
 
@@ -606,15 +622,17 @@ When targeting an installed harness by name, the new include is pre-fetched imme
 
 `--replace` overwrites an existing URL+path combination instead of erroring.
 
-`--trust` accepts the installed harness again in the same step, when the change moved what it executes. It works only at full 40-character commit SHAs (the harness's own ref and every remote include that brings commands) and is recorded as `include --trust`. Without it, the command says the harness is no longer trusted and `ynh run` refuses it until `ynh trust accept`. `--trust` needs an installed harness id, not a path.
+`--trust` accepts the installed harness again in the same step, when the change moved what it executes. The change is checked before anything is written, so a refused call leaves the harness and its trust record as they were. It works only at full 40-character commit SHAs (the harness's own ref and every remote include that brings commands and every native delegate entry from another repository) and is recorded as `include --trust`. Without it, the command says the harness is no longer trusted and `ynh run` refuses it until `ynh trust accept`. `--trust` needs an installed harness id, not a path.
 
 ### Remove an include
 
 ```bash
-ynh include remove <harness> <url> [--path <subdir>]
+ynh include remove <harness> <url> [--path <subdir>] [--trust]
 ```
 
 If the same URL appears at multiple paths (monorepo), `--path` selects which entry to remove.
+
+Removing an include changes what an installed harness executes, so an accepted harness reads `changed` afterwards: without `--trust` the command says the harness is no longer trusted and names `ynh trust accept`. With `--trust` it records the new digest as accepted in the same step, under the same full-SHA rule as `include add`: everything that remains and brings commands must be pinned to a full 40-character commit SHA, or the removal is refused and nothing is changed.
 
 ### Update an include
 

@@ -68,7 +68,7 @@ parent vendor CLI ────┤                (ynh delegate-mcp) ├── A2
 
 - `ynh run` of a parent opens one localhost A2A endpoint for each `a2a` delegate, and puts each
   endpoint's card URL and token in the parent's environment and in the `ynh-delegates` MCP server's entry.
-- The delegate's own session starts on its endpoint's first message, never before.
+- The delegate's task is sent on its endpoint's first message, never before: a session of the delegate starts, or a live one that accepts tasks takes it ([Delegating to a live session](#delegating-to-a-live-session)).
 - The parent never holds the delegate's tools. It sees the delegate's state, its questions and its result.
 - Everything about a delegation is written to a record on disk, so either route, or a parent that
   restarted, reads the same state.
@@ -132,6 +132,49 @@ and no credential: Claude Code refuses a command with a variable under the rule 
 token comes from a small credential helper that ynh writes for the run. ynh does not install the `a2a`
 binary. Which route the parent uses is its choice: ynh states no preference. The commands, the doctor's
 checks and the Codex sandbox cost are in the [reference](delegates-reference.md#the-a2a-cli-route).
+
+## Delegating to a live session
+
+`delegate_to_<name>` first asks presence ([Session presence](presence.md)) whether an **interactive session of the delegate's installed harness is live and accepts tasks** (`accepts_tasks`), in any folder of the same `YNH_HOME`. A seat is the same seat wherever it sits.
+
+- **A live session accepts:** the task goes into that harness's **mailbox** and nothing is started. The result says `route: live`, the `session` and its `cwd`.
+- **None does:** a headless session starts as before, `route: headless`.
+- **Choose per call:** `on_live` on `delegate_to_<name>` is `queue` (the default) or `headless`, for work that must not land in a person's window. The a2a CLI sends it as the message metadata `ynh.on_live`.
+
+The mailbox is a delegation record in state `queued` (A2A `submitted`) under `$YNH_HOME/inbox/<harness>/`. Nothing listens in the session: the live session takes the task through the **`ynh-inbox`** MCP server that `ynh run` adds to an interactive session on Claude Code, Codex and Copilot CLI:
+
+| Tool | What it does |
+|---|---|
+| `inbox_list` | The tasks waiting for this harness. |
+| `inbox_take` | Take one (the oldest with no `task_id`). **Atomic:** the first live session of the harness to take a task owns it; it is then `working`. |
+| `inbox_ask` | Ask the sender a question about a task taken; the task goes `input-required`, answered with `delegate_reply`. |
+| `inbox_done` | Report the result and complete the task. |
+| `inbox_decline` | Refuse it with a reason: state `rejected`, and the sender may resend it headless. |
+
+`ynh run` allows these tools at launch, so there is no approval prompt: Claude Code `--allowedTools=mcp__plugin_<harness>_ynh-inbox`, Codex `-c mcp_servers.ynh-inbox.default_tools_approval_mode="approve"`, Copilot CLI `--allow-tool=ynh-inbox`. A harness that sets `mcp_manual_approval` takes no tasks (its sessions have `accepts_tasks: false`), and neither does OpenCode, whose generated plugin drops hook output, nor Cursor, which has not been run this way, nor a Codex session of a harness that is not accepted (Codex runs a harness's hooks only once it is accepted). A delegation to a harness whose live session takes no task starts a headless session, as before, and its result carries `route_reason`, the reason the session recorded (`no_tasks_reason` in `ynh ps --json`).
+
+#### Telling the session a task is waiting
+
+A session that takes tasks also gets two hooks of ynh's own, `before_prompt` and `on_stop`, added after the harness's own. Each runs `ynh inbox-hook`, which prints one line when the mailbox is not empty and nothing otherwise:
+
+> ynh inbox: 1 task waiting in your inbox from local/ynw. Finish what the person asked first, tell them a task is waiting and from whom, then call inbox_take.
+
+The model finishes the person's request first, says a task is waiting and from whom, then takes it. How the line reaches the model differs by vendor, and the hook prints the form each one passes on:
+
+| Vendor | `before_prompt` | `on_stop` |
+|--------|-----------------|-----------|
+| Claude Code | plain stdout | `{"decision":"block","reason":"..."}`, which makes the model continue into `inbox_take` |
+| Codex | plain stdout | the same block JSON |
+| Copilot CLI | `{"additionalContext":"..."}` | the same block JSON |
+
+An `on_stop` hook wakes the model for a task once per session, and not at all on the stop that a block itself caused (`stop_hook_active`), so a model that declines a task is not woken again in a loop. `before_prompt` repeats while the task waits: the person's next prompt is the cue. A session left idle at its prompt runs no hook, so a person presses Enter on any prompt; the terminal bell and the typed nudge are separate. Measured live on Claude Code 2.1.326, Codex 0.166.0 and Copilot CLI 1.0.113 ([ynh #907](https://github.com/eyelock/ynh/issues/907)).
+
+### When it goes wrong
+
+- **Queued, not taken within take-by (5 minutes):** the task stays `submitted` and the result says `queued at live session <id>, ... not taken yet`. Nothing switches to headless by itself while that session is alive: the sender may wait, or cancel and resend with `on_live: headless`.
+- **Queued, then the live session exits:** the next status call finds no live session and starts a headless session with the same task. Nothing is lost.
+- **Taken, then the session dies:** `failed`, "the live session ended; resend". It is never re-run by itself, since the work may be half done.
+- **Two parents, one seat:** the mailbox is per harness and the take is atomic, so each task is taken once, by one session.
 
 ## Questions from a delegate
 
@@ -225,7 +268,7 @@ since they need ynh at runtime.
 Several live sessions of one harness are the normal case once delegates are sessions: two reviews by the
 same delegate, say. A later `ynh run` must not empty and rebuild the run dir under a live session
 ([ynh #765](https://github.com/eyelock/ynh/issues/765)). So a run dir is a content-addressed snapshot
-behind a stable link: each run assembles into a staging folder, reuses an identical snapshot or adds a
+behind a stable link: each run assembles into a staging folder, reuses an identical snapshot (after checking no vendor has written into it) or adds a
 new one, swaps the link atomically, and launches the vendor on the snapshot's real path, so the session
 reads its own snapshot to the end. A snapshot nobody holds is deleted by the next run. The steps and the
 Codex and Cursor limit are in the [reference](delegates-reference.md#run-dir-snapshots).

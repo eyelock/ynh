@@ -13,6 +13,8 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/eyelock/ynh/internal/namespace"
+
 	"github.com/eyelock/ynh/internal/baseline"
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/freshness"
@@ -26,7 +28,7 @@ func cmdCheck(args []string, stdout, stderr io.Writer) error {
 	cwd := ""
 	var harnessName, profileName string
 	var only []string
-	var updateBaseline, ignoreBaseline, calibrate bool
+	var updateBaseline, ignoreBaseline, calibrate, trustFolder bool
 	overlay := map[string]json.RawMessage{}
 
 	for i := 0; i < len(args); i++ {
@@ -39,6 +41,10 @@ func cmdCheck(args []string, stdout, stderr io.Writer) error {
 			cwd = args[i]
 		case "--calibrate":
 			calibrate = true
+		case "--trust":
+			// As `ynh run <folder> --trust`: fetch the folder's uncached
+			// full-SHA includes and accept them (ynh #1039).
+			trustFolder = true
 		case "--update-baseline":
 			updateBaseline = true
 		case "--no-baseline":
@@ -109,7 +115,7 @@ func cmdCheck(args []string, stdout, stderr io.Writer) error {
 
 	if harnessName == "" {
 		return checkExecErr(cliError(stderr, structured, errCodeInvalidInput,
-			"usage: ynh check <harness-id|path> [--only a,b] [--profile name] [--cwd dir] [--format text|json]"))
+			"usage: ynh check <harness-id|path> [--only a,b] [--profile name] [--cwd dir] [--trust] [--format text|json]"))
 	}
 
 	// A path or an installed id, deciding which by the same classifier every
@@ -126,13 +132,30 @@ func cmdCheck(args []string, stdout, stderr io.Writer) error {
 	// p, and the trust record covers the harness before it), so a harness the
 	// gate refuses is refused the same way here as by `ynh run`: a folder whose
 	// remote include cannot be read is untrusted (exit 1), not not_found.
-	if loaded, lerr := harness.LoadIDOrPath(harnessName); lerr == nil {
-		if gerr := checkTrustGate(gateRef(harnessName), loaded, stderr); gerr != nil {
-			// Exit 1, a refusal, not 2: the check was not unable to run, it was not allowed to.
-			return cliError(stderr, structured, errCodeUntrusted, gerr.Error())
+	if trustFolder {
+		if namespace.Classify(harnessName) != namespace.RefPath {
+			return checkExecErr(cliError(stderr, structured, errCodeInvalidInput,
+				fmt.Sprintf("--trust is for a check of a folder; an installed harness is accepted with 'ynh trust accept %s'", harnessName)))
+		}
+		folder, ferr := harness.LoadIDOrPath(harnessName)
+		if ferr != nil {
+			return checkExecErr(cliError(stderr, structured, errCodeNotFound, ferr.Error()))
+		}
+		if aerr := acceptFolderRunOf(folder, stderr); aerr != nil {
+			return cliError(stderr, structured, errCodeUntrusted, aerr.Error())
 		}
 	}
-	p, err := loadHarnessRefProfile(harnessName, profileName)
+	// One load: the gate judges the harness the sensors then run, never a second reading of it, and a
+	// harness that cannot be loaded is refused, never waved through (ynh #1058).
+	asLoaded, lerr := harness.LoadIDOrPath(harnessName)
+	if lerr != nil {
+		return checkExecErr(cliError(stderr, structured, errCodeNotFound, folderCheckHint(harnessName, lerr.Error())))
+	}
+	if gerr := checkTrustGate(gateRef(harnessName), asLoaded, stderr); gerr != nil {
+		// Exit 1, a refusal, not 2: the check was not unable to run, it was not allowed to.
+		return cliError(stderr, structured, errCodeUntrusted, gerr.Error())
+	}
+	p, err := reshapeLoaded(asLoaded, profileName)
 	if err != nil {
 		return checkExecErr(cliError(stderr, structured, errCodeNotFound, folderCheckHint(harnessName, err.Error())))
 	}
@@ -795,7 +818,14 @@ func loadHarnessRefProfile(ref, profile string) (*harness.Harness, error) {
 	if err != nil {
 		return nil, err
 	}
-	if h, err = harness.ResolveProfile(h, profile); err != nil {
+	return reshapeLoaded(h, profile)
+}
+
+// reshapeLoaded applies a profile and folds in the sensors the includes declare, to a harness
+// already loaded: what a command that gates the loaded harness runs on.
+func reshapeLoaded(h *harness.Harness, profile string) (*harness.Harness, error) {
+	h, err := harness.ResolveProfile(h, profile)
+	if err != nil {
 		return nil, err
 	}
 	return resolver.WithIncludedSensors(h)
@@ -810,6 +840,6 @@ func folderCheckHint(ref, msg string) string {
 		return msg
 	}
 	const hint = "\nrun `ynh update` (checking a gate must not reach the network)"
-	return strings.ReplaceAll(msg, hint, "\nynh check reads the cache only and has no --trust. Fetch each remote include by running "+
-		"'ynh run <folder> --trust' once it is pinned to a full 40-character commit SHA, then check again. 'ynh update' takes installed harnesses only.")
+	return strings.ReplaceAll(msg, hint, "\nynh check reads the cache only unless you pass --trust. Fetch each remote include with "+
+		"'ynh check <folder> --trust' once it is pinned to a full 40-character commit SHA, then check again. 'ynh update' takes installed harnesses only.")
 }

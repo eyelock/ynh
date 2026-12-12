@@ -220,10 +220,10 @@ make format
 make lint
 
 # Every CI check needing no Docker or network (deps, format, lint, check-tidy,
-# test, build, check-artifacts, check-vendor-parity, check-marketplace)
+# check-go-pin, check-spoolexporter-pin, test, build, check-artifacts, check-vendor-parity, check-marketplace)
 make check
 
-# E2E suite (release gate; not part of `make check`)
+# E2E suite (runs on every PR in CI; not part of `make check`)
 make e2e
 ```
 
@@ -240,14 +240,15 @@ make e2e
 - JSON error envelope, override semantics (harness AGENTS.md beats include's), symlink stability across reinstall
 - Local file:// registry support (registry add → search → install with namespace collision handling)
 
-The suite is the release gate, not a per-PR gate:
+The suite runs on every pull request and gates releases. It takes under a minute on CI, so it needs no subset, and a PR that breaks it is red before merge:
 
 | Trigger | Behaviour |
 |---------|-----------|
+| PR opened/updated, any base (including `develop`) | The `E2E Suite` job in `.github/workflows/ci.yml` runs when code changes, and `All Clear`, the required check, needs it |
 | PR opened/updated targeting `main` | E2E must pass before merge (`.github/workflows/e2e.yml`) |
+| Push to `develop` | `e2e.yml` reports on every merge, so a break is attributed to one merge |
 | Tag push `v*` | E2E runs as part of `release.yml`, blocking `goreleaser` |
 | Manual `workflow_dispatch` | Ad-hoc "is develop healthy?" check before opening release PR |
-| PR targeting `develop` | Not triggered — feature work stays fast |
 
 The suite needs no network. Harness fixtures are written into a git repository in the test's temp dir (`test/e2e/fixtures.go`) and served from a bare copy over `file://`, so includes, delegates and git installs fetch from it and a flaky connection cannot fail the run. A test that needs another commit adds one to that repository.
 
@@ -257,7 +258,7 @@ The suite needs no network. Harness fixtures are written into a git repository i
 YNH_E2E_LIVE=1 make e2e
 ```
 
-See `.claude/plans/e2e-test-suite.md` for the architecture and coverage matrix.
+The trigger table above is the full trigger model; the coverage is the list of areas at the top of this section.
 
 ### Testing Unreleased ynh Against Downstream Tooling
 
@@ -435,7 +436,7 @@ The resolver clones Git repos into `~/.ynh/cache/` using a deterministic directo
 
 ### Assembler
 
-The assembler builds the vendor's layout in a staging folder, which `ynh run` seals as a content-addressed snapshot (`~/.ynh/run/.snapshots/<idfsname>/<hash>/`); `~/.ynh/run/<idfsname>` (e.g. `run/local--foo`) is a symlink to the newest one. The layout has the vendor's expected layout. It accepts the narrow `LayoutProvider` interface (not the full `Adapter`) and copies files from resolved content into the right artifact directories (e.g., `skills/` files go into `.claude/skills/`), and copies instructions (`instructions.md` or `AGENTS.md` as fallback) to the vendor's project instructions file (e.g., `CLAUDE.md`). After assembly, hook and MCP configs are generated via the adapter's `GenerateHookConfig()` and `GenerateMCPConfig()` methods, and plugin manifests via `GeneratePluginManifest()`. A snapshot is reused when its inputs hash the same and is never rewritten once sealed (a session running on it is not disturbed); a run deletes every snapshot that is neither current nor held by a live session (the session holds a shared lock for the vendor's life). Two modes:
+The assembler builds the vendor's layout in a staging folder, which `ynh run` seals as a content-addressed snapshot (`~/.ynh/run/.snapshots/<idfsname>/<hash>/`); `~/.ynh/run/<idfsname>` (e.g. `run/local--foo`) is a symlink to the newest one. The layout has the vendor's expected layout. It accepts the narrow `LayoutProvider` interface (not the full `Adapter`) and copies files from resolved content into the right artifact directories (e.g., `skills/` files go into `.claude/skills/`), and copies instructions (`instructions.md` or `AGENTS.md` as fallback) to the vendor's project instructions file (e.g., `CLAUDE.md`). After assembly, hook and MCP configs are generated via the adapter's `GenerateHookConfig()` and `GenerateMCPConfig()` methods, and plugin manifests via `GeneratePluginManifest()`. A snapshot is reused when its inputs hash the same and its tree still hashes to its name (`runsnap.Seal` re-hashes it; one a vendor wrote into is replaced, or, while a session holds it, left alone and a sibling `<hash>.<n>` is sealed), and ynh never rewrites a snapshot a session holds (a session running on it is not disturbed); a run deletes every snapshot that is neither current nor held by a live session (the session holds a shared lock for the vendor's life). Two modes:
 
 - **With pick list**: Only specified paths are copied
 - **Without pick list**: All recognized artifact directories are scanned and copied
@@ -686,7 +687,7 @@ are applied with Terraform. Change them there, in a pull request, not in the set
 1. Fork the repo
 2. Create a feature branch
 3. Make your changes
-4. Run `make check` (format, lint, test, build and the artifact checks)
+4. Run `make check` (format, lint, tidy, the Go and spoolexporter pins, test, build and the artifact checks)
 5. Submit a pull request
 
 All tests must pass. New features should include tests. Keep the code simple - this is a tool for developers, not a framework.

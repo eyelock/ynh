@@ -41,11 +41,27 @@ const (
 	// StatusCancelled: the delegation was cancelled. Final, whatever the
 	// run did next.
 	StatusCancelled Status = "cancelled"
+	// StatusQueued: the task sits in the mailbox of a live interactive session
+	// of the delegate harness, which has not taken it yet (RouteLive). Not
+	// final: a session takes it (running), or it falls back to a headless
+	// session when no live session is left.
+	StatusQueued Status = "queued"
+	// StatusRejected: the live session declined the task, so it never ran.
+	// Final; the sender may resend it headless.
+	StatusRejected Status = "rejected"
+)
+
+// Where a task went (Record.Route).
+const (
+	// RouteHeadless: a detached session of its own, started for the task.
+	RouteHeadless = "headless"
+	// RouteLive: the mailbox of a live interactive session of the harness.
+	RouteLive = "live"
 )
 
 // Final reports whether s is a state a delegation never leaves.
 func (s Status) Final() bool {
-	return s == StatusSucceeded || s == StatusFailed || s == StatusCancelled
+	return s == StatusSucceeded || s == StatusFailed || s == StatusCancelled || s == StatusRejected
 }
 
 // Change is one move of the status, with when it happened.
@@ -89,7 +105,8 @@ type Record struct {
 	Task   string `json:"task"`
 	// Model and Effort are what the delegate was started with, and ModelFrom
 	// and EffortFrom where each came from (call, entry, delegate_default; a
-	// vendor_default is no value, so the vendor's own applies). Vendor is the
+	// vendor_default is no value, so the vendor's own applies; nor is a
+	// live_session, a task queued at a live session, which runs with its own). Vendor is the
 	// delegate's vendor, which Effort was mapped onto.
 	Model      string `json:"model,omitempty"`
 	ModelFrom  string `json:"model_from,omitempty"`
@@ -98,12 +115,53 @@ type Record struct {
 	Vendor     string `json:"vendor,omitempty"`
 	Profile    string `json:"profile,omitempty"`
 	Focus      string `json:"focus,omitempty"`
+	// AutoApprove is the permission level the delegate opens at, and
+	// AutoApproveFrom where it came from, one of permission.Sources (call,
+	// entry, harness, flag, delegate_default, caller_cap, project, default; or
+	// interactive for a task queued to a live session) (ynh #1058).
+	AutoApprove string `json:"auto_approve,omitempty"`
+	// FallbackAutoApprove and FallbackAutoApproveFrom hold the level a task
+	// queued to a live interactive session would open at if it fell back to a
+	// headless session; until then the record shows AutoApproveFrom
+	// "interactive" and no level, because a person approves there.
+	// FallbackModel, FallbackEffort and their _from words are what such a task
+	// opens with if it falls back to headless: the entry's, else the
+	// delegate's default, else the vendor's (the value empty). Until then the
+	// record's ModelFrom and EffortFrom are live_session.
+	FallbackModel           string `json:"fallback_model,omitempty"`
+	FallbackModelFrom       string `json:"fallback_model_from,omitempty"`
+	FallbackEffort          string `json:"fallback_effort,omitempty"`
+	FallbackEffortFrom      string `json:"fallback_effort_from,omitempty"`
+	FallbackAutoApprove     string `json:"fallback_auto_approve,omitempty"`
+	FallbackAutoApproveFrom string `json:"fallback_auto_approve_from,omitempty"`
+	AutoApproveFrom         string `json:"auto_approve_from,omitempty"`
 	// Chain is the ancestry of the delegate: the canonical ids of the
 	// harnesses above it, root first, ending with Parent (Guard).
 	Chain []string `json:"chain,omitempty"`
 
 	Status  Status   `json:"status"`
 	History []Change `json:"history"`
+
+	// Route says where the task went: RouteLive or RouteHeadless. Session is
+	// the live interactive session it was queued at (and, once taken, the one
+	// that took it) and SessionCwd that session's working folder; all three
+	// are in every result so the sender knows which session it talks to.
+	Route string `json:"route,omitempty"`
+	// RouteReason says why a task went headless although a live session of
+	// the delegate was open: that session takes no tasks, and why.
+	RouteReason string `json:"route_reason,omitempty"`
+	Session     string `json:"session,omitempty"`
+	SessionCwd  string `json:"session_cwd,omitempty"`
+	// QueuedAt and TakeBy: when the task was queued, and the time after which
+	// the sender is told it is still waiting and may choose (cancel and resend
+	// with on_live headless). Nothing switches to headless by itself while the
+	// live session is alive.
+	QueuedAt *time.Time `json:"queued_at,omitempty"`
+	TakeBy   *time.Time `json:"take_by,omitempty"`
+	// Supervisor is the command that starts a headless session on this
+	// record, kept so that a queued task whose live session is gone can fall
+	// back to headless wherever its status is read.
+	Supervisor []string `json:"supervisor,omitempty"`
 
 	Questions []Question `json:"questions,omitempty"`
 

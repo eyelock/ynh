@@ -316,7 +316,13 @@ func TestResume_SnapshotVendorsWithNoSessionRefuse(t *testing.T) {
 
 			stderr := env.runExpectingFailure(t, "-v", vendorName, "--resume")
 
-			for _, want := range []string{"no " + vendorName + " session to resume", "none started in a snapshot of this harness", "--resume=<session-id>"} {
+			// Codex runs in the project, so its session is looked up there;
+			// Cursor still runs from a snapshot.
+			where := "none started in a snapshot of this harness"
+			if vendorName == "codex" {
+				where = "none started there by this harness"
+			}
+			for _, want := range []string{"no " + vendorName + " session to resume", where, "--resume=<session-id>"} {
 				if !strings.Contains(stderr, want) {
 					t.Errorf("stderr should contain %q:\n%s", want, stderr)
 				}

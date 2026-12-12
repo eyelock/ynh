@@ -70,6 +70,7 @@ Only regular files inside the harness are read:
 ### What the digest leaves out
 
 - **Project code.** A script in the project (`bash scripts/wake.sh`, a sensor's `./lint.sh`) is the project's, like `make check`. `ynh trust show` says it is not covered.
+- **A file on this host.** A script at an absolute path outside the harness (`/usr/local/bin/format-check.sh`), or one named from the home directory (`~/bin/check.sh`, `$HOME/bin/check.sh` or `${HOME}/bin/check.sh`), is whatever is installed on the machine, not part of the project. `ynh trust show` says it is not covered, and labels it differently from project code.
 - **Anything a covered script reaches outside its own folder.** A script that sources `../lib/common.sh`, or runs another script elsewhere, is covered for its own folder only.
 - **Tools found on `PATH`.** A command such as `gofmt`, `golangci-lint` or `go` has its command string covered, not the binary.
 - **What a skipped link points at**, as above. A skipped script is not silently accepted: it blocks the run (see [Links and other files](#links-and-other-files)).
@@ -83,6 +84,7 @@ Under each hook, MCP server or sensor command that names a script, `ynh trust sh
 ```
 script:  ./tools/lint.sh (covered with its folder tools: 3 file(s), sha256:f49d58b15cc65fee)
 script:  scripts/wake.sh (not covered: project code, outside what this digest reads)
+script:  /usr/local/bin/format-check.sh (not covered: a file on this host, outside the harness)
 script:  ./hooks/z.sh (NOT covered: refused; this blocks a run)
            skipped z.sh: a link that leads outside the harness, not read (this blocks a run)
 ```
@@ -97,13 +99,13 @@ A record carries the digest scheme it was made under. A harness accepted under a
 
 A record is keyed by the harness's installed id, and it carries the `source` and, for a remote harness, the commit (`sha`) it was accepted from. It counts only while all of these hold: the digest matches, the harness is installed from the same source, and it is at the same commit. A harness that matches the digest but was installed from another source, or is at another commit, reads `changed` with a `moved` reason: `ynh trust show` prints it as a `moved:` line and `--format json` carries it as `moved`, and the [gate](#the-gate) names it in its refusal. Review it and `ynh trust accept` again.
 
-An image's baked record is keyed the same way, by what the image will see. `ynh image <name> --from <source> --trust` bakes a record with no source or commit, because the harness inside the image is a plain clone with no install record, and a record that named the `--from` source would read `moved` there and refuse its own harness. The full-SHA rule is enforced at build time instead. An image of an installed harness (`ynh image <id>`) carries that harness's install record, so its baked record keeps the source and commit.
+An image's baked record is keyed the same way, by what the image will see. `ynh image <name> --from <source> --trust` from a remote source writes the `--from` source, ref and commit into the image's copy of the harness as its install record, and the baked record names the same source and commit, so `ynh ls` and `ynh trust show` inside the image report where the harness came from and the record reads accepted. A local `--from` folder keeps neither: its path means nothing inside an image, so it reads as `(local)` and its record carries no source. The full-SHA rule is enforced at build time either way. An image of an installed harness (`ynh image <id>`) carries that harness's install record, so its baked record keeps the source and commit.
 
 `ynh uninstall` removes the harness's record, so a harness installed later under the same id starts `unreviewed`. The source and commit check is what keeps a record safe if one is left behind (for instance, by editing `trust.json` or a failed removal, which `ynh uninstall` reports as a warning).
 
 ## The gate
 
-`ynh run`, `ynh agent run` (and its `--resume`), `ynh check` and `ynh sensors run` refuse an **installed** harness, before any vendor starts, unless its record says `accepted` or `no-commands`. Refused states are `unreviewed` (never accepted), `changed` (what it executes differs from what you accepted, or you accepted under an older digest scheme) and `unavailable` (an include is not in the cache, so what runs cannot be read in full).
+`ynh run`, `ynh agent run` (and its `--resume`), `ynh check` and `ynh sensors run` refuse an **installed** harness, before any vendor starts, unless its record says `accepted` or `no-commands`; a one-shot run (`ynh run <id> -- "<task>"`, a delegate session or `ynh agent run`) of a `no-commands` harness is refused too until it is accepted, because acceptance covers the permission level the run opens at (see below). Refused states are `unreviewed` (never accepted), `changed` (what it executes differs from what you accepted, or you accepted under an older digest scheme) and `unavailable` (an include is not in the cache, so what runs cannot be read in full).
 
 A refusal exits 1 and prints, on stderr (a harness installed from `/home/you/acme`, with a hook, a sensor and two requested workspace folders):
 
@@ -123,7 +125,7 @@ The `It requests workspace folders:` list appears only when the harness requests
 
 For a `changed` harness the first line says when you accepted it. Longer lists stop after eight entries and point at `ynh trust show`, which lists them all. Under `--format json`, `ynh check` and `ynh sensors run` (which only emits JSON) write the error envelope with code `untrusted`, and `ynh agent run` carries `error_code: "untrusted"` in its result, also with exit code 1 (capabilities `0.11.0`; see [Structured output](cli-structured.md)). A harness whose workspace folders are not allow-listed has them granted by accepting it.
 
-What counts as something to review is the commands (sensors, hooks, MCP servers), the workspace folders and the focuses of delegates. A harness that only requests workspace folders is refused until you accept it, like any other: its refusal has no `It executes:` list, only the `It requests workspace folders:` list and the `Review them:` and `Then accept:` lines, and accepting grants the folders. Only a harness with none of these (`no-commands`) runs without acceptance.
+What counts as something to review is the commands (sensors, hooks, MCP servers), the workspace folders and the focuses of delegates. A harness that only requests workspace folders is refused until you accept it, like any other: its refusal has no `It executes:` list, only the `It requests workspace folders:` list and the `Review them:` and `Then accept:` lines, and accepting grants the folders. Only a harness with none of these (`no-commands`) runs without acceptance, and only interactively: a one-shot run, which has nobody to approve, opens at the harness's `auto_approve` level (`all` when it declares none) and so needs the harness accepted. `ynh trust show` lists that level, and `ynh trust accept` says it.
 
 Three refusals are not "you have not accepted this":
 
@@ -153,7 +155,7 @@ A refusal says which act it refused. The gate says `refusing to run`; an accepta
 $ ynh trust accept ./dir
 Error: refusing to accept dir: what its includes execute could not be read in full.
   the harness: include github.com/you/shared is not in the cache, so what it executes cannot be read: resolving github.com/you/shared: not in the include cache
-Fetch them by running it with --trust, once each remote include is pinned to a full 40-character commit SHA (ynh run <folder> --trust, or ynh agent run --harness <folder> --trust). ynh update takes installed harnesses only.
+Fetch them by running it with --trust, once each remote include and native delegate is pinned to a full 40-character commit SHA (ynh run <folder> --trust, ynh check <folder> --trust, or ynh agent run --harness <folder> --trust). ynh update takes installed harnesses only.
 ```
 
 `ynh check` and `ynh run` refuse the same untrusted harness alike: exit 1, error code `untrusted`, the same message, whether the harness is installed or a folder, and including a folder whose remote include cannot be read.
@@ -170,39 +172,51 @@ A **folder run** is a run named by a path, not an installed id: `ynh run ./dir`,
 
 "Folder" is not the same as "installed from a folder". `ynh install ./dir` copies nothing: it records a pointer to the folder under `$YNH_HOME` as `local/<name>`, and from then on it is an installed harness like any other: the gate refuses it until you accept it, by its id, whether or not the folder is a Git checkout. Because the installed harness is the folder itself, editing the folder changes the installed harness: it reads `changed` and is refused until you accept it again. Only a run by path is a folder run.
 
+- A **one-shot run** of a folder (with a prompt, `-- "<task>"` or a focus) has nobody to approve and opens at the harness's [permission level](permission-levels.md), so it runs only with `--trust`; without it the run is refused, exit 1, naming `--trust`. An interactive folder run needs no `--trust`.
 - The folder's **own commands run unchecked**, and ynh says so once on stderr: `ynh: <name> runs from a folder, so its own commands are not trust-checked; the commands its remote includes bring are.`
 - The commands a **remote include** brings are refused unless accepted. A remote include is a Git include of another repository, at any depth; a local include and an include of the harness's own repository are the folder's own files. Each remote include that brings commands needs a record of its own, keyed by repository, subpath and ref, over that include's own commands, so the record means the same to every folder that includes it and accepting one folder never changes another's. An include whose commands cannot be read is refused. For an installed harness the Fix line names `ynh update`; for a folder run it names `--trust`, because `ynh update` takes installed ids only.
 - **A run checks the gate offline.** Without `--trust` it never reaches the network: a remote include that is not in the cache is refused, and the Fix line says to run it again with `--trust`, once the include is pinned to a full SHA.
-- **Fetch and accept them in one step with `--trust`**: `ynh run <dir> --trust` and `ynh agent run --harness <dir> --trust` fetch each remote include that is missing from the cache, once, then record it as in [the full-SHA rule](#the-full-sha-rule-and-trust-flags). Only an include pinned to a full 40-character SHA is fetched; an uncached include at a tag, a branch, a short SHA or no ref is refused and nothing is fetched. The refusal says to pin it and run again with `--trust`; it does not offer `ynh trust accept`, which reads an include from the cache and so cannot help. An include already in the cache is not fetched again. `ynh update <dir>` is not a route: it takes installed ids only. `ynh check <dir>` has no `--trust` and never reaches the network: with an uncached remote include it fails before the gate (exit 2) and says to fetch the include with `ynh run <dir> --trust`, then check again.
-- **Or accept them by hand with `ynh trust accept <dir>`**, once they are in the cache, which records each remote include and prints how many commands. With none to accept it says so. A folder run gets none of the [pre-approvals that follow trust](#what-follows-trust): its MCP tools are not pre-approved, a one-shot Copilot run is refused and `--auto-approve` is refused.
+- **Fetch and accept them in one step with `--trust`**: `ynh run <dir> --trust`, `ynh check <dir> --trust` and `ynh agent run --harness <dir> --trust` fetch each remote include, and each native delegate with the includes it brings, that is missing from the cache, once, then record it as in [the full-SHA rule](#the-full-sha-rule-and-trust-flags). Only an include or native delegate pinned to a full 40-character SHA is fetched, held to the allow-list first; an uncached one at a tag, a branch, a short SHA or no ref is refused and nothing is fetched. The refusal says to pin it and run again with `--trust`; it does not offer `ynh trust accept`, which reads an include from the cache and so cannot help. An include already in the cache is not fetched again. `ynh update <dir>` is not a route: it takes installed ids only. `ynh check <dir>` reaches the network only with `--trust`, so a CI job that only runs sensors can fetch and accept pinned includes itself; without it, an uncached remote include fails before the gate (exit 2) and the refusal says to fetch it with `--trust`.
+- **Review them first with `ynh trust show <dir>`**, which lists each remote include that brings commands with its key, ref, commit SHA (when pinned to a full SHA), state (`unreviewed`, `accepted` or `changed`) and the commands it executes, in text or with `--format json` (`{harness, includes[]}`, published as [trust-show-folder.schema.json](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/trust-show-folder.schema.json)). It changes nothing, and refuses an include that is not in the cache as the gate does.
+- **Or accept them by hand with `ynh trust accept <dir>`**, once they are in the cache, native delegate entries from another repository included, which records each remote include and prints how many commands. An include or native delegate entry that floats is accepted at the commit it is at now, which is recorded and printed ([the full-SHA rule](#the-full-sha-rule-and-trust-flags)). With none to accept it says so. A folder run gets none of the [pre-approvals that follow trust](#what-follows-trust): its MCP tools are not pre-approved, a one-shot Copilot run is refused and `--auto-approve` is refused.
 - A script the digest could not read in full blocks a remote include's run exactly as it blocks an installed harness.
 
 ## The full-SHA rule and trust flags
 
-Accepting by hand needs a review, and no pin: `ynh trust accept` takes a harness at whatever ref it has, and a harness installed from a folder needs no Git checkout. With `--trust`, only its remote includes that bring commands must be at full SHAs. `--trust` accepts in the same step as the action, so it asks for something in return: **everything that runs must be pinned to a commit that cannot move.**
+One rule covers every way of accepting: `ynh trust accept`, `ynh install --trust`, `ynh run <dir> --trust`, and `--trust` on `ynh update` and `ynh include`. **What an acceptance covers is a commit that cannot move.** `--trust` accepts in the same step as the action, with no review in between, so it requires it: everything that runs must be pinned to a full SHA, the harness's own `--ref` for a Git or registry install, every remote include that brings commands and every native delegate entry from another repository. `ynh trust accept` is the review itself, so it accepts what you have just read, at the commit it is at now. The harness's own ref may float: it is accepted at the exact commit that was installed (the `sha` in its `installed.json`), and a branch or tag that later moves reads as `changed`. A remote include or native delegate entry that floats (no ref, a branch, a tag) is accepted too, and its exact commit is recorded in the trust record's `floating` list and printed. The one thing `ynh trust accept` refuses is an install that recorded no full commit SHA, since it has no commit to record: reinstall at one. A harness installed from a folder needs no Git checkout. If what an entry brings later changes, the digest differs and the harness reads `changed`.
 
-A **full SHA** is a 40-character commit hash. A tag, a branch, a short SHA or no ref at all is not one: each can name another commit tomorrow, so an acceptance of it would cover code you never saw. `--trust` is refused, with the reason named, unless the harness's own ref (for a Git or registry install) and the ref of every remote include that brings commands is a full SHA. A local folder is your own files and needs no pin for them, but its remote includes still do. The refusal ends with the way out: pin it, or review it and accept it by hand with `ynh trust accept`:
+**In CI**, do not call `ynh trust accept`, which is for a person who has reviewed: pin the refs, then install with `ynh install <source> --ref <40-character SHA> --trust`, or run a folder with `ynh run <dir> --trust`. Both refuse what floats and record how they were accepted.
+
+A **full SHA** is a 40-character commit hash. A tag, a branch, a short SHA or no ref at all is not one: each can name another commit tomorrow, so an acceptance of it would cover code you never saw. `--trust` (not `ynh trust accept`) is refused, with the reason named, unless the harness's own ref (for a Git or registry install) and the ref of every remote include that brings commands is a full SHA. A local folder is your own files and needs no pin for them, but its remote includes still do. A native delegate entry is judged like an include of the same source: its ref must be a full SHA, whether its `git` is a URL or a path to another repository. Only an entry that names the harness's own repository (`.` or `./sub`) is exempt. The `--trust` refusal ends with the way out: pin it. The refusal of `ynh trust accept` for an install with no recorded commit ends with its own line, the reinstall:
 
 ```
 Error: --trust refuses to accept this install: it is not pinned to a full commit SHA, so what runs could change under the acceptance:
   /home/you/inc//@main: "main" is a tag or branch, which can move
-Pin it to a 40-character commit SHA, or review it and accept it by hand with 'ynh trust accept'
+Pin it to a 40-character commit SHA and try again. Acceptance is a step for a person who has reviewed what runs, and it covers only a commit that cannot move
+```
+
+```
+Error: ynh trust accept refuses to accept github.com/acme/acme/acme: it is not pinned to a full commit SHA, so what runs could change under the acceptance:
+  the commit installed: its install record holds no full commit SHA
+Pin it to a 40-character commit SHA: reinstall at one, for example 'ynh install github.com/acme/acme --ref <40-character SHA>', then run 'ynh trust accept github.com/acme/acme/acme' again
 ```
 
 | Route | What it accepts | When the pin is checked |
 |---|---|---|
-| `ynh install <git-or-registry-source> --ref <sha> --trust` | the harness just installed | before anything is written |
-| `ynh install ./dir --trust` | the harness just installed from a folder, as `local/<name>` (no `--ref`: a folder has none) | before anything is written, for its remote includes only |
-| `ynh image <name> --from <source> --trust` (with `--ref <sha>` for a remote source) | the harness built into the image, baked as a record with `via: image` | before the image is built: the source's own ref and its remote includes' refs, after the includes are fetched |
-| `ynh run <dir> --trust`, `ynh agent run --harness <dir> --trust` | the remote includes of a folder run | before the run launches |
+| `ynh install <git-or-registry-source> --ref <sha> --trust` | the harness just installed | the ref before anything is cloned; the native delegate entries and the includes once fetched, before anything is written |
+| `ynh install ./dir --trust` | the harness just installed from a folder, as `local/<name>` (no `--ref`: a folder has none) | before anything is written: its remote includes and its native delegate entries from another repository |
+| `ynh image <name> --from <source> --trust` (with `--ref <sha>` for a remote source) | the harness built into the image, baked as a record with `via: image` | before the image is built: the source's own ref, its remote includes' refs and its native delegate entries' refs, after the includes are fetched |
+| `ynh run <dir> --trust`, `ynh agent run --harness <dir> --trust` | the remote includes of a folder run | before the run launches: the remote includes and the native delegate entries (the delegates are refused before the includes are warmed) |
 | `ynh update local/<name> --trust`, for a harness installed from a folder | the harness again, after the update | before anything is fetched |
-| `ynh include add local/<name> <url> --trust` (with `--replace` too) and `ynh include update local/<name> <url> --trust`, for a harness installed from a folder | the harness again, after the change | after the change, because the includes are only known then |
+| `ynh include add local/<name> <url> --trust` (with `--replace` too), `ynh include update local/<name> <url> --trust` and `ynh include remove local/<name> <url> --trust`, for a harness installed from a folder | the harness again, after the change | as the change would leave it, judged before the change is written (the include is fetched first, since what it brings is only known then); a refusal writes nothing, so nothing is changed |
 
 Notes on the routes:
 
 - `ynh run --trust` is ynh's own flag. It is not passed on to Cursor.
 - An **installed harness never takes `--trust` at run time**: it is refused, with the commands that do accept it (`ynh trust accept <harness>`, or `ynh install --trust`). A run-time `--trust` that you type from habit would otherwise accept whatever the harness had become.
-- `include add --trust` and `include update --trust` make the change first. If something is then unpinned, the change stays, the acceptance is refused with the reason, and the harness is as untrusted as it would have been without the flag. `--trust` on `include remove` is refused: removing an include needs no acceptance.
+- `include add --trust`, `include update --trust` and `include remove --trust` build the harness as it would be after the change, in memory, and judge that before writing anything. What an include brings is only known once it is fetched, so `include add` and `include update` fetch it first. If something is unpinned, or the includes cannot be read in full, the call is refused with the reason and nothing is written: the harness's manifest and its trust record are exactly as they were, and nothing is printed as done.
+  The refusal names a way out that works on a harness left unchanged: pin each remote include to a full SHA and run it again with `--trust`, or make the change without `--trust` and then run `ynh trust accept <harness>`, which accepts an include that floats at the commit installed now. For an include that cannot be read in full it says to make the change without `--trust`, run `ynh update <harness>` to fetch the includes, and then `ynh trust accept <harness>`; `ynh update` has nothing to fetch before the change is made.
+- `include remove` changes what the harness executes, so an accepted harness reads `changed` afterwards. Without `--trust` it says so ("no longer trusted") and names `ynh trust show` and `ynh trust accept`. With `--trust` it records the new digest as accepted, under the same full-SHA rule as the other routes: what stays in the harness must be pinned.
 - `--trust` is for an installed id on `update` and `include`, not a path.
 
 ### Without `--trust`
@@ -213,9 +227,19 @@ Notes on the routes:
 
 A trust record carries `via`: `accept` (`ynh trust accept`), `install --trust`, `run --trust`, `update --trust` or `include --trust`. A further value, `image`, is written by [`ynh image`](#ynh-image) into the record it bakes. `ynh trust show` and `ynh trust` print it, and `--format json` carries it as `accepted_via`. It records how you accepted, not what was safe: an acceptance by `--trust` is as strong as the pins it required.
 
+## A parent and its a2a delegates
+
+An a2a delegate is its own harness with its own record. Accepting a parent, with `ynh trust accept`,
+`ynh install --trust` or `ynh run <folder> --trust`, accepts the whole tree of its a2a delegates, nested
+ones included, each with its own record at the commit it is installed at: a change to one re-gates only
+it. `ynh trust show <parent>` first lists each one, with the level it opens at and what it runs, and the
+acceptance is all or nothing: if any delegate cannot be accepted, nothing is recorded, the parent
+included. `ynh trust ls` shows a delegate accepted this way as `with <parent>`. Native delegates are part
+of the parent's own review.
+
 ## What follows trust
 
-Some approvals let a run act without asking you. ynh gives them only to a harness that passed the gate as **trusted**: installed, and accepted or with nothing to accept. A harness run from a folder is never trusted, because the gate does not check its own commands.
+Some approvals let a run act without asking you. ynh gives them only to a harness that passed the gate as **trusted**: installed, and accepted or, for an interactive run, with nothing to accept. A harness run from a folder is never trusted, because the gate does not check its own commands.
 
 | What | A trusted harness | A folder run, or an installed harness you have not accepted |
 |---|---|---|
@@ -255,19 +279,34 @@ Review them: ynh trust show local/acme
 Then accept:  ynh trust accept local/acme
 ```
 
-An accepted harness is built, and the image **bakes the accepted record**: the trust record, with `via` set to `image`, is written as `trust.json` in the image's home, keyed `local/<name>`, the id the image's entrypoint runs the harness under, so the run inside the image passes its own gate. The image carries the label `dev.ynh.harness.trust-digest` with the digest. A harness with nothing to accept gets no record and no label, and the image runs it without one.
+An accepted harness is built, and the image **bakes the accepted record**: the trust record, with `via` set to `image`, is written as `trust.json` in the image's home, keyed `local/<name>`, the id the image's entrypoint runs the harness under, so the run inside the image passes its own gate. The image carries the label `dev.ynh.harness.trust-digest` with the digest. A harness that executes nothing is no exception: the image runs one-shot, and a one-shot run needs the harness accepted (it opens at the harness's `auto_approve` level), so building its image without an acceptance is refused, naming `ynh trust accept <id>`. Accepted on the host, it bakes the record like any other.
 
 ### `ynh image --from`
 
-`ynh image <name> --from <source>` builds from a Git URL or a local path rather than an installed harness, so nothing has accepted it yet. A harness with hooks, MCP servers, sensors or workspace folders is refused at build time, with exit 1, the `untrusted` error code and a `Fix:` line naming `--trust`; a harness with nothing to accept builds, with no record and no label.
+`ynh image <name> --from <source>` builds from a Git URL or a local path rather than an installed harness, so nothing has accepted it yet. A harness with hooks, MCP servers, sensors or workspace folders is refused at build time, with exit 1, the `untrusted` error code and a `Fix:` line naming `--trust`; a harness with nothing to accept is refused too, naming `--trust`, because the image runs one-shot and needs an acceptance baked in.
 
-`--trust` accepts what the source executes and bakes the record, with `via` set to `image`, as above, so the image's start passes its gate. It follows the full-SHA rule of `ynh install --trust`: a remote source must be pinned with `--ref` at a 40-character commit SHA, and so must every remote include that brings commands, or the build is refused, naming what floats (a tag, a branch, a short SHA or no ref). A local folder is your own files and needs no pin; its remote includes still do.
+`--trust` accepts what the source executes and bakes the record, with `via` set to `image`, as above, so the image's start passes its gate. It follows the full-SHA rule of `ynh install --trust`: a remote source must be pinned with `--ref` at a 40-character commit SHA, and so must every remote include that brings commands and every native delegate entry from a remote source or another repository, or the build is refused, naming what floats (a tag, a branch, a short SHA or no ref). A local folder is your own files and needs no pin; its remote includes still do.
 
 ```bash
 ynh image acme --from github.com/org/acme --ref 0123456789abcdef0123456789abcdef01234567 --trust
 ```
 
 `--trust` is only valid with `--from`; an installed harness is accepted with `ynh trust accept`. `--ref` is likewise `--from` only, and not valid for a local folder. A baked record is the host's acceptance carried to where the harness runs; it is not a fresh review.
+
+### Inspecting an image
+
+An image's baked record is the acceptance of the host that built it. The host that runs the image is never asked, and need not be: an image runs without any step on the running host. The running host can look first:
+
+```bash
+ynh trust show --image acme/reviewer:1.0           # the labels, nothing starts
+ynh trust show --image acme/reviewer:1.0 --full    # and what the image executes
+```
+
+`ynh trust show --image <ref>` reads the image's labels with `docker image inspect`: the harness, its trust digest, how it was accepted (`trust-via`), its source and its commit. It never pulls the image (it must be present) and starts no container. A label the image does not carry, such as one on an image built before the label existed, reads `not set`. With `--format json` the output has [its own schema](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/trust-show-image.schema.json), and a missing label is `null`.
+
+`--full` also runs the image's own `ynh trust show local/<name>` in a container started with `--network none`, no mounts and the entrypoint replaced, and prints what the image executes: its commands, hooks and MCP servers, with the record it carries (how it was accepted and when) and the level it opens at; an image built by a ynh that bakes the a2a delegate tree ([ynh #1058](https://github.com/eyelock/ynh/issues/1058)) lists each delegate's record and level too, and one built before that lists the parent's alone. It needs ynh and Docker on the inspecting host.
+
+The labels are the build host's, and the image's own gate never reads them. They tell you what the image says it carries, not what it will run; `--full` shows what it will run.
 
 ## Related
 

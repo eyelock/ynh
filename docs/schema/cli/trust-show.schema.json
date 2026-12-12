@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eyelock.github.io/ynh/schema/cli/trust-show.schema.json",
   "title": "ynh trust show --format json",
-  "description": "Output of `ynh trust show <harness> --format json`. Everything a harness can get executed: sensor commands (through /bin/sh -c), hook commands and MCP servers (through the vendor CLI), each as resolved for a run at the top level and in every profile, with the provenance it was installed from and whether the operator has accepted this exact set. A sensor's command running the project's own tools is the feature; the gap this reports is that the harness lives in ~/.ynh/harnesses/ while its sensors run against a tree elsewhere, so the executing code is nowhere near the directory the operator is looking at. The trust gate acts on this: `ynh run`, `ynh agent run` and `ynh check` refuse an installed harness that is unreviewed, changed or unavailable, and a script the digest could not read in full blocks the run.",
+  "description": "Output of `ynh trust show <harness> --format json` for an installed harness (a folder has its own shape: trust-show-folder.schema.json). Everything a harness can get executed: sensor commands (through /bin/sh -c), hook commands and MCP servers (through the vendor CLI), each as resolved for a run at the top level and in every profile, with the provenance it was installed from and whether the operator has accepted this exact set. A sensor's command running the project's own tools is the feature; the gap this reports is that the harness lives in ~/.ynh/harnesses/ while its sensors run against a tree elsewhere, so the executing code is nowhere near the directory the operator is looking at. The trust gate acts on this: `ynh run`, `ynh agent run` and `ynh check` refuse an installed harness that is unreviewed, changed or unavailable, and a script the digest could not read in full blocks the run.",
   "x-capabilities": "0.10",
   "$defs": {
     "ScriptRef": {
       "type": "object",
-      "description": "The script this command runs, when it names one: its first word, or its first argument when that is bash, sh, python3 or node. covered is true for a file of the declaring harness named by ./x, $YNH_HARNESS_DIR/x (or ${PLUGIN_ROOT}/x for an MCP server), after any leading env and NAME=value words and any interpreter (bash, sh, zsh, python, python3, node, with or without a path) and its flags; the whole folder of that script, subfolders included, is part of digest (scheme 3); anything else (bash scripts/wake.sh) is project code, reported with covered false and left out of the digest. Only regular files inside the harness are read.",
+      "description": "The script this command runs, when it names one: its first word, or its first argument when that is bash, sh, python3 or node. covered is true for a file of the declaring harness named by ./x, $YNH_HARNESS_DIR/x (or ${PLUGIN_ROOT}/x for an MCP server), after any leading env and NAME=value words and any interpreter (bash, sh, zsh, python, python3, node, with or without a path) and its flags; the whole folder of that script, subfolders included, is part of digest (scheme 3); anything else is reported with covered false and left out of the digest: a path in the project (bash scripts/wake.sh) is project code, and a script at an absolute path or named from the home directory (/usr/local/bin/check.sh, ~/bin/check.sh, $HOME/bin/check.sh) is a file on this host, labelled apart by ynh trust show. Only regular files inside the harness are read.",
       "properties": {
         "path": { "type": "string", "description": "The script as the command names it." },
         "covered": { "type": "boolean" },
@@ -239,6 +239,7 @@
       "type": "string",
       "description": "RFC3339 timestamp of acceptance."
     },
+    "accepted_with": { "type": "string", "description": "The harness whose acceptance covered this one, for an a2a delegate accepted through its parent. `trust ls` shows it in VIA as `with <parent>`." },
     "accepted_via": {
       "type": "string",
       "description": "How the acceptance was recorded: accept (ynh trust accept), install --trust, run --trust, update --trust, include --trust or image. Open set: tolerate unknown members. Absent when no record exists or the record predates the field."
@@ -267,6 +268,45 @@
       },
       "required": ["name", "prompt"],
       "additionalProperties": false
+    },
+    "auto_approve": { "type": "string", "enum": ["none", "edits", "all"], "description": "The permission level the harness opens at when run unattended (a delegate session, a one-shot `ynh run`, `ynh agent run`): its declared auto_approve, else all, the default for an accepted harness. Covered by digest only when declared. Filled by `trust show` only." },
+    "auto_approve_from": { "type": "string", "enum": ["call", "entry", "flag", "harness", "delegate_default", "caller_cap", "project", "default", "interactive"], "description": "Where auto_approve comes from: the harness's own declaration, or the default. Filled by `trust show` only." },
+    "auto_approve_as_root": { "type": "string", "description": "Present only when auto_approve is all, whatever the harness's default vendor (the vendor is chosen per run): as root, Claude Code opens all only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set, otherwise ynh refuses a Claude Code run at all as root. Other vendors are unaffected. Filled by `trust show` and `trust accept`." },
+    "delegate_levels": { "type": "array", "items": { "type": "string" }, "description": "The auto_approve levels delegates_to entries declare, as `<delegate>: <level>`, in entry order. Present only when an a2a entry declares one (a native entry that declares one is refused at load, so there is none to list). Covered by digest. Filled by `trust show` only." },
+    "a2a_delegates": {
+      "type": "array",
+      "description": "The whole tree of a2a delegates below the harness, nested ones included, in declaration order, each its own harness with its own record. `ynh trust accept` accepts them all or none, each with its own record, after showing what each runs here. Present only when the harness has a2a delegates. Filled by `trust show` and `trust accept` only.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "delegate": { "type": "string", "description": "Where the delegate points: its source, with the path when it has one." },
+          "parent": { "type": "string", "description": "The harness that declares it: the harness itself, or the delegate above it in the tree." },
+          "depth": { "type": "integer", "minimum": 0, "description": "0 for a delegate the harness declares, 1 for one of that delegate's own, and so on." },
+          "id": { "type": "string", "description": "The id it is installed under. Absent when it is not installed yet: accepting the parent installs it." },
+          "state": { "type": "string", "enum": ["unreviewed", "accepted", "changed", "no-commands", "unavailable", "not-installed"], "description": "The delegate's own trust state." },
+          "digest": { "type": "string", "description": "The fingerprint of what the delegate runs." },
+          "auto_approve": { "type": "string", "enum": ["none", "edits", "all"], "description": "The level the delegate opens at when run unattended: its own, narrowed by the declaring entry." },
+          "auto_approve_from": { "type": "string", "enum": ["call", "entry", "flag", "harness", "delegate_default", "caller_cap", "project", "default", "interactive"], "description": "Where auto_approve comes from." },
+          "executables": { "type": "array", "items": { "$ref": "#/$defs/Executable" }, "description": "The delegate's sensor commands." },
+          "hooks": { "type": "array", "items": { "$ref": "#/$defs/Hook" }, "description": "The delegate's hooks." },
+          "mcp_servers": { "type": "array", "items": { "$ref": "#/$defs/MCPServer" }, "description": "The delegate's MCP servers." },
+          "workspace": { "type": "array", "items": { "type": "string" }, "description": "The workspace folders the delegate requests." },
+          "problem": { "type": "string", "description": "Why what the delegate runs could not be read in full. Accepting the parent is refused while any delegate has one." },
+          "refusal": { "type": "string", "description": "Why a delegation to it is refused before it starts: it runs on Codex and carries skills, which a delegate cannot load (a delegate runs in its parent's folder, and Codex loads skills only from symlinks there that need consent at a terminal), or it runs on Cursor, which would run in ynh's snapshot, not the parent's folder. Absent otherwise. Not covered by digest." }
+        },
+        "required": ["delegate", "parent", "depth", "state"],
+        "additionalProperties": false
+      }
+    },
+    "accepted_delegates": {
+      "type": "array",
+      "description": "The delegates `trust accept` recorded in the same step as the harness, each with its id and digest. Filled by `trust accept` only.",
+      "items": {
+        "type": "object",
+        "properties": { "id": { "type": "string" }, "digest": { "type": "string" } },
+        "required": ["id", "digest"],
+        "additionalProperties": false
+      }
     },
     "delegate_focuses": {
       "type": "array",

@@ -44,12 +44,18 @@ type StartOptions struct {
 	ModelFrom  string
 	EffortFrom string
 	Vendor     string
+	// AutoApprove and AutoApproveFrom are the resolved level the delegate
+	// opens at and its source.
+	AutoApprove, AutoApproveFrom string
 	// Folder is the working folder: the parent's, and the delegate's.
 	Folder string
 	// Supervisor is the command that starts the session process. The record's
 	// path is appended to it as its last argument. For ynh itself it is
 	// {<ynh>, "delegate-run", "supervise"}.
 	Supervisor []string
+	// RouteReason is why this headless task did not go to a live session of
+	// the delegate, when one was open and takes no task.
+	RouteReason string
 }
 
 // Start writes a new record and launches the session that runs the delegate,
@@ -88,13 +94,21 @@ func Start(o StartOptions) (*Record, string, error) {
 	path := RecordPath(o.Parent, folder, handle)
 	rec := &Record{
 		Handle: handle, Parent: o.Parent, Delegate: o.Delegate, Folder: folder,
-		Task: o.Task, Model: o.Model, ModelFrom: o.ModelFrom, Effort: o.Effort, EffortFrom: o.EffortFrom, Vendor: o.Vendor, Profile: o.Profile, Focus: o.Focus, Chain: anc,
+		Task: o.Task, Model: o.Model, ModelFrom: o.ModelFrom, Effort: o.Effort, EffortFrom: o.EffortFrom, Vendor: o.Vendor, Profile: o.Profile, Focus: o.Focus, Chain: anc, Route: RouteHeadless, RouteReason: o.RouteReason,
+		AutoApprove: o.AutoApprove, AutoApproveFrom: o.AutoApproveFrom,
 		Log: strings.TrimSuffix(path, ".json") + ".log",
 	}
 	if err := create(path, rec); err != nil {
 		return nil, "", err
 	}
-	argv := append(append([]string{}, o.Supervisor...), path)
+	return launchSession(path, folder, o.Supervisor, anc)
+}
+
+// launchSession starts the detached session process for the record at path
+// and records its pid. Start calls it for a new record; a queued task that
+// falls back to headless calls it for the record it already has.
+func launchSession(path, folder string, supervisor, anc []string) (*Record, string, error) {
+	argv := append(append([]string{}, supervisor...), path)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = folder
 	// The session never inherits its parent's A2A endpoints or their tokens:

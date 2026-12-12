@@ -50,21 +50,28 @@ const BeatEvery = 15 * time.Second
 
 // Record is one session's presence.
 type Record struct {
-	SessionID    string    `json:"session_id"`
-	Harness      string    `json:"harness"`
-	Vendor       string    `json:"vendor"`
-	VendorPID    int       `json:"vendor_pid,omitempty"`
-	VendorStart  int64     `json:"vendor_start,omitempty"` // vendor process start (ProcessStart), so a reused pid is not mistaken for it
-	WrapperPID   int       `json:"wrapper_pid"`
-	StartTime    int64     `json:"start_time"` // wrapper process start, an opaque per-OS number (ProcessStart)
-	StartedAt    time.Time `json:"started_at"` // wall clock, for people; liveness uses StartTime
-	Cwd          string    `json:"cwd"`
-	Mode         string    `json:"mode"`
-	OwnerSession string    `json:"owner_session,omitempty"`
-	Address      string    `json:"address"`
-	State        string    `json:"state"`
-	LastBeat     time.Time `json:"last_beat"`
-	Ended        bool      `json:"ended"`
+	SessionID   string    `json:"session_id"`
+	Harness     string    `json:"harness"`
+	Vendor      string    `json:"vendor"`
+	VendorPID   int       `json:"vendor_pid,omitempty"`
+	VendorStart int64     `json:"vendor_start,omitempty"` // vendor process start (ProcessStart), so a reused pid is not mistaken for it
+	WrapperPID  int       `json:"wrapper_pid"`
+	StartTime   int64     `json:"start_time"` // wrapper process start, an opaque per-OS number (ProcessStart)
+	StartedAt   time.Time `json:"started_at"` // wall clock, for people; liveness uses StartTime
+	Cwd         string    `json:"cwd"`
+	Mode        string    `json:"mode"`
+	// AcceptsTasks is true for an interactive session that can take a task a
+	// parent delegated to its harness: it has the ynh-inbox MCP server and an
+	// allow rule for it, on a vendor that supports it (docs/delegate-sessions.md).
+	AcceptsTasks bool `json:"accepts_tasks"`
+	// NoTasksReason says why an interactive session takes no task, when it
+	// does not (a task for its harness then goes headless, and says why).
+	NoTasksReason string    `json:"no_tasks_reason,omitempty"`
+	OwnerSession  string    `json:"owner_session,omitempty"`
+	Address       string    `json:"address"`
+	State         string    `json:"state"`
+	LastBeat      time.Time `json:"last_beat"`
+	Ended         bool      `json:"ended"`
 }
 
 // Entry is a Record with its derived status, the shape `ynh ps` lists.
@@ -77,6 +84,21 @@ type Entry struct {
 func Dir() string { return filepath.Join(config.HomeDir(), "presence") }
 
 func path(id string) string { return filepath.Join(Dir(), id+".json") }
+
+// SideFileSuffixes are the small files other ynh processes keep beside a
+// session's record (the inbox hooks' announced tasks, its turn activity). They
+// go when the session ends or its record is removed, so none is kept for ever.
+var SideFileSuffixes = []string{".announced", ".activity"}
+
+// removeSideFiles deletes the files kept beside session id's record.
+func removeSideFiles(id string) {
+	if id == "" || strings.ContainsAny(id, `/\`) {
+		return
+	}
+	for _, suffix := range SideFileSuffixes {
+		_ = os.Remove(filepath.Join(Dir(), id+suffix))
+	}
+}
 
 // Address is the name a session answers to in `ynh ps`.
 func Address(sessionID string) string { return "ynh:" + sessionID }
@@ -189,6 +211,7 @@ func (s *Session) End() {
 	s.rec.Ended = true
 	s.rec.LastBeat = time.Now().UTC()
 	_ = Save(s.rec)
+	removeSideFiles(s.rec.SessionID)
 }
 
 // List reads every record and derives each one's status. Without all it

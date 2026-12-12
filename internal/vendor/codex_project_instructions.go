@@ -33,8 +33,9 @@ type ProjectInstructions struct {
 // from the Git root down to projectDir, one per directory, in that order,
 // each the directory's AGENTS.override.md if it has one, else its AGENTS.md.
 // With no Git root above projectDir, only projectDir's own file. The run
-// directory is rebuilt from nothing on every run, so the composition never
-// accumulates.
+// directory is staged from nothing on every run, and a snapshot a vendor had
+// written into is replaced when sealed (runsnap.Seal), so the composition
+// never accumulates.
 //
 // A file whose text the harness's instructions already hold is left out, as
 // happens when projectDir is the harness's own directory. Nothing is changed

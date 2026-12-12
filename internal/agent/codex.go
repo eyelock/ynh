@@ -98,12 +98,12 @@ func buildCodexArgs(opts StartOptions, threadID string) []string {
 	if !opts.MCPManualApproval && opts.TrustedHarness {
 		args = append(args, (&vendor.Codex{}).ApproveMCPTools(opts.ConfigPath, nil, nil)...)
 	}
-	// And its hooks, which codex reads from the project layer of its working
-	// directory, the worktree, and so would never find in ConfigPath. Passed
-	// only for an accepted harness; otherwise codex runs none, as before.
-	if opts.TrustedHooks {
-		args = append(args, vendor.CodexSessionHookArgs(opts.ConfigPath)...)
-	}
+	// And its instructions and hooks, which codex reads from AGENTS.md and the
+	// project layer of its working directory, the worktree, and so would never
+	// find in ConfigPath: inline, through the one function `ynh run` uses for a
+	// delegate session (ynh #987, #1110). Hooks only for an accepted harness;
+	// otherwise codex runs none.
+	args = append(args, vendor.CodexInlineArgs(opts.ConfigPath, opts.TrustedHooks, "")...)
 	args = append(args, "--json")
 	args = append(args, workspaceArgs(vendorCodex, opts.Workspace)...)
 	if opts.Model != "" {
@@ -118,9 +118,7 @@ func buildCodexArgs(opts StartOptions, threadID string) []string {
 	// codex has no edits-only mode (its sandbox modes govern commands), so
 	// validateAutoApprove admits only "all" here. Without --auto-approve no
 	// approval or sandbox flag is passed.
-	if opts.AutoApprove == AutoApproveAll {
-		args = append(args, "--dangerously-bypass-approvals-and-sandbox")
-	}
+	args = append(args, permissionArgs(vendorCodex, opts, args)...)
 	// The run's telemetry relay, when there is one. Every turn is its own
 	// codex exec, so every turn passes it, and each joins the run's trace
 	// through TRACEPARENT.

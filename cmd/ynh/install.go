@@ -125,6 +125,14 @@ func cmdInstall(args []string) error {
 			return err
 		}
 
+		// --trust needs a full-SHA ref, and that is known without fetching:
+		// refuse before the clone, so nothing is fetched or written (ynh #1002).
+		if trustFlag {
+			if err := checkInstallRefTrust(false, resolved.ref); err != nil {
+				return err
+			}
+		}
+
 		// Resolve from Git via cache. When the source came from a registry
 		// entry that pinned a ref, honor it so the on-disk checkout matches
 		// what the marketplace declared. If a sha is also declared, verify
@@ -383,7 +391,7 @@ func cmdInstall(args []string) error {
 		}
 		// A relative source resolves against the harness, as the check
 		// above did, not against wherever ynh install was run from.
-		gitURL := resolver.GitSourceURL(inc.Git, p.Dir)
+		gitURL, _ := resolver.GitSourceRoot(inc.GitSource, p.Dir)
 		res, err := resolver.EnsureRepo(gitURL, inc.Ref)
 		if err != nil {
 			return fmt.Errorf("fetching include %s: %w", inc.Git, err)
@@ -400,7 +408,7 @@ func cmdInstall(args []string) error {
 		if err := cfg.CheckSource(del.Git, p.Dir); err != nil {
 			return fmt.Errorf("delegate %q: %w", del.Git, err)
 		}
-		gitURL := resolver.GitSourceURL(del.Git, p.Dir)
+		gitURL, _ := resolver.GitSourceRoot(del.GitSource, p.Dir)
 		res, err := resolver.EnsureRepo(gitURL, del.Ref)
 		if err != nil {
 			return fmt.Errorf("fetching delegate %s: %w", del.Git, err)

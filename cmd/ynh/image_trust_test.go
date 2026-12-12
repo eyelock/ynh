@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/eyelock/ynh/internal/assembler"
+	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/plugin"
 )
 
 const imageHookedHarness = `{"name":"hooked","version":"0.1.0","default_vendor":"claude",` +
@@ -93,22 +95,31 @@ func TestCmdImage_AcceptedHarnessLabelsTheDigest(t *testing.T) {
 	}
 }
 
-// A harness that executes nothing needs no record: the image's gate lets it
-// through, and no digest label claims an acceptance.
-func TestCmdImage_CommandlessHarnessBakesNoRecord(t *testing.T) {
+// The image runs one-shot, which needs a harness that executes nothing
+// accepted too (ynh #1058, N2): built unaccepted it is refused, naming the
+// fix, because nothing inside the image could accept it.
+func TestCmdImage_CommandlessHarnessUnacceptedIsRefused(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("YNH_HOME", home)
 	id := installListTestHarness(t, home, "plain", plainHarness)
 	rec, err := imageTrustRecord(id, loadInstalled(t, id))
-	if err != nil || rec != nil {
-		t.Fatalf("rec = %v, err = %v, want neither", rec, err)
+	if rec != nil || err == nil || !isUntrusted(err) {
+		t.Fatalf("rec = %v, err = %v, want an untrusted refusal", rec, err)
 	}
+	if !strings.Contains(err.Error(), "ynh trust accept "+id) {
+		t.Errorf("the refusal must name the fix: %v", err)
+	}
+	if err := cmdImageTo([]string{id, "--dry-run"}, io.Discard, io.Discard); err == nil {
+		t.Error("the build must be refused")
+	}
+	// Accepted on the host, it builds and the acceptance travels.
+	acceptForTest(t, id)
 	var stdout bytes.Buffer
 	if err := cmdImageTo([]string{id, "--dry-run"}, &stdout, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(stdout.String(), "trust-digest") {
-		t.Errorf("a commandless image carries a digest label:\n%s", stdout.String())
+	if !strings.Contains(stdout.String(), "trust-digest") {
+		t.Errorf("an accepted commandless image carries its digest label:\n%s", stdout.String())
 	}
 }
 
@@ -137,7 +148,7 @@ func TestImageTrust_DigestHoldsInTheImageLayout(t *testing.T) {
 	if err := os.MkdirAll(image, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeImageTrust(image, "hooked", *rec); err != nil {
+	if err := writeImageTrust(image, "hooked", *rec, nil); err != nil {
 		t.Fatal(err)
 	}
 	baked := filepath.Join(image, "harnesses", "local--hooked")
@@ -170,7 +181,7 @@ func TestImageTrust_DigestHoldsInTheImageLayout(t *testing.T) {
 // id the harness was installed under on the host.
 func TestImageTrust_KeyedByTheImageID(t *testing.T) {
 	home := t.TempDir()
-	if err := writeImageTrust(home, "thing", trustRecord{Digest: "sha256:x", Via: viaImage}); err != nil {
+	if err := writeImageTrust(home, "thing", trustRecord{Digest: "sha256:x", Via: viaImage}, nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("YNH_HOME", home)
@@ -180,5 +191,87 @@ func TestImageTrust_KeyedByTheImageID(t *testing.T) {
 	}
 	if _, ok := store.Harnesses["local/thing"]; !ok || len(store.Harnesses) != 1 {
 		t.Errorf("records = %v", store.Harnesses)
+	}
+}
+
+// An image of an installed harness carries the install source its acceptance
+// names, so the image's gate does not read it as installed from (none) and
+// refuse the run (ynh #1109). A folder install is a pointer to the folder,
+// which holds no installed.json to copy; a git install is a copy.
+func TestCmdImage_InstalledHarnessBakesItsInstallSource(t *testing.T) {
+	for _, kind := range []string{"folder", "git"} {
+		t.Run(kind, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("YNH_HOME", home)
+			var id, wantSource, wantSHA string
+			if kind == "folder" {
+				folder := t.TempDir()
+				if err := writePluginJSONFile(folder, []byte(imageHookedHarness)); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.MkdirAll(filepath.Join(folder, "hooks"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(folder, "hooks", "done.sh"), []byte("#!/bin/sh\necho done\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				id = installLocalHarness(t, folder, "hooked")
+				wantSource = folder
+			} else {
+				wantSource, wantSHA = "https://github.com/eyelock/demo", "0123456789abcdef0123456789abcdef01234567"
+				var dir string
+				id, dir = installHookedWithScript(t, home)
+				ins := plugin.InstalledJSON{SourceType: "git", Source: wantSource, Ref: "main", SHA: wantSHA, InstalledAt: "2026-12-10T00:00:00Z",
+					Resolved: []plugin.ResolvedSourceJSON{{Git: "https://github.com/eyelock/inc", Ref: "main", SHA: "fedcba9876543210fedcba9876543210fedcba98"}}}
+				if err := plugin.SaveInstalledJSON(dir, &ins); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := cmdTrustTo([]string{"accept", id}, io.Discard, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+
+			image := t.TempDir()
+			imageContextHook = func(ctx string) {
+				if err := assembler.CopyTree(filepath.Join(ctx, "harness"), filepath.Join(image, "harnesses", "local--hooked")); err != nil {
+					t.Error(err)
+				}
+				data, err := os.ReadFile(filepath.Join(ctx, "home", trustFile))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if err := os.WriteFile(filepath.Join(image, trustFile), data, 0o644); err != nil {
+					t.Error(err)
+				}
+			}
+			t.Cleanup(func() { imageContextHook = nil })
+			if err := cmdImageTo([]string{id, "--dry-run"}, io.Discard, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+
+			t.Setenv("YNH_HOME", image)
+			inImage := loadInstalled(t, "local/hooked")
+			store, err := loadTrustStore()
+			if err != nil {
+				t.Fatal(err)
+			}
+			st := trustStatusFor("local/hooked", inImage, store, nil)
+			if st.State != trustAccepted || st.Moved != "" {
+				t.Errorf("in the image: state = %q, moved = %q, want accepted", st.State, st.Moved)
+			}
+			if st.Source != wantSource || st.SHA != wantSHA {
+				t.Errorf("in the image: source %q at %q, want %q at %q", st.Source, st.SHA, wantSource, wantSHA)
+			}
+			if err := trustGate("local/hooked", inImage, io.Discard); err != nil {
+				t.Errorf("the gate refused the image's own harness: %v", err)
+			}
+			if kind == "git" {
+				rec, err := harness.LoadInstalledRecord("local/hooked", inImage)
+				if err != nil || rec == nil || len(rec.Resolved) != 1 || rec.Resolved[0].SHA != "fedcba9876543210fedcba9876543210fedcba98" {
+					t.Errorf("the image's install record lost its resolved SHAs: %+v (err %v)", rec, err)
+				}
+			}
+		})
 	}
 }

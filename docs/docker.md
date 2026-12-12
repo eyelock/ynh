@@ -307,7 +307,7 @@ The version is injected into the ynh/ynd binaries via ldflags.
 Vendor CLI versions are pinned in the Dockerfile via build args (`CLAUDE_CODE_VERSION`, `CODEX_VERSION`). Update these periodically:
 
 ```bash
-docker compose build --build-arg CLAUDE_CODE_VERSION=2.2.0 --build-arg CODEX_VERSION=0.115.0
+docker compose build --build-arg CLAUDE_CODE_VERSION=2.1.341 --build-arg CODEX_VERSION=0.115.0
 ```
 
 ## Image Metadata
@@ -385,6 +385,6 @@ docker run -e YNH_IMAGE_DIGEST="$(docker inspect --format '{{index .RepoDigests 
 | Claude Code (`claude`) | `npm install -g @anthropic-ai/claude-code` (pinned) |
 | Codex (`codex`) | `npm install -g @openai/codex` (pinned) |
 | Cursor (`agent`) | `curl https://cursor.com/install` (latest) |
-| ynr (`ynr`) | The pinned release binary from `eyelock/ynr`, checked against the release's `checksums.txt`; only the binary is copied in. Its version is the `dev.ynh.ynr.version` label. Having it starts nothing: the [telemetry relay](telemetry.md#vendor-telemetry-through-the-relay) runs only when asked |
+| ynr (`ynr`) | The pinned release binary from `eyelock/ynr`, its `checksums.txt` verified against ynr's sigstore bundle (`cosign verify-blob`, identity pinned to ynr's release workflow at the tag) and the binary checked against that file; only the binary is copied in. Its version is the `dev.ynh.ynr.version` label. Having it starts nothing: the [telemetry relay](telemetry.md#vendor-telemetry-through-the-relay) runs only when asked |
 | Git, SSH, bash | Alpine packages |
 | tini | PID 1 signal handler |

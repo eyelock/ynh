@@ -91,15 +91,37 @@ func gateTrusted(id string, p *harness.Harness) bool {
 	return installedGate(id, p, store) == nil
 }
 
-// copilotOneShotRefusal refuses a one-shot Copilot run of a harness that
-// is not trusted: Copilot's one-shot mode approves every tool, so there is no
-// narrower grant to give (decision 5b).
-func copilotOneShotRefusal(id string, p *harness.Harness) error {
-	if id == "" {
-		return untrustedf("refusing to run %s one-shot on copilot: a run from a folder is not trust-checked, and copilot's one-shot mode approves every tool.\n"+
-			"Install it and accept what it executes (ynh install <folder>, then ynh trust accept local/%s), run it interactively, or use another vendor.", p.Name, p.Name)
+// oneShotAcceptanceGate is the extra check of a one-shot run (a delegate
+// session, `ynh run <id> -- "<task>"`, `ynh agent run`) of an installed
+// harness: the level it opens at is part of what acceptance covers, so a
+// harness that executes nothing, which an interactive run lets through
+// unaccepted, is refused until accepted (ynh #1058, N2). One that executes
+// something is already decided by trustGate. A folder run has no record to
+// check and is left to the folder route.
+func oneShotAcceptanceGate(id string, p *harness.Harness) error {
+	if id == "" || p == nil {
+		return nil
 	}
-	return untrustedf("refusing to run %s one-shot on copilot: copilot's one-shot mode approves every tool, and you have not accepted what %s executes.\n"+
+	store, err := loadTrustStore()
+	if err != nil {
+		return untrustedf("refusing to run %s one-shot: the trust record could not be read: %v", id, err)
+	}
+	if trustStatusFor(id, p, store, nil).State != trustNoCommands {
+		return nil
+	}
+	return untrustedf("refusing to run %s one-shot: you have not accepted it. It executes no commands, but a one-shot run opens at %s with nobody to approve (%s).\n"+
+		"Review it: ynh trust show %s\nThen accept:  ynh trust accept %s", id, p.AutoApproveOf(), p.AutoApproveOrigin(), id, id)
+}
+
+// oneShotFolderRefusal refuses a one-shot run of a harness from a folder
+// that was not accepted with --trust: a one-shot run opens at its level with
+// nobody to approve, and a folder has no record to vouch for it (S8, N2).
+func oneShotFolderRefusal(id string, p *harness.Harness) error {
+	if id == "" {
+		return untrustedf("refusing to run %s one-shot from a folder: it opens at %s with nobody to approve, and a folder is not trust-checked.\n"+
+			"Run it with --trust (its remote includes and a2a delegates must be pinned at a full SHA), or install it and accept it (ynh install <folder>, then ynh trust accept local/%s).", p.Name, p.AutoApproveOf(), p.Name)
+	}
+	return untrustedf("refusing to run %s one-shot: you have not accepted what %s executes.\n"+
 		"Accept it: ynh trust accept %s", id, id, id)
 }
 
@@ -211,7 +233,7 @@ func folderGate(p *harness.Harness, store trustStore, stderr io.Writer) error {
 		if blockers := scriptBlockers(r.Set.Sensors, r.Set.Hooks, r.Set.MCPServers); len(blockers) > 0 {
 			return unreadableScriptsError(p.Name, blockers)
 		}
-		if rec, ok := store.Harnesses[includeRecordPrefix+r.Key]; !ok || rec.Digest != executablesDigest(r.Set) || rec.Scheme != trustScheme {
+		if includeState(store, r) != trustAccepted {
 			unaccepted = append(unaccepted, r)
 		}
 	}
@@ -228,6 +250,78 @@ func folderGate(p *harness.Harness, store trustStore, stderr io.Writer) error {
 	return &untrustedError{msg: b.String()}
 }
 
+// includeState is where a remote include stands against the store: accepted
+// when its record matches what it brings now, changed when a record exists but
+// does not match (or was made under an older digest scheme), unreviewed when
+// there is none.
+func includeState(store trustStore, r remoteInclude) string {
+	rec, ok := store.Harnesses[includeRecordPrefix+r.Key]
+	switch {
+	case !ok:
+		return trustUnreviewed
+	case rec.Digest != executablesDigest(r.Set) || rec.Scheme != trustScheme:
+		return trustChanged
+	}
+	return trustAccepted
+}
+
+// includeShow is one remote include in `ynh trust show <folder>`.
+type includeShow struct {
+	Key      string `json:"key"`
+	Ref      string `json:"ref"`
+	SHA      string `json:"sha,omitempty"`
+	State    string `json:"state"`
+	Commands int    `json:"commands"`
+}
+
+// showFolderIncludes is `ynh trust show <folder>`: it lists each remote include
+// of the folder that brings commands, with its key, commit SHA (when pinned to
+// one) and trust state, so they can be reviewed before `ynh trust accept
+// <folder>`. It changes nothing.
+func showFolderIncludes(path, format string, structured bool, stdout, stderr io.Writer) error {
+	p, err := harness.LoadIDOrPath(path)
+	if err != nil {
+		return cliError(stderr, structured, errCodeNotFound, err.Error())
+	}
+	store, err := loadTrustStore()
+	if err != nil {
+		return cliError(stderr, structured, errCodeIOError, err.Error())
+	}
+	remote, err := remoteIncludesFor(p, "show", folderFetchFix)
+	if err != nil {
+		return cliError(stderr, structured, errCodeConfigError, err.Error())
+	}
+	shown := []includeShow{}
+	for _, r := range remote {
+		ref := includeRef(r.Key)
+		sha := ""
+		if isFullSHA(ref) {
+			sha = ref
+		}
+		shown = append(shown, includeShow{Key: r.Key, Ref: ref, SHA: sha, State: includeState(store, r), Commands: r.Set.count()})
+	}
+	if format == "json" {
+		return writeJSON(stdout, map[string]any{"harness": p.Dir, "includes": shown})
+	}
+	if len(remote) == 0 {
+		_, err = fmt.Fprintf(stdout, "%s has no remote include that brings commands.\n", p.Dir)
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "%s runs from a folder: its own commands are not trust-checked; its remote includes are.\n", p.Dir)
+	for i, r := range remote {
+		sh := shown[i]
+		_, _ = fmt.Fprintf(stdout, "\n%s\n  state:    %s\n  ref:      %s\n", sh.Key, sh.State, sh.Ref)
+		if sh.SHA != "" {
+			_, _ = fmt.Fprintf(stdout, "  commit:   %s\n", sh.SHA)
+		} else {
+			_, _ = fmt.Fprintf(stdout, "  commit:   (not pinned to a full SHA)\n")
+		}
+		_, _ = fmt.Fprint(stdout, listExecutables(r.Set.Sensors, r.Set.Hooks, r.Set.MCPServers))
+	}
+	_, err = fmt.Fprintf(stdout, "\nAccept them for this folder: ynh trust accept %s\n", p.Dir)
+	return err
+}
+
 // remoteInclude is one remote include a folder run reaches and the commands
 // that include brings by itself: its own sensors, hooks and MCP servers, and
 // those of its own local includes, never those of the folder or of another
@@ -236,6 +330,8 @@ type remoteInclude struct {
 	// Key is the include's repository, subpath and ref (RemoteKey).
 	Key string
 	Set trustSet
+	// Commit is the commit the include was read at, "" when none is known.
+	Commit string
 }
 
 // remoteIncludes returns the remote includes of p that bring commands, each
@@ -254,8 +350,8 @@ func remoteIncludes(p *harness.Harness, verb string) ([]remoteInclude, error) {
 // --trust, which fetches an include pinned to a full SHA (ynh #993).
 const (
 	updateFetchFix = "Fetch them with 'ynh update', then run it again."
-	folderFetchFix = "Fetch them by running it with --trust, once each remote include is pinned to a full 40-character commit SHA " +
-		"(ynh run <folder> --trust, or ynh agent run --harness <folder> --trust). ynh update takes installed harnesses only."
+	folderFetchFix = "Fetch them by running it with --trust, once each remote include and native delegate is pinned to a full 40-character commit SHA " +
+		"(ynh run <folder> --trust, ynh check <folder> --trust, or ynh agent run --harness <folder> --trust). ynh update takes installed harnesses only."
 )
 
 // remoteIncludesFor is remoteIncludes with the Fix line of its refusals named
@@ -283,7 +379,7 @@ func remoteIncludesFor(p *harness.Harness, verb, fix string) ([]remoteInclude, e
 		if set.count() == 0 {
 			continue
 		}
-		out = append(out, remoteInclude{Key: r.RemoteKey, Set: set})
+		out = append(out, remoteInclude{Key: r.RemoteKey, Set: set, Commit: r.Commit})
 	}
 	slices.SortFunc(out, func(a, b remoteInclude) int { return strings.Compare(a.Key, b.Key) })
 	return out, nil
@@ -326,11 +422,17 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 	if err != nil {
 		return cliError(stderr, structured, errCodeConfigError, err.Error())
 	}
+	// Acceptance covers what is read now: a floating include or native
+	// delegate entry is accepted at its current commit, not refused (ynh #1002).
+	floating := floatingPins(p, remote)
 	if len(remote) == 0 {
 		if format == "json" {
-			return writeJSON(stdout, map[string]any{"harness": p.Dir, "accepted": []string{}})
+			return writeJSON(stdout, map[string]any{"harness": p.Dir, "accepted": []string{}, "floating": floating})
 		}
 		_, err = fmt.Fprintf(stdout, "Nothing to accept: %s has no remote include that brings commands.\n", p.Dir)
+		if err == nil {
+			err = printFloating(stdout, floating)
+		}
 		return err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -343,6 +445,8 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 			Scheme:     trustScheme,
 			Via:        viaAccept,
 			AcceptedAt: now,
+			SHA:        r.Commit,
+			Floating:   floatingFor(floating, r.Key),
 		}
 		keys = append(keys, r.Key)
 		commands += r.Set.count()
@@ -351,9 +455,12 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 		return cliError(stderr, structured, errCodeIOError, err.Error())
 	}
 	if format == "json" {
-		return writeJSON(stdout, map[string]any{"harness": p.Dir, "accepted": keys, "commands": commands})
+		return writeJSON(stdout, map[string]any{"harness": p.Dir, "accepted": keys, "commands": commands, "floating": floating})
 	}
 	_, err = fmt.Fprintf(stdout, "Accepted %d remote include(s) of %s: %d command(s)\n", len(keys), p.Dir, commands)
+	if err == nil {
+		err = printFloating(stdout, floating)
+	}
 	return err
 }
 

@@ -40,6 +40,13 @@ reads the env file, replaces ${VAR} in the command's arguments and in its own
 environment values with the file's variables only (an unknown reference is an
 error), then becomes the command, so stdin and stdout are the server's.`,
 
+	"permission-check": `ynh permission-check --expect <mode> --event <user_prompt|pre_tool>
+
+Internal. The hook of the opened-mode check: ynh run adds it (as UserPromptSubmit
+and PreToolUse hooks) to a one-shot Claude Code session, and it stops the
+session when Claude opens in a different permission mode than the level ynh
+resolved (the same message as ynh agent run).`,
+
 	"delegate-run": `ynh delegate-run <start|status|cancel|supervise> ...
 
 Internal. Run a delegates_to delegate as its own detached ynh session, and keep
@@ -80,6 +87,25 @@ delegate"). The question goes on the delegation record at --record.
   --max-wait <seconds> The longest one call may be held (45, or YNH_PARENT_ASK_MAX_WAIT).
 
 ynh run writes the entry that calls this, for a delegate's session; it is not
+meant to be typed.`,
+
+	"inbox-hook": `ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop>
+
+Internal. The hook ynh adds to an interactive session that can take delegated
+tasks: it prints a line telling the model a task is waiting in the harness's
+inbox, in the form the vendor passes to the model, and nothing otherwise.`,
+
+	"inbox-mcp": `ynh inbox-mcp --harness <run name> [--session <session id>]
+
+Internal. The MCP server a vendor starts over stdio for an interactive session:
+inbox_list, inbox_take, inbox_ask, inbox_done and inbox_decline, for a task
+another session delegated to this harness and that this session takes
+(docs/delegate-sessions.md, "Delegating to a live session").
+
+  --harness <run name>  The harness's run name: the key of its mailbox.
+  --session <id>        This session's id (its presence record); YNH_SESSION_ID when not given.
+
+ynh run writes the entry that calls this, for an interactive session; it is not
 meant to be typed.`,
 
 	"mcp-headers": `ynh mcp-headers --env-file <path> -- "Name: value" ...
@@ -178,6 +204,10 @@ Flags:
                            and starts it
   --no-workspace           Grant none of the harness's requested workspace folders
                            for this run (see docs/workspace.md)
+  --auto-approve none|edits|all
+                           Narrow the permission level of a one-shot run; on an
+                           interactive session, cap the delegates it starts. May
+                           only narrow (see docs/permission-levels.md)
   --label key:value        A label for the run (repeatable; key: removes one).
                            Merged over config.json, the harness manifest and
                            YNH_LABELS; see docs/telemetry.md
@@ -521,6 +551,9 @@ Flags:
   --calibrate           Run each sensor against its reference fixture instead
                         (not with --profile, --sensor-overlay or baseline flags)
   --sensor-overlay <j>  Substitute sensor declarations from a JSON object
+  --trust               For a folder: fetch each remote include missing from
+                        the cache (only at a full 40-character SHA) and
+                        accept it; not for an installed id
   --format text|json    Output format (default text)
 
 Exit codes:
@@ -544,7 +577,18 @@ are shown and covered by what you accept.
 
   ynh trust                      State of every installed harness
   ynh trust show <harness>       Every command it will run, with provenance
-  ynh trust accept <harness>     Record that you have read them
+  ynh trust show <dir>           A folder's remote includes that bring commands,
+                                 with each one's state, to review before
+                                 'ynh trust accept <dir>'
+  ynh trust show --image <ref>   An image's trust labels, read without starting
+                                 it; --full runs the image's own ynh (no
+                                 network, no mounts) to list what it executes
+  ynh trust accept <harness>     Record that you have read them. A step for a
+                                 person who has reviewed them: a remote include
+                                 or native delegate entry with no full SHA ref
+                                 is accepted at the commit it is at now, and that
+                                 commit is recorded. A CI script installs with
+                                 'ynh install --ref <sha> --trust'
 
 Flags:
   --format text|json   Output format (default text)
@@ -563,9 +607,19 @@ lists what the harness executes and names 'ynh trust show' and 'ynh trust
 accept'. A script the digest cannot read in full blocks the run even once
 accepted. A run from a folder ('ynh run ./dir', 'ynh check ./dir') does not
 check the folder's own commands, but refuses the commands its remote includes
-bring until you run 'ynh trust accept <dir>'. A harness with nothing to review
-(no-commands) needs no acceptance. 'ynh install --trust' accepts in the same step,
-at full commit SHAs. See docs/trust.md.
+bring until you run 'ynh trust accept <dir>', or pass --trust to 'ynh run',
+'ynh check' or 'ynh agent run --harness' to fetch and accept them in the same
+step (each include pinned to a full SHA). Review them first with
+'ynh trust show <dir>'. A harness with nothing to review
+(no-commands) needs no acceptance to run interactively; a one-shot run, a
+delegate session and 'ynh agent run' need it accepted, since acceptance covers
+the level they open at. 'ynh trust accept' of an installed harness
+whose ref floats (a branch or tag) records the exact commit that was installed,
+and the harness reads as changed if it later moves; floating includes and native
+delegate entries are accepted at the commit they are at now, and an install that
+recorded no full commit SHA is refused (reinstall with --ref). 'ynh install --trust'
+accepts in the same step, at full commit SHAs (the harness's own ref, its
+remote includes' and its native delegates'). See docs/trust.md.
 
 The record lives in $YNH_HOME/trust.json, deliberately outside the harness
 directory: a harness carrying its own trust record would be authorising
@@ -615,11 +669,13 @@ Flags:
                               accept the commands its remote includes bring, if
                               each is pinned to a full commit SHA. Refused for
                               an installed harness
-  --auto-approve edits|all    Approve the worker's file edits, or everything,
-                              without prompting (off by default; claude,
-                              codex, cursor, opencode). Only for runs inside
-                              containment you own; refused if the project sets
-                              its own permission mode. Not restored on --resume.
+  --auto-approve none|edits|all
+                              Narrow the worker's permission level for this
+                              run. With --harness the default is the harness's
+                              level (all unless it declares less); without it,
+                              no level. A request may only narrow, and a narrower
+                              project permission mode wins. Not restored on
+                              --resume. See docs/permission-levels.md
   --convergence-sensor <name> Sensor that decides the run is done
   --sensor-overlay <json>     Substitute sensor declarations
   --emit-jsonl <path>         Write the trajectory as NDJSON

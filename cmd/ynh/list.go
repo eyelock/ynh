@@ -13,6 +13,7 @@ import (
 	"github.com/eyelock/ynh/internal/labels"
 	"github.com/eyelock/ynh/internal/migration"
 	"github.com/eyelock/ynh/internal/namespace"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/resolver"
 )
 
@@ -60,9 +61,13 @@ type listEntry struct {
 	VersionAvailable string `json:"version_available,omitempty"`
 	Description      string `json:"description,omitempty"`
 	DefaultVendor    string `json:"default_vendor"`
-	Path             string `json:"path"`
-	RefInstalled     string `json:"ref_installed,omitempty"`
-	RefAvailable     string `json:"ref_available,omitempty"`
+	// AutoApprove is the level the harness opens at when run unattended: its
+	// declared one, else "all". AutoApproveFrom is "harness" or "default".
+	AutoApprove     string `json:"auto_approve"`
+	AutoApproveFrom string `json:"auto_approve_from"`
+	Path            string `json:"path"`
+	RefInstalled    string `json:"ref_installed,omitempty"`
+	RefAvailable    string `json:"ref_available,omitempty"`
 	// SHAAvailable is the live upstream SHA for the harness source itself
 	// (probed via ls-remote against the recorded install ref). Distinct from
 	// RefAvailable, which for registry harnesses comes from the registry
@@ -168,6 +173,11 @@ type listDelegate struct {
 	ModelFrom  string `json:"model_from,omitempty"`
 	Effort     string `json:"effort,omitempty"`
 	EffortFrom string `json:"effort_from,omitempty"`
+	// AutoApprove is the level the entry declares for the delegate's
+	// unattended runs; AutoApproveFrom is "entry". Both absent when the entry
+	// declares none (the delegate's own level then applies).
+	AutoApprove     string `json:"auto_approve,omitempty"`
+	AutoApproveFrom string `json:"auto_approve_from,omitempty"`
 }
 
 func cmdList(args []string) error {
@@ -397,7 +407,7 @@ func printListJSON(w io.Writer, checkUpdates bool, filter listFilter) error {
 		if !filter.matches(p) {
 			continue
 		}
-		entries = append(entries, buildListEntry(p))
+		entries = append(entries, withInstalledID(buildListEntry(p), canonicalIDForEntry(e)))
 	}
 
 	if checkUpdates {
@@ -490,6 +500,27 @@ func canonicalIDForEntry(e harness.ListEntry) string {
 	return e.Namespace + "/" + e.Name
 }
 
+// withInstalledID gives entry the id the harness is installed under, and the
+// namespace of that id. buildListEntry derives both from the recorded source,
+// which is the id a harness installed from that source has; inside an image the
+// same harness sits at local/<name> whatever it was built from (ynh #1040), and
+// an id a consumer cannot hand back to info, trust show or run is no id.
+func withInstalledID(entry listEntry, id string) listEntry {
+	// Only a local/<name> install is renamed. Any other id is what the
+	// source gives, and a legacy host-stripped layout is not this function's
+	// to reshape.
+	if !strings.HasPrefix(id, "local/") {
+		return entry
+	}
+	entry.ID = id
+	ns, _ := namespace.SplitID(id)
+	if ns == "local" {
+		ns = ""
+	}
+	entry.Namespace = ns
+	return entry
+}
+
 // buildListEntry assembles the structured-output entry for a loaded harness.
 // Shared by cmdListTo and cmdInfoTo so the per-harness shape stays uniform
 // between the two commands.
@@ -507,6 +538,8 @@ func buildListEntry(p *harness.Harness) listEntry {
 		VersionInstalled: p.Version,
 		Description:      p.Description,
 		DefaultVendor:    p.DefaultVendor,
+		AutoApprove:      string(p.AutoApproveOf()),
+		AutoApproveFrom:  string(p.AutoApproveOrigin()),
 		Path:             p.Dir,
 		Artifacts:        scanArtifactCounts(p.Dir),
 		Includes:         buildIncludes(p.Includes),
@@ -600,18 +633,24 @@ func buildDelegates(p *harness.Harness) []listDelegate {
 		if probeRef == "" {
 			probeRef = del.Ref
 		}
+		entryLevel, entryFrom := del.AutoApprove, ""
+		if entryLevel != "" {
+			entryFrom = string(permission.SourceEntry)
+		}
 		result = append(result, listDelegate{
-			Git:           del.Git,
-			Ref:           probeRef,
-			RefInstalled:  refInstalled,
-			IsPinned:      harness.IsPinnedRef(del.Ref),
-			Path:          del.Path,
-			Profile:       del.Profile,
-			Focus:         del.Focus,
-			Transport:     p.TransportOf(del),
-			TransportFrom: p.TransportOrigin(del),
-			Model:         del.Model,
-			Effort:        del.Effort,
+			AutoApprove:     entryLevel,
+			AutoApproveFrom: entryFrom,
+			Git:             del.Git,
+			Ref:             probeRef,
+			RefInstalled:    refInstalled,
+			IsPinned:        harness.IsPinnedRef(del.Ref),
+			Path:            del.Path,
+			Profile:         del.Profile,
+			Focus:           del.Focus,
+			Transport:       p.TransportOf(del),
+			TransportFrom:   p.TransportOrigin(del),
+			Model:           del.Model,
+			Effort:          del.Effort,
 		})
 		last := &result[len(result)-1]
 		if del.Model != "" {
