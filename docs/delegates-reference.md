@@ -512,10 +512,12 @@ the vendor CLI as its child.
 5. The run launches the vendor on the snapshot's real path, never the stable link.
 6. The run deletes each snapshot that is neither current nor locked.
 
-A baked image's pre-assembled run dir is used as it is. Limit: Codex and Cursor project symlinks point through
-the stable link, so they show the newest snapshot, not the session's. Both key state by the folder a session
+A baked image's pre-assembled run dir is used as it is. Limit: Codex project symlinks point through
+the stable link, so they show the newest snapshot, not the session's. Codex keys state by the folder a session
 starts in, so `--resume` finds the newest session that started in any snapshot of the harness and resumes it by
-id in the newest snapshot, and Cursor gets `--trust` for an accepted harness. (A Codex run of a harness with no
+id in the newest snapshot. (A Codex run of a harness with no
 skills starts in the project, not a snapshot, so its `--resume` looks for the harness's marker line in sessions
-that started in that folder instead.) ([Vendors](vendors.md#vendor-notes),
-[Cursor resume across snapshots, not shown live](vendor-parity.md#l38-cursor-resume-and-interactive-trust-across-snapshots-not-shown-live)).
+that started in that folder instead.) A person's own Cursor run never starts in a snapshot: from v0.19.0 it starts
+in the project, never gets `--trust` (Cursor asks for Workspace Trust itself), and `--resume` finds the newest
+chat ynh launched there by a launch log ynh keeps. ([Vendors](vendors.md#vendor-notes),
+[Cursor resume and interactive trust, not shown live](vendor-parity.md#l38-cursor-resume-and-interactive-trust-not-shown-live)).
