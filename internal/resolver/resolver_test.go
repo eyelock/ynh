@@ -20,6 +20,7 @@ func TestNormalizeGitURL(t *testing.T) {
 		{"https://github.com/user/repo.git", "https://github.com/user/repo.git"},
 		{"git@github.com:user/repo.git", "git@github.com:user/repo.git"},
 		{"https://gitlab.com/user/repo", "https://gitlab.com/user/repo"},
+		{"ssh://git@github.com/user/repo.git", "ssh://git@github.com/user/repo.git"},
 		{"/tmp/local-repo", "/tmp/local-repo"},
 		{"./relative-repo", "./relative-repo"},
 	}

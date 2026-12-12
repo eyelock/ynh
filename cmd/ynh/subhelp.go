@@ -140,14 +140,14 @@ var subcommandHelp = map[string]subHelp{
 	"delegate add": {
 		Usage:   "ynh delegate add <harness> <url> [flags]",
 		Summary: "Add a Git delegate: another harness this one hands off to.",
-		Args:    []argHelp{harnessArg, {"<url>", "Git URL of the delegate (remote only; a local path is refused)"}},
+		Args:    []argHelp{harnessArg, {"<url>", "Git URL of the delegate: https://host/owner/repo, git@host:owner/repo.git, ssh://host/owner/repo or host/owner/repo (remote only; a local path, http://, git:// and other schemes are refused)"}},
 		Flags: []flagHelp{
 			refFlag,
 			{"--path <subdir>", "Subdirectory of the repository holding the delegate harness"},
 			{"--profile <name>", "Run the delegate under one of its own profiles"},
 			{"--focus <name>", "Run the delegate under one of its own focuses (its prompt becomes standing instructions)"},
 		},
-		Notes:   "Delegates are remote: a local path is refused. --profile and --focus are mutually exclusive: a focus already carries its profile. The name is checked against the delegate when it can be read, as ynd validate checks it.",
+		Notes:   "Delegates are remote. Accepted URL forms: https://, git@host:owner/repo.git, ssh://, and the host/owner/repo shorthand. A local path, http://, git:// and any other scheme are refused. --profile and --focus are mutually exclusive: a focus already carries its profile. The name is checked against the delegate when it can be read, as ynd validate checks it.",
 		Parsers: []string{"cmdDelegateAdd"},
 	},
 	"delegate remove": {
@@ -166,7 +166,7 @@ var subcommandHelp = map[string]subHelp{
 			{"--path <subdir>", "Set the delegate's path"},
 			{"--ref <ref>", "Set the pinned tag, branch or commit"},
 		},
-		Notes:   "At least one of --path or --ref must be given.",
+		Notes:   "At least one of --path or --ref must be given. The url must be one of the forms delegate add accepts (https://, git@host:owner/repo.git, ssh://, host/owner/repo); http://, git:// and other schemes are refused.",
 		Parsers: []string{"cmdDelegateUpdate"},
 	},
 
@@ -248,7 +248,7 @@ var subcommandHelp = map[string]subHelp{
 			{"--path <subdir>", "Set the include's path"},
 			{"--ref <ref>", "Set the pinned tag, branch or commit"},
 		},
-		Notes:   "At least one of --path or --ref must be given.",
+		Notes:   "At least one of --path or --ref must be given. The url must be one of the forms delegate add accepts (https://, git@host:owner/repo.git, ssh://, host/owner/repo); http://, git:// and other schemes are refused.",
 		Parsers: []string{"cmdProfileIncludeUpdate"},
 	},
 
