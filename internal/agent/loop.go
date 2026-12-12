@@ -473,7 +473,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 
 		warnToolsDenyNotApplied(opts.Stderr, opts.Backend, harnessObj.ToolsDeny)
 
-		// Resolve focus → prompt + bound profile. Mirrors `ynh run --focus`.
+		// Resolve focus → prompt + bound profile, as `ynh run` does.
 		sel := harness.Selection{Profile: opts.Profile, Included: opts.IncludedProfiles}
 		if opts.Focus != "" {
 			var selErr error
@@ -481,16 +481,12 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				return result, selErr
 			}
 		}
-		profileName := opts.Profile
+		profileName, focusPrompt, ferr := harness.ResolveFocus(harnessObj, sel, opts.Focus)
+		if ferr != nil {
+			return result, ferr
+		}
 		if opts.Focus != "" && sel.FocusNS == "" {
-			focus, ok := harnessObj.Focuses[opts.Focus]
-			if !ok {
-				return result, fmt.Errorf("focus %q not defined in harness", opts.Focus)
-			}
-			if focus.Profile != "" {
-				profileName = focus.Profile
-			}
-			opts.Task = focus.Prompt
+			opts.Task = focusPrompt
 		}
 
 		gateProfile = profileName

@@ -2,6 +2,7 @@ package harness
 
 import (
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -82,4 +83,47 @@ func ParseSelection(profiles []string, focus string) (Selection, error) {
 // for an included harness.
 func (s Selection) HasProfile() bool {
 	return s.Profile != "" || len(s.Included) > 0
+}
+
+// ResolveSelection is the one place a command turns its --profile flags and
+// --focus value into a Selection. It is shared by `ynh run`, `ynh agent run`
+// and `ynd`.
+//
+// YNH_PROFILE is the single-value fallback, used only when no --profile flag
+// was given. --focus and --profile (flag or YNH_PROFILE) exclude each other,
+// as a focus carries its own profile. A qualified focus is left in the
+// Selection for the resolver; an unqualified one is the root's, which
+// ResolveFocus looks up once the harness is loaded.
+func ResolveSelection(profileFlags []string, focus string) (Selection, error) {
+	profiles := profileFlags
+	if len(profiles) == 0 {
+		if env := os.Getenv("YNH_PROFILE"); env != "" {
+			profiles = []string{env}
+		}
+	}
+	if focus != "" && len(profiles) > 0 {
+		return Selection{}, fmt.Errorf("cannot use --focus and --profile together (focus includes a profile)")
+	}
+	return ParseSelection(profiles, focus)
+}
+
+// ResolveFocus looks up the root harness's focus named by focus, when the
+// selection has one: it returns the profile the focus binds (profile, or the
+// selection's own when the focus binds none) and the focus prompt. A focus
+// of an included harness (sel.FocusNS set) or no focus returns the
+// selection's profile and no prompt. It does not apply launch_focus, which
+// only `ynh run` reads.
+func ResolveFocus(h *Harness, sel Selection, focus string) (profile, prompt string, err error) {
+	profile = sel.Profile
+	if focus == "" || sel.FocusNS != "" {
+		return profile, "", nil
+	}
+	f, ok := h.Focuses[focus]
+	if !ok {
+		return "", "", fmt.Errorf("focus %q not defined in harness", focus)
+	}
+	if f.Profile != "" {
+		profile = f.Profile
+	}
+	return profile, f.Prompt, nil
 }

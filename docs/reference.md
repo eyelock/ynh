@@ -8,7 +8,7 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 |----------|---------|-------|-------------|
 | `YNH_HOME` | `~/.ynh` | `ynh` (global) | — |
 | `YNH_VENDOR` | _(none)_ | `ynh run`, `ynd preview/export/create/compress/inspect/marketplace` | `-v` flag |
-| `YNH_PROFILE` | _(none)_ | `ynh run`, `ynd export/preview/diff` | `--profile` flag |
+| `YNH_PROFILE` | _(none)_ | `ynh run`, `ynh agent run`, `ynd export/preview/diff` | `--profile` flag |
 | `YNH_FOCUS` | _(none)_ | `ynh run`, `ynd export/preview/diff` | `--focus` flag |
 | `YNH_HARNESS` | _(none)_ | `ynd preview/export/diff/validate/lint/fmt` | `--harness` flag / positional arg |
 | `YNH_YES` | _(none)_ | `ynd compress/inspect` | `-y` flag |
