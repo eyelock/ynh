@@ -145,6 +145,13 @@ func cmdInstall(args []string) error {
 			return err
 		}
 		srcDir = result.Path
+		// A bare repository (no harness name, no --path) whose root is not a
+		// harness is never synthesized from; list what it holds instead.
+		if resolved.sourceType == "git" && pathFlag == "" && resolved.nameHint == "" {
+			if err := refuseBareRepoRoot(source, srcDir, result.Cloned, cloneURL); err != nil {
+				return err
+			}
+		}
 		// Capture the resolved harness-source SHA and ref so installed.json
 		// can record them. Empty for local installs (set in the local branch).
 		harnessSHA = result.SHA

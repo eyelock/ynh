@@ -11,6 +11,7 @@ import (
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/migration"
 	"github.com/eyelock/ynh/internal/plugin"
+	"github.com/eyelock/ynh/internal/sources"
 )
 
 // isLocalPath determines if a source string refers to a local filesystem path.
@@ -105,4 +106,40 @@ func checkSourceDir(dir string) error {
 		return fmt.Errorf("%q is not a directory", dir)
 	}
 	return nil
+}
+
+// refuseBareRepoRoot refuses a remote install that named only a repository
+// when its root is not a harness (no manifest, no plugin package). The root's
+// AGENTS.md is then the repository's own guide, not a harness, so nothing is
+// synthesized: the harnesses the repository holds are listed with the command
+// to install each, and the install exits non-zero. A clone this install just
+// made is removed, so the refusal leaves the cache as it found it. A root
+// that is a harness returns nil and installs as before.
+func refuseBareRepoRoot(source, repoDir string, cloned bool, cloneURL string) error {
+	if err := migration.LegacyHarnessManifest(repoDir); err != nil {
+		return err
+	}
+	if harness.IsHarnessDir(repoDir) {
+		return nil
+	}
+	found, _ := sources.Discover(repoDir, 4)
+	if cloned {
+		_ = os.RemoveAll(repoDir)
+		_ = os.Remove(repoDir + ".lock")
+	}
+	var msg strings.Builder
+	fmt.Fprintf(&msg, "%s has no harness at its root, so nothing was installed.", source)
+	if len(found) == 0 {
+		msg.WriteString(" No harnesses were found in it either.")
+		return fmt.Errorf("%s", msg.String())
+	}
+	msg.WriteString(" It holds these harnesses; install one with:\n")
+	for _, h := range found {
+		rel, err := filepath.Rel(repoDir, h.Path)
+		if err != nil || rel == "." {
+			continue
+		}
+		fmt.Fprintf(&msg, "  ynh install %s --path %s    # %s\n", source, filepath.ToSlash(rel), h.Name)
+	}
+	return fmt.Errorf("%s", strings.TrimRight(msg.String(), "\n"))
 }
