@@ -174,7 +174,11 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 		return nil, nil, err
 	}
 	if bad := unpinnedForAcceptance(p, remote); len(bad) > 0 {
-		return nil, nil, refuseUnpinned("this image", "--trust", bad)
+		closing := imageIncludeUnpinnedClosing
+		if !isLocal {
+			closing = imageIncludeUnpinnedGitClosing
+		}
+		return nil, nil, refuseUnpinnedWith("this image", "--trust", bad, closing)
 	}
 	rec := trustRecord{
 		Digest:     st.Digest,
