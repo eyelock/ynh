@@ -115,8 +115,8 @@ For team environments, configure a remote backend in `eyelock_tap/main.tf`. See 
 Once the tap repository exists, the release pipeline takes over:
 
 1. Tag a release in the main ynh repository
-2. goreleaser (or your release tool) builds binaries and generates a Homebrew formula
-3. The formula is pushed to the tap repository's `Formula/` directory
+2. goreleaser builds binaries and renders a Homebrew formula (it does not push it)
+3. The release workflow's formula-version-strip step commits the formula to the tap repository's `Formula/` directory
 4. Users run `brew tap eyelock/tap && brew install ynh`
 
 Terraform's job is done after the initial `apply`. You only need to run it again if you want to change repository settings (description, topics, etc.).
