@@ -224,11 +224,59 @@ func acceptInstalled(id string, stdout io.Writer) error {
 	if len(set.Problems) > 0 {
 		return fmt.Errorf("%s", unavailableMessage(id, set.Problems))
 	}
-	rec := newAcceptance(p, set, viaInstallTrus, time.Now().UTC().Format(time.RFC3339))
-	if _, err := acceptA2ATree(p, id, viaInstallTrus, map[string]trustRecord{id: rec}, stdout); err != nil {
+	now := time.Now().UTC().Format(time.RFC3339)
+	rec := newAcceptance(p, set, viaInstallTrus, now)
+	records := map[string]trustRecord{id: rec}
+	if err := addFolderIncludeRecords(records, p, viaInstallTrus, now); err != nil {
+		return err
+	}
+	if _, err := acceptA2ATree(p, id, viaInstallTrus, records, stdout); err != nil {
 		return err
 	}
 	printAccepted(stdout, id, p, set, rec)
+	return nil
+}
+
+// isFolderInstall reports whether p was installed from a folder (`ynh install
+// ./dir`, installed as local/<name>): the installed harness is the folder
+// itself, so a run of the folder by path and a run of the install are the
+// same code and share the records of its remote includes (ynh #1006, H3).
+func isFolderInstall(p *harness.Harness) bool {
+	if p.InstalledFrom == nil || p.InstalledFrom.ForkedFrom != nil {
+		return false
+	}
+	switch p.InstalledFrom.SourceType {
+	case "local", "source":
+		return true
+	}
+	return false
+}
+
+// addFolderIncludeRecords writes through to records the remote-include
+// records a folder run checks, when p was installed from a folder, so that
+// accepting local/<name> (install --trust or trust accept) also accepts what
+// `ynh run <folder>` would need. The write goes one way: accepting the folder
+// alone never accepts local/<name>. Nothing is added for any other install.
+func addFolderIncludeRecords(records map[string]trustRecord, p *harness.Harness, via, now string) error {
+	if !isFolderInstall(p) {
+		return nil
+	}
+	remote, err := remoteIncludes(p, "accept")
+	if err != nil {
+		return err
+	}
+	floating := floatingPins(p, remote)
+	for _, r := range remote {
+		records[includeRecordPrefix+r.Key] = trustRecord{
+			Digest:     executablesDigest(r.Set),
+			Commands:   r.Set.count(),
+			Scheme:     trustScheme,
+			Via:        via,
+			AcceptedAt: now,
+			SHA:        r.Commit,
+			Floating:   floatingFor(floating, r.Key),
+		}
+	}
 	return nil
 }
 
@@ -525,8 +573,13 @@ func acceptWithTree(id string, p *harness.Harness, via string, stdout io.Writer)
 	if len(set.Problems) > 0 {
 		return fmt.Errorf("%s", unavailableMessage(id, set.Problems))
 	}
-	rec := newAcceptance(p, set, via, time.Now().UTC().Format(time.RFC3339))
-	if _, err := acceptA2ATree(p, id, via, map[string]trustRecord{id: rec}, stdout); err != nil {
+	now := time.Now().UTC().Format(time.RFC3339)
+	rec := newAcceptance(p, set, via, now)
+	records := map[string]trustRecord{id: rec}
+	if err := addFolderIncludeRecords(records, p, via, now); err != nil {
+		return err
+	}
+	if _, err := acceptA2ATree(p, id, via, records, stdout); err != nil {
 		return err
 	}
 	printAccepted(stdout, id, p, set, rec)

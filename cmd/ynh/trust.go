@@ -1292,8 +1292,13 @@ func cmdTrustAccept(args []string, stdout, stderr io.Writer) error {
 		return cliError(stderr, structured, errCodeConfigError, rerr.Error())
 	}
 	floating := floatingPins(p, remote)
-	rec := newAcceptance(p, set, viaAccept, time.Now().UTC().Format(time.RFC3339))
+	now := time.Now().UTC().Format(time.RFC3339)
+	rec := newAcceptance(p, set, viaAccept, now)
 	rec.Floating = floating
+	records := map[string]trustRecord{name: rec}
+	if err := addFolderIncludeRecords(records, p, viaAccept, now); err != nil {
+		return cliError(stderr, structured, errCodeConfigError, err.Error())
+	}
 
 	// The parent and its whole a2a delegate tree are accepted together, all or
 	// nothing, each delegate with its own record (ynh #1058, N1). Each one's
@@ -1302,7 +1307,7 @@ func cmdTrustAccept(args []string, stdout, stderr io.Writer) error {
 	if format == "json" {
 		shown = io.Discard
 	}
-	accepted, err := acceptA2ATree(p, name, viaAccept, map[string]trustRecord{name: rec}, shown)
+	accepted, err := acceptA2ATree(p, name, viaAccept, records, shown)
 	if err != nil {
 		return cliError(stderr, structured, errCodeConfigError, err.Error())
 	}
