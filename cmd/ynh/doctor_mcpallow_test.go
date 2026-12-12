@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ func TestDoctorMCPAllow_Claude(t *testing.T) {
 	fakeHome(t)
 	installA2AHarness(t, "desk", "claude")
 	p := probeFor(t)
-	settings := filepath.Join(p.cwd, ".claude", "settings.json")
+	settings := filepath.Join(p.home, ".claude", "settings.json") // the user file, which counts untrusted
 	const rule = "mcp__plugin_desk_ynh-delegates"
 	cases := []struct {
 		name, body string
@@ -57,6 +58,58 @@ func TestDoctorMCPAllow_Claude(t *testing.T) {
 	write(t, filepath.Join(p.cwd, ".claude", "settings.local.json"), `{"permissions":{"deny":["`+rule+`"]}}`)
 	if got := findingsOf(checkMCPAllowWith(p)); !strings.Contains(got, "deny wins") {
 		t.Errorf("deny in another file wins:\n%s", got)
+	}
+}
+
+func claudeTrust(t *testing.T, home, dir string) {
+	t.Helper()
+	write(t, filepath.Join(home, ".claude.json"), `{"projects":{"`+filepath.ToSlash(dir)+`":{"hasTrustDialogAccepted":true}}}`)
+}
+
+const projectOnlyRule = `{"permissions":{"allow":["mcp__plugin_desk_ynh-delegates"]}}`
+
+func TestDoctorMCPAllow_ClaudeUserFileRule(t *testing.T) {
+	fakeHome(t)
+	installA2AHarness(t, "desk", "claude")
+	p := probeFor(t)
+	write(t, filepath.Join(p.home, ".claude", "settings.json"), projectOnlyRule)
+	if got := findingsOf(checkMCPAllowWith(p)); got != "" {
+		t.Errorf("a user-file rule counts in an untrusted folder:\n%s", got)
+	}
+}
+
+func TestDoctorMCPAllow_ClaudeProjectOnlyRuleUntrusted(t *testing.T) {
+	fakeHome(t)
+	installA2AHarness(t, "desk", "claude")
+	p := probeFor(t)
+	for _, name := range []string{"settings.json", "settings.local.json"} {
+		file := filepath.Join(p.cwd, ".claude", name)
+		write(t, file, projectOnlyRule)
+		got := findingsOf(checkMCPAllowWith(p))
+		if !strings.Contains(got, "warn") || !strings.Contains(got, file) || !strings.Contains(got, "untrusted") {
+			t.Errorf("%s: want a warning naming the file:\n%s", name, got)
+		}
+		_ = os.Remove(file)
+	}
+}
+
+func TestDoctorMCPAllow_ClaudeProjectRuleTrusted(t *testing.T) {
+	fakeHome(t)
+	installA2AHarness(t, "desk", "claude")
+	p := probeFor(t)
+	write(t, filepath.Join(p.cwd, ".claude", "settings.json"), projectOnlyRule)
+	claudeTrust(t, p.home, p.cwd)
+	if got := findingsOf(checkMCPAllowWith(p)); got != "" {
+		t.Errorf("a trusted project's rule counts:\n%s", got)
+	}
+	// Trust of a parent folder covers the project.
+	p2 := probeFor(t)
+	sub := filepath.Join(p2.cwd, "sub")
+	p2.cwd = sub
+	write(t, filepath.Join(sub, ".claude", "settings.json"), projectOnlyRule)
+	claudeTrust(t, p2.home, filepath.Dir(sub))
+	if got := findingsOf(checkMCPAllowWith(p2)); got != "" {
+		t.Errorf("trust of a parent folder counts:\n%s", got)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/eyelock/ynh/internal/config"
@@ -57,8 +58,23 @@ func mcpAllowFindings(id string, h *harness.Harness, adapter vendor.Adapter, pro
 	switch adapter.Name() {
 	case "claude":
 		prefix := "mcp__plugin_" + h.Name + "_" + server
-		allowed, denied, notes := claudeMCPRules(a2aAllowSources("claude", probe), prefix)
+		allowFiles, denied, notes := claudeMCPRules(a2aAllowSources("claude", probe), prefix)
+		allowed := len(allowFiles) > 0
 		out := notes
+		// Claude Code ignores a project settings file while the workspace is
+		// untrusted, so a rule found only there does not count unless the
+		// workspace is trusted.
+		userFile := filepath.Join(probe.home, ".claude", "settings.json")
+		projectOnly := allowed && !slices.Contains(allowFiles, userFile)
+		if projectOnly && !claudeWorkspaceTrusted(probe.home, probe.cwd) {
+			out = append(out, doctorFinding{Severity: sevWarn, Subject: id,
+				Message: fmt.Sprintf("the allow rule for the ynh-delegates MCP tools is only in %s, which Claude Code ignores while the workspace %s is untrusted, so a headless run's delegate_* calls are denied. Trust is read from ~/.claude.json only: a rule passed as --allowedTools is not seen", strings.Join(allowFiles, ", "), probe.cwd),
+				Remedy:  fmt.Sprintf(`add "%s" to permissions.allow in ~/.claude/settings.json, or trust the workspace in Claude Code, or pass --allowedTools %s`, prefix, prefix)})
+			allowed = false
+			if !denied {
+				return out
+			}
+		}
 		switch {
 		case denied:
 			out = append(out, doctorFinding{Severity: sevWarn, Subject: id,
@@ -101,7 +117,7 @@ func mcpAllowFindings(id string, h *harness.Harness, adapter vendor.Adapter, pro
 // server (prefix) or one of its tools (prefix__tool). A file that is not valid
 // JSON, or whose permissions are not lists of strings, comes back as an info
 // note: its rules could not be read, so none are counted from it.
-func claudeMCPRules(paths []string, prefix string) (allowed, denied bool, notes []doctorFinding) {
+func claudeMCPRules(paths []string, prefix string) (allowFiles []string, denied bool, notes []doctorFinding) {
 	matches := func(rule string) bool {
 		return rule == prefix || strings.HasPrefix(rule, prefix+"__")
 	}
@@ -123,13 +139,42 @@ func claudeMCPRules(paths []string, prefix string) (allowed, denied bool, notes 
 			continue
 		}
 		for _, r := range doc.Permissions.Allow {
-			allowed = allowed || matches(r)
+			if matches(r) {
+				allowFiles = append(allowFiles, p)
+				break
+			}
 		}
 		for _, r := range doc.Permissions.Deny {
 			denied = denied || matches(r)
 		}
 	}
-	return allowed, denied, notes
+	return allowFiles, denied, notes
+}
+
+// claudeWorkspaceTrusted reports whether Claude Code's state file
+// (~/.claude.json) records the trust dialog as accepted for dir or one of its
+// parents. A missing or unreadable file means not trusted.
+func claudeWorkspaceTrusted(home, dir string) bool {
+	b, err := os.ReadFile(filepath.Join(home, ".claude.json"))
+	if err != nil {
+		return false
+	}
+	var doc struct {
+		Projects map[string]struct {
+			Trusted bool `json:"hasTrustDialogAccepted"`
+		} `json:"projects"`
+	}
+	if json.Unmarshal(b, &doc) != nil {
+		return false
+	}
+	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+		if doc.Projects[d].Trusted {
+			return true
+		}
+		if d == filepath.Dir(d) {
+			return false
+		}
+	}
 }
 
 // settingsAllowPrefix reports whether any of the files holds a quoted rule
