@@ -55,8 +55,10 @@ Follow `.claude/commands/release.md`. In outline:
 3. Merge that PR with `gh pr merge --merge` — a **true merge**. Never `--squash`,
    never `--admin`, and not `--delete-branch` (the branch is needed next)
 4. Tag from `main` and push the tag; `.github/workflows/release.yml` runs
-   goreleaser, which cross-compiles, creates the GitHub release, and pushes the
-   Homebrew formula to `eyelock/homebrew-tap`
+   goreleaser, which cross-compiles and creates the GitHub release and only
+   renders the Homebrew formula (`skip_upload`); the next step, the
+   `formula-version-strip` action, strips its version line and commits it to
+   `eyelock/homebrew-tap`
 5. **Back-merge** the release branch into `develop` via its own PR, carrying any
    conflict resolutions made on it
 6. Forward-port anything CI wrote directly to `main`
@@ -67,7 +69,7 @@ Follow `.claude/commands/release.md`. In outline:
 The release pipeline (`.goreleaser.yml` + `.github/workflows/release.yml`) handles:
 - Cross-compilation for darwin/linux x amd64/arm64
 - GitHub release creation with checksums
-- Homebrew formula generation and push to `eyelock/homebrew-tap`
+- Homebrew formula rendering (goreleaser) and its commit to `eyelock/homebrew-tap` (formula-version-strip)
 
 The workflow requires a `RELEASE_TOKEN` secret with `Contents:Write` on both `eyelock/ynh` and `eyelock/homebrew-tap`.
 
