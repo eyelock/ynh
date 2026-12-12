@@ -19,6 +19,20 @@ type fakeTelemetry struct {
 	// backend it was asked for.
 	relay string
 	asked []string
+	// progress records TurnEnded, SensorChecked and BudgetSpent, in order.
+	progress []string
+}
+
+func (f *fakeTelemetry) TurnEnded(turn int, u *Usage) {
+	f.progress = append(f.progress, fmt.Sprintf("turn %d usage=%v", turn, u != nil))
+}
+
+func (f *fakeTelemetry) SensorChecked(turn int, sensor, verdict string) {
+	f.progress = append(f.progress, fmt.Sprintf("sensor %d %s %s", turn, sensor, verdict))
+}
+
+func (f *fakeTelemetry) BudgetSpent(turn int, boundBy string) {
+	f.progress = append(f.progress, fmt.Sprintf("budget %d %s", turn, boundBy))
 }
 
 func (f *fakeTelemetry) WorkerEnv() []string {
@@ -155,5 +169,28 @@ func TestResumedIdentity(t *testing.T) {
 				t.Errorf("got %s, want %s", s, tt.want)
 			}
 		})
+	}
+}
+
+// The loop reports each turn, each sensor's verdict on it, and the budget
+// that ends the run.
+func TestRunLoop_TelemetryProgress(t *testing.T) {
+	orig := runCheckFn
+	t.Cleanup(func() { runCheckFn = orig })
+	runCheckFn = func(_, _, _, _ string, only []string, _ map[string]json.RawMessage, _ []string) (*gate.Envelope, error) {
+		return env(gate.Result{Name: only[0], Kind: "command", Status: gate.StatusFail, Tolerance: "blocking"}), nil
+	}
+	mb := &mockBackend{name: "mock", turns: []Turn{{Content: "a"}, {Content: "b"}}}
+	var stdout, stderr bytes.Buffer
+	opts := baseOpts(mb, &stdout, &stderr, strings.NewReader(""))
+	opts.testSensorNames = []string{"build"}
+	opts.MaxTurns = 2
+	tel := &fakeTelemetry{}
+	opts.Telemetry = tel
+	_, _ = RunLoop(opts)
+
+	want := "[turn 1 usage=false sensor 1 build fail turn 2 usage=false sensor 2 build fail budget 2 turns]"
+	if got := fmt.Sprint(tel.progress); got != want {
+		t.Errorf("progress = %s, want %s", got, want)
 	}
 }

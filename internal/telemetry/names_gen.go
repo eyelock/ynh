@@ -30,6 +30,10 @@ const (
 	AttrRunProfile attribute.Key = "ynh.run.profile"
 	// True for a run that resumes an earlier session.
 	AttrRunResumed attribute.Key = "ynh.run.resumed"
+	// The sensor's name, as the harness declares it.
+	AttrSensorName attribute.Key = "ynh.sensor.name"
+	// The status the gate gave one sensor on a turn.
+	AttrSensorVerdict attribute.Key = "ynh.sensor.verdict"
 	// The harness's canonical id.
 	AttrHarnessName attribute.Key = "ynh.harness.name"
 	// The harness's declared version.
@@ -77,6 +81,22 @@ const (
 	EventSessionStarted = "ynh.session.started"
 	// A `ynh run` launch ended. It carries the started event's attributes and how the launch ended.
 	EventSessionFinished = "ynh.session.finished"
+	// One worker turn ended, before the gate ran. The tokens are the turn's own, when the backend reported them.
+	EventRunTurnEnded = "ynh.run.turn.ended"
+	// The gate's verdict on one sensor after a turn. A sensor the gate skipped has none.
+	EventSensorChecked = "ynh.sensor.checked"
+	// A budget (the turn cap, the token budget or the wall clock) was spent, and the run ends.
+	EventBudgetSpent = "ynh.budget.spent"
+)
+
+// Metric names.
+const (
+	// Worker turns taken, counted as each ends.
+	MetricRunTurnCount = "ynh.run.turn.count"
+	// Sensor verdicts the gate gave, one for each sensor that ran on each turn.
+	MetricSensorVerdictCount = "ynh.sensor.verdict.count"
+	// Budgets spent, which end the run.
+	MetricBudgetSpentCount = "ynh.budget.spent.count"
 )
 
 // Values of ynh.run.outcome.
@@ -119,6 +139,20 @@ const (
 	RunBoundByTokens = "tokens"
 	// The wall-clock budget.
 	RunBoundByWallClock = "wall_clock"
+)
+
+// Values of ynh.sensor.verdict.
+const (
+	// The sensor passed.
+	SensorVerdictPass = "pass"
+	// The sensor failed.
+	SensorVerdictFail = "fail"
+	// The sensor failed, but every failure is in the baseline.
+	SensorVerdictKnown = "known"
+	// The sensor surfaced content and gave no verdict.
+	SensorVerdictReported = "reported"
+	// The sensor needs an agent runtime ynh does not own.
+	SensorVerdictDeferred = "deferred"
 )
 
 // Values of ynh.session.outcome.

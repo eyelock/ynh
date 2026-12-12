@@ -661,6 +661,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		if reason, budgetKind, code := budget.Exceeded(); reason != "" {
 			result.BoundBy = string(budgetKind)
 			_ = traj.Emit(KindBudgetExceeded, budget.Turns(), BudgetExceededData{Budget: budgetKind, Reason: reason})
+			budgetSpent(opts.Telemetry, budget.Turns(), budgetKind)
 			_ = traj.Emit(KindSessionEnd, budget.Turns(), SessionEndData{ExitCode: code, Reason: reason, TotalTurns: budget.Turns(), TotalTokens: budget.Tokens()})
 			return result, &ExitError{Code: code, Message: reason}
 		}
@@ -1063,6 +1064,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			if reason, budgetKind, code := budget.Exceeded(); reason != "" {
 				result.BoundBy = string(budgetKind)
 				_ = traj.Emit(KindBudgetExceeded, 0, BudgetExceededData{Budget: budgetKind, Reason: reason})
+				budgetSpent(opts.Telemetry, 0, budgetKind)
 				_ = traj.Emit(KindSessionEnd, 0, SessionEndData{ExitCode: code, Reason: reason, TotalTokens: budget.Tokens()})
 				return result, &ExitError{Code: code, Message: reason}
 			}
@@ -1186,6 +1188,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		if reason, budgetKind, code := budget.Exceeded(); reason != "" {
 			result.BoundBy = string(budgetKind)
 			_ = traj.Emit(KindBudgetExceeded, budget.Turns(), BudgetExceededData{Budget: budgetKind, Reason: reason})
+			budgetSpent(opts.Telemetry, budget.Turns(), budgetKind)
 			_ = traj.Emit(KindSessionEnd, budget.Turns(), SessionEndData{ExitCode: code, Reason: reason, TotalTurns: budget.Turns(), TotalTokens: budget.Tokens()})
 			return &ExitError{Code: code, Message: reason}
 		}
@@ -1253,6 +1256,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		budget.RecordUsage(turn)
 		result.noteEffort(turn)
 		noteModel(turnN, turn)
+		turnEnded(opts.Telemetry, turnN, turn)
 		_ = traj.Emit(KindBudgetSnapshot, turnN, BudgetSnapshotData{
 			Turns:  budget.Turns(),
 			Tokens: budget.Tokens(),
@@ -1316,6 +1320,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				if !r.Ran() {
 					continue
 				}
+				sensorChecked(opts.Telemetry, turnN, r.Name, r.Status)
 				_ = traj.Emit(KindSensorResult, turnN, SensorResultData{
 					Name:        r.Name,
 					Kind:        r.Kind,

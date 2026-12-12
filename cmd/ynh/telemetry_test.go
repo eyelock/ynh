@@ -91,7 +91,7 @@ func TestTelemetryRegistryJSON(t *testing.T) {
 		events = append(events, e.Name)
 	}
 	if !slices.Equal(spans, []string{telemetry.SpanRun, telemetry.SpanSession, telemetry.SpanCheck}) ||
-		!slices.Equal(events, []string{telemetry.EventRunStarted, telemetry.EventRunFinished, telemetry.EventSessionStarted, telemetry.EventSessionFinished}) {
+		!slices.Equal(events, []string{telemetry.EventRunStarted, telemetry.EventRunFinished, telemetry.EventSessionStarted, telemetry.EventSessionFinished, telemetry.EventRunTurnEnded, telemetry.EventSensorChecked, telemetry.EventBudgetSpent}) {
 		t.Errorf("spans %v, events %v", spans, events)
 	}
 }
@@ -101,7 +101,7 @@ func TestTelemetryRegistryText(t *testing.T) {
 	if err := cmdTelemetryTo([]string{"registry"}, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"following otel " + telemetry.SemconvVersion, "  ynh.run.outcome (enum)", "  ynh.run (internal)", "  ynh.check (client)", "  ynh.run.started", "metrics\n  none"} {
+	for _, want := range []string{"following otel " + telemetry.SemconvVersion, "  ynh.run.outcome (enum)", "  ynh.run (internal)", "  ynh.check (client)", "  ynh.run.started", "metrics\n  ynh.run.turn.count (counter, {turn})"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("text lacks %q:\n%s", want, stdout.String())
 		}
