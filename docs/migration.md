@@ -161,23 +161,30 @@ You do not need to do anything for a harness ynh copied into
 0.1-installed one converts it:
 
 ```bash
-ynh run david    # format migration runs once, then loads normally
+ynh run github.com/eyelock/assistants/david    # format migration runs once, then loads normally
 ```
+
+Name it by its canonical id: `ynh ls` lists them, and a bare `ynh run david` is refused (see
+[Namespacing](namespacing.md#what-each-command-accepts)).
 
 A harness installed from a local path is not copied: ynh reads your source
 tree, and refuses it until you run `ynd migrate` on it.
 
-### Storage relocation (optional)
+### Storage layout
 
-Installed harnesses remain in the flat layout until you reinstall or
-explicitly relocate them. To move them to the namespaced layout:
+ynh moves an older home, flat (`~/.ynh/harnesses/<name>/`) or by namespace
+(`~/.ynh/harnesses/<org>--<repo>/<name>/`), to the canonical-id layout on first
+use, or when you run it yourself:
 
 ```bash
-ynh install david@eyelock/assistants   # reinstall under the namespace
+ynh migrate --dry-run    # what would move
+ynh migrate              # move it
 ```
 
-You can also keep them flat — ynh loads both layouts. Flat installs get a
-synthetic `local/unknown` namespace if provenance is missing.
+An entry it cannot move stops the migration and leaves the home as it was;
+`ynh migrate --skip-broken` sets such entries aside instead, and
+`ynh quarantine` lists and restores them. See
+[Namespacing](namespacing.md#older-layouts).
 
 ## For marketplace builders: the build config folds into the registry index
 
