@@ -172,7 +172,7 @@ A refusal names each executable by its own kind: `hook <event>`, `MCP server <na
 
 Delegates keep their own gate: an A2A delegate that declares commands is refused until you accept it, and workspace grants, Codex's hook trust and the `--trust` an `ynh agent run` worker passes to Cursor follow the record. See [Sensors: what a command sensor can reach](sensors.md#what-a-command-sensor-can-reach), [Hooks](hooks.md#codex-hook-trust) and [Workspace Folders](workspace.md).
 
-What the gate does not do: it does not sandbox. It decides whether a run starts, on what you reviewed; it does not limit what an accepted command can reach.
+What the gate does not do: it does not sandbox. It decides whether a run starts, on what you reviewed; it does not limit what an accepted command can reach. An accepted harness's hooks and MCP servers run as you, with your user's permissions: the same files, network and credentials a command you typed in a shell could reach.
 
 ## Folder runs
 
