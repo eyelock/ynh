@@ -1,4 +1,4 @@
-<!-- How-to. Rewritten 2026-11-28 for ynh #1058 (a parent's acceptance covers its a2a delegates), against a build of ynh develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus this pull request, in a scratch YNH_HOME with the parent and delegate served over file:// and a stand-in vendor CLI on PATH. Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. -->
+<!-- How-to. Rewritten 2026-11-28 for ynh #1058 (a parent's acceptance covers its a2a delegates), against a build of ynh develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus this pull request; its printed output re-checked 2026-12-12 on a build of develop at d6b5a3b4 (ynh #1066 merged), in a scratch YNH_HOME with the parent and delegate served over file:// and a stand-in vendor CLI on PATH. Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. -->
 
 # Trust a Delegate
 
@@ -33,6 +33,7 @@ Whatever the delegate's transport, accept the **parent**. Its acceptance covers 
    Permission level when run unattended (a delegate session, a one-shot 'ynh run' or 'ynh agent run'):
 
      opens at all when run unattended (not declared; the default for an accepted harness)
+     As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 
    A2A delegates, the whole tree, each its own harness with its own record. 'ynh trust accept local/team' accepts them all, or none:
 
@@ -57,8 +58,14 @@ Whatever the delegate's transport, accept the **parent**. Its acceptance covers 
      Vendor:   claude
    Accepted local/reviewer (accept, with local/team): 1 command(s), sha256:abab6f64cd7a3573, opens at all when run unattended
    Accepted local/team (accept): 0 command(s), sha256:9ec767637d0d49d6, opens at all when run unattended
+   It is accepted at commit <sha>, the one installed; if "main" moves, the harness reads as changed.
      opens at all when run unattended (default)
+     As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
    ```
+
+   The `It is accepted at commit` line appears only when the parent was installed from a branch or
+   tag rather than a full commit SHA. The `As root` line appears for a harness at `all`; see
+   [Claude Code as root](../permission-levels.md#claude-code-as-root).
 
    What each delegate runs is shown before anything is recorded. The `Installed harness` lines appear
    only for a delegate that was not installed. It is all or nothing: if any delegate cannot be accepted,
