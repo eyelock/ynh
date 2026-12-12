@@ -16,13 +16,14 @@ and settings. A delegate lets one harness hand a piece of work to another, which
 session and reports back.
 
 This tutorial is for anyone who wants to see delegation work once, from never having used ynh to using it daily. The
-tutorial starts from nothing but `git`, ynh 0.18.0 or newer and a vendor CLI, and builds everything else it needs.
+tutorial starts from nothing but `git`, ynh 0.18.2 or newer and a vendor CLI, and builds everything else it needs.
 
 If you already install and trust harnesses, you can skip ahead: the parts that are about delegates
 are [Make the team lead](#make-the-team-lead) (the `delegates_to` field),
-[Ask before trusting](#ask-before-trusting) (the refusal) and [Get a review](#get-a-review) (the
-reviewer asking its parent a question). Everything before them only builds the two harnesses. To skip
-it you still need ynh 0.18.0 or newer with the `export` lines, the reviewer installed from a folder that
+[Ask before trusting](#ask-before-trusting) (the refusal),
+[Trust the team lead and its reviewer](#trust-the-team-lead-and-its-reviewer) (one acceptance for
+both) and [Get a review](#get-a-review) (the reviewer asking its parent a question). Everything before
+them only builds the two harnesses. To skip it you still need ynh 0.18.2 or newer with the `export` lines, the reviewer installed from a folder that
 is a committed Git repository (`delegates_to` reads it with `git`), and the team lead installed. You
 can paste the manifests and instructions in as they are.
 
@@ -69,7 +70,7 @@ You need:
 
 - `git`, with `user.name` and `user.email` set (`git config user.name`; the reviewer is committed
   to a throwaway repository);
-- ynh 0.18.0 or newer, installed;
+- ynh 0.18.2 or newer, installed;
 - Claude Code (`claude`), logged in as you normally use it, and, if you chose another parent, that
   vendor's CLI (`codex`, `copilot` or `opencode`), installed and logged in.
 
@@ -106,9 +107,9 @@ Check which ynh you have:
 ynh version
 ```
 
-It should say 0.18.0 or newer (a build of `develop` prints `dev-develop-` and a commit, and counts).
-Delegates that run as their own session arrived in v0.18.0; with an
-older ynh, a delegate is a vendor subagent and this tutorial will not behave as written. To install or
+It should say 0.18.2 or newer. Delegates that run as their own session arrived in v0.18.0, and
+v0.18.2 changed what ynh asks you to trust before a one-shot run; with an older ynh this tutorial
+will not behave as written. To install or
 upgrade, see the [install instructions](README.md).
 
 The `export` lines last only for the shell you ran them in. Run them again in every new terminal, and
@@ -237,10 +238,12 @@ Among the lines it prints:
 
 ```
 Delegates to:
-  /tmp/ynh-tutorial/reviewer  transport=a2a (default)
+  /tmp/ynh-tutorial/reviewer  transport=a2a (default)  model=(vendor default)  effort=(vendor default)
 ```
 
 `transport=a2a (default)` means the reviewer will run as its own ynh session, which is what we want.
+`model` and `effort` are the model and reasoning effort the reviewer opens on; we leave them to the
+vendor.
 
 ## Make a project to review
 
@@ -273,63 +276,71 @@ team-lead \
   "Ask the reviewer to review README.md"
 ```
 
-ynh refuses, and nothing starts. On macOS the path in the message begins `/private/tmp`, not `/tmp`,
-because `/tmp` is a link to it:
+ynh refuses, and nothing starts:
 
 ```
-Error: delegate /private/tmp/ynh-tutorial/reviewer of team-lead is installed as local/reviewer but not trusted
-  Review with 'ynh trust show local/reviewer', then run: ynh trust accept local/reviewer
+Error: refusing to run local/team-lead one-shot: you have not accepted it. It executes no commands, but a one-shot run opens at all with nobody to approve (default).
+Review it: ynh trust show local/team-lead
+Then accept:  ynh trust accept local/team-lead
 ```
 
-Trust is ynh's record that you have read what a harness will run, before ynh runs it. We do that next,
-as in [Your First Trusted Harness](first-trusted-harness.md).
+Trust is ynh's record that you have read what a harness will run, before ynh runs it. We met it in
+[Your First Trusted Harness](first-trusted-harness.md). The team lead runs no commands of its own, but
+a one-shot run (a prompt given on the command line, with nobody at the keyboard to approve each step)
+opens at `all`, the [permission level](../permission-levels.md) that lets the vendor act without
+asking. So ynh wants you to accept the team lead before it runs one-shot.
 
-## Trust the reviewer
+## Trust the team lead and its reviewer
 
-See what the reviewer would run:
+See what the team lead would run:
 
 ```bash
-ynh trust show local/reviewer
+ynh trust show local/team-lead
 ```
 
-It begins:
-
 ```
-local/reviewer
-  source:   /tmp/ynh-tutorial/reviewer
-  state:    unreviewed
+local/team-lead
+  source:   /tmp/ynh-tutorial/team-lead
+  state:    no-commands
   digest:   sha256:...
 ```
 
-and lists the hook:
+`no-commands` means the team lead declares no commands of its own. Further down, it lists its
+delegate, with the reviewer's hook. On macOS the path begins `/private/tmp`, not `/tmp`, because
+`/tmp` is a link to it:
 
 ```
-Hooks, executed by the vendor CLI with your environment:
+A2A delegates, the whole tree, each its own harness with its own record. 'ynh trust accept local/team-lead' accepts them all, or none:
 
-  on_session_start
-    echo Reviewer session started.
+  /private/tmp/ynh-tutorial/reviewer: local/reviewer [unreviewed], declared by team-lead
+    opens at all when run unattended (default)
+    hook on_session_start: echo Reviewer session started.
 ```
 
-A list of environment variables follows; yours will differ. It is the environment the hook would
-inherit, so it can include tokens and keys from your own shell; it shows names, not values, and can
-run to about fifty names. That is why ynh shows it before you accept. You do not need to read each
-one. It ends:
-
-```
-Not yet reviewed. 'ynh trust accept local/reviewer' records that you have read the above.
-```
-
+The reviewer is a harness of its own, with its own trust record, and it is `unreviewed`. Its hook only
+prints a line. Accepting the team lead accepts the reviewer too, so read the hook before you go on.
 We have read it. Record that:
 
 ```bash
-ynh trust accept local/reviewer
+ynh trust accept local/team-lead
 ```
 
 ```
-Accepted local/reviewer (accept): 1 command(s), sha256:...
+A2A delegate /private/tmp/ynh-tutorial/reviewer of team-lead, opens at all when run unattended (default):
+It executes:
+  hook on_session_start: echo Reviewer session started.
+Accepted local/reviewer (accept, with local/team-lead): 1 command(s), sha256:abab6f64cd7a3573, opens at all when run unattended
+Accepted local/team-lead (accept): 0 command(s), sha256:..., opens at all when run unattended
+  opens at all when run unattended (default)
+  As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
 
-The `sha256:` value is the one `ynh trust show` printed as `digest:`. It depends on your ynh's digest scheme as well as on the reviewer, so it is not shown here: a build of `develop` from 2026-11-26 prints `sha256:abab6f64cd7a3573`. This trust is recorded in `/tmp/ynh-tutorial/home`, not in your usual ynh home.
+Two records: the reviewer, accepted `with local/team-lead`, and the team lead itself. The `sha256:`
+values are digests: fingerprints of what each harness runs, which change when it changes. On ynh 0.18.2
+the reviewer's is `abab6f64cd7a3573`.
+This trust is recorded in `/tmp/ynh-tutorial/home`, not in your usual ynh home.
+
+> **Note**: The last line is only about running as the root user. Unless you are root, it does not apply.
 
 ## Get a review
 
@@ -345,11 +356,13 @@ team-lead \
 stopping to ask you. ynh prints:
 
 ```
+auto-approve: all (default)
 Opened 1 A2A delegate endpoint(s): reviewer (opens at all)
 Launching claude...
 ```
 
-`Launching claude...` names your parent vendor. In a terminal with no input attached you may also
+`auto-approve: all (default)` is the team lead's own permission level for this one-shot run, and
+`(opens at all)` the reviewer's. `Launching claude...` names your parent vendor. In a terminal with no input attached you may also
 see a `Warning: no stdin data received in 3s, proceeding without it.` line and a 3 second wait; the
 run carries on.
 
@@ -444,9 +457,7 @@ github.com/eyelock/ynh/librarian
 ```
 
 `(develop)` is the branch ynh fetched, ynh's default. The `commit:` line names the commit it fetched;
-yours will differ. So does the digest, which depends on your ynh's digest scheme: a build of `develop`
-from 2026-11-26 prints `sha256:8ed89d1ee6cd8c32`. Then
-it lists the hook:
+yours will differ, and so will the digest. Then it lists the hook:
 
 ```
 Hooks, executed by the vendor CLI with your environment:
@@ -455,7 +466,9 @@ Hooks, executed by the vendor CLI with your environment:
     echo Librarian session started.
 ```
 
-and, as for the reviewer, the names of the environment variables the hook would inherit, ending:
+then its permission level, as the team lead's record showed for the reviewer, and the names of the
+environment variables the hook would inherit. It shows names, not values, but they can include tokens
+and keys from your own shell, which is why ynh shows them before you accept. It ends:
 
 ```
 Not yet reviewed. 'ynh trust accept github.com/eyelock/ynh/librarian' records that you have read the above.
@@ -470,8 +483,12 @@ ynh trust accept github.com/eyelock/ynh/librarian
 ```
 
 ```
-Accepted github.com/eyelock/ynh/librarian (accept): 1 command(s), sha256:...
+Accepted github.com/eyelock/ynh/librarian (accept): 1 command(s), sha256:..., opens at all when run unattended
+It is accepted at commit <the commit ynh fetched>, the one installed; if "develop" moves, the harness reads as changed.
 ```
+
+followed by the same two permission lines as before. The second line means the acceptance is for
+that commit: if the branch moves on, ynh reads the librarian as changed and asks you to accept it again.
 
 Now name it in the team lead, writing the whole manifest again:
 
@@ -501,7 +518,31 @@ ynh install /tmp/ynh-tutorial/team-lead
 Fetching 0 include(s) and 2 delegate(s)...
 ```
 
-and then a `Fetched` line for each delegate, followed by the same install lines as before. Ask the new delegate something:
+and then a `Fetched` line for each delegate, followed by the same install lines as before.
+
+The team lead has changed, since it now names two delegates, so ynh asks you to accept it again. Look
+at what it would run now:
+
+```bash
+ynh trust show local/team-lead
+```
+
+It begins with `state:    changed`, and its list of delegates now has the librarian too, with its hook:
+
+```
+  github.com/eyelock/ynh (path docs/tutorial/harnesses/librarian): github.com/eyelock/ynh/librarian [accepted], declared by team-lead
+    opens at all when run unattended (default)
+    hook on_session_start: echo Librarian session started.
+```
+
+Accept it:
+
+```bash
+ynh trust accept local/team-lead
+```
+
+It prints an `Accepted` line for the reviewer, the librarian and the team lead, the last ending
+`opens at all when run unattended`. Ask the new delegate something:
 
 ```bash
 team-lead \
@@ -510,6 +551,7 @@ team-lead \
 ```
 
 ```
+auto-approve: all (default)
 Opened 2 A2A delegate endpoint(s): librarian (opens at all), reviewer (opens at all)
 Launching claude...
 ```
@@ -552,11 +594,10 @@ The reviewer itself still runs on Claude Code, its own `default_vendor`.
 > doctor` warns of this). Name the tool in the prompt instead: "Use your delegate_to_reviewer tool to ask the
 > reviewer to review README.md, wait for its result, and report it."
 
-> **Note.** Last run end to end on 2026-11-17 on macOS, with ynh at `develop` `3c75df5`, with Claude Code
-> as the parent. That run fetched the librarian from this page's pull request branch, before it reached
-> `develop`. An earlier run, on 2026-11-15 with ynh at `develop` `09e9f50`, also had Codex, Copilot CLI
-> and OpenCode as the parent, with an earlier GitHub delegate that ran no commands; the librarian steps
-> have not been run on those vendors.
+> **Note.** Last run end to end on 2026-12-12 on macOS, with ynh 0.18.2 and Claude Code as the parent;
+> the librarian was fetched at commit `d6b5a3b4`. Codex, Copilot CLI and OpenCode as the parent were last
+> run on 2026-11-15, on a build before v0.18.0, with an earlier GitHub delegate that ran no commands.
+> Neither the librarian steps nor the team lead's acceptance have been run on those vendors.
 
 > **Intended, not run.** Cursor as the parent has not been run on the delegate routes for v0.18.0.
 
