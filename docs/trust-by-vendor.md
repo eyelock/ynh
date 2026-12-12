@@ -18,14 +18,13 @@ does not check its own commands.
 
 | Vendor | What an accepted, installed harness gets on a one-shot run | A run from a folder |
 |---|---|---|
-| Claude Code | no MCP allow rule from trust; allow the tools yourself with `-- --allowedTools=mcp__plugin_<harness>_<server>` or in your Claude settings | the same |
+| Claude Code | its own MCP servers' tools allowed (`--allowedTools=mcp__plugin_<harness>_<server>` for each server it declares), on a run you start directly as well as on a delegate's, unless the manifest sets `mcp_manual_approval` | none: Claude asks; allow the tools yourself with `-- --allowedTools=mcp__plugin_<harness>_<server>` or in your Claude settings |
 | Codex | its own MCP servers' tools approved (`-c mcp_servers.<server>.default_tools_approval_mode="approve"`), unless the manifest sets `mcp_manual_approval`; its hooks trusted (`-c hooks.state=...`) | neither: `MCP tools are not pre-approved for <name>`, and `warning: codex: hooks not trusted, so Codex will skip them` |
 | Copilot CLI | the run, with `--allow-all-tools`, which approves every tool | refused, exit 1: `Error: refusing to run <name> one-shot on copilot: a run from a folder is not trust-checked, and copilot's one-shot mode approves every tool.` |
 | Cursor | nothing: a person's own run starts in the project and never passes `--trust`, so Cursor asks for Workspace Trust itself (ynh prints a line saying the harness does not come with it) | the same |
 | OpenCode | nothing beyond every vendor's | the same |
 
-A delegate's own one-shot Claude Code session gets an allow rule for its own MCP
-servers because it is a delegate: see [MCP Servers](mcp.md#claude-code-format).
+The rows say the same as [What follows trust](trust.md#what-follows-trust) and [MCP Servers](mcp.md#claude-code-format): the rule is decided by one table in the code (`grantsFor`), by trust and not by whether the session is a delegate's. A delegate's session gets one more rule of its own, for `ask_parent`, because it is a delegate.
 
 The vendor is not part of what you accept: one acceptance holds on every vendor, and what it unlocks
 is the row for the vendor the run uses.

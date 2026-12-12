@@ -74,6 +74,9 @@ Only regular files inside the harness are read:
 - **Anything a covered script reaches outside its own folder.** A script that sources `../lib/common.sh`, or runs another script elsewhere, is covered for its own folder only.
 - **Tools found on `PATH`.** A command such as `gofmt`, `golangci-lint` or `go` has its command string covered, not the binary.
 - **What a skipped link points at**, as above. A skipped script is not silently accepted: it blocks the run (see [Links and other files](#links-and-other-files)).
+- **The harness's instructions, skills, agents, rules and commands.** The digest covers what the harness *executes*, not what it tells the model. Changing the instructions or adding a skill, an agent, a rule or a command does not change the digest and does not make an accepted harness read `changed`. The focus prompts a harness selects (`launch_focus` and the focuses `delegates_to` entries name) are covered; the rest of its prose is not.
+- **`env_passthrough`.** The list of host environment variables a harness may read is not in the digest, so widening it is not noticed. (The values of an MCP server's `env` entries are covered; which host variables reach it is not.)
+- **Collision resistance beyond 64 bits.** The digest is SHA-256 cut to its first 16 hex digits (`sha256:` and 64 bits). It is a change detector, not a signature: it is enough to notice an honest edit, and not a guard against someone who crafts a colliding one.
 - **A sensor overlay given on the command line.** `ynh check --sensor-overlay <json>`, `ynh sensors run --sensor-overlay-json <json>` and `ynh agent run --sensor-overlay <json>` may replace a sensor's `source.command` for one run, after the gate has passed. The overlay's command runs unchecked, and the harness stays `accepted`: it is the caller's own command line, not the harness's content, and whoever can pass it could run the same command in a shell. The gate is there to keep a harness's unreviewed commands from running, not yours ([ynh #1007](https://github.com/eyelock/ynh/issues/1007)).
 
 > **Watch out**: never pass an overlay built from content you have not reviewed (a harness field, a lane file): its command runs with no trust check.
@@ -310,7 +313,7 @@ An accepted harness is built, and the image **bakes the accepted record**: the t
 ynh image acme --from github.com/org/acme --ref 0123456789abcdef0123456789abcdef01234567 --trust
 ```
 
-`--trust` is only valid with `--from`; an installed harness is accepted with `ynh trust accept`. `--ref` is likewise `--from` only, and not valid for a local folder. A baked record is the host's acceptance carried to where the harness runs; it is not a fresh review.
+`--trust` is only valid with `--from`; an installed harness is accepted with `ynh trust accept`. `--ref` is likewise `--from` only, and not valid for a local folder. A baked record is the host's acceptance carried to where the harness runs; it is not a fresh review. That is the policy: **the image carries the build host's acceptance, and the host that runs the image is never asked**, whatever vendor the image runs.
 
 ### Inspecting an image
 
