@@ -44,6 +44,10 @@ func cacheEntries(t *testing.T) []string {
 	}
 	var names []string
 	for _, e := range ents {
+		// A repo lock file is left in place on purpose: peers may hold it.
+		if strings.HasSuffix(e.Name(), ".lock") {
+			continue
+		}
 		names = append(names, e.Name())
 	}
 	return names
@@ -124,5 +128,69 @@ func TestInstall_LocalBareAgentsMdStillSynthesizes(t *testing.T) {
 	}
 	if err := cmdInstall([]string{dir}); err != nil {
 		t.Fatalf("local bare AGENTS.md folder should install: %v", err)
+	}
+}
+
+// gitRepoWith commits the given files (path -> content) into a new repository.
+func gitRepoWith(t *testing.T, files map[string]string) string {
+	t.Helper()
+	src := t.TempDir()
+	for rel, content := range files {
+		p := filepath.Join(src, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitIn(t, src, "init", "-q")
+	gitIn(t, src, "add", ".")
+	gitIn(t, src, "commit", "-qm", "init")
+	return src
+}
+
+// A remote root in the legacy .ynh-plugin layout is converted first and so is
+// a harness: it installs as it did before the bare-repository refusal.
+func TestInstall_BareRepoLegacyPluginDirRootStillInstalls(t *testing.T) {
+	fakeHome(t)
+	src := gitRepoWith(t, map[string]string{
+		".ynh-plugin/plugin.json": `{"name":"legacyroot","version":"0.1.0"}`,
+		"AGENTS.md":               "# legacy\n",
+	})
+	if err := cmdInstall([]string{"file://" + src}); err != nil {
+		t.Fatalf("a legacy-layout root should install: %v", err)
+	}
+	if list, _ := harness.ListAll(); len(list) != 1 {
+		t.Errorf("want one installed harness, got %v", list)
+	}
+}
+
+// Every refusal of a fresh clone removes it, including the refusal of an
+// old-style manifest, which used to return before the removal.
+func TestInstall_BareRepoOldStyleManifestRefusedLeavesNoClone(t *testing.T) {
+	fakeHome(t)
+	src := gitRepoWith(t, map[string]string{
+		".harness.json": `{"name":"old","version":"0.1.0"}`,
+		"AGENTS.md":     "# old\n",
+	})
+	if err := cmdInstall([]string{"file://" + src}); err == nil {
+		t.Fatal("want a refusal for an old-style manifest, got nil")
+	}
+	if got := cacheEntries(t); len(got) != 0 {
+		t.Errorf("a refused install must leave no clone, got %v", got)
+	}
+}
+
+// A refusal never prints an empty list: a root that is the only thing found
+// says nothing was found.
+func TestRefuseBareRepoRoot_NeverEmptyList(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# guide\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := refuseBareRepoRoot("file://x", dir)
+	if err == nil || strings.HasSuffix(strings.TrimSpace(err.Error()), "install one with:") {
+		t.Fatalf("want a non-empty refusal, got %v", err)
 	}
 }

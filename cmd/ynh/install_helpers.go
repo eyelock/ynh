@@ -112,34 +112,33 @@ func checkSourceDir(dir string) error {
 // when its root is not a harness (no manifest, no plugin package). The root's
 // AGENTS.md is then the repository's own guide, not a harness, so nothing is
 // synthesized: the harnesses the repository holds are listed with the command
-// to install each, and the install exits non-zero. A clone this install just
-// made is removed, so the refusal leaves the cache as it found it. A root
-// that is a harness returns nil and installs as before.
-func refuseBareRepoRoot(source, repoDir string, cloned bool, cloneURL string) error {
-	if err := migration.LegacyHarnessManifest(repoDir); err != nil {
+// to install each, and the install exits non-zero. A root that is a harness
+// returns nil and installs as before.
+//
+// The format chain runs first, as loadOrSynthesizeHarness would, so a root in
+// the legacy layout is converted and is then a harness; the chain also refuses
+// a manifest ynh no longer reads. It is meant to run inside
+// resolver.EnsureRepoChecked, which removes a clone this install just made
+// when it returns an error, while the cache entry's lock is still held.
+func refuseBareRepoRoot(source, repoDir string) error {
+	if _, err := migration.FormatChain().Run(repoDir); err != nil {
 		return err
 	}
 	if harness.IsHarnessDir(repoDir) {
 		return nil
 	}
 	found, _ := sources.Discover(repoDir, 4)
-	if cloned {
-		_ = os.RemoveAll(repoDir)
-		_ = os.Remove(repoDir + ".lock")
-	}
-	var msg strings.Builder
-	fmt.Fprintf(&msg, "%s has no harness at its root, so nothing was installed.", source)
-	if len(found) == 0 {
-		msg.WriteString(" No harnesses were found in it either.")
-		return fmt.Errorf("%s", msg.String())
-	}
-	msg.WriteString(" It holds these harnesses; install one with:\n")
+	var lines strings.Builder
 	for _, h := range found {
 		rel, err := filepath.Rel(repoDir, h.Path)
 		if err != nil || rel == "." {
 			continue
 		}
-		fmt.Fprintf(&msg, "  ynh install %s --path %s    # %s\n", source, filepath.ToSlash(rel), h.Name)
+		fmt.Fprintf(&lines, "  ynh install %s --path %s    # %s\n", source, filepath.ToSlash(rel), h.Name)
 	}
-	return fmt.Errorf("%s", strings.TrimRight(msg.String(), "\n"))
+	msg := fmt.Sprintf("%s has no harness at its root, so nothing was installed.", source)
+	if lines.Len() == 0 {
+		return fmt.Errorf("%s", msg+" No harnesses were found in it either.")
+	}
+	return fmt.Errorf("%s It holds these harnesses; install one with:\n%s", msg, strings.TrimRight(lines.String(), "\n"))
 }
