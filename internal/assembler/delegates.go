@@ -229,8 +229,13 @@ func refField(s plugin.MCPServer, name string) string {
 
 // writeEnvFile writes the secrets of one delegate to
 // <workDir>/delegates/<delegate>/.env.ynh, mode 0600 in directories of mode
-// 0700, and returns its absolute path. It is the only place the file is
-// written, and workDir is a run directory.
+// 0700, and returns its path relative to workDir. It is the only place the
+// file is written, and workDir is a run directory.
+//
+// The path is relative because workDir may be a staging folder that a run
+// seals by renaming (runsnap.Seal), so an absolute path written now names a
+// folder that is gone by launch (ynh #1186). The vendor resolves it against
+// the run directory the CLI is launched from.
 func writeEnvFile(workDir, delegate string, secrets map[string]string) (string, error) {
 	if delegate == "" || delegate == "." || delegate == ".." || strings.ContainsAny(delegate, `/\`) {
 		return "", fmt.Errorf("delegate name %q cannot name a directory", delegate)
@@ -255,7 +260,7 @@ func writeEnvFile(workDir, delegate string, secrets map[string]string) (string, 
 	if err := os.Chmod(path, 0o600); err != nil {
 		return "", err
 	}
-	return path, nil
+	return filepath.Join("delegates", delegate, mcpexec.EnvFileName), nil
 }
 
 // AssembleDelegates generates agent files for each delegate harness
