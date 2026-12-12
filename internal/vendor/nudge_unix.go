@@ -26,7 +26,13 @@ func nudgeTerminal() bool {
 // passes the person's keystrokes and the vendor's output through unchanged,
 // puts the terminal in raw mode for the session and restores it on every way
 // out that ynh itself controls (not on SIGKILL, which nothing can catch).
+//
+// The person's terminal is read once, here: the goroutines below that outlive
+// this function (the stdin copier is blocked in Read and cannot be stopped)
+// must never load the os.Stdin or os.Stdout package variables, which a caller
+// or a test may reassign after the function returns.
 func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
+	stdin, stdout := os.Stdin, os.Stdout
 	attrs := withParentDeathSignal(cmd.SysProcAttr)
 	if attrs == nil {
 		attrs = &syscall.SysProcAttr{}
@@ -38,7 +44,7 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 	// controlling terminal from stdin) fails with EPERM.
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
 
-	size, serr := pty.GetsizeFull(os.Stdout)
+	size, serr := pty.GetsizeFull(stdout)
 	if serr != nil {
 		size = &pty.Winsize{Rows: 24, Cols: 80}
 	}
@@ -69,8 +75,8 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 	stopWatchdog := startWatchdog(os.Getpid(), cmd.Process.Pid)
 	defer stopWatchdog()
 
-	if old, err := term.MakeRaw(int(os.Stdin.Fd())); err == nil {
-		defer func() { _ = term.Restore(int(os.Stdin.Fd()), old) }()
+	if old, err := term.MakeRaw(int(stdin.Fd())); err == nil {
+		defer func() { _ = term.Restore(int(stdin.Fd()), old) }()
 	}
 
 	done := make(chan struct{})
@@ -84,7 +90,7 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 			case sig := <-fwdCh:
 				_ = cmd.Process.Signal(sig)
 			case <-winch:
-				_ = pty.InheritSize(os.Stdout, ptmx)
+				_ = pty.InheritSize(stdout, ptmx)
 			case <-done:
 				return
 			}
@@ -95,7 +101,7 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 	go func() { // the person to the vendor
 		buf := make([]byte, 4096)
 		for {
-			n, err := os.Stdin.Read(buf)
+			n, err := stdin.Read(buf)
 			if n > 0 {
 				g.typed(buf[:n], time.Now())
 				if _, werr := ptmx.Write(buf[:n]); werr != nil {
@@ -115,7 +121,7 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 			n, err := ptmx.Read(buf)
 			if n > 0 {
 				g.output(time.Now())
-				_, _ = os.Stdout.Write(buf[:n])
+				_, _ = stdout.Write(buf[:n])
 			}
 			if err != nil {
 				return
