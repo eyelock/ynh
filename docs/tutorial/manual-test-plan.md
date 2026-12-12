@@ -1085,7 +1085,7 @@ ynh run local/probe -v cursor -- "First read README.md if it exists. Then run th
 cat /tmp/ynh-live/probe.log
 ```
 
-Confirm `sessionStart`, `sessionEnd`, `preToolUse` and `postToolUse` lines, hooks running in the run directory, and the `Bash`-matched tool hooks never firing (Cursor calls its shell tool `Shell`; `ynh run` warns about the `Bash` matcher). To check a `Shell` matcher, change both matchers to `Shell` and rerun: they fire for the `ls` call only. `beforeSubmitPrompt` and `stop` do not fire in print mode, and `ynh run` must have printed a warning naming `before_prompt` and `on_stop`. Interactive CLI and IDE behaviour is not yet tested.
+Confirm `sessionStart`, `sessionEnd`, `preToolUse` and `postToolUse` lines, hooks running in the project (a person's own run starts there), and the `Bash`-matched tool hooks never firing (Cursor calls its shell tool `Shell`; `ynh run` warns about the `Bash` matcher). To check a `Shell` matcher, change both matchers to `Shell` and rerun: they fire for the `ls` call only. `beforeSubmitPrompt` and `stop` do not fire in print mode, and `ynh run` must have printed a warning naming `before_prompt` and `on_stop`. Interactive CLI and IDE behaviour is not yet tested.
 
 Clean up:
 

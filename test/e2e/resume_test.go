@@ -309,19 +309,15 @@ func (e *resumeEnv) runExpectingFailure(t *testing.T, args ...string) string {
 // could be another project's. With no such session, ynh stops and says so,
 // never launches the vendor, and never emits a bare resume flag, which would
 // open a picker and hang.
-func TestResume_SnapshotVendorsWithNoSessionRefuse(t *testing.T) {
+func TestResume_ProjectMarkerVendorsWithNoSessionRefuse(t *testing.T) {
 	for _, vendorName := range []string{"codex", "cursor"} {
 		t.Run(vendorName, func(t *testing.T) {
 			env := newResumeEnv(t)
 
 			stderr := env.runExpectingFailure(t, "-v", vendorName, "--resume")
 
-			// Codex runs in the project, so its session is looked up there;
-			// Cursor still runs from a snapshot.
-			where := "none started in a snapshot of this harness"
-			if vendorName == "codex" {
-				where = "none started there by this harness"
-			}
+			// Both run in the project, so the session is looked up there.
+			where := "none started there by this harness"
 			for _, want := range []string{"no " + vendorName + " session to resume", where, "--resume=<session-id>"} {
 				if !strings.Contains(stderr, want) {
 					t.Errorf("stderr should contain %q:\n%s", want, stderr)
