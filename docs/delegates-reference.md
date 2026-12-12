@@ -136,9 +136,15 @@ session starts. A level the delegate's vendor cannot hold exactly is refused at 
 [what each vendor is passed](permission-levels.md#what-each-vendor-is-passed).
 
 A `native` delegate runs inside the parent's session, so it works under that session's permissions. An
-`auto_approve` on a native entry is accepted and listed by `ynh trust show`, but does not take effect:
-a one-shot run of the parent still opens at the parent's level (shown on develop with a stand-in
-Claude Code: a native entry at `none`, the run at `bypassPermissions`).
+`auto_approve` on a native entry is refused when the harness is loaded, by every command that loads it
+([ynh #1091](https://github.com/eyelock/ynh/pull/1091)). From `ynh install` of a harness named `parent`:
+
+```
+Error: parent: delegates_to[0] (github.com/eyelock/assistants//x): auto_approve is not accepted on a native delegate: it runs in the parent's session at the parent's level, so the level cannot be applied
+  Fix: narrow the parent with its own auto_approve, or set transport: a2a on this entry
+```
+
+The message names the harness, then the entry by its index and source.
 
 `ynh info <parent>` prints an entry's level beside the delegate:
 `transport=a2a (default)  auto_approve=edits (entry)`. `ynh trust show <parent>` lists each a2a delegate

@@ -1,4 +1,4 @@
-<!-- Tutorial. Updated 2026-11-28 for ynh v0.18.2 (ynh #1058: accepting the parent accepts its a2a delegates; a delegate opens at a permission level), with its install, accept and launch output re-run on a build of develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus ynh #1063, with a stand-in claude. Lines marked TODO(live) need a live Claude Code session; they are checked in the release's live check. -->
+<!-- Tutorial. Accept and launch lines re-run 2026-12-12 on a build of develop at d6b5a3b4 (ynh #1066 and #1088 merged). Updated 2026-11-28 for ynh v0.18.2 (ynh #1058: accepting the parent accepts its a2a delegates; a delegate opens at a permission level), with its install, accept and launch output re-run on a build of develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus ynh #1063, with a stand-in claude. Lines marked TODO(live) need a live Claude Code session; they are checked in the release's live check. -->
 
 # A Delegate That Outlives Its Parent
 
@@ -177,10 +177,12 @@ Installed harness "reviewer"
 Accepted local/reviewer (accept, with local/team-lead): 0 command(s), sha256:..., opens at all when run unattended
 Accepted local/team-lead (accept): 0 command(s), sha256:..., opens at all when run unattended
   opens at all when run unattended (default)
+  As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
 
 Neither declares a level, so both open at `all`, the default for an accepted harness
-([Permission levels](../permission-levels.md)). The team lead says so when it starts, on its first
+([Permission levels](../permission-levels.md)). The `As root` line matters only if you run ynh as the root user
+([Claude Code as root](../permission-levels.md#claude-code-as-root)). The team lead says so when it starts, on its first
 line: `auto-approve: all (default)`.
 
 ## Start a review and let the parent end
@@ -210,7 +212,7 @@ team-lead \
 
 ```
 auto-approve: all (default)
-Opened 1 A2A delegate endpoint(s): reviewer
+Opened 1 A2A delegate endpoint(s): reviewer (opens at all)
 Launching claude...
 The reviewer is now working on README.md. Its task id is `dlg-df601ae4cce0ee1a`.
 ```
@@ -267,7 +269,7 @@ team-lead \
 
 ```
 auto-approve: all (default)
-Opened 1 A2A delegate endpoint(s): reviewer
+Opened 1 A2A delegate endpoint(s): reviewer (opens at all)
 Launching claude...
 ```
 
