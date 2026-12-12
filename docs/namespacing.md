@@ -33,7 +33,7 @@ source can be read back from the id:
 
 | Command | Accepts |
 |---|---|
-| `ynh install` | a local path, a Git URL or shorthand, `<name>@<registry>`, or a plain `<name>` to search the configured registries (see [the order](#how-ynh-install-reads-its-argument)) |
+| `ynh install` | a local path, a Git URL or shorthand, a canonical id of a Git-hosted harness, `<name>@<registry>`, or a plain `<name>` to search the configured sources, then the registries (see [the order](#how-ynh-install-reads-its-argument)) |
 | `ynh run`, `ynh info`, `ynh uninstall`, `ynh update`, `ynh check`, `ynh trust` and every other command that names an installed harness | a canonical id, or a path starting `./`, `../`, `/` or `~/` for a harness folder |
 
 A bare name or a `<name>@<org>/<repo>` is refused by every command but `ynh install`, exit 1:
@@ -48,19 +48,51 @@ an id is kept for a version pin in a later release; no command accepts one today
 
 ## How `ynh install` reads its argument
 
-In this order:
+In this order; the first rule that matches decides:
 
 1. A path starting `.` or `/`, or a relative path that exists on disk (such as `harnesses/x`): a local
    install.
 2. Starting `git@`: a Git SSH URL.
-3. Starting `https://` or `http://`: a Git HTTPS URL.
+3. Starting `https://`, `http://` or `file://`: a Git URL. A `file://` repository has no host, so its
+   harness gets a `local/<name>` id, as a local path does.
 4. Containing `@`: `<name>@<registry>`, a lookup of `<name>` in one registry. `<registry>` matches a
    configured registry's namespace, the `<org>/<repo>` of its URL, or its own name, so
    `david@eyelock/assistants` and `david@eyelock-assistants` find the same entry.
-5. Containing `/`: Git shorthand, when the first segment is a host (has a `.` or `:`), such as
+5. Shaped like a canonical id:
+   - `local/<name>` is refused, exit 1: a local harness is installed from its folder, not its id.
+   - `<host>/<org>/<repo>/<name>` (four segments, the host has a `.`) clones
+     `https://<host>/<org>/<repo>` and installs the harness named `<name>` wherever it sits in that
+     repository. If none is named so, the install is refused; `--path <subdir>` says where it is.
+   - Five or more segments, such as `github.com/eyelock/assistants/ynh/david`, clone the same way and
+     read everything after `<repo>` as the folder of the harness in the repository.
+6. Containing `/`: Git shorthand, when the first segment is a host (has a `.` or `:`), such as
    `github.com/eyelock/assistants`. A host-less `org/repo` that is not on disk is reported as a missing
    local path: pass `./org/repo`, `github.com/org/repo`, or `git@alias:org/repo.git` for an SSH alias.
-6. A plain word: a search of the configured registries, refused when more than one matches.
+7. A plain word: first a harness of that name (letter case ignored) in the configured sources (the
+   folders added with `ynh sources add <path>`), the first source in your config winning; then a search
+   of the configured registries, refused when more than one matches.
+
+So the id a page or `ynh ls` shows, such as `github.com/eyelock/assistants/david`, reinstalls that
+harness: step 5 reads it.
+
+Checked on 2026-12-12 against `resolveInstallSource` in `cmd/ynh/install_resolve.go` and a build of
+develop at `d6b5a3b4`, in a scratch `YNH_HOME`:
+
+```
+$ ynh install local/david
+Error: "local/david" is a local canonical id; install from a filesystem path instead (e.g. 'ynh install ./path/to/harness')
+$ ynh install github.com/eyelock/assistants/david
+Installed harness "david"
+$ ynh install github.com/eyelock/assistants/ynh/david
+Installed harness "david"
+$ ynh install github.com/eyelock/assistants/nosuchharness
+Error: no harness named "nosuchharness" found in https://github.com/eyelock/assistants; the canonical id ends in "nosuchharness" but the cloned repo has no matching manifest. Pass --path <subdir> if the harness lives at a non-default location
+$ ynh sources add /tmp/ynh-vm6/src
+$ ynh install sol
+Installed harness "sol"
+```
+
+Both `github.com/eyelock/assistants/...` installs got the id `github.com/eyelock/assistants/david`.
 
 The harness's id comes from its source repository, not from the registry that listed it.
 
