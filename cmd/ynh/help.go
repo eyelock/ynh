@@ -356,7 +356,10 @@ Flags:
 	"ps": `ynh ps [flags]
 
 List the sessions ynh has launched that are live or orphaned (a delegate whose
-owner session is gone). Each row has the harness, vendor, launch mode
+owner session is gone), and the delegates their A2A endpoints answer for: a
+delegate known only from its endpoint (source endpoint) is idle, or live while
+a task of it runs, and a delegate whose endpoint stopped answering is
+unreachable. Each row has the harness, vendor, launch mode
 (interactive, one-shot, delegate), wrapper and vendor pid, start time and
 address. A session whose process is gone, or whose pid now belongs to another
 process, is dead and is not listed without --all.

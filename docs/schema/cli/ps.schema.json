@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eyelock.github.io/ynh/schema/cli/ps.schema.json",
   "title": "ynh ps --format json",
-  "description": "Output of `ynh ps --format json` (also the `ynh_ps` MCP tool). Bare object holding the seat presence records `ynh run` wrote, each with its derived status, oldest first. Without --all only live and orphaned sessions are listed. Like paths and status it carries no capabilities envelope. `mode`, `state` and `status` are open sets: consumers must tolerate values they do not know.",
+  "description": "Output of `ynh ps --format json` (also the `ynh_ps` MCP tool). Bare object holding the seat presence records `ynh run` wrote, each with its derived status, oldest first. Without --all only live, orphaned, unreachable and idle sessions are listed. Two sources are merged: the local record of every session ynh launches, and the A2A endpoints of live sessions' delegates, each asked with a 500 ms timeout. Like paths and status it carries no capabilities envelope. `mode`, `state` and `status` are open sets: consumers must tolerate values they do not know.",
   "x-capabilities": "0.10",
   "$defs": {
     "Session": {
@@ -25,7 +25,23 @@
         "state": {"type": "string", "description": "alive, busy, idle or unknown."},
         "last_beat": {"type": "string", "description": "ISO 8601 UTC time of the last heartbeat."},
         "ended": {"type": "boolean", "description": "True after a clean exit."},
-        "status": {"type": "string", "description": "Derived: live, orphaned, dead or ended."},
+        "status": {"type": "string", "description": "Derived: live, orphaned, dead, ended, unreachable (a delegate whose A2A endpoint no longer answers) or idle (a delegate known only from an A2A endpoint that answers, with no task of it running)."},
+        "endpoints": {
+          "type": "array",
+          "description": "The A2A delegate endpoints this session opened, which ynh ps asks whether they still answer; omitted when it opened none. Never carries a token. Additive.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {"type": "string", "description": "The delegate's name, as its agent card names it."},
+              "delegate": {"type": "string", "description": "The delegate's id, as the delegation record names it; omitted when unknown."},
+              "card": {"type": "string", "description": "The endpoint's base URL, which serves its agent card."}
+            },
+            "required": ["name", "card"],
+            "additionalProperties": false
+          }
+        },
+        "source": {"type": "string", "description": "endpoint for a delegate known only from its A2A endpoint, which has no local record: status idle, or live while a task of it is running (its started_at is the zero time, its wrapper_pid and start_time 0); absent for a session ynh recorded. Additive."},
+        "endpoint": {"type": "string", "description": "The card URL of the delegate's A2A endpoint, when the session has one. Additive."},
         "open_questions": {
           "type": "array",
           "description": "Questions this session's delegates have asked it that nobody has answered yet, oldest delegation first; omitted when there are none. A delegate's question belongs to the newest live, non-delegate session of the parent harness in the folder the delegation ran in.",

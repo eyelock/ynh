@@ -20,7 +20,7 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | `YNH_PARENT_ASK_MAX_WAIT` | 45 | `ynh run` of a delegate's session (read when it writes the `ynh-parent` MCP server's entry, which passes it to `ynh parent-mcp` as `--max-wait`) | — |
 | `YNH_DELEGATION_CHAIN` | _(none)_ | a delegate's session (set by ynh when it starts the session: the ids of the harnesses above it, root first, comma-separated; read by the next delegation it starts) | — |
 | `YNH_DELEGATION_MAX_DEPTH` | 4 | any delegation ynh starts (how many harnesses may sit above a delegate; a value that is not a whole number above 0 is refused) | — |
-| `YNH_DELEGATION_MAX_LIVE` | 16 | any delegation ynh starts (how many sessions may be live under one `YNH_HOME`, every live session `ynh ps` lists counted, the parent's own included; a value that is not a whole number above 0 is refused) | — |
+| `YNH_DELEGATION_MAX_LIVE` | 16 | any delegation ynh starts (how many sessions may be live under one `YNH_HOME`, counted from the local session records: an endpoint-only delegate `ynh ps` lists (source `endpoint`) is not counted, an unreachable delegate record is, and the parent's own is included; a value that is not a whole number above 0 is refused) | — |
 | `YNH_DELEGATION_RECORD`, `YNH_DELEGATION_HANDLE` | _(none)_ | a delegate's session (set by ynh's delegate launcher; `ynh run` reads the record to add `ynh-parent`, and with `YNH_DELEGATION_HANDLE` set a Copilot run also gets `--silent`, so the delegate's result carries no banner or stats) | — |
 | `YNH_DELEGATE_<NAME>_CARD`, `YNH_DELEGATE_<NAME>_AUTH` | _(none)_ | `ynh run` (set by ynh, not read) | — |
 | `A2ACLI_AGENT_CARD`, `A2ACLI_AUTH` | _(none)_ | `ynh run` (set by ynh, only with exactly one A2A delegate) | — |
@@ -117,7 +117,7 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 | `ynh paths` | `--format <text\|json>` |
 | `ynh telemetry registry` | `--format <text\|json>`. See [Telemetry: The registry](telemetry.md#the-registry) |
 | `ynh status` | |
-| `ynh ps` | `--all`, `--format <text\|json>` or `--json`. Lists live and orphaned sessions; see [Session presence](presence.md) |
+| `ynh ps` | `--all`, `--format <text\|json>` or `--json`. Lists live, orphaned and unreachable sessions, and delegates known only from an A2A endpoint (idle, or live while a task runs); see [Session presence](presence.md) |
 | `ynh stop` | `<session>` (id or `ynh:<id>`) or `--owner <session>`. Stops a live session, or every live session that session started; see [Stopping sessions](presence.md#stopping-sessions) |
 | `ynh reap` | `--history`, `--dry-run`. Stops orphaned sessions (delegates whose owner is gone), and with `--history` deletes ended and dead records; see [Stopping sessions](presence.md#stopping-sessions) |
 | `ynh prune` | |

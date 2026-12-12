@@ -3,14 +3,19 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/eyelock/ynh/internal/a2aserve"
+	"github.com/eyelock/ynh/internal/clischema"
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/delegation/delegationtest"
 	"github.com/eyelock/ynh/internal/presence"
+	"github.com/eyelock/ynh/internal/pslist"
 )
 
 func TestPsListsLiveSessionsAsJSON(t *testing.T) {
@@ -24,7 +29,7 @@ func TestPsListsLiveSessionsAsJSON(t *testing.T) {
 	if err := cmdPsTo([]string{"--json"}, &out, &errb); err != nil {
 		t.Fatal(err)
 	}
-	var res psResult
+	var res pslist.Result
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
 		t.Fatalf("%v: %s", err, out.String())
 	}
@@ -84,11 +89,11 @@ func TestPsListsOpenQuestionsWithAgeAgainstTheOwningSession(t *testing.T) {
 	if err := cmdPsTo([]string{"--json"}, &out, &errb); err != nil {
 		t.Fatal(err)
 	}
-	var res psResult
+	var res pslist.Result
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
 		t.Fatal(err)
 	}
-	var seat *psSession
+	var seat *pslist.Session
 	for i := range res.Sessions {
 		if res.Sessions[i].SessionID == "seat1" {
 			seat = &res.Sessions[i]
@@ -119,5 +124,134 @@ func TestPsListsOpenQuestionsWithAgeAgainstTheOwningSession(t *testing.T) {
 	_ = cmdPsTo([]string{"--json"}, &out, &errb)
 	if strings.Contains(out.String(), "open_questions") {
 		t.Errorf("an answered question is still listed: %s", out.String())
+	}
+}
+
+// psWithEndpoints records a live parent session that opened the given
+// endpoints, and lists with the real probe.
+func psWithEndpoints(t *testing.T, eps ...*a2aserve.Endpoint) pslist.Result {
+	t.Helper()
+	var rec []presence.Endpoint
+	for _, e := range eps {
+		rec = append(rec, presence.Endpoint{Name: e.Opts.Name, Delegate: e.Opts.Delegate, Card: e.CardURL})
+	}
+	s, err := presence.Start(presence.Record{SessionID: "parent1", Harness: "seat", Vendor: "claude", Mode: presence.ModeInteractive, Cwd: "/w", Endpoints: rec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.End)
+	res, err := pslist.List(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestPsShowsADelegateThatHasOnlyAnEndpoint(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	ep, err := a2aserve.Open(a2aserve.Options{Name: "reviewer", Label: "reviewer", Delegate: "local/reviewer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ep.Close() }()
+	res := psWithEndpoints(t, ep)
+	var got *pslist.Session
+	for i := range res.Sessions {
+		if res.Sessions[i].Source == "endpoint" {
+			got = &res.Sessions[i]
+		}
+	}
+	if got == nil {
+		t.Fatalf("no endpoint-only delegate in %+v", res.Sessions)
+	}
+	if got.Harness != "reviewer" || got.Mode != presence.ModeDelegate || got.Status != pslist.StatusIdle ||
+		got.OwnerSession != "parent1" || got.Endpoint != ep.CardURL || got.Address != "a2a:"+ep.CardURL {
+		t.Errorf("entry = %+v", got)
+	}
+	var out, errb bytes.Buffer
+	if err := cmdPsTo([]string{"--json"}, &out, &errb); err != nil || !strings.Contains(out.String(), `"source": "endpoint"`) {
+		t.Errorf("json lacks the endpoint delegate: %v %s", err, out.String())
+	}
+	// The output, with the new endpoints and source fields, validates against
+	// its own published schema.
+	schema, err := clischema.Get("ps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc any
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := schema.Validate(doc); err != nil {
+		t.Errorf("ps --json does not validate against ps.schema.json: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := cmdPsTo(nil, &out, &errb); err != nil || !strings.Contains(out.String(), "a2a:"+ep.CardURL) {
+		t.Errorf("text lacks the endpoint delegate: %v %s", err, out.String())
+	}
+}
+
+func TestPsMarksARecordWhoseEndpointStoppedAnswering(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	ep, err := a2aserve.Open(a2aserve.Options{Name: "reviewer", Label: "reviewer", Delegate: "local/reviewer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The delegate's own live record, owned by the parent.
+	d, err := presence.Start(presence.Record{SessionID: "del1", Harness: "reviewer", Vendor: "claude", Mode: presence.ModeDelegate, OwnerSession: "parent1", Cwd: "/w"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.End()
+	status := func(res pslist.Result) (string, string, int) {
+		n := 0
+		var st, card string
+		for _, s := range res.Sessions {
+			if s.Harness == "reviewer" {
+				n++
+				st, card = s.Status, s.Endpoint
+			}
+		}
+		return st, card, n
+	}
+	res := psWithEndpoints(t, ep)
+	if st, card, n := status(res); st != presence.StatusLive || card != ep.CardURL || n != 1 {
+		t.Fatalf("answering: status %q card %q n %d", st, card, n)
+	}
+	// The endpoint stops answering; the record is still there.
+	if err := ep.Close(); err != nil {
+		t.Fatal(err)
+	}
+	res, err = pslist.List(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, _, n := status(res); st != pslist.StatusUnreachable || n != 1 {
+		t.Errorf("stopped: status %q n %d, want unreachable and no extra entry", st, n)
+	}
+}
+
+func TestPsBoundsAnEndpointThatNeverAnswers(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	hang := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hang }))
+	defer srv.Close()
+	defer close(hang)
+	s, err := presence.Start(presence.Record{SessionID: "parent1", Harness: "seat", Vendor: "claude", Mode: presence.ModeInteractive, Cwd: "/w",
+		Endpoints: []presence.Endpoint{{Name: "reviewer", Card: srv.URL}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.End()
+	start := time.Now()
+	res, err := pslist.List(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > a2aserve.ProbeTimeout+time.Second {
+		t.Errorf("ps waited %v on a dead endpoint", d)
+	}
+	if len(res.Sessions) != 1 {
+		t.Errorf("a silent endpoint must add nothing: %+v", res.Sessions)
 	}
 }

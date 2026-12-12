@@ -66,12 +66,24 @@ type Record struct {
 	AcceptsTasks bool `json:"accepts_tasks"`
 	// NoTasksReason says why an interactive session takes no task, when it
 	// does not (a task for its harness then goes headless, and says why).
-	NoTasksReason string    `json:"no_tasks_reason,omitempty"`
-	OwnerSession  string    `json:"owner_session,omitempty"`
-	Address       string    `json:"address"`
-	State         string    `json:"state"`
-	LastBeat      time.Time `json:"last_beat"`
-	Ended         bool      `json:"ended"`
+	NoTasksReason string `json:"no_tasks_reason,omitempty"`
+	OwnerSession  string `json:"owner_session,omitempty"`
+	// Endpoints are the A2A delegate endpoints this session opened, so `ynh ps`
+	// can ask each whether it still answers (docs/presence.md). The card URL
+	// is the endpoint's base, which serves its agent card without a token; the
+	// bearer token is never recorded.
+	Endpoints []Endpoint `json:"endpoints,omitempty"`
+	Address   string     `json:"address"`
+	State     string     `json:"state"`
+	LastBeat  time.Time  `json:"last_beat"`
+	Ended     bool       `json:"ended"`
+}
+
+// Endpoint is one A2A delegate endpoint a session opened.
+type Endpoint struct {
+	Name     string `json:"name"`               // the delegate's name, as its agent card names it
+	Delegate string `json:"delegate,omitempty"` // the delegate's id, as the delegation record names it
+	Card     string `json:"card"`               // the endpoint's base URL
 }
 
 // Entry is a Record with its derived status, the shape `ynh ps` lists.

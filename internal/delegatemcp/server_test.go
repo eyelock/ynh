@@ -892,3 +892,61 @@ func TestResultSchemaSourcesMatchPermissionSources(t *testing.T) {
 		}
 	}
 }
+
+// ynh_ps gives the listing `ynh ps` does: a delegate only an A2A endpoint
+// knows shows as idle, and a delegate record whose endpoint stopped answering
+// reads unreachable (ynh #915).
+func TestYnhPsMergesA2AEndpoints(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	s := newSession(t, setup(t), "", nil)
+	up, err := a2aserve.Open(a2aserve.Options{Name: "reviewer", Label: "reviewer", Delegate: "local/reviewer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = up.Close() }()
+	down, err := a2aserve.Open(a2aserve.Options{Name: "builder", Label: "builder", Delegate: "local/builder"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	downCard := down.CardURL
+	if err := down.Close(); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := presence.Start(presence.Record{SessionID: "parent1", Harness: "seat", Vendor: "claude", Mode: presence.ModeInteractive, Cwd: "/w",
+		Endpoints: []presence.Endpoint{
+			{Name: "reviewer", Delegate: "local/reviewer", Card: up.CardURL},
+			{Name: "builder", Delegate: "local/builder", Card: downCard},
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.End()
+	d, err := presence.Start(presence.Record{SessionID: "del1", Harness: "builder", Vendor: "claude", Mode: presence.ModeDelegate, OwnerSession: "parent1", Cwd: "/w"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.End()
+
+	var got struct {
+		Sessions []struct {
+			SessionID, Harness, Status, Source, Endpoint string
+		} `json:"sessions"`
+	}
+	r := s.call("ynh_ps", nil)
+	if err := json.Unmarshal([]byte(r.Content[0].Text), &got); err != nil {
+		t.Fatalf("%v: %s", err, r.Raw)
+	}
+	status := map[string]string{}
+	for _, e := range got.Sessions {
+		status[e.Harness] = e.Status
+		if e.Harness == "reviewer" && (e.Source != "endpoint" || e.Endpoint != up.CardURL) {
+			t.Errorf("reviewer = %+v", e)
+		}
+	}
+	if status["reviewer"] != "idle" {
+		t.Errorf("endpoint-only delegate status = %q, want idle; sessions %+v", status["reviewer"], got.Sessions)
+	}
+	if status["builder"] != "unreachable" {
+		t.Errorf("record with a dead endpoint status = %q, want unreachable", status["builder"])
+	}
+}

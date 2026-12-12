@@ -988,7 +988,7 @@ func cmdRun(args []string) (runErr error) {
 			launchRec.markStarted()
 		})
 		defer removeHook()
-		endPresence := startPresence(sessionID, adapter.Name(), runDirName, prompt != "" && !ra.Interactive, isDelegateSession, inboxWired, inboxWhy)
+		endPresence := startPresence(sessionID, adapter.Name(), runDirName, prompt != "" && !ra.Interactive, isDelegateSession, inboxWired, inboxWhy, presenceEndpoints(endpoints))
 		defer endPresence()
 		if streamMode != "" {
 			removeStream := vendor.OnChildStdout(claudeStreamFilter(streamMode, streamLevel, os.Stdout))

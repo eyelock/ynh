@@ -14,8 +14,10 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"net"
 	"net/http"
@@ -609,4 +611,35 @@ func Env(eps []*Endpoint) ([]string, error) {
 		env = append(env, "A2ACLI_AGENT_CARD="+sorted[0].CardURL, "A2ACLI_AUTH=Bearer "+sorted[0].Token)
 	}
 	return env, nil
+}
+
+// ProbeTimeout bounds one Probe, so an endpoint that does not answer can never
+// hold up `ynh ps` for longer than this.
+const ProbeTimeout = 500 * time.Millisecond
+
+// Probe reports whether the endpoint at card (its base URL) answers: its agent
+// card is served and names the delegate. The card needs no token. It gives up
+// after ProbeTimeout.
+func Probe(card, name string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), ProbeTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(card, "/")+a2asrv.WellKnownAgentCardPath, nil)
+	if err != nil {
+		return false
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	var c struct {
+		Name string `json:"name"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&c) != nil {
+		return false
+	}
+	return c.Name == name
 }

@@ -34,7 +34,7 @@ import (
 	"github.com/eyelock/ynh/internal/a2aserve"
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/permission"
-	"github.com/eyelock/ynh/internal/presence"
+	"github.com/eyelock/ynh/internal/pslist"
 )
 
 const (
@@ -468,7 +468,7 @@ func (s *Server) tools() []any {
 	}
 	list := tool("delegate_list", "List this session's delegations with their state.", map[string]any{}, nil)
 	list["outputSchema"] = listSchema
-	ps := tool("ynh_ps", "List the sessions ynh has launched that are live or orphaned, with harness, vendor, launch mode, pids, start time and address (the same listing as `ynh ps --json`). all=true adds ended and dead sessions.",
+	ps := tool("ynh_ps", "List the sessions ynh has launched that are live, orphaned or unreachable, and the delegates only an A2A endpoint knows (source endpoint: idle, or live while a task of it runs; see docs/presence.md), with harness, vendor, launch mode, pids, start time and address (the same listing as `ynh ps --json`). all=true adds ended and dead sessions.",
 		map[string]any{"all": map[string]any{"type": "boolean", "description": "include ended and dead sessions"}}, nil)
 	ps["outputSchema"] = map[string]any{"type": "object", "properties": map[string]any{"sessions": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}}, "required": []string{"sessions"}}
 	out = append(out, list, ps,
@@ -540,12 +540,12 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 		}
 		s.reply(req.ID, toolResult(out, false))
 	case "ynh_ps":
-		es, err := presence.List(a.All)
+		res, err := pslist.List(a.All)
 		if err != nil {
 			s.reply(req.ID, toolError(err.Error()))
 			return
 		}
-		s.reply(req.ID, toolResult(map[string]any{"sessions": es}, false))
+		s.reply(req.ID, toolResult(res, false))
 	case "delegate_status", "delegate_result":
 		path, err := s.find(a.TaskID)
 		if err != nil {
