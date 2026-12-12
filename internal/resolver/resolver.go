@@ -924,6 +924,17 @@ type RepoResult struct {
 
 // EnsureRepo clones or updates a Git repo in the cache directory.
 func EnsureRepo(gitURL string, ref string) (RepoResult, error) {
+	return EnsureRepoChecked(gitURL, ref, nil)
+}
+
+// EnsureRepoChecked is EnsureRepo with a check run on the repo while the
+// cache entry's lock is still held. If check returns an error and this call
+// made the clone (Cloned), the clone is removed before the lock is released,
+// so a refusal leaves the cache as it found it and no other ynh process using
+// the same entry can see it vanish. The lock file is never removed: peers may
+// already hold or wait on it. A nil check is plain EnsureRepo. The result is
+// returned with the check's error, wrapped in a *CheckError.
+func EnsureRepoChecked(gitURL string, ref string, check func(RepoResult) error) (RepoResult, error) {
 	cacheDir := config.CacheDir()
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		return RepoResult{}, err
@@ -940,8 +951,18 @@ func EnsureRepo(gitURL string, ref string) (RepoResult, error) {
 	lockErr := withRepoLock(repoDir+".lock", func() error {
 		r, err := ensureRepoLocked(repoDir, fullURL, ref)
 		result = r
-		return err
+		if err != nil || check == nil {
+			return err
+		}
+		if cerr := check(r); cerr != nil {
+			if r.Cloned {
+				_ = os.RemoveAll(repoDir)
+			}
+			return &CheckError{Err: cerr}
+		}
+		return nil
 	})
+
 	return result, lockErr
 }
 
@@ -1477,3 +1498,10 @@ func repoDirName(url string, ref string) string {
 	// Fallback: single segment
 	return fmt.Sprintf("%s--%s", parts[len(parts)-1], hash)
 }
+
+// CheckError wraps an error from an EnsureRepoChecked check so the caller can
+// tell it from a clone or lock failure.
+type CheckError struct{ Err error }
+
+func (e *CheckError) Error() string { return e.Err.Error() }
+func (e *CheckError) Unwrap() error { return e.Err }

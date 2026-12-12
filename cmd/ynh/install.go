@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -137,7 +138,20 @@ func cmdInstall(args []string) error {
 		// entry that pinned a ref, honor it so the on-disk checkout matches
 		// what the marketplace declared. If a sha is also declared, verify
 		// it against the fetched HEAD.
-		result, err := resolver.EnsureRepo(cloneURL, resolved.ref)
+		// A bare repository (no harness name, no --path) whose root is not a
+		// harness is never synthesized from; list what it holds instead. The
+		// check runs while the cache lock is held, and a clone this install
+		// made is removed there, so a refusal never deletes what a concurrent
+		// install of the same URL is using.
+		var check func(resolver.RepoResult) error
+		if resolved.sourceType == "git" && pathFlag == "" && resolved.nameHint == "" {
+			check = func(r resolver.RepoResult) error { return refuseBareRepoRoot(source, r.Path) }
+		}
+		result, err := resolver.EnsureRepoChecked(cloneURL, resolved.ref, check)
+		var ce *resolver.CheckError
+		if errors.As(err, &ce) {
+			return ce.Err
+		}
 		if err != nil {
 			return fmt.Errorf("resolving %s: %w", cloneURL, err)
 		}

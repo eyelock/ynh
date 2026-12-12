@@ -68,6 +68,10 @@ In this order; the first rule that matches decides:
 6. Containing `/`: Git shorthand, when the first segment is a host (has a `.` or `:`), such as
    `github.com/eyelock/assistants`. A host-less `org/repo` that is not on disk is reported as a missing
    local path: pass `./org/repo`, `github.com/org/repo`, or `git@alias:org/repo.git` for an SSH alias.
+   A Git URL or shorthand that names only a repository (no harness name, no `--path`) installs from its root only when the root is a harness (a manifest or plugin package); otherwise the
+   install is refused, nothing is cached, and the harnesses the repository holds are listed with a
+   `ynh install <url> --path <dir>` command for each. A root `AGENTS.md` is never turned into a harness
+   this way (a local folder holding only `AGENTS.md` still is).
 7. A plain word: first a harness of that name (letter case ignored) in the configured sources (the
    folders added with `ynh sources add <path>`), the first source in your config winning; then a search
    of the configured registries, refused when more than one matches.
