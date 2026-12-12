@@ -135,8 +135,8 @@ brews:
     description: "Harness template manager for AI coding assistants"
     license: "MIT"
     test: |
-      system "#{bin}/ynh", "version"
-      system "#{bin}/ynd", "version"
+      system bin/"ynh", "version"
+      system bin/"ynd", "version"
     install: |
       bin.install "ynh"
       bin.install "ynd"
