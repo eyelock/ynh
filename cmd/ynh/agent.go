@@ -249,7 +249,14 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 		}
 	}
 
-	sel, selErr := harness.ResolveSelection(profileValues, opts.Focus)
+	// YNH_PROFILE is a fallback only for a run that names its harness and is
+	// not a resume: with no harness there is nothing to apply a profile to,
+	// and a resumed run keeps the profile its checkpoint recorded.
+	resolve := harness.ResolveFlagSelection
+	if opts.HarnessName != "" && opts.Resume == "" {
+		resolve = harness.ResolveSelection
+	}
+	sel, selErr := resolve(profileValues, opts.Focus)
 	if selErr != nil {
 		return cliError(stderr, structured, errCodeInvalidInput, selErr.Error())
 	}

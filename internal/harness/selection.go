@@ -101,6 +101,17 @@ func ResolveSelection(profileFlags []string, focus string) (Selection, error) {
 			profiles = []string{env}
 		}
 	}
+	return resolveSelection(profiles, focus)
+}
+
+// ResolveFlagSelection is ResolveSelection without the YNH_PROFILE fallback:
+// only the flags given count. `ynh agent run` uses it where the environment
+// must not speak, a run with no harness or a resumed one.
+func ResolveFlagSelection(profileFlags []string, focus string) (Selection, error) {
+	return resolveSelection(profileFlags, focus)
+}
+
+func resolveSelection(profiles []string, focus string) (Selection, error) {
 	if focus != "" && len(profiles) > 0 {
 		return Selection{}, fmt.Errorf("cannot use --focus and --profile together (focus includes a profile)")
 	}
