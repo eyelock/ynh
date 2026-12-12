@@ -178,9 +178,10 @@ ynh info david 2>&1
 ynh uninstall github.com/eyelock/assistants/david
 ```
 
-A short launcher (`~/.ynh/bin/david`) is created when the short name is
-unambiguous; if you install a second `david` from another source, the short
-launcher is removed and you invoke the harness with `ynh run <canonical-id>`.
+Each install writes a launcher named for the harness, `~/.ynh/bin/david`, which
+runs `ynh run "<canonical-id>"`. If you install a second `david` from another
+source, the launcher points at the newer one; to be sure which runs, use
+`ynh run <canonical-id>`.
 
 ## Migrate a legacy harness with `ynd migrate`
 
@@ -413,9 +414,8 @@ rm -rf /tmp/ynh-ns-tutorial
   `local/<name>` and will collide.
 - `name@<registry>` is an `ynh install`-only disambiguator; once installed,
   use the canonical id.
-- Short launchers (`~/.ynh/bin/<name>`) are created opportunistically when
-  the short name is unambiguous; otherwise invoke the harness via
-  `ynh run <canonical-id>`.
+- Each install writes a launcher, `~/.ynh/bin/<name>`, pointing at the
+  latest install of that name; `ynh run <canonical-id>` always names one.
 - `ynd migrate` is the only command that converts a 0.1 harness-source
   directory to the 0.2 format (`.harness.json` → `.agents/harness/plugin.json`,
   `registry.json` → `.agents/harness/marketplace.json`). Every other command
