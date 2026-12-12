@@ -1,8 +1,6 @@
 package vendor
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -274,8 +272,7 @@ func containsRef(ss []string) bool {
 // writes nothing into it (ynh #1150). A path per runDir keeps two snapshots of
 // one harness, holding different values, from sharing a file.
 func CodexMCPEnvFile(runDir string) string {
-	sum := sha256.Sum256([]byte(mustAbs(runDir)))
-	return filepath.Join(config.CacheDir(), "mcp-env", hex.EncodeToString(sum[:8]), mcpexec.EnvFileName)
+	return filepath.Join(config.MCPEnvDir(runDir), mcpexec.EnvFileName)
 }
 
 // writeMCPEnvFile writes the secrets to CodexMCPEnvFile(dir), mode 0600, in

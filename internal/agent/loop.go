@@ -535,7 +535,11 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		if nsFocus != nil {
 			opts.Task = nsFocus.Prompt
 		}
-		defer func() { _ = os.RemoveAll(configPath) }()
+		defer func() {
+			_ = os.RemoveAll(configPath)
+			// Codex keeps its MCP secrets outside the config dir.
+			_ = config.RemoveMCPEnv(configPath)
+		}()
 	} else if opts.Focus != "" || opts.Profile != "" || len(opts.IncludedProfiles) > 0 {
 		return result, fmt.Errorf("--focus and --profile require --harness")
 	}

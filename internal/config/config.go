@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -179,6 +181,25 @@ func PointersDir() string {
 
 func CacheDir() string {
 	return filepath.Join(HomeDir(), "cache")
+}
+
+// MCPEnvDir is the folder holding the secrets file of the run directory
+// runDir: <cache>/mcp-env/<hash of runDir's path>. The file lives outside
+// runDir because runDir may be a sealed snapshot, so whatever removes a
+// runDir must also call RemoveMCPEnv.
+func MCPEnvDir(runDir string) string {
+	abs := runDir
+	if a, err := filepath.Abs(runDir); err == nil {
+		abs = a
+	}
+	sum := sha256.Sum256([]byte(abs))
+	return filepath.Join(CacheDir(), "mcp-env", hex.EncodeToString(sum[:8]))
+}
+
+// RemoveMCPEnv deletes runDir's secrets folder. A missing folder is not an
+// error.
+func RemoveMCPEnv(runDir string) error {
+	return os.RemoveAll(MCPEnvDir(runDir))
 }
 
 func BinDir() string {
