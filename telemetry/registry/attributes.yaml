@@ -83,6 +83,22 @@ groups:
         stability: development
         brief: True for a run that resumes an earlier session.
         examples: [true]
+      - id: ynh.sensor.name
+        type: string
+        stability: development
+        brief: The sensor's name, as the harness declares it.
+        examples: ["unit-tests"]
+      - id: ynh.sensor.verdict
+        type:
+          members:
+            - {id: pass, value: pass, stability: development, brief: "The sensor passed."}
+            - {id: fail, value: fail, stability: development, brief: "The sensor failed."}
+            - {id: known, value: known, stability: development, brief: "The sensor failed, but every failure is in the baseline."}
+            - {id: reported, value: reported, stability: development, brief: "The sensor surfaced content and gave no verdict."}
+            - {id: deferred, value: deferred, stability: development, brief: "The sensor needs an agent runtime ynh does not own."}
+        stability: development
+        brief: The status the gate gave one sensor on a turn.
+        examples: ["pass"]
       - id: ynh.harness.name
         type: string
         stability: development

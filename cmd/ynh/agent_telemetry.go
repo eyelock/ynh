@@ -145,6 +145,23 @@ func (r runTelemetry) StartCall(_ string, turn int) ([]string, func(string, bool
 	return r.run.StartCall(telemetry.SpanCheck, telemetry.AttrRunTurn.Int(turn))
 }
 
+func (r runTelemetry) TurnEnded(turn int, u *agent.Usage) {
+	var attrs []attribute.KeyValue
+	if u != nil {
+		// As on the run: gen_ai.usage.input_tokens includes cached tokens.
+		attrs = append(attrs,
+			telemetry.AttrGenAIUsageInputTokens.Int64(u.InputTokens+u.CacheTokens+u.CacheCreationTokens),
+			telemetry.AttrGenAIUsageOutputTokens.Int64(u.OutputTokens))
+	}
+	r.run.TurnEnded(turn, attrs...)
+}
+
+func (r runTelemetry) SensorChecked(turn int, sensor, verdict string) {
+	r.run.SensorChecked(turn, sensor, verdict)
+}
+
+func (r runTelemetry) BudgetSpent(turn int, boundBy string) { r.run.BudgetSpent(turn, boundBy) }
+
 // The relay's bounds. Tests shorten them.
 var (
 	relayReadyTimeout = telemetry.RelayReadyTimeout

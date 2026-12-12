@@ -207,6 +207,51 @@
       ]
     },
     {
+      "id": "ynh.sensor.name",
+      "type": "string",
+      "brief": "The sensor's name, as the harness declares it.",
+      "stability": "development",
+      "examples": [
+        "unit-tests"
+      ]
+    },
+    {
+      "id": "ynh.sensor.verdict",
+      "type": "enum",
+      "members": [
+        {
+          "id": "pass",
+          "value": "pass",
+          "brief": "The sensor passed."
+        },
+        {
+          "id": "fail",
+          "value": "fail",
+          "brief": "The sensor failed."
+        },
+        {
+          "id": "known",
+          "value": "known",
+          "brief": "The sensor failed, but every failure is in the baseline."
+        },
+        {
+          "id": "reported",
+          "value": "reported",
+          "brief": "The sensor surfaced content and gave no verdict."
+        },
+        {
+          "id": "deferred",
+          "value": "deferred",
+          "brief": "The sensor needs an agent runtime ynh does not own."
+        }
+      ],
+      "brief": "The status the gate gave one sensor on a turn.",
+      "stability": "development",
+      "examples": [
+        "pass"
+      ]
+    },
+    {
       "id": "ynh.harness.name",
       "type": "string",
       "brief": "The harness's canonical id.",
@@ -232,6 +277,91 @@
       "stability": "development",
       "examples": [
         "3f2c9a1"
+      ]
+    },
+    {
+      "id": "ynh.session.id",
+      "type": "string",
+      "brief": "A new random id for each ynh run launch. It joins the launch's record to the vendor's own, through OTEL_RESOURCE_ATTRIBUTES.",
+      "stability": "development",
+      "examples": [
+        "5f1c0e9a7b3d4a68b2c9e04d1a7f3b52"
+      ]
+    },
+    {
+      "id": "ynh.session.outcome",
+      "type": "enum",
+      "members": [
+        {
+          "id": "exited",
+          "value": "exited",
+          "brief": "The vendor CLI exited 0."
+        },
+        {
+          "id": "failed",
+          "value": "failed",
+          "brief": "The vendor CLI exited non-zero."
+        },
+        {
+          "id": "signalled",
+          "value": "signalled",
+          "brief": "A signal ended the vendor CLI."
+        },
+        {
+          "id": "refused",
+          "value": "refused",
+          "brief": "ynh did not start the vendor CLI."
+        }
+      ],
+      "brief": "How the launch ended. It also sets the span's status, ok for exited and an error otherwise.",
+      "stability": "development",
+      "examples": [
+        "exited"
+      ]
+    },
+    {
+      "id": "ynh.session.signal",
+      "type": "string",
+      "brief": "The signal that ended the vendor CLI, when one did.",
+      "stability": "development",
+      "examples": [
+        "SIGTERM"
+      ]
+    },
+    {
+      "id": "ynh.session.vendor",
+      "type": "enum",
+      "members": [
+        {
+          "id": "claude",
+          "value": "claude",
+          "brief": "Claude Code."
+        },
+        {
+          "id": "codex",
+          "value": "codex",
+          "brief": "Codex."
+        },
+        {
+          "id": "cursor",
+          "value": "cursor",
+          "brief": "Cursor."
+        },
+        {
+          "id": "copilot",
+          "value": "copilot",
+          "brief": "GitHub Copilot."
+        },
+        {
+          "id": "opencode",
+          "value": "opencode",
+          "brief": "OpenCode."
+        }
+      ],
+      "brief": "The vendor CLI the launch ran.",
+      "stability": "development",
+      "examples": [
+        "claude"
       ]
     },
     {
@@ -355,6 +485,57 @@
         },
         {
           "name": "gen_ai.usage.cache_creation.input_tokens",
+          "requirement_level": "recommended"
+        }
+      ]
+    },
+    {
+      "name": "ynh.session",
+      "kind": "internal",
+      "brief": "One `ynh run` launch of a vendor CLI, from start to end, whichever vendor ran.",
+      "attributes": [
+        {
+          "name": "ynh.session.id",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.session.outcome",
+          "requirement_level": "required"
+        },
+        {
+          "name": "process.exit.code",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.session.signal",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.session.vendor",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.run.focus",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.run.profile",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.run.resumed",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.harness.name",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.harness.version",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.harness.commit",
           "requirement_level": "recommended"
         }
       ]
@@ -499,7 +680,177 @@
           "requirement_level": "recommended"
         }
       ]
+    },
+    {
+      "name": "ynh.session.started",
+      "brief": "A `ynh run` launch began, before the vendor CLI started. A start with no finish is how a crash shows.",
+      "attributes": [
+        {
+          "name": "ynh.session.id",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.session.vendor",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.run.focus",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.run.profile",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.run.resumed",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.harness.name",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.harness.version",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.harness.commit",
+          "requirement_level": "recommended"
+        }
+      ]
+    },
+    {
+      "name": "ynh.session.finished",
+      "brief": "A `ynh run` launch ended. It carries the started event's attributes and how the launch ended.",
+      "attributes": [
+        {
+          "name": "ynh.session.id",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.session.outcome",
+          "requirement_level": "required"
+        },
+        {
+          "name": "process.exit.code",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.session.signal",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.session.vendor",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.run.focus",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.run.profile",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.run.resumed",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.harness.name",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.harness.version",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "ynh.harness.commit",
+          "requirement_level": "recommended"
+        }
+      ]
+    },
+    {
+      "name": "ynh.run.turn.ended",
+      "brief": "One worker turn ended, before the gate ran. The tokens are the turn's own, when the backend reported them.",
+      "attributes": [
+        {
+          "name": "ynh.run.turn",
+          "requirement_level": "required"
+        },
+        {
+          "name": "gen_ai.usage.input_tokens",
+          "requirement_level": "recommended"
+        },
+        {
+          "name": "gen_ai.usage.output_tokens",
+          "requirement_level": "recommended"
+        }
+      ]
+    },
+    {
+      "name": "ynh.sensor.checked",
+      "brief": "The gate's verdict on one sensor after a turn. A sensor the gate skipped has none.",
+      "attributes": [
+        {
+          "name": "ynh.run.turn",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.sensor.name",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.sensor.verdict",
+          "requirement_level": "required"
+        }
+      ]
+    },
+    {
+      "name": "ynh.budget.spent",
+      "brief": "A budget (the turn cap, the token budget or the wall clock) was spent, and the run ends.",
+      "attributes": [
+        {
+          "name": "ynh.run.turn",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.run.bound_by",
+          "requirement_level": "required"
+        }
+      ]
     }
   ],
-  "metrics": []
+  "metrics": [
+    {
+      "name": "ynh.run.turn.count",
+      "instrument": "counter",
+      "unit": "{turn}",
+      "brief": "Worker turns taken, counted as each ends.",
+      "attributes": []
+    },
+    {
+      "name": "ynh.sensor.verdict.count",
+      "instrument": "counter",
+      "unit": "{verdict}",
+      "brief": "Sensor verdicts the gate gave, one for each sensor that ran on each turn.",
+      "attributes": [
+        {
+          "name": "ynh.sensor.verdict",
+          "requirement_level": "required"
+        }
+      ]
+    },
+    {
+      "name": "ynh.budget.spent.count",
+      "instrument": "counter",
+      "unit": "{budget}",
+      "brief": "Budgets spent, which end the run.",
+      "attributes": [
+        {
+          "name": "ynh.run.bound_by",
+          "requirement_level": "required"
+        }
+      ]
+    }
+  ]
 }
