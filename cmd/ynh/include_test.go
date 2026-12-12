@@ -574,3 +574,48 @@ func TestCmdIncludeAdd_LocalPathErrors(t *testing.T) {
 		t.Errorf("a refused add wrote %+v", incs)
 	}
 }
+
+// ---- URL scheme (ynh #1179) ----------------------------------------
+
+func TestCmdIncludeAdd_RefusesUnacceptedSchemes(t *testing.T) {
+	dir := t.TempDir()
+	writeIncludeTestHarness(t, dir, "h")
+
+	for _, src := range []string{
+		"http://example.com/org/repo.git",
+		"HTTP://example.com/org/repo.git",
+		"git://example.com/org/repo.git",
+		"ftp://example.com/org/repo.git",
+	} {
+		var buf bytes.Buffer
+		err := cmdIncludeTo([]string{"add", dir, src}, &buf)
+		if err == nil || !strings.Contains(err.Error(), "not accepted") ||
+			!strings.Contains(err.Error(), "https://") || !strings.Contains(err.Error(), "git@host:owner/repo.git") || !strings.Contains(err.Error(), "ssh://") {
+			t.Errorf("%q: expected refusal naming the accepted forms, got: %v", src, err)
+		}
+	}
+	if incs := loadTestIncludes(t, dir); len(incs) != 0 {
+		t.Errorf("expected no includes written, got %+v", incs)
+	}
+}
+
+func TestCmdIncludeAdd_AcceptsHTTPSAndSSHForms(t *testing.T) {
+	for _, src := range []string{
+		"https://example.com/org/repo.git",
+		"HTTPS://example.com/org/repo.git",
+		"git@example.com:org/repo.git",
+		"ssh://git@example.com/org/repo.git",
+		"example.com/org/repo",
+	} {
+		dir := t.TempDir()
+		writeIncludeTestHarness(t, dir, "h")
+		var buf bytes.Buffer
+		if err := cmdIncludeTo([]string{"add", dir, src}, &buf); err != nil {
+			t.Errorf("%q: expected accepted, got: %v", src, err)
+			continue
+		}
+		if incs := loadTestIncludes(t, dir); len(incs) != 1 {
+			t.Errorf("%q: expected 1 include, got %+v", src, incs)
+		}
+	}
+}
