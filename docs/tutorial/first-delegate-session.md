@@ -427,7 +427,9 @@ Two delegations, both to the reviewer:
 
 ## Add a delegate from GitHub
 
-A delegate can come from a Git URL, and ynh asks you to trust it just as it did the reviewer. ynh's
+A delegate can come from a Git URL. Like the reviewer, it is a harness with its own trust record; this
+time you install it on its own first, so you read and accept it on its own, and then accept the team
+lead again. ynh's
 own repository keeps a small harness for this tutorial, the `librarian`, in
 [docs/tutorial/harnesses/librarian](https://github.com/eyelock/ynh/tree/develop/docs/tutorial/harnesses/librarian).
 It answers one question and runs one hook. Install it:
@@ -569,10 +571,11 @@ the librarian, running as its own session, was told to say it.
 
 ## What we did
 
-We made a delegate and a parent, installed both, trusted the delegate's hook, and had the parent hand
-it a review. The reviewer ran as its own session, asked its parent a question and signed its answer.
-We cancelled a delegation, listed both, and added a second delegate from GitHub, trusting its hook
-as we did the reviewer's.
+We made a delegate and a parent and installed both. We accepted the parent, and accepting it accepted
+its delegate too, after we had read the delegate's hook. The parent handed the reviewer a review; the
+reviewer ran as its own session, asked its parent a question and signed its answer. We cancelled a
+delegation and listed both. Then we added a second delegate from GitHub, accepted it, and accepted
+the parent again, because a parent that names a new delegate reads as changed until you do.
 
 ## Other vendors
 
