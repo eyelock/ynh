@@ -12,7 +12,10 @@
 #   0  the agent ended with `EVALS: PASS (...)`
 #   1  it ended with `EVALS: FAIL (...)`
 #   2  no verdict line: the agent did not finish, or claude failed to start.
-#      That is a failed gate, never a pass.
+#      That is a failed gate, never a pass. A verdict that does not say how
+#      many tutorials were executed and how many only structure-checked
+#      (`EVALS: PASS (N tutorials: E executed, S structure-checked, 0 failures)`,
+#      E + S = N) counts as no verdict: a PASS has to say what it ran.
 #
 # The agent's full report goes to $EVALS_REPORT (default evals-report.txt in
 # the repository root, git-ignored) and the verdict line to $GITHUB_STEP_SUMMARY
@@ -40,6 +43,11 @@ verdict=$(grep -E '^EVALS: (PASS|FAIL) ' "$report" | tail -n 1)
 if [ -z "$verdict" ]; then
   echo "evals: no verdict line in $report (claude exited $claude_status)" >&2
   verdict="EVALS: NO VERDICT (claude exited $claude_status)"
+  status=2
+elif ! echo "$verdict" | grep -Eq '^EVALS: (PASS|FAIL) \(([0-9]+) tutorials: ([0-9]+) executed, ([0-9]+) structure-checked, [0-9]+ failures?\)$' \
+  || ! echo "$verdict" | awk '{ n = $3; sub(/^\(/, "", n); exit !(n == $5 + $7) }'; then
+  echo "evals: verdict does not say executed and structure-checked counts that add up: $verdict" >&2
+  verdict="EVALS: NO VERDICT (unqualified: $verdict)"
   status=2
 elif [ "${verdict#EVALS: PASS }" != "$verdict" ]; then
   status=0
