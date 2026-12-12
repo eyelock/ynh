@@ -56,9 +56,14 @@ else
 	@# Run with YNH_HOME exported to a scratch directory, then fail if a test wrote into it: a test
 	@# that sets only HOME must not reach a developer's real ynh home (ynh #865). A directory that
 	@# is not empty is left in place to inspect.
-	@scratch=$$(mktemp -d) && \
-	  YNH_HOME=$$scratch $(GO) test ./... -cover -race; status=$$?; \
+	@# YNH_PERMISSION_STOP is exported the same way, to a file in a scratch directory of its own,
+	@# and the run fails if the file exists afterwards: CI never runs inside a ynh session, so a
+	@# test that writes the session's stop file passes there and fails a delegate running make
+	@# test (ynw-nfctw).
+	@scratch=$$(mktemp -d) && stopdir=$$(mktemp -d) && \
+	  YNH_HOME=$$scratch YNH_PERMISSION_STOP=$$stopdir/stop $(GO) test ./... -cover -race; status=$$?; \
 	  if [ -n "$$(ls -A $$scratch)" ]; then echo "tests wrote into an exported YNH_HOME, left at $$scratch:"; ls -A $$scratch; status=1; else find $$scratch -maxdepth 0 -empty -delete; fi; \
+	  if [ -n "$$(ls -A $$stopdir)" ]; then echo "tests wrote the file an exported YNH_PERMISSION_STOP names, left at $$stopdir/stop:"; cat $$stopdir/stop; status=1; else find $$stopdir -maxdepth 0 -empty -delete; fi; \
 	  exit $$status
 endif
 
