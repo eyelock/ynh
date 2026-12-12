@@ -1,6 +1,8 @@
 package vendor
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -8,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/mcpexec"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -85,8 +88,9 @@ type CodexMCPLaunch struct {
 //
 //   - A stdio server with an env is started through `ynh mcp-exec`, with its
 //     env values left as ${YNH_MCP_n} references that the launcher expands
-//     from a 0600 file in runDir (mcpexec.EnvFileName), as for a Claude
-//     delegate's servers.
+//     from a 0600 file kept outside runDir (CodexMCPEnvFile), as for a Claude
+//     delegate's servers. runDir is a sealed snapshot, so nothing is written
+//     into it at launch (ynh #1150).
 //   - A remote server's headers are passed with env_http_headers, which names
 //     the environment variable of the Codex process that holds each value; the
 //     values are returned in Env, under names (YNH_MCP_HEADER_SECRET_n) that
@@ -167,7 +171,7 @@ func CodexMCP(runDir string) CodexMCPLaunch {
 					})
 					continue
 				}
-				command, args = mcpexec.Launcher, append([]string{"mcp-exec", "--env-file", filepath.Join(absDir, mcpexec.EnvFileName), "--", s.Command}, s.Args...)
+				command, args = mcpexec.Launcher, append([]string{"mcp-exec", "--env-file", CodexMCPEnvFile(absDir), "--", s.Command}, s.Args...)
 				envTable = make(map[string]string, len(s.Env))
 				for _, k := range sortedStringKeys(s.Env) {
 					v := s.Env[k]
@@ -232,7 +236,7 @@ func CodexMCP(runDir string) CodexMCPLaunch {
 			// the stdio servers rather than put their values on the command line.
 			return CodexMCPLaunch{Warnings: append(out.Warnings, warn.Warning{
 				Message: fmt.Sprintf("Codex MCP servers not loaded: writing %s: %v", mcpexec.EnvFileName, err),
-				Fix:     fmt.Sprintf("make %s writable", absDir),
+				Fix:     fmt.Sprintf("make %s writable", filepath.Dir(CodexMCPEnvFile(absDir))),
 			})}
 		}
 	}
@@ -264,14 +268,25 @@ func containsRef(ss []string) bool {
 	return false
 }
 
-// writeMCPEnvFile writes the secrets to <dir>/.env.ynh, mode 0600.
+// CodexMCPEnvFile is where CodexMCP keeps the secrets of runDir's servers:
+// <cache>/mcp-env/<hash of runDir's path>/.env.ynh, outside runDir. runDir is
+// a sealed snapshot whose tree must keep hashing to its own name, so a launch
+// writes nothing into it (ynh #1150). A path per runDir keeps two snapshots of
+// one harness, holding different values, from sharing a file.
+func CodexMCPEnvFile(runDir string) string {
+	sum := sha256.Sum256([]byte(mustAbs(runDir)))
+	return filepath.Join(config.CacheDir(), "mcp-env", hex.EncodeToString(sum[:8]), mcpexec.EnvFileName)
+}
+
+// writeMCPEnvFile writes the secrets to CodexMCPEnvFile(dir), mode 0600, in
+// a directory of mode 0700.
 func writeMCPEnvFile(dir string, secrets map[string]string) error {
 	data, err := mcpexec.Encode(secrets)
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, mcpexec.EnvFileName)
-	return WriteSecretFile(path, data)
+	path := CodexMCPEnvFile(dir)
+	return WriteSecretFiles(filepath.Dir(path), map[string][]byte{filepath.Base(path): data})
 }
 
 func tomlStringArray(ss []string) string {
