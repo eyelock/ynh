@@ -131,6 +131,10 @@ brews:
       name: homebrew-tap
       token: "{{ .Env.GITHUB_TOKEN }}"
     directory: Formula
+    # GoReleaser renders the formula to dist/homebrew/Formula/ynh.rb but does not push it: it always
+    # writes a version line that brew audit rejects, so the release workflow strips that line and
+    # commits the formula to the tap itself (eyelock/actions/formula-version-strip).
+    skip_upload: true
     homepage: "https://github.com/eyelock/ynh"
     description: "Harness template manager for AI coding assistants"
     license: "MIT"
