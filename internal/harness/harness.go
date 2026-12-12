@@ -232,6 +232,8 @@ type Harness struct {
 	IdleNudge bool
 	// Workspace is the manifest's requested workspace folders, as written.
 	Workspace []string
+	// ToolsDeny is tools.deny: tools the vendor session must not have.
+	ToolsDeny []string
 	// Labels is the manifest's run labels, as written; validated when a run
 	// starts (internal/labels).
 	Labels   map[string]string
@@ -844,6 +846,9 @@ func loadDirWithProvenance(contentDir string, ins *plugin.InstalledJSON) (*Harne
 	if len(hj.Workspace) > 0 {
 		p.Workspace = hj.Workspace
 	}
+	if hj.Tools != nil {
+		p.ToolsDeny = hj.Tools.Deny
+	}
 	if len(hj.Labels) > 0 {
 		p.Labels = hj.Labels
 	}
@@ -1136,6 +1141,9 @@ func LoadFile(path string) (*Harness, error) {
 	p.IdleNudge = hj.IdleNudge
 	if len(hj.Workspace) > 0 {
 		p.Workspace = hj.Workspace
+	}
+	if hj.Tools != nil {
+		p.ToolsDeny = hj.Tools.Deny
 	}
 	if len(hj.Labels) > 0 {
 		p.Labels = hj.Labels

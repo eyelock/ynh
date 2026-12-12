@@ -58,6 +58,7 @@ What a harness delivers when you launch it with `ynh run` (or its launcher), int
 | Vendor telemetry through the relay (`--telemetry-relay`) | Y [L13](#l13-ynh-run-does-not-wire-every-vendor-s-own-telemetry) | Y [L19](#l19-vendor-telemetry-through-the-relay) | Y | X [L19](#l19-vendor-telemetry-through-the-relay) | X [L19](#l19-vendor-telemetry-through-the-relay) |
 | Permission level `none` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | Permission level `edits` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
+| Tool deny (`tools.deny`, for example `Agent`) | Y | X [L44](#l44-codex-and-cursor-cannot-deny-a-tool) | P [L45](#l45-copilot-cannot-deny-a-subagent-tool) | X [L44](#l44-codex-and-cursor-cannot-deny-a-tool) | U [L46](#l46-opencode-tool-deny-not-shown-live) |
 | Permission level `all` (one-shot runs and delegates; the default) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 
 ## ynh agent run
@@ -501,3 +502,30 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Tracking:** [ynh #1058](https://github.com/eyelock/ynh/issues/1058), v0.18.2.
 - **Workaround:** none needed: a cell that cannot be held exactly is refused, never widened.
 - **Detail:** [Permission levels](permission-levels.md).
+
+### L44: Codex and Cursor cannot deny a tool
+
+- **What:** `tools.deny` in a harness manifest is not enforced on Codex or Cursor: the tool stays available and `ynh run` names each one on stderr (`ynh: tools.deny "Agent" is not enforced on codex: ...`).
+- **Owner:** the vendor: neither CLI has a flag or setting that removes a tool from the session.
+- **Evidence:** `codex exec --help` (codex-cli 0.172.0) lists no tool deny flag, and Codex's custom agents cannot restrict tools ([L31](#l31-codex-agents-cannot-restrict-tools)). `agent --help` (cursor-agent 2026.11.13) lists no tool deny flag, and Cursor's `cli.json` permissions deny only Shell, Read, Write, WebFetch and MCP, not a subagent tool. Not shown live: the finding is that the documented surface has no deny, checked by reading the CLIs' own help.
+- **Tracking:** none.
+- **Workaround:** do not rely on `tools.deny` for containment on these vendors; use a vendor that holds it, or wake workers only through a path you control.
+- **Detail:** [Tool deny](tool-deny.md).
+
+### L45: Copilot cannot deny a subagent tool
+
+- **What:** on Copilot CLI `tools.deny` is passed as `--deny-tool` for `Bash` (`shell`), `Write`, `Edit`, `MultiEdit` and `NotebookEdit` (`write`), `Read` (`read`) and MCP tools (`server(tool)`). `Agent`, `Task` and any other name has no rule, so it stays available and `ynh run` names it on stderr.
+- **Owner:** the vendor: `copilot help permissions` documents the rule kinds shell, write, read, url, memory and MCP servers, and none for a subagent.
+- **Evidence:** `copilot help permissions` and `copilot --help` (Copilot CLI 1.0.x), which also list `--excluded-tools`; its tool names are not documented, so ynh does not guess them.
+- **Tracking:** none.
+- **Workaround:** use Claude Code or OpenCode where `Agent` must be denied.
+- **Detail:** [Tool deny](tool-deny.md).
+
+### L46: OpenCode tool deny not shown live
+
+- **What:** `tools.deny` on OpenCode is written as `"deny"` entries of the `permission` block in `OPENCODE_CONFIG_CONTENT` (merged with any block already there) and `--standalone` is passed so the block is read. It has been checked against the stand-in CLI only; the permission key names (`task`, `bash`, `edit`, ...) have not been shown live.
+- **Owner:** ynh: the live check is deferred, as for the permission levels ([L43](#l43-permission-levels-not-yet-shown-live-through-ynh)).
+- **Evidence:** the stand-in test `TestRun_ToolsDenyReachesVendor` shows the launch carries the block. `opencode debug config` (OpenCode 2.5.1) printed no config sources for the block, so it could not be used to check the keys.
+- **Tracking:** none.
+- **Workaround:** none needed beyond running `ynh run -v opencode` with an `Agent` deny and asking the session to start a subagent.
+- **Detail:** [Tool deny](tool-deny.md).
