@@ -35,7 +35,8 @@ indexes point at them in place:
 ### Committed, not generated
 
 `ynd marketplace build` has two inputs. Given a build config (`./marketplace.json`
-with typed entries) it produces a **standalone** marketplace: plugins copied into
+with typed entries, **read for this release only**: it warns, and `ynd migrate`
+folds it into the registry index) it produces a **standalone** marketplace: plugins copied into
 `./plugins/<name>/` with a generated README, ready to push as its own repository.
 That is the right tool for publishing a marketplace of harnesses you do not own,
 and the wrong one here: it would duplicate every skill in the repository into

@@ -190,6 +190,7 @@ func TestCmdMarketplaceUnknownSubcommand(t *testing.T) {
 
 func writeTestJSON(t *testing.T, path string, v any) {
 	t.Helper()
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -471,7 +472,12 @@ func TestCmdMarketplaceBuild_PrintsEntryWarnings(t *testing.T) {
 			if err := cmdMarketplaceBuild([]string{configFile, "-o", filepath.Join(dir, "out")}, &stderr); err != nil {
 				t.Fatalf("cmdMarketplaceBuild: %v", err)
 			}
-			if got := stderr.String(); got != tt.want {
+			// The build config itself warns first (ynh #395, M3); this test is about the entry's own warnings.
+			got := stderr.String()
+			if first, rest, ok := strings.Cut(got, "\n"); ok && strings.Contains(first, "ynd migrate") {
+				got = rest
+			}
+			if got != tt.want {
 				t.Errorf("stderr = %q, want %q", got, tt.want)
 			}
 		})
