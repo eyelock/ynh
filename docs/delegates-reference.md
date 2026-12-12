@@ -371,7 +371,7 @@ A headless vendor denies MCP tools until they are allowed. These rules are for a
 
 | Parent | Allow rule |
 |---|---|
-| Claude Code | `--allowedTools mcp__plugin_<harness>_ynh-delegates` (so `mcp__plugin_boss_ynh-delegates__delegate_to_reviewer` for the harness `boss`), or an `allow` entry in the settings |
+| Claude Code | `--allowedTools mcp__plugin_<harness>_ynh-delegates` (so `mcp__plugin_boss_ynh-delegates__delegate_to_reviewer` for the harness `boss`), or an `allow` entry in your user settings, `~/.claude/settings.json`. A project `.claude/settings.json` or `.claude/settings.local.json` counts only in a workspace Claude Code trusts ([Approval on a one-shot run](mcp.md#claude-code-format), [ynh #858](https://github.com/eyelock/ynh/issues/858)) |
 | Codex | none: ynh sets `mcp_servers.ynh-delegates.default_tools_approval_mode="approve"` for a one-shot run, unless your config or `-c` sets it |
 | Copilot CLI | `--allow-tool=ynh-delegates` |
 | OpenCode | none |
@@ -382,13 +382,14 @@ The MCP server runs outside Codex's sandbox, so this route needs no sandbox netw
 `ynh doctor` checks these for a harness with A2A delegates (none for one with only `native` delegates), as
 warnings that never fail a run. It reads the vendor's settings on disk, so it cannot confirm a rule given on
 a command line (`--allowedTools`, `--allow-tool`, `-c`) and warns anyway. For Claude Code it reads the three
-settings files as JSON, `permissions.allow` and `permissions.deny` apart, and warns when a deny rule names
+settings files as JSON, `permissions.allow` and `permissions.deny` apart (a rule in a project file counts
+whether or not Claude Code trusts the workspace, so the check can pass while the calls are denied), and warns when a deny rule names
 the server or one of its tools even if an allow rule is also there. For Copilot CLI it only looks for the
 allow entry's text; a denied entry is not seen.
 
 | Finding | Fix |
 |---|---|
-| Claude Code: a `permissions.deny` rule for `mcp__plugin_<harness>_ynh-delegates` (or one of its tools), or no allow rule for it in `~/.claude/settings.json`, `.claude/settings.json` or `.claude/settings.local.json` | remove the deny rule; add the allow rule to `permissions.allow`, or pass `--allowedTools` |
+| Claude Code: a `permissions.deny` rule for `mcp__plugin_<harness>_ynh-delegates` (or one of its tools), or no allow rule for it in `~/.claude/settings.json`, `.claude/settings.json` or `.claude/settings.local.json` | remove the deny rule; add the allow rule to `permissions.allow` in `~/.claude/settings.json`, or pass `--allowedTools` |
 | Copilot CLI: no `ynh-delegates` entry in `~/.copilot/config.json`, `~/.copilot/settings.json` or `.copilot/settings.json` | add it to the allowed tools, or pass `--allow-tool=ynh-delegates` |
 | Codex: `~/.codex/config.toml` sets `mcp_servers.ynh-delegates.default_tools_approval_mode` to something other than `approve`, or the harness sets `mcp_manual_approval` and the config does not approve it | remove the line or set it to `"approve"`; drop `mcp_manual_approval` |
 | Cursor | not checked, and said so |
