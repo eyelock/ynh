@@ -329,6 +329,13 @@ writing these were:
 - [ ] `test/e2e/`: add the vendor to the end-to-end matrix once the adapter is
   stable enough for real fixtures. CI runs it on every pull request and as the release
   gate (`.github/CONTRIBUTING.md` § E2E test suite).
+- [ ] `test/assembly/`: add the vendor to the `backends` list in
+  `scenario_test.go` (with its stand-in CLI) and its entry list to the
+  `expected` drift table in `drift_test.go`. The test runs in `make test` and
+  compares `ynh run`, `ynh agent run` and `ynd preview`; every difference
+  needs an entry with a reason, and an entry whose difference has gone fails
+  the test too (`.github/CONTRIBUTING.md` § Resolution and Assembly Test
+  Matrix).
 
 ## Order of operations
 

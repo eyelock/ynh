@@ -464,6 +464,12 @@ go test ./... -cover -race
 
 ### Resolution and Assembly Test Matrix
 
+`test/assembly/` compares what the three assembly paths build from one set of fixtures per backend: `ynh run`, `ynh agent run` and `ynd preview`. It has no build tag, so it runs in `make test` and `make check`. The paths do not yet agree, and the table `expected` in `test/assembly/drift_test.go` records each difference, with a reason, as today's drift ([ynh #918](https://github.com/eyelock/ynh/issues/918)). A difference that is not in the table fails the test, and so does an entry whose difference has gone.
+
+So a change to how any of the three paths assembles a folder is made together with the table: add an entry for each difference the change creates and delete each it removes. Every entry needs a reason (the `why` constants) saying what differs and where in the code, because the table is the list of what the one assembly pipeline is to remove: an entry with no reason cannot be judged fixed or forgotten. A new agent backend is added to the `backends` list in `test/assembly/scenario_test.go`, with the stand-in CLI it needs, and gets its own entry list.
+
+The scene environment is an allow-list with temporary homes, so nothing on the machine running the test reaches it; keep it that way when you add a variable.
+
 The include/subpath logic has many combinations. Integration tests in `internal/assembler/` cover them all:
 
 | Test | Repos | Subpath | Pick | What it verifies |
