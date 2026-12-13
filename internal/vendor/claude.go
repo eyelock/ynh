@@ -884,7 +884,7 @@ func resolveRunDirToken(doc map[string]any, dir string) bool {
 				server, _ := sv.(map[string]any)
 				if cmd, _ := server["command"].(string); cmd == mcpexec.Launcher {
 					args, _ := server["args"].([]any)
-					if len(args) >= 3 && args[0] == "mcp-exec" && args[1] == "--env-file" {
+					if len(args) >= 3 && args[0] == "mcp-exec" && args[1] == mcpexec.EnvFileFlag {
 						if v, ok := args[2].(string); ok && strings.HasPrefix(v, ClaudeRunDirToken) {
 							args[2] = dir + strings.TrimPrefix(v, ClaudeRunDirToken)
 							changed = true
@@ -893,7 +893,7 @@ func resolveRunDirToken(doc map[string]any, dir string) bool {
 				}
 				helper, _ := server["headersHelper"].(string)
 				// The path is single-quoted for the shell there, so a quote in dir is escaped.
-				prefix := mcpexec.Launcher + " mcp-headers --env-file '"
+				prefix := mcpexec.Launcher + " mcp-headers " + mcpexec.EnvFileFlag + " '"
 				if strings.HasPrefix(helper, prefix+ClaudeRunDirToken) {
 					quoted := strings.ReplaceAll(dir, "'", `'\''`)
 					server["headersHelper"] = prefix + quoted + strings.TrimPrefix(helper, prefix+ClaudeRunDirToken)
