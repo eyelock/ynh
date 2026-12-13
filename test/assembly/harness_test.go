@@ -176,11 +176,17 @@ func (n *normaliser) add(path, placeholder string) {
 	if path == "" {
 		return
 	}
-	n.paths = append(n.paths, [2]string{path, placeholder})
+	// A copy of a normaliser (n := *s.norm) shares the slice, so adding in
+	// place would reorder and clip the original's list whenever the backing
+	// array had room: which entries were lost then depended on the path
+	// lengths of the host, and OpenCode's grant went unnormalised on Linux only.
+	paths := append([][2]string(nil), n.paths...)
+	paths = append(paths, [2]string{path, placeholder})
 	if real, err := filepath.EvalSymlinks(path); err == nil && real != path {
-		n.paths = append(n.paths, [2]string{real, placeholder})
+		paths = append(paths, [2]string{real, placeholder})
 	}
-	sort.SliceStable(n.paths, func(i, j int) bool { return len(n.paths[i][0]) > len(n.paths[j][0]) })
+	sort.SliceStable(paths, func(i, j int) bool { return len(paths[i][0]) > len(paths[j][0]) })
+	n.paths = paths
 }
 
 func (n *normaliser) apply(s string) string {

@@ -293,16 +293,17 @@ func (s *scene) assembleRun(t *testing.T) (tree, string) {
 // assembleAgent runs `ynh agent run` and reads the folder its worker was given.
 func (s *scene) assembleAgent(t *testing.T) (tree, string) {
 	t.Helper()
-	tr, err := s.assembleAgentFolder(t)
+	tr, out, err := s.assembleAgentFolder(t)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return tr, ""
+	return tr, out
 }
 
 // assembleAgentFolder is assembleAgent that returns, rather than fails on, a
-// worker that was never started.
-func (s *scene) assembleAgentFolder(t *testing.T) (tree, error) {
+// worker that was never started. It also returns what agent run printed
+// (stdout and stderr), which says why a workspace folder was not granted.
+func (s *scene) assembleAgentFolder(t *testing.T) (tree, string, error) {
 	t.Helper()
 	wt := filepath.Join(s.base, "worktree")
 	write(t, filepath.Join(wt, "AGENTS.md"), "# Project\n\nPROJECT-INSTRUCTIONS\n", 0o644)
@@ -314,11 +315,11 @@ func (s *scene) assembleAgentFolder(t *testing.T) (tree, error) {
 		"--task", "hi", "--worktree", wt}, trust...)...)
 	dir := filepath.Join(s.capture(), "agent")
 	if _, err := os.Stat(dir); err != nil {
-		return nil, fmt.Errorf("the stand-in worker was never started: %w\n%s", err, out)
+		return nil, out, fmt.Errorf("the stand-in worker was never started: %w\n%s", err, out)
 	}
 	n := *s.norm
 	n.add(filepath.Join(s.base, "tmp"), "<TMP>")
-	return readTree(t, dir, &n), nil
+	return readTree(t, dir, &n), out, nil
 }
 
 // assemblePreview runs `ynd preview` and reads its output folder.
@@ -356,15 +357,19 @@ type assembled struct {
 	workerEnv map[string]string
 	// runArgs and agentArgs are what each launch handed the vendor CLI.
 	runArgs, agentArgs string
+	// runOut and agentOut are what ynh run and ynh agent run printed, stdout
+	// and stderr together: the workspace lines that say why a folder was or
+	// was not granted.
+	runOut, agentOut string
 }
 
 func assembleAll(t *testing.T, b backend) assembled {
 	t.Helper()
 	s := newScene(t, b)
 	var a assembled
-	a.run, _ = s.assembleRun(t)
+	a.run, a.runOut = s.assembleRun(t)
 	a.runArgs = s.takeArgs(t)
-	a.agent, _ = s.assembleAgent(t)
+	a.agent, a.agentOut = s.assembleAgent(t)
 	a.agentArgs = s.takeArgs(t)
 	a.preview, _ = s.assemblePreview(t)
 	n := *s.norm

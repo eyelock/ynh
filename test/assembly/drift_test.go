@@ -292,11 +292,12 @@ func TestAssemblyDriftToday(t *testing.T) {
 						return
 					}
 					for name, tr := range map[string]tree{"ynh run": a.run, "agent run": a.agent} {
+						out := map[string]string{"ynh run": a.runOut, "agent run": a.agentOut}[name]
 						with, without := granted(tr)
 						// The delegate's agent file has no permissions block and inherits
 						// allow-all, so a grant leaves it alone; the root's agent has one.
 						if fmt.Sprint(with) != "[.opencode/agents/reviewer.md]" || fmt.Sprint(without) != "[.opencode/agents/ndel.md]" {
-							t.Errorf("%s: the folder is granted in %v and not in %v, want only the agent with permissions", name, with, without)
+							t.Errorf("%s: the folder is granted in %v and not in %v, want only the agent with permissions\n%s printed:\n%s", name, with, without, name, out)
 						}
 					}
 					if with, _ := granted(a.preview); len(with) > 0 {
@@ -325,7 +326,7 @@ func TestAssemblyNativeDelegateOnCursor(t *testing.T) {
 	} else if !strings.Contains(out, "native") {
 		t.Errorf("ynh run refused, but not for the native delegate: %v\n%s", err, out)
 	}
-	if _, err := s.assembleAgentFolder(t); err != nil {
+	if _, _, err := s.assembleAgentFolder(t); err != nil {
 		t.Errorf("agent run did not assemble: %v", err)
 	}
 	// Preview does not check either: the bead for this test listed only agent
