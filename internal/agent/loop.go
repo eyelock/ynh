@@ -409,6 +409,8 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	var gateProfile string
 	// workspaceDirs are the extra folders granted to the worker.
 	var workspaceDirs []string
+	// toolDeny is the harness's tools.deny in the backend vendor's form.
+	var toolDeny vendor.ToolDenial
 	// loadedHarness and loadedID are what the hook trust decision is made on:
 	// the harness as loaded, before any focus or profile, as for workspaces.
 	var loadedHarness *harness.Harness
@@ -471,7 +473,11 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			workspaceDirs = opts.WorkspaceGrant(harnessObj, id, opts.Backend, opts.WorktreeDir)
 		}
 
-		warnToolsDenyNotApplied(opts.Stderr, opts.Backend, harnessObj.ToolsDeny)
+		var denyErr error
+		toolDeny, denyErr = resolveToolsDeny(opts.Stderr, opts.Backend, harnessObj.ToolsDeny)
+		if denyErr != nil {
+			return result, &ExitError{Code: ExitWorkerError, Message: denyErr.Error()}
+		}
 
 		// Resolve focus → prompt + bound profile. Mirrors `ynh run --focus`.
 		sel := harness.Selection{Profile: opts.Profile, Included: opts.IncludedProfiles}
@@ -854,6 +860,8 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		HarnessName:    loadedHarnessName(harnessObj),
 		WorktreeDir:    opts.WorktreeDir,
 		Workspace:      workspaceDirs,
+		ToolDenyArgs:   toolDeny.Args,
+		ToolDenyEnv:    toolDeny.Env,
 		ConfigPath:     configPath,
 		Sandbox:        opts.Sandbox,
 		SrtDenyRead:    srtDenyRead,
@@ -2155,14 +2163,19 @@ func loadedHarnessName(h *harness.Harness) string {
 	return h.Name
 }
 
-// warnToolsDenyNotApplied names each tool of the harness's tools.deny that
-// the worker still has: `ynh agent run` does not pass tools.deny to its
-// backend yet (docs/tool-deny.md), and a deny is never dropped silently.
-func warnToolsDenyNotApplied(w io.Writer, backend string, deny []string) {
-	if w == nil {
-		return
+// resolveToolsDeny renders the harness's tools.deny for the backend through
+// vendor.ToolDenyArgs, as `ynh run` does (docs/tool-deny.md). A tool the vendor
+// cannot deny stays available, so each is named on stderr: a deny is never
+// dropped silently.
+func resolveToolsDeny(w io.Writer, backend string, deny []string) (vendor.ToolDenial, error) {
+	denial, err := vendor.ToolDenyArgs(backend, deny)
+	if err != nil {
+		return denial, err
 	}
-	for _, tool := range deny {
-		_, _ = fmt.Fprintf(w, "ynh: tools.deny %q is not enforced under agent run on %s: agent run does not apply tools.deny yet\n", tool, backend)
+	if w != nil {
+		for _, gap := range denial.Unsupported {
+			_, _ = fmt.Fprintf(w, "ynh: tools.deny %q is not enforced on %s: %s\n", gap.Tool, backend, gap.Why)
+		}
 	}
+	return denial, nil
 }

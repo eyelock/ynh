@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/eyelock/ynh/internal/gate"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/plugin"
+	"github.com/eyelock/ynh/internal/vendor"
 )
 
 func TestWorkerArgsRenderWorkspace(t *testing.T) {
@@ -262,23 +264,110 @@ func TestRunLoop_PreApprovalFollowsTrust(t *testing.T) {
 	})
 }
 
-// A harness's tools.deny is not applied by agent run, so each denied tool is
-// named on stderr, once, and no tools.deny means no line.
-func TestWarnToolsDenyNotApplied(t *testing.T) {
+// A tool the backend's vendor cannot deny is named on stderr, once, and no
+// tools.deny means no line and no arguments.
+func TestResolveToolsDeny(t *testing.T) {
 	var buf bytes.Buffer
-	warnToolsDenyNotApplied(&buf, "claude", []string{"Agent", "Bash(git push:*)"})
-	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("want one line per denied tool, got %q", buf.String())
+	d, err := resolveToolsDeny(&buf, "codex", []string{"Agent", "Bash(git push:*)"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for i, tool := range []string{`"Agent"`, `"Bash(git push:*)"`} {
-		if !strings.Contains(lines[i], tool) || !strings.Contains(lines[i], "not enforced under agent run on claude") {
-			t.Errorf("line %d = %q", i, lines[i])
-		}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 1 || !strings.Contains(lines[0], `"Agent"`) || !strings.Contains(lines[0], "not enforced on codex") {
+		t.Fatalf("want one line naming Agent, got %q", buf.String())
+	}
+	if strings.Join(d.Args, " ") != "--disable shell_tool" {
+		t.Errorf("args = %v", d.Args)
 	}
 	buf.Reset()
-	warnToolsDenyNotApplied(&buf, "claude", nil)
-	if buf.Len() != 0 {
-		t.Errorf("no deny must print nothing, got %q", buf.String())
+	d, err = resolveToolsDeny(&buf, "claude", nil)
+	if err != nil || buf.Len() != 0 || len(d.Args) != 0 {
+		t.Errorf("no deny must print and pass nothing: %q %v %v", buf.String(), d.Args, err)
+	}
+}
+
+// A denied tool reaches the worker the loop starts, in the vendor's own form
+// from vendor.ToolDenyArgs, the function `ynh run` uses.
+func TestRunLoop_ToolsDenyReachesWorker(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	dir := filepath.Join(t.TempDir(), "seat")
+	writePathHarness(t, dir)
+	manifest := filepath.Join(dir, plugin.PluginDir, plugin.PluginFile)
+	if err := os.WriteFile(manifest, []byte(`{"name":"seat","version":"0.1.0","default_vendor":"claude","tools":{"deny":["Agent"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	recordCheck(t, gate.StatusPass)
+	mb := &mockBackend{name: "mock", turns: []Turn{{Content: "done"}}}
+	opts := resumeOpts(mb, t.TempDir())
+	opts.Backend = "claude"
+	opts.HarnessName = dir
+	if _, err := RunLoop(opts); err != nil {
+		t.Fatal(err)
+	}
+	if len(mb.startOpts) != 1 || strings.Join(mb.startOpts[0].ToolDenyArgs, " ") != "--disallowedTools=Agent" {
+		t.Fatalf("worker start options: %+v", mb.startOpts)
+	}
+}
+
+// The denied tool is on the vendor command line of an agent run session.
+func TestBuildClaudeStreamArgs_ToolDeny(t *testing.T) {
+	d, err := vendor.ToolDenyArgs("claude", []string{"Agent", "Bash(git push:*)"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := buildClaudeStreamArgs(StartOptions{ToolDenyArgs: d.Args})
+	if !slices.Contains(args, "--disallowedTools=Agent,Bash(git push:*)") {
+		t.Fatalf("denied tools absent from vendor arguments: %v", args)
+	}
+	if slices.ContainsFunc(buildClaudeStreamArgs(StartOptions{}), func(a string) bool { return strings.HasPrefix(a, "--disallowedTools") }) {
+		t.Error("no deny must pass no flag")
+	}
+}
+
+func TestBuildCodexArgs_ToolDeny(t *testing.T) {
+	d, _ := vendor.ToolDenyArgs("codex", []string{"Bash"})
+	args := buildCodexArgs(StartOptions{ToolDenyArgs: d.Args}, "")
+	if !slices.Contains(args, "shell_tool") || !slices.Contains(args, "--disable") {
+		t.Fatalf("shell deny absent: %v", args)
+	}
+}
+
+func TestOpenCodeEnv_ToolsDeny(t *testing.T) {
+	d, _ := vendor.ToolDenyArgs("opencode", []string{"Agent"})
+	env, err := openCodeEnv(StartOptions{ToolDenyEnv: d.Env}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "OPENCODE_CONFIG_CONTENT="); ok {
+			got = v
+		}
+	}
+	if !strings.Contains(got, `"task":"deny"`) {
+		t.Fatalf("task deny absent from %q", got)
+	}
+}
+
+func TestOpenCodeEnv_DenyWinsOverAutoApprove(t *testing.T) {
+	d, _ := vendor.ToolDenyArgs("opencode", []string{"Edit"})
+	env, err := openCodeEnv(StartOptions{ToolDenyEnv: d.Env, AutoApprove: "edits"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "OPENCODE_CONFIG_CONTENT="); ok {
+			got = v
+		}
+	}
+	var cfg struct {
+		Permission map[string]any `json:"permission"`
+	}
+	if err := json.Unmarshal([]byte(got), &cfg); err != nil {
+		t.Fatalf("%q: %v", got, err)
+	}
+	if cfg.Permission["edit"] != "deny" {
+		t.Fatalf("edit should stay denied at --auto-approve edits, got %q", got)
 	}
 }

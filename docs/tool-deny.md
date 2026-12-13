@@ -30,4 +30,4 @@ Names are Claude Code's spelling: `Agent` (and its older name `Task`), `Bash`, `
 
 A tool a vendor cannot deny is never dropped silently: it stays available and `ynh run` prints one line on stderr naming the tool and the vendor.
 
-`ynh agent run` does not apply `tools.deny` yet: it prints one stderr line per denied tool saying so ([L47](vendor-parity.md#l47-agent-run-does-not-apply-tools-deny)).
+`ynh agent run` passes the same deny through the same function (`vendor.ToolDenyArgs`), for each worker backend (Claude Code, Codex, Cursor and OpenCode; there is no Copilot backend), and names a tool the vendor cannot deny on stderr in the same line as `ynh run`. A worker started with a deny is passed the vendor's flag on every turn, and on OpenCode the deny is merged after the `--auto-approve` level, so the level never widens it. A tool the vendor cannot deny stays available to the worker: on Codex every tool but `Bash`, and on Cursor every tool, as the table above shows.
