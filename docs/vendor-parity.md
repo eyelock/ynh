@@ -543,9 +543,9 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 
 ### L48: per-server MCP tool allow and deny are not on every vendor
 
-- **What:** a per-server `tools` block (`mcp_servers.<name>.tools`) is enforced as follows. `deny`: Claude Code (`--disallowedTools=mcp__<server>__<tool>`) and Copilot CLI (`--deny-tool <server>(<tool>)`); on Codex, Cursor and OpenCode, `ynh run` names each tool on stderr as not enforced, because none has a way to name an MCP tool. `allow`: Copilot CLI only (the server's `tools` field in its MCP document); every other vendor gets one stderr line per server saying it is not enforced. `ynh agent run` applies neither: it names each on stderr as not enforced.
+- **What:** a per-server `tools` block (`mcp_servers.<name>.tools`) is enforced as follows. `deny`: Claude Code (`--disallowedTools=mcp__plugin_<harness>_<server>__<tool>`, the form Claude Code gives a harness's server tools; the plain `mcp__<server>__<tool>` matched nothing live) and Copilot CLI (`--deny-tool <server>(<tool>)`, which refuses the denied tool's call while still listing the tool); on Codex, Cursor and OpenCode, `ynh run` names each tool on stderr as not enforced, because none has a way to name an MCP tool. `allow`: Copilot CLI only (the server's `tools` field in its MCP document); every other vendor gets one stderr line per server saying it is not enforced. `ynh agent run` applies neither: it names each on stderr as not enforced.
 - **Owner:** the vendors: no MCP tool name in Codex's `--disable`, in Cursor, or in OpenCode's `permission` keys (`ToolDenyArgs` has no key for an `mcp__server__tool` name). Claude Code has no per-server allow list.
 - **Evidence:** the launch-argument tests (`TestRun_ToolsDenyReachesVendor`, `TestRun_IncludedServerToolsDenyReachesVendor`) show what each launch carries; the live check is under "Narrowing one MCP server" in [Tool deny](tool-deny.md#narrowing-one-mcp-server).
 - **Tracking:** none.
-- **Workaround:** use `deny` on Claude Code or Copilot CLI where a tool must be absent; elsewhere do not rely on the filter.
+- **Workaround:** use `deny` on Claude Code where a tool must be absent, or on Copilot CLI where a call to it must be refused (Copilot still lists the tool); elsewhere do not rely on the filter.
 - **Detail:** [Tool deny](tool-deny.md#narrowing-one-mcp-server).
