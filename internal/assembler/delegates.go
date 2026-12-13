@@ -590,7 +590,7 @@ func readInstructionsFrom(basePath string) string {
 
 // readRulesFrom reads all rule markdown files from basePath/rules/.
 func readRulesFrom(basePath string) map[string]string {
-	rulesDir := filepath.Join(basePath, "rules")
+	rulesDir := harness.ArtifactDir(basePath, "rules")
 	entries, err := os.ReadDir(rulesDir)
 	if err != nil {
 		return nil
@@ -613,7 +613,7 @@ func readRulesFrom(basePath string) map[string]string {
 
 // listSkillsFrom discovers skill directories under basePath/skills/.
 func listSkillsFrom(basePath string) []string {
-	skillsDir := filepath.Join(basePath, "skills")
+	skillsDir := harness.ArtifactDir(basePath, "skills")
 	entries, err := os.ReadDir(skillsDir)
 	if err != nil {
 		return nil

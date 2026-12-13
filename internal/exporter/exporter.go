@@ -560,7 +560,7 @@ func skippedArtifactTypeWarnings(vendorName string, adapter VendorExporter, expo
 			continue
 		}
 		for _, rc := range content {
-			skippedCounts[artifactType] += countDir(filepath.Join(rc.BasePath, artifactType))
+			skippedCounts[artifactType] += countDir(harness.ArtifactDir(rc.BasePath, artifactType))
 		}
 	}
 	var warnings []warn.Warning
