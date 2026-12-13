@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -561,7 +563,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 
 		var nsFocus *plugin.Focus
-		configPath, nsFocus, envPassthrough, err = assembleHarness(harnessObj, opts.Backend, sel, workspaceDirs)
+		configPath, nsFocus, envPassthrough, err = assembleHarness(harnessObj, opts.Backend, sel, workspaceDirs, opts.Stderr)
 		if err != nil {
 			return result, fmt.Errorf("assembling harness: %w", err)
 		}
@@ -1855,7 +1857,7 @@ func fetchIncludes(h *harness.Harness) error {
 // Every step `ynh agent run` has never had is off: the A2A skills and servers,
 // the runtime instructions, the project's AGENTS.md for Codex and the vendor's
 // plugin manifest. The folder is the run's own, never sealed or locked.
-func assembleHarness(h *harness.Harness, backendName string, sel harness.Selection, workspace []string) (string, *plugin.Focus, []string, error) {
+func assembleHarness(h *harness.Harness, backendName string, sel harness.Selection, workspace []string, stderr io.Writer) (string, *plugin.Focus, []string, error) {
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil {
 		return "", nil, nil, fmt.Errorf("loading config: %w", cfgErr)
@@ -1908,6 +1910,7 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 	if err != nil {
 		return "", nil, nil, err
 	}
+	warnMCPToolsNotApplied(stderr, backendName, res.ComposedMCP)
 	return dir, nsFocus, res.EnvPassthrough, nil
 }
 
@@ -2145,4 +2148,26 @@ func resolveToolsDeny(w io.Writer, backend string, deny []string) (vendor.ToolDe
 		}
 	}
 	return denial, nil
+}
+
+// warnMCPToolsNotApplied names each per-server tools.deny tool, and each
+// server with a tools.allow, of the composed servers the worker is given:
+// agent run applies neither yet (docs/tool-deny.md), so the worker still has
+// them, and a deny is never dropped silently.
+func warnMCPToolsNotApplied(w io.Writer, backend string, servers map[string]plugin.MCPServer) {
+	if w == nil {
+		return
+	}
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		f := servers[name].Tools
+		if f == nil {
+			continue
+		}
+		for _, tool := range f.Deny {
+			_, _ = fmt.Fprintf(w, "ynh: mcp_servers.%s tools.deny %q is not enforced under agent run on %s: agent run does not apply tools.deny yet\n", name, tool, backend)
+		}
+		if len(f.Allow) > 0 {
+			_, _ = fmt.Fprintf(w, "ynh: mcp_servers.%s tools.allow is not enforced under agent run on %s: agent run does not apply tools.allow yet\n", name, backend)
+		}
+	}
 }

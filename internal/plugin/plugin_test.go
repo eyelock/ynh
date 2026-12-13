@@ -451,7 +451,7 @@ func TestMCPToolDenies(t *testing.T) {
 	got := MCPToolDenies(map[string]MCPServer{
 		"github": {URL: "u", Tools: &MCPToolFilter{Deny: []string{"push_files", "merge_pull_request"}}},
 		"other":  {URL: "u"},
-	})
+	}, nil)
 	want := []string{"mcp__github__merge_pull_request", "mcp__github__push_files"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("got %v, want %v", got, want)

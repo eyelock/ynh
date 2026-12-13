@@ -298,7 +298,7 @@ func TestOpenCodeBackend_AssemblyComposesInstructionsAndRules(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(rules, "r.md"), []byte("---\nx: y\n---\nRule R.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, _, err := assembleHarness(&harness.Harness{Name: "oc", Dir: src}, "opencode", harness.Selection{}, nil)
+	cfg, _, _, err := assembleHarness(&harness.Harness{Name: "oc", Dir: src}, "opencode", harness.Selection{}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

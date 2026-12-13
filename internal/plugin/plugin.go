@@ -690,16 +690,21 @@ type MCPToolFilter struct {
 	Deny  []string `json:"deny,omitempty"`
 }
 
-// MCPToolDenies lists each server's Deny as Claude Code's mcp__server__tool
-// names, sorted, ready to join tools.deny.
-func MCPToolDenies(servers map[string]MCPServer) []string {
+// MCPToolDenies lists each server's Deny as tool names, sorted, ready to join
+// tools.deny. name renders one (server, tool) pair; nil gives the plain
+// mcp__server__tool form, which Copilot CLI's rule is built from. Claude Code
+// names a plugin's tools differently, so its caller passes its own.
+func MCPToolDenies(servers map[string]MCPServer, name func(server, tool string) string) []string {
+	if name == nil {
+		name = func(server, tool string) string { return "mcp__" + server + "__" + tool }
+	}
 	var out []string
-	for name, s := range servers {
+	for server, s := range servers {
 		if s.Tools == nil {
 			continue
 		}
 		for _, t := range s.Tools.Deny {
-			out = append(out, "mcp__"+name+"__"+t)
+			out = append(out, name(server, t))
 		}
 	}
 	sort.Strings(out)
