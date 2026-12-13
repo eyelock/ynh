@@ -753,8 +753,10 @@ type DelegateLaunchAgent struct {
 	Description string
 	Prompt      string
 	Servers     map[string]plugin.MCPServer
-	EnvFile     string
-	Wrapped     map[string]bool
+	// EnvFile is the path of the secrets file relative to the run directory.
+	// The launch file names it with ClaudeRunDirToken, resolved at launch.
+	EnvFile string
+	Wrapped map[string]bool
 	// Model and Effort are the model and reasoning effort the subagent runs
 	// with, "" for the session's own.
 	Model  string
@@ -764,6 +766,15 @@ type DelegateLaunchAgent struct {
 // ClaudeDelegateAgentsFile is the file in a run directory that holds the
 // delegates declaring MCP servers, as the JSON `claude --agents` takes.
 const ClaudeDelegateAgentsFile = ".ynh-delegate-agents.json"
+
+// ClaudeRunDirToken stands for the run directory in ClaudeDelegateAgentsFile.
+// ynh run assembles in a staging folder that is renamed when it is sealed as a
+// snapshot, so the file cannot hold the run directory's path as it was at
+// assembly (ynh #1186). ClaudeDelegateAgentArgs replaces the token with the
+// directory the CLI is launched from, in the two --env-file positions only
+// (resolveRunDirToken), which also keeps the file's content,
+// and so the snapshot's hash, the same from one staging folder to the next.
+const ClaudeRunDirToken = "{{ynh:run-dir}}"
 
 // DelegateLaunchFile returns ClaudeDelegateAgentsFile and its content. Claude
 // Code ignores "mcpServers" in a plugin's subagents, and ynh run loads the
@@ -802,17 +813,18 @@ func (c *Claude) DelegateLaunchFile(agents []DelegateLaunchAgent) (string, []byt
 // claudeLaunchMCP is claudeSubagentMCP for a launch, routing the servers in
 // a.Wrapped through the launcher.
 func claudeLaunchMCP(a DelegateLaunchAgent) []map[string]claudeMCPServer {
+	envFile := ClaudeRunDirToken + "/" + filepath.ToSlash(a.EnvFile)
 	out := make([]map[string]claudeMCPServer, 0, len(a.Servers))
 	for _, name := range slices.Sorted(maps.Keys(a.Servers)) {
 		s := a.Servers[name]
 		var helper string
 		if a.Wrapped[name] {
 			if s.Transport() == plugin.MCPTypeStdio {
-				s = mcpexec.WrapStdio(s, a.EnvFile)
+				s = mcpexec.WrapStdio(s, envFile)
 			} else {
 				var templated map[string]string
 				templated, s.Headers = mcpexec.SplitHeaders(s.Headers)
-				helper = mcpexec.HeadersCommand(templated, a.EnvFile)
+				helper = mcpexec.HeadersCommand(templated, envFile)
 			}
 		}
 		cs := claudeMCPServers(map[string]plugin.MCPServer{name: s})[name]
@@ -823,13 +835,74 @@ func claudeLaunchMCP(a DelegateLaunchAgent) []map[string]claudeMCPServer {
 }
 
 // ClaudeDelegateAgentArgs returns the --agents argument for the delegates an
-// assembly left in configPath, or nil when it left none.
+// assembly left in configPath, or nil when it left none. ClaudeRunDirToken in
+// the two places ynh writes it (see resolveRunDirToken) becomes configPath's
+// absolute path; the same text anywhere else in the file is the delegate's own
+// and is left as written.
 func ClaudeDelegateAgentArgs(configPath string) []string {
 	data, err := os.ReadFile(filepath.Join(configPath, ClaudeDelegateAgentsFile))
 	if err != nil || len(data) == 0 {
 		return nil
 	}
+	if bytes.Contains(data, []byte(ClaudeRunDirToken)) {
+		abs, err := filepath.Abs(configPath)
+		if err != nil {
+			abs = configPath
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(data, &doc); err != nil {
+			return nil
+		}
+		if resolveRunDirToken(doc, abs) {
+			var buf bytes.Buffer
+			enc := json.NewEncoder(&buf)
+			enc.SetEscapeHTML(false)
+			if err := enc.Encode(doc); err != nil {
+				return nil
+			}
+			data = bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
+		}
+	}
 	return []string{"--agents", string(data)}
+}
+
+// resolveRunDirToken replaces a leading ClaudeRunDirToken with dir in the two
+// places claudeLaunchMCP writes an env-file path, and nowhere else: the operand
+// of --env-file in the args of the launcher's mcp-exec, and the quoted operand
+// of --env-file in a headersHelper that runs the launcher's mcp-headers. A
+// delegate's description, prompt, other server fields and the arguments it
+// passes through are its own text and may hold the token literally. It
+// reports whether it changed anything.
+func resolveRunDirToken(doc map[string]any, dir string) bool {
+	changed := false
+	for _, def := range doc {
+		agent, _ := def.(map[string]any)
+		servers, _ := agent["mcpServers"].([]any)
+		for _, entry := range servers {
+			byName, _ := entry.(map[string]any)
+			for _, sv := range byName {
+				server, _ := sv.(map[string]any)
+				if cmd, _ := server["command"].(string); cmd == mcpexec.Launcher {
+					args, _ := server["args"].([]any)
+					if len(args) >= 3 && args[0] == "mcp-exec" && args[1] == mcpexec.EnvFileFlag {
+						if v, ok := args[2].(string); ok && strings.HasPrefix(v, ClaudeRunDirToken) {
+							args[2] = dir + strings.TrimPrefix(v, ClaudeRunDirToken)
+							changed = true
+						}
+					}
+				}
+				helper, _ := server["headersHelper"].(string)
+				// The path is single-quoted for the shell there, so a quote in dir is escaped.
+				prefix := mcpexec.Launcher + " mcp-headers " + mcpexec.EnvFileFlag + " '"
+				if strings.HasPrefix(helper, prefix+ClaudeRunDirToken) {
+					quoted := strings.ReplaceAll(dir, "'", `'\''`)
+					server["headersHelper"] = prefix + quoted + strings.TrimPrefix(helper, prefix+ClaudeRunDirToken)
+					changed = true
+				}
+			}
+		}
+	}
+	return changed
 }
 
 // claudeMCPDocument renders MCP servers under Claude's "mcpServers" key, in
