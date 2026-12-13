@@ -693,3 +693,79 @@ func TestClaudeDelegateAgentArgs_ResolvesRunDirToken(t *testing.T) {
 		t.Errorf("token left or '<' escaped: %s", args[1])
 	}
 }
+
+// Only the two --env-file positions ynh writes resolve. The same text in a
+// delegate's description or prompt, or in a server's own command, args, env,
+// url or headers, is the delegate's and reaches --agents as written.
+func TestClaudeDelegateAgentArgs_LeavesDelegateTextWithTheTokenAlone(t *testing.T) {
+	dir := t.TempDir()
+	tok := ClaudeRunDirToken
+	file := tok + "/delegates/probe/.env.ynh"
+	launch := map[string]any{"probe": map[string]any{
+		"description": "documents " + tok,
+		"prompt":      "ynh writes " + tok + "/x into the launch file",
+		"mcpServers": []any{
+			map[string]any{"local": map[string]any{"command": "ynh", "args": []any{"mcp-exec", "--env-file", file, "--", "run", "--cfg", tok + "/own.json"}}},
+			map[string]any{"plain": map[string]any{
+				"command": tok + "/bin/server", "args": []any{"--root", tok},
+				"env": map[string]any{"HOME": tok},
+			}},
+			map[string]any{"docs": map[string]any{
+				"url": "https://example.test/" + tok, "headers": map[string]any{"X": tok},
+				"headersHelper": "ynh mcp-headers --env-file '" + file + "' -- 'A: " + tok + "'",
+			}},
+		},
+	}}
+	data, err := json.Marshal(launch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ClaudeDelegateAgentsFile), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := ClaudeDelegateAgentArgs(dir)
+	if len(args) != 2 {
+		t.Fatalf("args = %v", args)
+	}
+	var defs map[string]struct {
+		Description string                      `json:"description"`
+		Prompt      string                      `json:"prompt"`
+		MCPServers  []map[string]map[string]any `json:"mcpServers"`
+	}
+	if err := json.Unmarshal([]byte(args[1]), &defs); err != nil {
+		t.Fatal(err)
+	}
+	d := defs["probe"]
+	if d.Description != "documents "+tok || d.Prompt != "ynh writes "+tok+"/x into the launch file" {
+		t.Errorf("description or prompt rewritten: %q, %q", d.Description, d.Prompt)
+	}
+	abs := filepath.Join(dir, "delegates", "probe", ".env.ynh")
+	local := d.MCPServers[0]["local"]["args"].([]any)
+	if local[2] != abs || local[6] != tok+"/own.json" {
+		t.Errorf("only the --env-file operand resolves: %v", local)
+	}
+	plain := d.MCPServers[1]["plain"]
+	if plain["command"] != tok+"/bin/server" || plain["args"].([]any)[1] != tok || plain["env"].(map[string]any)["HOME"] != tok {
+		t.Errorf("an unwrapped server is rewritten: %v", plain)
+	}
+	docs := d.MCPServers[2]["docs"]
+	if docs["url"] != "https://example.test/"+tok || docs["headers"].(map[string]any)["X"] != tok {
+		t.Errorf("a server's url or headers are rewritten: %v", docs)
+	}
+	if want := "ynh mcp-headers --env-file '" + abs + "' -- 'A: " + tok + "'"; docs["headersHelper"] != want {
+		t.Errorf("headersHelper = %v, want %s", docs["headersHelper"], want)
+	}
+}
+
+// A launch file whose only token is the delegate's own is passed through as
+// it is, byte for byte.
+func TestClaudeDelegateAgentArgs_NoRunDirPositionPassesTheFileThrough(t *testing.T) {
+	dir := t.TempDir()
+	launch := `{"probe":{"description":"d","prompt":"` + ClaudeRunDirToken + `"}}`
+	if err := os.WriteFile(filepath.Join(dir, ClaudeDelegateAgentsFile), []byte(launch), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if args := ClaudeDelegateAgentArgs(dir); len(args) != 2 || args[1] != launch {
+		t.Errorf("args = %v", args)
+	}
+}

@@ -771,7 +771,8 @@ const ClaudeDelegateAgentsFile = ".ynh-delegate-agents.json"
 // ynh run assembles in a staging folder that is renamed when it is sealed as a
 // snapshot, so the file cannot hold the run directory's path as it was at
 // assembly (ynh #1186). ClaudeDelegateAgentArgs replaces the token with the
-// directory the CLI is launched from, which also keeps the file's content,
+// directory the CLI is launched from, in the two --env-file positions only
+// (resolveRunDirToken), which also keeps the file's content,
 // and so the snapshot's hash, the same from one staging folder to the next.
 const ClaudeRunDirToken = "{{ynh:run-dir}}"
 
@@ -835,7 +836,9 @@ func claudeLaunchMCP(a DelegateLaunchAgent) []map[string]claudeMCPServer {
 
 // ClaudeDelegateAgentArgs returns the --agents argument for the delegates an
 // assembly left in configPath, or nil when it left none. ClaudeRunDirToken in
-// the file becomes configPath's absolute path.
+// the two places ynh writes it (see resolveRunDirToken) becomes configPath's
+// absolute path; the same text anywhere else in the file is the delegate's own
+// and is left as written.
 func ClaudeDelegateAgentArgs(configPath string) []string {
 	data, err := os.ReadFile(filepath.Join(configPath, ClaudeDelegateAgentsFile))
 	if err != nil || len(data) == 0 {
@@ -846,44 +849,60 @@ func ClaudeDelegateAgentArgs(configPath string) []string {
 		if err != nil {
 			abs = configPath
 		}
-		var doc any
+		var doc map[string]any
 		if err := json.Unmarshal(data, &doc); err != nil {
 			return nil
 		}
-		var buf bytes.Buffer
-		enc := json.NewEncoder(&buf)
-		enc.SetEscapeHTML(false)
-		if err := enc.Encode(resolveRunDirToken(doc, abs, "")); err != nil {
-			return nil
+		if resolveRunDirToken(doc, abs) {
+			var buf bytes.Buffer
+			enc := json.NewEncoder(&buf)
+			enc.SetEscapeHTML(false)
+			if err := enc.Encode(doc); err != nil {
+				return nil
+			}
+			data = bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 		}
-		data = bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 	}
 	return []string{"--agents", string(data)}
 }
 
-// resolveRunDirToken returns v with ClaudeRunDirToken replaced by dir in every
-// string. A headersHelper is a shell command line that quotes the path in
-// single quotes, so there dir is escaped for that.
-func resolveRunDirToken(v any, dir, key string) any {
-	switch t := v.(type) {
-	case map[string]any:
-		for k, e := range t {
-			t[k] = resolveRunDirToken(e, dir, k)
+// resolveRunDirToken replaces a leading ClaudeRunDirToken with dir in the two
+// places claudeLaunchMCP writes an env-file path, and nowhere else: the operand
+// of --env-file in the args of the launcher's mcp-exec, and the quoted operand
+// of --env-file in a headersHelper that runs the launcher's mcp-headers. A
+// delegate's description, prompt, other server fields and the arguments it
+// passes through are its own text and may hold the token literally. It
+// reports whether it changed anything.
+func resolveRunDirToken(doc map[string]any, dir string) bool {
+	changed := false
+	for _, def := range doc {
+		agent, _ := def.(map[string]any)
+		servers, _ := agent["mcpServers"].([]any)
+		for _, entry := range servers {
+			byName, _ := entry.(map[string]any)
+			for _, sv := range byName {
+				server, _ := sv.(map[string]any)
+				if cmd, _ := server["command"].(string); cmd == mcpexec.Launcher {
+					args, _ := server["args"].([]any)
+					if len(args) >= 3 && args[0] == "mcp-exec" && args[1] == "--env-file" {
+						if v, ok := args[2].(string); ok && strings.HasPrefix(v, ClaudeRunDirToken) {
+							args[2] = dir + strings.TrimPrefix(v, ClaudeRunDirToken)
+							changed = true
+						}
+					}
+				}
+				helper, _ := server["headersHelper"].(string)
+				// The path is single-quoted for the shell there, so a quote in dir is escaped.
+				prefix := mcpexec.Launcher + " mcp-headers --env-file '"
+				if strings.HasPrefix(helper, prefix+ClaudeRunDirToken) {
+					quoted := strings.ReplaceAll(dir, "'", `'\''`)
+					server["headersHelper"] = prefix + quoted + strings.TrimPrefix(helper, prefix+ClaudeRunDirToken)
+					changed = true
+				}
+			}
 		}
-		return t
-	case []any:
-		for i, e := range t {
-			t[i] = resolveRunDirToken(e, dir, key)
-		}
-		return t
-	case string:
-		d := dir
-		if key == "headersHelper" {
-			d = strings.ReplaceAll(dir, "'", `'\''`)
-		}
-		return strings.ReplaceAll(t, ClaudeRunDirToken, d)
 	}
-	return v
+	return changed
 }
 
 // claudeMCPDocument renders MCP servers under Claude's "mcpServers" key, in
