@@ -293,7 +293,7 @@ func parseOpenCodeOutput(r io.Reader) (openCodeRun, error) {
 
 // openCodeEnv is the environment of one OpenCode turn: the worker's, the
 // harness's config dir, MCP isolation's OPENCODE_CONFIG_CONTENT, and the
-// permission block merged into that one variable (never beside it, where the
+// permission block and then the tools.deny block merged into that one variable (never beside it, where the
 // last duplicate would win and turn the isolated servers back on).
 func openCodeEnv(opts StartOptions, isolationEnv []string) ([]string, error) {
 	env := workerEnvFor(opts.Env)
@@ -301,9 +301,10 @@ func openCodeEnv(opts StartOptions, isolationEnv []string) ([]string, error) {
 		env = append(env, "OPENCODE_CONFIG_DIR="+dir)
 	}
 	env = append(env, isolationEnv...)
-	env, err := permission.MergeEnv(env, opts.ToolDenyEnv)
+	env, err := permission.MergeEnv(env, permissionEnv(vendorOpenCode, opts))
 	if err != nil {
 		return nil, err
 	}
-	return permission.MergeEnv(env, permissionEnv(vendorOpenCode, opts))
+	// The deny goes last, as in ynh run, so a permission level never widens it.
+	return permission.MergeEnv(env, opts.ToolDenyEnv)
 }

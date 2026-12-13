@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -345,5 +346,28 @@ func TestOpenCodeEnv_ToolsDeny(t *testing.T) {
 	}
 	if !strings.Contains(got, `"task":"deny"`) {
 		t.Fatalf("task deny absent from %q", got)
+	}
+}
+
+func TestOpenCodeEnv_DenyWinsOverAutoApprove(t *testing.T) {
+	d, _ := vendor.ToolDenyArgs("opencode", []string{"Edit"})
+	env, err := openCodeEnv(StartOptions{ToolDenyEnv: d.Env, AutoApprove: "edits"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "OPENCODE_CONFIG_CONTENT="); ok {
+			got = v
+		}
+	}
+	var cfg struct {
+		Permission map[string]any `json:"permission"`
+	}
+	if err := json.Unmarshal([]byte(got), &cfg); err != nil {
+		t.Fatalf("%q: %v", got, err)
+	}
+	if cfg.Permission["edit"] != "deny" {
+		t.Fatalf("edit should stay denied at --auto-approve edits, got %q", got)
 	}
 }
