@@ -446,3 +446,24 @@ func TestHarnessJSON_ToolsDeny(t *testing.T) {
 		t.Error("an unknown key in tools must be refused")
 	}
 }
+
+func TestMCPToolDenies(t *testing.T) {
+	got := MCPToolDenies(map[string]MCPServer{
+		"github": {URL: "u", Tools: &MCPToolFilter{Deny: []string{"push_files", "merge_pull_request"}}},
+		"other":  {URL: "u"},
+	})
+	want := []string{"mcp__github__merge_pull_request", "mcp__github__push_files"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestValidateMCPServers_ToolFilter(t *testing.T) {
+	issues := ValidateMCPServers(map[string]MCPServer{
+		"s": {URL: "u", Tools: &MCPToolFilter{Allow: []string{"a", ""}, Deny: []string{"a"}}},
+	})
+	joined := strings.Join(issues, "\n")
+	if !strings.Contains(joined, "empty tool name") || !strings.Contains(joined, "both tools.allow and tools.deny") {
+		t.Errorf("issues = %v", issues)
+	}
+}

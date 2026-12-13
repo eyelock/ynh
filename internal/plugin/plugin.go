@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -674,6 +675,35 @@ type MCPServer struct {
 	Cwd     string            `json:"cwd,omitempty"`
 	URL     string            `json:"url,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
+	// Tools narrows the tools of this one server (docs/tool-deny.md). Nil
+	// leaves the server whole. A launch concern: it only narrows, so it needs
+	// no trust, and it is not written into any vendor's server document except
+	// where the vendor has a field for it (Copilot's "tools").
+	Tools *MCPToolFilter `json:"tools,omitempty"`
+}
+
+// MCPToolFilter is a per-server tool allow or deny list, in the server's own
+// tool names (no mcp__ prefix). Allow keeps only the named tools; Deny removes
+// the named ones.
+type MCPToolFilter struct {
+	Allow []string `json:"allow,omitempty"`
+	Deny  []string `json:"deny,omitempty"`
+}
+
+// MCPToolDenies lists each server's Deny as Claude Code's mcp__server__tool
+// names, sorted, ready to join tools.deny.
+func MCPToolDenies(servers map[string]MCPServer) []string {
+	var out []string
+	for name, s := range servers {
+		if s.Tools == nil {
+			continue
+		}
+		for _, t := range s.Tools.Deny {
+			out = append(out, "mcp__"+name+"__"+t)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Transport returns the effective transport: the declared Type, or the one
@@ -709,6 +739,20 @@ func ValidateMCPServers(servers map[string]MCPServer) []string {
 		}
 		if hasCommand && hasURL {
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have command or url, not both", name))
+		}
+		if f := server.Tools; f != nil {
+			for kind, list := range map[string][]string{"allow": f.Allow, "deny": f.Deny} {
+				for _, t := range list {
+					if t == "" {
+						issues = append(issues, fmt.Sprintf("mcp_servers.%s: tools.%s holds an empty tool name", name, kind))
+					}
+				}
+			}
+			for _, a := range f.Allow {
+				if slices.Contains(f.Deny, a) {
+					issues = append(issues, fmt.Sprintf("mcp_servers.%s: tool %q is in both tools.allow and tools.deny", name, a))
+				}
+			}
 		}
 		switch server.Type {
 		case "":

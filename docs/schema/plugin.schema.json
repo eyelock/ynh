@@ -665,6 +665,15 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "tools": {
+                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them (Claude Code, Copilot CLI, OpenCode where a permission key exists). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allow": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "deny": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+                }
               }
             },
             "oneOf": [
@@ -729,6 +738,15 @@
                 "type": "object",
                 "additionalProperties": {
                   "type": "string"
+                }
+              },
+              "tools": {
+                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them (Claude Code, Copilot CLI, OpenCode where a permission key exists). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allow": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "deny": { "type": "array", "items": { "type": "string", "minLength": 1 } }
                 }
               }
             },

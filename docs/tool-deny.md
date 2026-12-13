@@ -31,3 +31,26 @@ Names are Claude Code's spelling: `Agent` (and its older name `Task`), `Bash`, `
 A tool a vendor cannot deny is never dropped silently: it stays available and `ynh run` prints one line on stderr naming the tool and the vendor.
 
 `ynh agent run` passes the same deny through the same function (`vendor.ToolDenyArgs`), for each worker backend (Claude Code, Codex, Cursor and OpenCode; there is no Copilot backend), and names a tool the vendor cannot deny on stderr in the same line as `ynh run`. A worker started with a deny is passed the vendor's flag on every turn, and on OpenCode the deny is merged after the `--auto-approve` level, so the level never widens it. A tool the vendor cannot deny stays available to the worker: on Codex every tool but `Bash`, and on Cursor every tool, as the table above shows.
+
+## Narrowing one MCP server
+
+`tools.deny` names a tool for the whole session. To narrow one MCP server, put a `tools` block on its entry in `mcp_servers` (names are the server's own, with no `mcp__` prefix):
+
+```json
+{
+  "mcp_servers": {
+    "github": {
+      "url": "https://api.githubcopilot.com/mcp/",
+      "tools": { "deny": ["merge_pull_request", "push_files"] }
+    }
+  }
+}
+```
+
+- `deny` is joined to `tools.deny` as `mcp__github__merge_pull_request`, so it reaches each vendor in the forms in the table above: Claude Code (`--disallowedTools`) and Copilot CLI (`--deny-tool github(merge_pull_request)`). OpenCode, Codex and Cursor name each tool on stderr as not enforced.
+- `allow` keeps only the named tools. Only Copilot CLI has a field for it (the server's `tools` in its MCP document); on every other vendor `ynh run` prints one stderr line per server saying it is not enforced. To keep a server's read tools elsewhere, list the tools to remove under `deny`.
+- A tool in both lists, or an empty name, is rejected by validation.
+- It needs no `ynh trust accept`, as it only narrows.
+- Neither is applied by `ynh agent run` yet ([L47](vendor-parity.md#l47-agent-run-does-not-apply-tools-deny)).
+
+Evidence: tests show the deny reaches the Claude and Copilot launch and the allow reaches Copilot's MCP document. A live check that a denied tool is absent from a running session's tool list was not run.
