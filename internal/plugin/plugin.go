@@ -90,6 +90,11 @@ type HarnessJSON struct {
 	// (docs/workspace.md). Relative entries resolve against the harness's own
 	// directory.
 	Workspace []string `json:"workspace,omitempty"`
+	// Tools limits the tools the vendor session has. Today only Deny: names
+	// the session must not have, in Claude Code's spelling (for example
+	// "Agent"). A deny only narrows, so it needs no trust. A launch concern,
+	// like Workspace; docs/tool-deny.md.
+	Tools *ToolsConfig `json:"tools,omitempty"`
 	// Labels are run labels (key to value) a run of this harness carries,
 	// when it is the root harness. Labels of included harnesses are ignored.
 	// Not keywords: a label is exported on the run's telemetry as
@@ -118,6 +123,12 @@ type HarnessJSON struct {
 	// `ynd lint` checks it.
 	Reads         map[string][]string `json:"reads,omitempty"`
 	InstalledFrom *ProvenanceMeta     `json:"installed_from,omitempty"`
+}
+
+// ToolsConfig is the manifest's tools block. Deny is its only member so far;
+// an allow-list or a per-server MCP filter would sit beside it.
+type ToolsConfig struct {
+	Deny []string `json:"deny,omitempty"`
 }
 
 // hjAlias has HarnessJSON's fields and none of its methods, so the JSON

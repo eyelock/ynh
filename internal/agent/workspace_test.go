@@ -1,12 +1,14 @@
 package agent
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eyelock/ynh/internal/gate"
@@ -258,4 +260,25 @@ func TestRunLoop_PreApprovalFollowsTrust(t *testing.T) {
 			t.Fatalf("worker start options: %+v", mb.startOpts)
 		}
 	})
+}
+
+// A harness's tools.deny is not applied by agent run, so each denied tool is
+// named on stderr, once, and no tools.deny means no line.
+func TestWarnToolsDenyNotApplied(t *testing.T) {
+	var buf bytes.Buffer
+	warnToolsDenyNotApplied(&buf, "claude", []string{"Agent", "Bash(git push:*)"})
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("want one line per denied tool, got %q", buf.String())
+	}
+	for i, tool := range []string{`"Agent"`, `"Bash(git push:*)"`} {
+		if !strings.Contains(lines[i], tool) || !strings.Contains(lines[i], "not enforced under agent run on claude") {
+			t.Errorf("line %d = %q", i, lines[i])
+		}
+	}
+	buf.Reset()
+	warnToolsDenyNotApplied(&buf, "claude", nil)
+	if buf.Len() != 0 {
+		t.Errorf("no deny must print nothing, got %q", buf.String())
+	}
 }

@@ -471,6 +471,8 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			workspaceDirs = opts.WorkspaceGrant(harnessObj, id, opts.Backend, opts.WorktreeDir)
 		}
 
+		warnToolsDenyNotApplied(opts.Stderr, opts.Backend, harnessObj.ToolsDeny)
+
 		// Resolve focus → prompt + bound profile. Mirrors `ynh run --focus`.
 		sel := harness.Selection{Profile: opts.Profile, Included: opts.IncludedProfiles}
 		if opts.Focus != "" {
@@ -2146,4 +2148,16 @@ func loadedHarnessName(h *harness.Harness) string {
 		return ""
 	}
 	return h.Name
+}
+
+// warnToolsDenyNotApplied names each tool of the harness's tools.deny that
+// the worker still has: `ynh agent run` does not pass tools.deny to its
+// backend yet (docs/tool-deny.md), and a deny is never dropped silently.
+func warnToolsDenyNotApplied(w io.Writer, backend string, deny []string) {
+	if w == nil {
+		return
+	}
+	for _, tool := range deny {
+		_, _ = fmt.Fprintf(w, "ynh: tools.deny %q is not enforced under agent run on %s: agent run does not apply tools.deny yet\n", tool, backend)
+	}
 }

@@ -463,6 +463,10 @@ Boolean, default `false`. A one-shot Codex run (`ynh run -v codex "prompt"`, or 
 
 Extra folders the vendor CLI should be able to reach, such as sibling repositories: `"workspace": ["../ynh", "~/code/shared"]`. A request, not a grant. The operator's allow-list (`workspace_roots`, `YNH_WORKSPACE_ROOTS`) or `ynh trust accept` grants it, and some paths are never granted. See [Workspace Folders](workspace.md).
 
+### tools (optional)
+
+Limits on the session's tools: `"tools": {"deny": ["Agent"]}` names tools the session must not have, passed to each vendor that can deny them. See [Tool Deny](tool-deny.md).
+
 ### labels (optional)
 
 Run labels for a run of this harness, as an object of `key` to `value`: `"labels": {"wheelhouse": "ynw"}`. They are merged with `config.json` labels, `YNH_LABELS` and `--label`, exported on the run's telemetry as `ynh.label.<key>`, and refused if they break the limits. Only the root harness's labels count; those of harnesses it includes are ignored. See [Run labels](telemetry.md#run-labels).

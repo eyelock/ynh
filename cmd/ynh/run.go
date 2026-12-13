@@ -927,6 +927,21 @@ func cmdRun(args []string) (runErr error) {
 		}
 		vendorArgs = append(wsArgs, vendorArgs...)
 
+		// tools.deny: the tools the harness says its session must not have,
+		// in each vendor's own form (docs/tool-deny.md). A tool the vendor
+		// cannot deny stays available, so each is named on stderr.
+		denial, denyErr := vendor.ToolDenyArgs(adapter.Name(), p.ToolsDeny)
+		if denyErr != nil {
+			return denyErr
+		}
+		if err := setMergedEnv(denial.Env); err != nil {
+			return err
+		}
+		for _, gap := range denial.Unsupported {
+			fmt.Fprintf(os.Stderr, "ynh: tools.deny %q is not enforced on %s: %s\n", gap.Tool, adapter.Name(), gap.Why)
+		}
+		vendorArgs = append(denial.Args, vendorArgs...)
+
 		// Codex hook and project trust, granted only for an accepted harness.
 		if codexInFolder {
 			// A session in a folder that is not the run directory (a delegate in
