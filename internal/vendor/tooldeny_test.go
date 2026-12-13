@@ -67,3 +67,11 @@ func TestCopilotMCPDocument_ToolAllow(t *testing.T) {
 		t.Errorf("doc = %s", doc)
 	}
 }
+
+// Claude Code names a harness's MCP tool mcp__plugin_<harness>_<server>__<tool>
+// (seen live on 2.1.346: mcp__plugin_probe_probe__deny_me).
+func TestClaudePluginMCPTool(t *testing.T) {
+	if got := ClaudePluginMCPTool("my.seat", "git hub", "merge"); got != "mcp__plugin_my_seat_git_hub__merge" {
+		t.Errorf("got %q", got)
+	}
+}

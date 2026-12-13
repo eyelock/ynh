@@ -17,7 +17,7 @@ func TestRun_MCPServerToolDenyReachesVendor(t *testing.T) {
 		vendor string
 		args   []string
 	}{
-		{"claude", []string{"--disallowedTools=mcp__github__merge_pull_request,mcp__github__push_files"}},
+		{"claude", []string{"--disallowedTools=mcp__plugin_h_github__merge_pull_request,mcp__plugin_h_github__push_files"}},
 		{"copilot", []string{"--deny-tool", "github(merge_pull_request)", "github(push_files)"}},
 	}
 	for _, c := range cases {

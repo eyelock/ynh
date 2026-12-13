@@ -667,7 +667,7 @@
                 }
               },
               "tools": {
-                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them (Claude Code, Copilot CLI, OpenCode where a permission key exists). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
+                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them (Claude Code and Copilot CLI; Codex, Cursor and OpenCode have no way to name an MCP tool, so ynh names it on stderr as not enforced). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
@@ -741,7 +741,7 @@
                 }
               },
               "tools": {
-                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them (Claude Code, Copilot CLI, OpenCode where a permission key exists). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
+                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them (Claude Code and Copilot CLI; Codex, Cursor and OpenCode have no way to name an MCP tool, so ynh names it on stderr as not enforced). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
