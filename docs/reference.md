@@ -56,6 +56,8 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 
 ## ynh Commands
 
+**Git URL forms.** `ynh install`, `ynh include add`, `ynh delegate add` and `ynh delegate update` take a Git URL through one shared check. Accepted: `https://host/owner/repo` (the scheme in any case), an SSH form (`git@host:owner/repo.git` or `ssh://host/owner/repo.git`) and the `host/owner/repo` shorthand. `http://`, `git://` and any other scheme (such as `ftp://`) are refused before anything is fetched or stored, with one message naming these forms. Local paths keep each command's own handling: `install` and `include add` accept them, `delegate add` and `delegate update` refuse them (delegates are remote).
+
 | Command | Key Flags |
 |---------|-----------|
 | `ynh init` | Show the resolved ynh home and setup instructions; creates `~/.ynh` and its subdirectories if missing |
@@ -70,7 +72,7 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 | `ynh schema <name>` | (or `ynh schema --all --format json`) — print embedded JSON schemas |
 | `ynh vendors` | `--format <text\|json>` |
 | `ynh search [query]` | `--format <text\|json>` |
-| `ynh delegate add <harness> <url>` | `--ref`, `--path`, `--profile`, `--focus` (the last two exclusive; each names one of the delegate's own, checked when the delegate is fetched) — `<url>` must be a git URL: `https://`, an SSH form (`git@host:owner/repo.git` or `ssh://`) or the `host/owner/repo` shorthand. `http://` and `git://` are refused, as are local paths (see CONTRIBUTING.md "Delegates: remote-only") |
+| `ynh delegate add <harness> <url>` | `--ref`, `--path`, `--profile`, `--focus` (the last two exclusive; each names one of the delegate's own, checked when the delegate is fetched) — `<url>` must be a git URL in one of the [Git URL forms](#ynh-commands); local paths are not supported (see CONTRIBUTING.md "Delegates: remote-only") |
 | `ynh delegate remove <harness> <url>` | `--path` |
 | `ynh delegate update <harness> <url>` | `--from-path`, `--path`, `--ref` |
 | `ynh include add <harness> <url\|path>` | `--path`, `--pick`, `--ref`, `--as <alias>`, `--git`, `--hooks`, `--replace`, `--trust` (accept the harness again after the change, only at full SHAs; recorded as `include --trust`) |

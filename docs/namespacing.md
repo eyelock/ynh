@@ -52,8 +52,8 @@ In this order; the first rule that matches decides:
 
 1. A path starting `.` or `/`, or a relative path that exists on disk (such as `harnesses/x`): a local
    install.
-2. Starting `git@`: a Git SSH URL.
-3. Starting `https://`, `http://` or `file://`: a Git URL. A `file://` repository has no host, so its
+2. Starting `git@` or `ssh://`: a Git SSH URL.
+3. Starting `https://` or `file://`: a Git URL. Any other scheme (`http://`, `git://`, `ftp://`) is refused. A `file://` repository has no host, so its
    harness gets a `local/<name>` id, as a local path does.
 4. Containing `@`: `<name>@<registry>`, a lookup of `<name>` in one registry. `<registry>` matches a
    configured registry's namespace, the `<org>/<repo>` of its URL, or its own name, so

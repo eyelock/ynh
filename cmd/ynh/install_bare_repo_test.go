@@ -194,3 +194,26 @@ func TestRefuseBareRepoRoot_NeverEmptyList(t *testing.T) {
 		t.Fatalf("want a non-empty refusal, got %v", err)
 	}
 }
+
+// install refuses http://, git:// and other schemes before any fetch, with the
+// shared message, and leaves the cache empty and nothing installed (ynh #1179).
+func TestInstall_RefusesUnacceptedSchemes(t *testing.T) {
+	fakeHome(t)
+	for _, src := range []string{
+		"http://example.com/org/repo.git",
+		"git://example.com/org/repo.git",
+		"ftp://example.com/org/repo.git",
+	} {
+		err := cmdInstall([]string{src})
+		if err == nil || !strings.Contains(err.Error(), "not accepted") ||
+			!strings.Contains(err.Error(), "git@host:owner/repo.git") {
+			t.Errorf("%q: expected refusal naming the accepted forms, got: %v", src, err)
+		}
+	}
+	if got := cacheEntries(t); len(got) != 0 {
+		t.Errorf("a refused install must leave the cache empty, got %v", got)
+	}
+	if list, _ := harness.ListAll(); len(list) != 0 {
+		t.Errorf("nothing should be installed, got %v", list)
+	}
+}

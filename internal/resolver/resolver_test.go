@@ -33,6 +33,35 @@ func TestNormalizeGitURL(t *testing.T) {
 	}
 }
 
+func TestNormalizeGitURL_SchemeCaseInsensitive(t *testing.T) {
+	for _, in := range []string{"HTTPS://github.com/user/repo", "SSH://git@github.com/user/repo.git"} {
+		if got := NormalizeGitURL(in); got != in {
+			t.Errorf("NormalizeGitURL(%q) = %q, want it unchanged", in, got)
+		}
+	}
+}
+
+func TestCheckGitURLScheme(t *testing.T) {
+	for _, u := range []string{
+		"https://github.com/user/repo", "HTTPS://github.com/user/repo",
+		"git@github.com:user/repo.git", "ssh://git@github.com/user/repo.git",
+		"github.com/user/repo", "file:///tmp/repo", "/tmp/local-repo", "./relative-repo",
+	} {
+		if err := CheckGitURLScheme(u); err != nil {
+			t.Errorf("CheckGitURLScheme(%q) = %v, want nil", u, err)
+		}
+	}
+	for _, u := range []string{
+		"http://github.com/user/repo", "HTTP://github.com/user/repo",
+		"git://github.com/user/repo.git", "ftp://github.com/user/repo",
+	} {
+		err := CheckGitURLScheme(u)
+		if err == nil || !strings.Contains(err.Error(), "not accepted") {
+			t.Errorf("CheckGitURLScheme(%q) = %v, want a refusal", u, err)
+		}
+	}
+}
+
 func TestRepoDirName(t *testing.T) {
 	name1 := repoDirName("github.com/user/repo", "")
 	name2 := repoDirName("github.com/other/repo", "")
