@@ -125,3 +125,54 @@ groups:
       - {ref: ynh.harness.name, requirement_level: recommended}
       - {ref: ynh.harness.version, requirement_level: recommended}
       - {ref: ynh.harness.commit, requirement_level: recommended}
+  - id: event.ynh.run.turn.ended
+    type: event
+    name: ynh.run.turn.ended
+    stability: development
+    brief: One worker turn ended, before the gate ran. The tokens are the turn's own, when the backend reported them.
+    attributes:
+      - {ref: ynh.run.turn, requirement_level: required}
+      - {ref: gen_ai.usage.input_tokens, requirement_level: recommended}
+      - {ref: gen_ai.usage.output_tokens, requirement_level: recommended}
+  - id: event.ynh.sensor.checked
+    type: event
+    name: ynh.sensor.checked
+    stability: development
+    brief: The gate's verdict on one sensor after a turn. A sensor the gate skipped has none.
+    attributes:
+      - {ref: ynh.run.turn, requirement_level: required}
+      - {ref: ynh.sensor.name, requirement_level: required}
+      - {ref: ynh.sensor.verdict, requirement_level: required}
+  - id: event.ynh.budget.spent
+    type: event
+    name: ynh.budget.spent
+    stability: development
+    brief: A budget (the turn cap, the token budget or the wall clock) was spent, and the run ends.
+    attributes:
+      - {ref: ynh.run.turn, requirement_level: required}
+      - {ref: ynh.run.bound_by, requirement_level: required}
+
+  # Metrics: counters, each with only enum attributes, so each has a fixed number of series.
+  - id: metric.ynh.run.turn.count
+    type: metric
+    metric_name: ynh.run.turn.count
+    instrument: counter
+    unit: "{turn}"
+    brief: Worker turns taken, counted as each ends.
+    attributes: []
+  - id: metric.ynh.sensor.verdict.count
+    type: metric
+    metric_name: ynh.sensor.verdict.count
+    instrument: counter
+    unit: "{verdict}"
+    brief: Sensor verdicts the gate gave, one for each sensor that ran on each turn.
+    attributes:
+      - {ref: ynh.sensor.verdict, requirement_level: required}
+  - id: metric.ynh.budget.spent.count
+    type: metric
+    metric_name: ynh.budget.spent.count
+    instrument: counter
+    unit: "{budget}"
+    brief: Budgets spent, which end the run.
+    attributes:
+      - {ref: ynh.run.bound_by, requirement_level: required}
