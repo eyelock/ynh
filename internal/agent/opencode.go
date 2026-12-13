@@ -301,5 +301,9 @@ func openCodeEnv(opts StartOptions, isolationEnv []string) ([]string, error) {
 		env = append(env, "OPENCODE_CONFIG_DIR="+dir)
 	}
 	env = append(env, isolationEnv...)
+	env, err := permission.MergeEnv(env, opts.ToolDenyEnv)
+	if err != nil {
+		return nil, err
+	}
 	return permission.MergeEnv(env, permissionEnv(vendorOpenCode, opts))
 }
