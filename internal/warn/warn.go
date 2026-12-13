@@ -25,6 +25,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"golang.org/x/term"
@@ -89,8 +90,50 @@ func modeFor(isTerminal bool, noColor string) Mode {
 	}
 }
 
-// Print writes each warning to w in the form w calls for.
+// recorder holds the warnings printed since Record was called. It is
+// process-wide because the print sites are many and deep, and each takes only
+// the stream it writes to.
+var recorder struct {
+	mu  sync.Mutex
+	on  bool
+	all []Warning
+}
+
+// Record starts keeping every warning that Print and PrintNumbered write, in
+// order, for a command that reports them again in its --format json response.
+// It clears what an earlier Record kept. The returned function stops
+// recording; call it when the response has been built.
+func Record() (stop func()) {
+	recorder.mu.Lock()
+	recorder.on, recorder.all = true, nil
+	recorder.mu.Unlock()
+	return func() {
+		recorder.mu.Lock()
+		recorder.on, recorder.all = false, nil
+		recorder.mu.Unlock()
+	}
+}
+
+// Recorded returns a copy of the warnings printed since Record, never nil, so
+// it marshals as [] when there are none. Without Record it is empty.
+func Recorded() []Warning {
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	return append([]Warning{}, recorder.all...)
+}
+
+func record(ws []Warning) {
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	if recorder.on {
+		recorder.all = append(recorder.all, ws...)
+	}
+}
+
+// Print writes each warning to w in the form w calls for, and records it when
+// Record is on.
 func Print(w io.Writer, ws ...Warning) {
+	record(ws)
 	Render(w, ModeFor(w), false, ws...)
 }
 
@@ -98,6 +141,7 @@ func Print(w io.Writer, ws ...Warning) {
 // the end of ynh run's setup. A single warning is numbered too, so the run
 // reads the same whatever its length.
 func PrintNumbered(w io.Writer, ws ...Warning) {
+	record(ws)
 	Render(w, ModeFor(w), true, ws...)
 }
 
