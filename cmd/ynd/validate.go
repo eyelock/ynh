@@ -428,6 +428,7 @@ func validateHarness(dir string) error {
 	if data != nil && json.Unmarshal(data, &hjw) == nil {
 		warnings = hookVendorWarnings(hjw)
 	}
+	warnings = append(warnings, harness.IgnoredArtifactWarnings(dir)...)
 
 	checked := describeHarnessChecks(dir, manifestPath, data)
 	for _, n := range notes {

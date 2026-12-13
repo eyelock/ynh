@@ -113,6 +113,9 @@ func cmdRun(args []string) (runErr error) {
 	// trust record covers this form, so the workspace grant must be judged
 	// against it.
 	loaded := p
+	if harnessDir != "" {
+		warn.Print(os.Stderr, harness.IgnoredArtifactWarnings(harnessDir)...)
+	}
 
 	// The trust gate: an installed harness whose commands are not accepted is
 	// refused before anything launches, and a folder run says it is not

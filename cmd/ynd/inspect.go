@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/vendor"
+	"github.com/eyelock/ynh/internal/warn"
 )
 
 func cmdInspect(args []string) error {
@@ -40,6 +42,7 @@ func cmdInspect(args []string) error {
 	fmt.Printf("Using %s for analysis.\n\n", vendor)
 
 	root := "."
+	warn.Print(os.Stderr, harness.IgnoredArtifactWarnings(root)...)
 
 	// Determine where to write artifacts
 	if outputDir == "" {
