@@ -818,7 +818,17 @@ func cmdRun(args []string) (runErr error) {
 		// tools.deny: the tools the harness says its session must not have,
 		// in each vendor's own form (docs/tool-deny.md). A tool the vendor
 		// cannot deny stays available, so each is named on stderr.
-		denial, denyErr := vendor.ToolDenyArgs(adapter.Name(), p.ToolsDeny)
+		// A per-server tools.deny joins it as mcp__server__tool; a per-server
+		// tools.allow is only Copilot's, so elsewhere it is named, not dropped.
+		toolDeny := append(slices.Clone(p.ToolsDeny), plugin.MCPToolDenies(p.MCPServers)...)
+		if adapter.Name() != "copilot" {
+			for _, name := range slices.Sorted(maps.Keys(p.MCPServers)) {
+				if f := p.MCPServers[name].Tools; f != nil && len(f.Allow) > 0 {
+					fmt.Fprintf(os.Stderr, "ynh: mcp_servers.%s tools.allow is not enforced on %s: only Copilot CLI has a per-server tool allow list; use tools.deny\n", name, adapter.Name())
+				}
+			}
+		}
+		denial, denyErr := vendor.ToolDenyArgs(adapter.Name(), toolDeny)
 		if denyErr != nil {
 			return denyErr
 		}

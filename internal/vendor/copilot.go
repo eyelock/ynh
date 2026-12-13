@@ -673,6 +673,11 @@ func copilotMCPDocument(servers map[string]plugin.MCPServer) ([]byte, error) {
 			Headers: s.Headers,
 			Tools:   []string{"*"},
 		}
+		// A per-server allow list is Copilot's own "tools" field; a deny list
+		// is passed as --deny-tool by ToolDenyArgs.
+		if s.Tools != nil && len(s.Tools.Allow) > 0 {
+			cs.Tools = s.Tools.Allow
+		}
 		// Copilot's vocabulary: "local" for stdio, "http" for Streamable
 		// HTTP, "sse" for the legacy transport (see the vendor-adapters
 		// skill, references/copilot.md).
