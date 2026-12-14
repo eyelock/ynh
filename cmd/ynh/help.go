@@ -239,10 +239,16 @@ flag, never the prompt. Every later word is forwarded to the vendor, so
 itself starts with "-" cannot be given this way. The safest form for a value
 is "--model=gpt-5".
 
+Only --model is read by ynh: its value may be a model tier word (fast,
+balanced or deep), which ynh swaps for the vendor's model of that tier, or
+refuses with a reason when the vendor has none. Any other value, and any other
+flag that names a model (such as -m for Codex), is passed unchanged.
+
 Examples:
   ynh run local/david
   ynh run local/david "review this PR"
   ynh run local/david --model haiku -- "say ok"    # claude -p "say ok" --model haiku
+  ynh run local/david --model=fast -- "say ok"     # claude -p "say ok" --model=haiku
   ynh run local/david --focus code-review
   ynh run local/david -v codex -- "refactor auth"
   ynh run ./my-harness -v claude`,
@@ -655,7 +661,10 @@ Flags:
                               opencode.
                               On --resume, the session's own backend is
                               used; naming a different one is refused.
-  --model <name>              Model override
+  --model <name>              Model override: a backend model, or a model tier
+                              word (fast, balanced, deep) resolved to the
+                              backend's model, or refused with a reason when it
+                              has none
   --effort low|medium|high    Reasoning effort, mapped to the backend's own
                               setting (claude, codex; refused on cursor and
                               opencode).

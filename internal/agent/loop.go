@@ -593,7 +593,9 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 
 	// A model tier word (fast, balanced, deep) becomes the backend's model, or
 	// is refused with its reason before a worker starts; any other value passes
-	// through unchanged.
+	// through unchanged. model_requested keeps the word as given; the worker
+	// is started on, and reports, the resolved model.
+	modelAsGiven := opts.Model
 	if modeltier.Is(opts.Model) {
 		cfg, cfgErr := config.Load()
 		if cfgErr != nil {
@@ -703,7 +705,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			RestoredTokens:  budget.Tokens(),
 			PendingApproval: resumeCP.PendingApproval,
 			AutoApprove:     opts.AutoApprove,
-			ModelRequested:  opts.Model,
+			ModelRequested:  modelAsGiven,
 			EffortRequested: opts.Effort,
 		}); emitErr != nil {
 			return result, fmt.Errorf("writing trajectory: %w", emitErr)
@@ -714,7 +716,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			Harness:         harnessName,
 			Backend:         wb.Name(),
 			Task:            opts.Task,
-			ModelRequested:  opts.Model,
+			ModelRequested:  modelAsGiven,
 			EffortRequested: opts.Effort,
 			AutoApprove:     opts.AutoApprove,
 			YnhVersion:      config.Version,
@@ -741,7 +743,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	result.SessionID = sessionID
 	result.SessionDir = sessionDir
 	result.Backend = wb.Name()
-	result.ModelRequested = opts.Model
+	result.ModelRequested = modelAsGiven
 	result.EffortRequested = opts.Effort
 	result.AutoApprove = opts.AutoApprove
 	// reportedName, not harnessName: the latter is "(none)" for display in

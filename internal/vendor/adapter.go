@@ -134,8 +134,9 @@ type Adapter interface {
 	// vendor, the lowest of the table's three layers (the harness manifest's
 	// model_tiers and the user's config model_tiers win over it, cell by cell:
 	// internal/modeltier). Each adapter owns its row, and there is no central
-	// table. A vendor with no row yet returns nil, and a model tier word is
-	// then refused on it unless a higher layer sets the cell. Aliases, never
+	// table. A row may leave a tier out when the vendor has no model that
+	// fits it, and a vendor with no row returns nil; a model tier word with no
+	// cell is refused with a reason unless a higher layer sets it. Aliases, never
 	// dated ids. docs/delegates-reference.md lists every row, and a test holds
 	// the two in step.
 	ModelTiers() map[string]string

@@ -3,6 +3,7 @@ package vendor
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -18,9 +19,6 @@ func TestModelTierRowsAreValid(t *testing.T) {
 		if err := modeltier.Check(modeltier.Table{name: row}, "ModelTiers"); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
-		if len(row) != 0 && len(row) != len(modeltier.Tiers) {
-			t.Errorf("%s: a row names %d of %d tiers; give all or none", name, len(row), len(modeltier.Tiers))
-		}
 	}
 }
 
@@ -33,8 +31,18 @@ func TestModelTierDefaults(t *testing.T) {
 		}
 	}
 	x, _ := Get("codex")
-	if len(x.ModelTiers()) != 3 {
-		t.Errorf("codex row = %v, want all three tiers", x.ModelTiers())
+	// Codex's cells follow the vendor's own descriptions in `codex debug
+	// models` (codex-cli 0.177.1), which describe no model as a deep one, so
+	// deep is unset and refused with a reason.
+	wantCodex := map[string]string{"fast": "gpt-6-luna", "balanced": "gpt-5.6-terra"}
+	if got := x.ModelTiers(); !reflect.DeepEqual(got, wantCodex) {
+		t.Errorf("codex row = %v, want %v (deep unset)", got, wantCodex)
+	}
+	if _, err := ResolveModel("codex", "deep", nil, nil); err == nil || !strings.Contains(err.Error(), "codex") || !strings.Contains(err.Error(), "model_tiers.codex.deep") {
+		t.Errorf("codex deep must be refused naming the key that sets it, got %v", err)
+	}
+	if got, err := ResolveModel("codex", "deep", modeltier.Table{"codex": {"deep": "gpt-x"}}, nil); err != nil || got != "gpt-x" {
+		t.Errorf("a harness may set codex deep, got %q, %v", got, err)
 	}
 }
 
