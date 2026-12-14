@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -52,6 +54,11 @@ type Codex struct {
 func (c *Codex) Name() string        { return "codex" }
 func (c *Codex) DisplayName() string { return "OpenAI Codex" }
 func (c *Codex) CLIName() string     { return codexCLI }
+
+// ModelTiers is the built-in row of the model tier table (see Adapter.ModelTiers).
+func (c *Codex) ModelTiers() map[string]string {
+	return map[string]string{modeltier.Fast: "gpt-6-luna", modeltier.Balanced: "gpt-5.6-terra", modeltier.Deep: "gpt-reserve"}
+}
 
 func (c *Codex) ConfigDir() string {
 	return ".codex"

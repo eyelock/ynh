@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/baseline"
 	"github.com/eyelock/ynh/internal/config"
@@ -587,6 +589,21 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			return result, fmt.Errorf("harness agent.effort: %w", err)
 		}
 		opts.Effort = harnessObj.Agent.Effort
+	}
+
+	// A model tier word (fast, balanced, deep) becomes the backend's model, or
+	// is refused with its reason before a worker starts; any other value passes
+	// through unchanged.
+	if modeltier.Is(opts.Model) {
+		cfg, cfgErr := config.Load()
+		if cfgErr != nil {
+			return result, fmt.Errorf("loading config: %w", cfgErr)
+		}
+		resolved, mErr := vendor.ResolveModel(opts.Backend, opts.Model, harnessObj.ModelTiers(), cfg)
+		if mErr != nil {
+			return result, fmt.Errorf("--model: %w", mErr)
+		}
+		opts.Model = resolved
 	}
 
 	// ── Select backend ────────────────────────────────────────────────────────
@@ -1852,7 +1869,7 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 			return "", nil, fmt.Errorf("delegate %q: %w", del.Git, chkErr)
 		}
 	}
-	delegateMCP, delErr := assembler.AssembleDelegates(dir, adapter, h.DelegatesTo, h.Dir, assembler.DelegateOptions{Config: cfg, Launch: true, RootName: h.Name, RootTransport: h.Transport})
+	delegateMCP, delErr := assembler.AssembleDelegates(dir, adapter, h.DelegatesTo, h.Dir, assembler.DelegateOptions{Config: cfg, Launch: true, RootName: h.Name, RootTransport: h.Transport, RootModelTiers: h.ModelTiers()})
 	if delErr != nil {
 		_ = os.RemoveAll(dir)
 		return "", nil, fmt.Errorf("assembling delegates: %w", delErr)

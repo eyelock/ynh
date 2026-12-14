@@ -24,10 +24,15 @@ type HarnessJSON struct {
 	// ("low", "medium" or "high") this harness opens with when a parent runs
 	// it as a delegate and neither the call nor the parent's delegates_to
 	// entry names one. Empty leaves it to the vendor's own default.
-	DefaultModel  string         `json:"default_model,omitempty"`
-	DefaultEffort string         `json:"default_effort,omitempty"`
-	Includes      []IncludeMeta  `json:"includes,omitempty"`
-	DelegatesTo   []DelegateMeta `json:"delegates_to,omitempty"`
+	DefaultModel  string `json:"default_model,omitempty"`
+	DefaultEffort string `json:"default_effort,omitempty"`
+	// ModelTiers overrides the model tier table (vendor, then tier, then
+	// vendor model) for this harness: what fast, balanced and deep mean on
+	// each vendor, between the adapter's built-in row and the user's config.
+	// The trust digest does not cover it, as it covers neither model nor effort.
+	ModelTiers  map[string]map[string]string `json:"model_tiers,omitempty"`
+	Includes    []IncludeMeta                `json:"includes,omitempty"`
+	DelegatesTo []DelegateMeta               `json:"delegates_to,omitempty"`
 	// Transport is the default transport of the harness's delegates_to
 	// entries: "a2a" or "native". An entry's own transport wins; neither
 	// set means a2a.

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/mcpexec"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/warn"
@@ -52,6 +54,11 @@ type Claude struct{}
 func (c *Claude) Name() string        { return "claude" }
 func (c *Claude) DisplayName() string { return "Claude Code" }
 func (c *Claude) CLIName() string     { return claudeCLI }
+
+// ModelTiers is the built-in row of the model tier table (see Adapter.ModelTiers).
+func (c *Claude) ModelTiers() map[string]string {
+	return map[string]string{modeltier.Fast: "haiku", modeltier.Balanced: "sonnet", modeltier.Deep: "opus"}
+}
 
 func (c *Claude) ConfigDir() string {
 	return ".claude"

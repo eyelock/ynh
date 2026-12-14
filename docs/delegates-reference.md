@@ -115,6 +115,38 @@ delegate_to_reviewer {"task": "...", "model": "opus", "effort": "high"}
 
 The trust gate does not cover model or effort: changing them moves no digest.
 
+## Model tiers
+
+New in v0.20.0. `fast`, `balanced` and `deep` are reserved words, the three **model tiers**, accepted wherever a model is named: the `model` argument of `delegate_to_<name>`, a `delegates_to` entry's `model`, a harness's `default_model`, and `--model` on `ynh run` and `ynh agent run`. A model tier word stands for "a model of that tier" on whichever vendor runs, so a parent need not know the delegate's vendor or its model names. Any other value is a direct vendor model, passed unchanged under the checks above, and there is no escape form: a vendor model that is literally named `fast` cannot be named directly.
+
+A model tier word is looked up in the model tier table, `model_tiers`: vendor, then model tier, then the vendor's model. The table has three layers, and a later layer wins for the one cell it sets (a layer may set a single cell):
+
+| Layer | Where it is set |
+|---|---|
+| 1. The adapter's built-in row | each vendor adapter owns its own row (`ModelTiers` in `internal/vendor`); there is no central table |
+| 2. The harness's `model_tiers` | the harness manifest: the delegate harness's own for a delegation, the parent's own for a native delegate and for `ynh run` and `ynh agent run` of that harness |
+| 3. The user's config | `model_tiers` in `config.json` in the ynh home (`~/.ynh`): the user wins, as they pay for the models and know which their account reaches |
+
+```json
+{ "model_tiers": { "claude": { "fast": "haiku" }, "codex": { "deep": "gpt-5.6-terra" } } }
+```
+
+A model tier with no cell for the vendor after all three layers is refused with a reason, never dropped and never guessed: a delegation fails with the reason in its message, and `ynh run` and `ynh agent run` stop with an error before the vendor starts. The reason names the vendor and the tier and the key that would set it.
+
+On `a2a` the resolved vendor model is what the delegate's vendor CLI gets as `--model`; on `native` it is the model written into the subagent definition. The model tier word never reaches a vendor. Where ynh writes no model on native (Copilot CLI, OpenCode), nothing changes. The trust digest does not cover `model_tiers`, as it covers neither model nor effort, and effort is unchanged.
+
+The built-in rows, one for each adapter (kept in step with the adapters by a test):
+
+| Vendor | `fast` | `balanced` | `deep` |
+|---|---|---|---|
+| `claude` | `haiku` | `sonnet` | `opus` |
+| `codex` | `gpt-6-luna` | `gpt-5.6-terra` | `gpt-reserve` |
+| `copilot` | none | none | none |
+| `cursor` | none | none | none |
+| `opencode` | none | none | none |
+
+Claude Code's names are aliases, not dated ids. Codex's are from the model list of codex-cli 0.177.1 (`codex debug models`), each started live with `codex exec -m <name>`. A vendor with no row refuses a model tier word until the harness or the config sets the cell.
+
 ## Permission level
 
 <!-- Section added 2026-11-28 for ynh #1058, checked against a build of develop at 960ecb6f (P0 to P4 merged) with a stand-in vendor CLI. Lines marked TODO(live) need a vendor session; they are checked in the release's live check. -->

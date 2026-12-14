@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/eyelock/ynh/internal/modeltier"
 )
 
 // Version is the release version, injected by goreleaser via ldflags.
@@ -127,6 +129,12 @@ type Config struct {
 	Registries     []RegistrySource      `json:"registries,omitempty"`
 	Sources        []Source              `json:"sources,omitempty"`
 	Backends       map[string]BackendDef `json:"backends,omitempty"`
+	// ModelTiers is the user's layer of the model tier table: vendor, then
+	// tier (fast, balanced or deep), then the vendor model. It wins, cell by
+	// cell, over the harness's model_tiers and the vendor adapter's built-in
+	// row, because the user pays for the models and knows which their account
+	// reaches (docs/delegates-reference.md).
+	ModelTiers map[string]map[string]string `json:"model_tiers,omitempty"`
 	// TelemetryRelay turns on the telemetry relay for every `ynh agent run`
 	// and every `ynh run` (docs/telemetry.md); a Claude Code, Copilot or Codex `ynh run` starts one,
 	// interactive sessions included. --telemetry-relay and YNH_TELEMETRY_RELAY come
@@ -254,6 +262,9 @@ func Load() (*Config, error) {
 
 	if err := json.Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
+	}
+	if err := modeltier.Check(cfg.ModelTiers, "config model_tiers"); err != nil {
+		return nil, err
 	}
 
 	return cfg, nil

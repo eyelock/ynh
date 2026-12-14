@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/backend"
 	"github.com/eyelock/ynh/internal/config"
@@ -225,6 +227,12 @@ func cmdRun(args []string) (runErr error) {
 	}
 
 	prompt := ra.Prompt
+
+	// A model tier word given as --model (fast, balanced, deep) becomes the
+	// vendor's model before anything starts; another value passes unchanged.
+	if vendorArgs, err = resolveModelArgs(vendorName, vendorArgs, p, cfg); err != nil {
+		return err
+	}
 
 	// Redirect the vendor CLI at the backend named in the spec, if any.
 	// No-op otherwise — vendor talks to its normal cloud API.
@@ -531,7 +539,7 @@ func cmdRun(args []string) (runErr error) {
 		}
 
 		// Assemble delegate harnesses as agent files
-		delegateMCP, err := assembler.AssembleDelegates(runDir, adapter, p.DelegatesTo, p.Dir, assembler.DelegateOptions{Config: cfg, Launch: true, RootName: p.Name, RootTransport: p.Transport})
+		delegateMCP, err := assembler.AssembleDelegates(runDir, adapter, p.DelegatesTo, p.Dir, assembler.DelegateOptions{Config: cfg, Launch: true, RootName: p.Name, RootTransport: p.Transport, RootModelTiers: p.ModelTiers()})
 		if err != nil {
 			return fmt.Errorf("assembling delegates: %w", err)
 		}
@@ -1678,4 +1686,47 @@ func symlinkConsentError(vendorName, ref string, n int) error {
 	return fmt.Errorf("%s needs %d symlinks in this project and there is no terminal to ask on; nothing was installed. "+
 		"Give consent explicitly by running `ynh run %s -v %s --install` once (it records the install, so later runs go ahead), or run from a terminal",
 		vendorName, n, ref, vendorName)
+}
+
+// resolveModelArgs rewrites a --model <tier> or --model=<tier> in the vendor
+// passthrough arguments, where the value is a model tier word (fast, balanced
+// or deep), to the vendor's model, through the user's config, the harness's
+// model_tiers and the adapter's row. Any other value, and every other argument,
+// is left as it is. A tier with no cell on the vendor is a usage error, so the
+// vendor never starts.
+func resolveModelArgs(vendorName string, args []string, p *harness.Harness, cfg *config.Config) ([]string, error) {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--model" && i+1 < len(args) && modeltier.Is(args[i+1]):
+			m, err := vendor.ResolveModel(vendorName, args[i+1], p.ModelTiers(), cfg)
+			if err != nil {
+				return nil, fmt.Errorf("--model: %w", err)
+			}
+			if out == nil {
+				out = append([]string{}, args[:i]...)
+			}
+			out = append(out, a, m)
+			i++
+			continue
+		case strings.HasPrefix(a, "--model=") && modeltier.Is(strings.TrimPrefix(a, "--model=")):
+			m, err := vendor.ResolveModel(vendorName, strings.TrimPrefix(a, "--model="), p.ModelTiers(), cfg)
+			if err != nil {
+				return nil, fmt.Errorf("--model: %w", err)
+			}
+			if out == nil {
+				out = append([]string{}, args[:i]...)
+			}
+			out = append(out, "--model="+m)
+			continue
+		}
+		if out != nil {
+			out = append(out, a)
+		}
+	}
+	if out == nil {
+		return args, nil
+	}
+	return out, nil
 }

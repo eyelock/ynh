@@ -79,6 +79,10 @@ func (o *OpenCode) Name() string        { return "opencode" }
 func (o *OpenCode) DisplayName() string { return "OpenCode" }
 func (o *OpenCode) CLIName() string     { return opencodeCLI }
 
+// ModelTiers: OpenCode has no built-in row yet (see Adapter.ModelTiers), so a
+// model tier word is refused on it unless the harness or the config sets the cell.
+func (o *OpenCode) ModelTiers() map[string]string { return nil }
+
 func (o *OpenCode) ConfigDir() string { return ".opencode" }
 
 func (o *OpenCode) ArtifactDirs() map[string]string { return DefaultArtifactDirs() }

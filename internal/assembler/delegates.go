@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/agentplugin"
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/delegation"
@@ -122,6 +124,9 @@ type DelegateOptions struct {
 	// RootTransport is the harness's own transport default, which a
 	// delegates_to entry without one of its own takes ("" means a2a).
 	RootTransport string
+	// RootModelTiers is the harness's own model_tiers: the harness layer for a
+	// native delegate's model tier word, which runs on this session's vendor.
+	RootModelTiers map[string]map[string]string
 }
 
 // DelegateMCPWarning is the warning for a delegate whose MCP servers a
@@ -309,6 +314,8 @@ func AssembleDelegates(workDir string, adapter LayoutProvider, delegates []harne
 		vendorName = n.DisplayName()
 	}
 
+	settings0, _ := adapter.(DelegateSettingsCarrier)
+	settingsEncoder0, _ := adapter.(DelegateSettingsEncoder)
 	var declared []DelegateMCP
 	var launch []vendor.DelegateLaunchAgent
 	// Only a native delegate is a subagent of this session. An a2a delegate
@@ -333,6 +340,15 @@ func AssembleDelegates(workDir string, adapter LayoutProvider, delegates []harne
 		// harness's default (a native call has no per-call layer: the parent's
 		// vendor spawns the subagent), else the vendor's.
 		model := delegation.Resolve("", fd.Entry.Model, delHarness.DefaultModel).Value
+		// A model tier word becomes this vendor's model (the user's config,
+		// then the parent's model_tiers, then the adapter's row); the word
+		// itself never reaches a subagent file. Where the vendor writes no
+		// model there is nothing to resolve.
+		if modeltier.Is(model) && (settings0 != nil || settingsEncoder0 != nil) {
+			if model, err = resolveNativeModel(adapter, model, opts); err != nil {
+				return nil, fmt.Errorf("delegate %s: %w", delHarness.Name, err)
+			}
+		}
 		effort := delegation.Resolve("", fd.Entry.Effort, delHarness.DefaultEffort).Value
 		settings, _ := adapter.(DelegateSettingsCarrier)
 		settingsEncoder, _ := adapter.(DelegateSettingsEncoder)
@@ -630,4 +646,14 @@ func listSkillsFrom(basePath string) []string {
 		}
 	}
 	return skills
+}
+
+// resolveNativeModel is the vendor model for a native delegate's model tier
+// word on the session's vendor.
+func resolveNativeModel(adapter LayoutProvider, model string, opts DelegateOptions) (string, error) {
+	named, ok := adapter.(interface{ Name() string })
+	if !ok {
+		return model, nil
+	}
+	return vendor.ResolveModel(named.Name(), model, opts.RootModelTiers, opts.Config)
 }
