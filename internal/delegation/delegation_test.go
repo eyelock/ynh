@@ -650,3 +650,50 @@ func TestAutoApproveInteractiveIsAPermissionSource(t *testing.T) {
 		t.Errorf("%q is not permission.SourceInteractive", AutoApproveInteractive)
 	}
 }
+
+func TestUsageLimitFailure(t *testing.T) {
+	folder := setup(t)
+	t.Setenv("TZ", "UTC")
+	startWith := func(task string) *Record {
+		rec, path, err := Start(StartOptions{
+			Parent: "local/parent", Delegate: "local/delegate", Task: task, Folder: folder,
+			Vendor: "claude", Supervisor: []string{os.Args[0]},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid, pidStart := rec.Pid, rec.PidStart
+		t.Cleanup(func() { settle(path, pid, pidStart) })
+		return waitFor(t, path, func(r *Record) bool { return r.Status.Final() })
+	}
+
+	r := startWith(`echo "You've hit your 5-hour limit · resets 8:20pm (Europe/London)"; exit 1`)
+	if r.Status != StatusFailed || r.Reason != ReasonUsageLimit || r.ResetsAt == "" {
+		t.Fatalf("usage limit on stdout: %+v", r)
+	}
+	if _, err := time.Parse(time.RFC3339, r.ResetsAt); err != nil {
+		t.Errorf("resets_at %q is not RFC 3339: %v", r.ResetsAt, err)
+	}
+
+	// A real delegate's ynh run writes a dozen startup lines to stderr after
+	// Claude's limit line on stdout; neither stream may hide the other's.
+	preamble := `for i in 1 2 3 4 5 6 7 8 9 10 11 12 13; do echo "workspace: granted $i" >&2; done; `
+	r = startWith(`echo "You've hit your 5-hour limit · resets 8:20pm (Europe/London)"; ` + preamble + `exit 1`)
+	if r.Reason != ReasonUsageLimit || r.ResetsAt == "" {
+		t.Errorf("limit on stdout behind a stderr preamble: %+v", r)
+	}
+	r = startWith(`for i in 1 2 3 4 5 6 7 8 9 10; do echo "output $i"; done; echo "You've hit your Opus limit" >&2; exit 1`)
+	if r.Reason != ReasonUsageLimit {
+		t.Errorf("limit on stderr behind stdout output: %+v", r)
+	}
+
+	r = startWith(`echo "You've hit your Opus limit" >&2; exit 1`)
+	if r.Reason != ReasonUsageLimit || r.ResetsAt != "" {
+		t.Errorf("usage limit on stderr, no time: reason %q resets_at %q", r.Reason, r.ResetsAt)
+	}
+
+	r = startWith(`echo "boom"; exit 1`)
+	if r.Status != StatusFailed || r.Reason != "" || r.ResetsAt != "" {
+		t.Errorf("a plain failure has no reason: %+v", r)
+	}
+}

@@ -116,6 +116,13 @@ const (
 	MetaRouteReason = "ynh.route_reason"
 )
 
+// Metadata keys of a failed task's message: why it failed, when ynh knows
+// (usage_limit), and, for a usage limit, when the vendor said it lifts.
+const (
+	MetaReason   = "ynh.reason"
+	MetaResetsAt = "ynh.resets_at"
+)
+
 // RouteMeta is the task metadata for rec's route, session and folder.
 func RouteMeta(rec *delegation.Record) map[string]any {
 	m := map[string]any{MetaHandle: rec.Handle, MetaRoute: rec.Route}
@@ -352,7 +359,7 @@ func (x *executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCompleted, nil), nil)
 				return
 			case delegation.StatusFailed:
-				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateFailed, agentMessage(ec, FailureText(rec))), nil)
+				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateFailed, failureMessage(ec, rec)), nil)
 				return
 
 			case delegation.StatusCancelled:
@@ -534,6 +541,9 @@ func AnswerQuestion(path, id, text string) (bool, error) {
 // run's log, so a delegate that wrote nothing to its output still says why.
 func FailureText(rec *delegation.Record) string {
 	var parts []string
+	if rec.Reason != "" {
+		parts = append(parts, ReasonText(rec))
+	}
 	if rec.Error != "" {
 		parts = append(parts, rec.Error)
 	}
@@ -547,6 +557,29 @@ func FailureText(rec *delegation.Record) string {
 		return "the delegate failed and left no output"
 	}
 	return strings.Join(parts, "\n")
+}
+
+// ReasonText is the reason line of a failure with a known reason:
+// "reason: usage_limit, resets_at: 2026-12-13T20:20:00Z".
+func ReasonText(rec *delegation.Record) string {
+	t := "reason: " + rec.Reason
+	if rec.ResetsAt != "" {
+		t += ", resets_at: " + rec.ResetsAt
+	}
+	return t
+}
+
+// failureMessage is the agent message of a failed task: FailureText, with the
+// reason and resets_at in its metadata (MetaReason, MetaResetsAt) beside it.
+func failureMessage(ec a2a.TaskInfoProvider, rec *delegation.Record) *a2a.Message {
+	m := agentMessage(ec, FailureText(rec))
+	if rec.Reason != "" {
+		m.Metadata = map[string]any{MetaReason: rec.Reason}
+		if rec.ResetsAt != "" {
+			m.Metadata[MetaResetsAt] = rec.ResetsAt
+		}
+	}
+	return m
 }
 
 // LogTail is the last n lines of the file at path, or "" when it cannot be read.

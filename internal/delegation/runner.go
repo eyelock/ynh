@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/eyelock/ynh/internal/vendor"
 )
 
 // Grace periods: how long a cancelled session gets after SIGTERM before its
@@ -183,7 +185,8 @@ func Supervise(path string, launch Launcher) error {
 	cmd.Stdin = nil
 	tail := &tailBuffer{limit: resultLimit}
 	cmd.Stdout = io.MultiWriter(logf, tail)
-	cmd.Stderr = logf
+	errTail := &tailBuffer{limit: 16 << 10}
+	cmd.Stderr = io.MultiWriter(logf, errTail)
 	// The run is the leader of a process group of its own, which holds the
 	// vendor CLI and everything it starts: cancel stops that group.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -255,6 +258,24 @@ loop:
 			r.Status = StatusSucceeded
 		} else {
 			r.Status = StatusFailed
+			// A vendor that stopped on a usage limit says so in its own
+			// output; the adapter reads it. Nothing is retried or changed.
+			if code != nil {
+				// Each stream is read on its own: joined, whichever came
+				// second would push the other's last lines out of the
+				// detector's window (ynh's own startup lines on stderr
+				// would hide Claude's limit line on stdout).
+				ul, ok := vendor.DetectUsageLimit(r.Vendor, *code, r.Result, time.Now())
+				if !ok {
+					ul, ok = vendor.DetectUsageLimit(r.Vendor, *code, errTail.String(), time.Now())
+				}
+				if ok {
+					r.Reason = ReasonUsageLimit
+					if !ul.ResetsAt.IsZero() {
+						r.ResetsAt = ul.ResetsAt.UTC().Format(time.RFC3339)
+					}
+				}
+			}
 		}
 	})
 	return err
