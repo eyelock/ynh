@@ -139,7 +139,7 @@ A model tier word is looked up in the model tier table, `model_tiers`: vendor, t
 { "model_tiers": { "claude": { "fast": "haiku" }, "codex": { "deep": "gpt-5.6-terra" } } }
 ```
 
-To see which model a tier word became and which layer set it, read `ynh info` (`model`, `model_tier` and `model_table_from`, `builtin`, `harness` or `config`, for each delegate; `default_model_tier` and `default_model_table_from` for the harness's own default) or, for a delegation that ran, the same `model_tier` and `model_table_from` in its delegation record (see [The delegation record](#the-delegation-record)).
+To see which model a tier word became and which layer set it, read `ynh info` (`model`, `model_tier` and `model_table_from`, `builtin`, `harness` or `user`, for each delegate; `default_model_tier` and `default_model_table_from` for the harness's own default) or, for a delegation that ran, the same `model_tier` and `model_table_from` in its delegation record (see [The delegation record](#the-delegation-record)).
 
 A model tier with no cell for the vendor after all three layers is refused with a reason, never dropped and never guessed: a delegation fails with the reason in its message, and `ynh run` and `ynh agent run` stop with an error before the vendor starts. The reason names the vendor and the tier and the key that would set it.
 
