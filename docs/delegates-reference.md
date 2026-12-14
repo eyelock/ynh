@@ -100,11 +100,18 @@ session's own ([the parity record](vendor-parity.md#l42-a-delegate-s-model-and-e
 What a delegation used is recorded, and shown:
 
 - `delegate_to_<name>`, `delegate_status`, `delegate_result` and `delegate_list` carry `model`, `model_from`,
-  `effort` and `effort_from`. A `_from` is `call`, `entry`, `delegate_default`, `vendor_default` or `live_session`; with
+  `model_tier`, `model_table_from`, `effort` and `effort_from`. `model` is always the vendor model; when the delegation
+  named a [model tier word](harnesses.md#model-tiers-optional) (`fast`, `balanced` or `deep`), `model_tier` is that word
+  and `model_table_from` is the layer of the model tier table whose cell set it (`builtin`, the vendor adapter's row;
+  `harness`, the delegate harness's `model_tiers`; or `user`, the config's), and both are absent for a direct value
+  (from capabilities 0.12.0). A `_from` is `call`, `entry`, `delegate_default`, `vendor_default` or `live_session`; with
   `vendor_default` the value is absent, as nothing was passed, and with `live_session` it is absent too: the task was queued at a live session, which runs with its own.
 - `ynh info` shows what each delegate opens with when a call names none: `model=haiku (entry)`,
-  `effort=low (delegate default)` or `model=(vendor default)` in text, and `model`, `model_from`, `effort` and
-  `effort_from` in JSON. It reads the delegate harness's own default; for a delegate it cannot read it shows
+  `effort=low (delegate default)` or `model=(vendor default)` in text, and `model`, `model_from`, `model_tier`,
+  `model_table_from`, `effort` and `effort_from` in JSON. A model tier word is shown as the vendor model it resolves to on
+  the delegate's own vendor, `model=haiku (entry; tier fast, builtin table)`, with the tier and the layer in `model_tier`
+  and `model_table_from`; a tier with no cell on that vendor is shown as named. The harness's own `default_model` is
+  shown the same way, as `Model:` in text and `default_model`, `default_model_tier` and `default_model_table_from` in JSON. It reads the delegate harness's own default; for a delegate it cannot read it shows
   only what the entry says, never a guess. A call's own choice is made per call, so is never there.
   `ynh ls --format json` carries the entry's own `model` and `effort`, with `_from` of `entry`.
 - The delegation record holds the same four fields and the delegate's `vendor`.
@@ -356,7 +363,7 @@ there is the handle, not the A2A task id the CLI used. A task started with the C
 Every tool returns `structuredContent` with a declared `outputSchema`, and the same JSON as text. A
 delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, `working`, `input-required`, `completed`,
 `failed`, `canceled` or `rejected`), `route` (`live` or `headless`), `route_reason` (why the task went headless although a live session of the delegate was open: that session takes no tasks, and why), `session` and `cwd` (the live session that got the task, or the one started for it), `message`, `reason` and `resets_at` when a delegate [stopped on a usage limit](#a-delegate-stopped-on-a-usage-limit-v0-20-0), and `result` once completed or `log_tail` once failed; `asked_at` and
-`waiting_seconds` while `input-required`; `model`, `model_from`, `effort` and `effort_from` ([Model and effort](#model-and-effort), from v0.18.1). `delegate_list` returns them as a list under `delegations`, and
+`waiting_seconds` while `input-required`; `model`, `model_from`, `model_tier`, `model_table_from`, `effort` and `effort_from` ([Model and effort](#model-and-effort), from v0.18.1; the tier fields from capabilities 0.12.0). `delegate_list` returns them as a list under `delegations`, and
 `ynh_ps` returns `sessions`.
 
 | Tool | Does |
