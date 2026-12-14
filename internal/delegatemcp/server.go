@@ -292,6 +292,12 @@ type Result struct {
 	// the open question was asked and how long it has waited.
 	AskedAt        string `json:"asked_at,omitempty"`
 	WaitingSeconds int    `json:"waiting_seconds,omitempty"`
+	// Reason says why a failed delegation failed, when ynh can tell: usage_limit
+	// (the vendor stopped on a usage limit; nothing was retried and the model
+	// was not changed). ResetsAt (RFC 3339) is when the vendor said it lifts,
+	// absent when it gave no time.
+	Reason   string `json:"reason,omitempty"`
+	ResetsAt string `json:"resets_at,omitempty"`
 	// LogTail is the end of the run's log, when it failed.
 	LogTail string `json:"log_tail,omitempty"`
 	// Model and Effort are what the delegate was started with, ModelFrom and
@@ -329,6 +335,8 @@ var resultSchema = map[string]any{
 		"route_reason":      map[string]any{"type": "string", "description": "why the task went headless although a live session of the delegate was open: that session takes no tasks, and why"},
 		"message":           map[string]any{"type": "string", "description": "what the state means and what to do next; the delegate's question when input-required"},
 		"result":            map[string]any{"type": "string", "description": "the delegate's output, when completed"},
+		"reason":            map[string]any{"type": "string", "enum": []string{delegation.ReasonUsageLimit}, "description": "why the delegation failed, when ynh can tell: usage_limit, the delegate's vendor stopped on a usage limit (ynh does not retry or change the model); absent for any other failure"},
+		"resets_at":         map[string]any{"type": "string", "description": "when the vendor said the usage limit lifts (RFC 3339); absent when it gave no time, never guessed"},
 		"log_tail":          map[string]any{"type": "string", "description": "the end of the run's log, when failed"},
 		"auto_approve":      map[string]any{"type": "string", "enum": []string{"none", "edits", "all"}, "description": "the permission level the delegate opens at when it runs unattended"},
 		"auto_approve_from": map[string]any{"type": "string", "enum": sourceWords(), "description": "where auto_approve came from; interactive is a task queued to a live interactive session, where a person approves each action and no level is recorded"},
@@ -399,6 +407,7 @@ func (s *Server) resultOf(rec *delegation.Record) Result {
 		r.Message = "the delegate finished; its output is in result"
 	case "failed":
 		r.Message = a2aserve.FailureText(rec)
+		r.Reason, r.ResetsAt = rec.Reason, rec.ResetsAt
 		r.LogTail = a2aserve.LogTail(rec.Log, a2aserve.LogTailLines)
 	case "submitted":
 		r.Message = a2aserve.QueuedText(rec)

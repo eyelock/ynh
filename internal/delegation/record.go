@@ -51,6 +51,10 @@ const (
 	StatusRejected Status = "rejected"
 )
 
+// ReasonUsageLimit is Record.Reason of a delegation whose vendor stopped on a
+// usage limit.
+const ReasonUsageLimit = "usage_limit"
+
 // Where a task went (Record.Route).
 const (
 	// RouteHeadless: a detached session of its own, started for the task.
@@ -173,6 +177,14 @@ type Record struct {
 	// it when long) once the run has ended.
 	Result string `json:"result,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Reason says why a failed delegation failed, when ynh can tell:
+	// ReasonUsageLimit, when the delegate's vendor stopped on a usage limit
+	// (detected by the vendor's adapter from its own output). Absent for any
+	// other failure. ResetsAt (RFC 3339, UTC) is when the vendor said the limit
+	// lifts, and is absent when it gave no time ynh could read: never guessed.
+	// ynh does not retry, nor change the model, on a usage limit.
+	Reason   string `json:"reason,omitempty"`
+	ResetsAt string `json:"resets_at,omitempty"`
 	// Log is the file holding the session's standard output and error.
 	Log string `json:"log"`
 

@@ -243,6 +243,20 @@ parent and its other delegates are unaffected, and a person's own `ynh run` on C
 delegate on another vendor (set `YNH_VENDOR`, or its `default_vendor`). Cursor delegates are planned for
 v0.19.0 ([ynh #1098](https://github.com/eyelock/ynh/issues/1098)).
 
+## A delegate stopped on a usage limit (v0.20.0)
+
+When a delegate's vendor stops a run on a usage limit, ynh marks the delegation `failed` with `reason: usage_limit`, and `resets_at` (RFC 3339, UTC) when the vendor said when the limit lifts. `resets_at` is absent when the vendor gave no time ynh can read; it is never guessed. ynh does not retry, and never changes the model or its tier: the caller decides what next.
+
+`reason` and `resets_at` are in the delegation record, in the `ynh-delegates` results (`delegate_status`, `delegate_result`, `delegate_list`, beside `message`), and on a task over A2A, in the failure message's text (`reason: usage_limit, resets_at: ...`, then the rest) and its metadata (`ynh.reason`, `ynh.resets_at`). They are optional fields, so a consumer that does not read them sees the same failure as before. Only delegations carry them: `ynh agent run`'s result is unchanged.
+
+The vendor's adapter reads its own output, and only when the run exited non-zero: the end of what it wrote to standard output and error. A reset time with no zone (Codex) is read in the zone of the machine ynh runs on; a clock time with no date is the next time the clock reads that.
+
+| Vendor | Reports `usage_limit` | Matched from |
+|---|---|---|
+| Claude Code | yes, with `resets_at` | A recorded delegate that exited 1 with `You've hit your 5-hour limit · resets 8:20pm (Europe/London)`; the weekly and per-model forms (`limit · resets Dec 20, 2pm (...)`) follow the same line |
+| Codex | yes, with `resets_at` when it says `try again at` | The message strings of codex-cli 0.177.1 (`You've hit your usage limit. ... or try again at 3:45 PM.`), not a live run |
+| Copilot CLI, Cursor, OpenCode | not yet: a plain failure | Their usage-limit output is not known to ynh |
+
 ## The A2A endpoints
 
 `ynh run` opens one endpoint for each `delegates_to` entry whose transport is `a2a`, and closes them when
@@ -308,7 +322,7 @@ there is the handle, not the A2A task id the CLI used. A task started with the C
 
 Every tool returns `structuredContent` with a declared `outputSchema`, and the same JSON as text. A
 delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, `working`, `input-required`, `completed`,
-`failed`, `canceled` or `rejected`), `route` (`live` or `headless`), `route_reason` (why the task went headless although a live session of the delegate was open: that session takes no tasks, and why), `session` and `cwd` (the live session that got the task, or the one started for it), `message`, and `result` once completed or `log_tail` once failed; `asked_at` and
+`failed`, `canceled` or `rejected`), `route` (`live` or `headless`), `route_reason` (why the task went headless although a live session of the delegate was open: that session takes no tasks, and why), `session` and `cwd` (the live session that got the task, or the one started for it), `message`, `reason` and `resets_at` when a delegate [stopped on a usage limit](#a-delegate-stopped-on-a-usage-limit-v0-20-0), and `result` once completed or `log_tail` once failed; `asked_at` and
 `waiting_seconds` while `input-required`; `model`, `model_from`, `effort` and `effort_from` ([Model and effort](#model-and-effort), from v0.18.1). `delegate_list` returns them as a list under `delegations`, and
 `ynh_ps` returns `sessions`.
 
@@ -481,7 +495,7 @@ from its shell, not an interactive session, and not with `mcp_manual_approval`
 
 One record per delegation under `$YNH_HOME/delegations/`, keyed by the parent harness and its working folder.
 It holds the handle, the delegate, the task, its status and each change with a timestamp, the questions and
-answers, the exit code and the result. The delegate runs detached: a ynh process in its own process group, with
+answers, the exit code and the result, and for a delegate that stopped on a usage limit its `reason` and `resets_at`. The delegate runs detached: a ynh process in its own process group, with
 the vendor CLI as its child.
 
 - If the session process is killed outright, the next status or cancel notices that the recorded process (its
