@@ -114,7 +114,7 @@ What a delegation used is recorded, and shown:
   shown the same way, as `Model:` in text and `default_model`, `default_model_tier` and `default_model_table_from` in JSON. It reads the delegate harness's own default; for a delegate it cannot read it shows
   only what the entry says, never a guess. A call's own choice is made per call, so is never there.
   `ynh ls --format json` carries the entry's own `model` and `effort`, with `_from` of `entry`.
-- The delegation record holds the same four fields and the delegate's `vendor`.
+- The delegation record holds the same six fields (`model`, `model_from`, `model_tier`, `model_table_from`, `effort`, `effort_from`) and the delegate's `vendor`. A task queued at a live session also carries `fallback_model`, `fallback_model_from`, `fallback_model_tier`, `fallback_model_table_from`, `fallback_effort` and `fallback_effort_from`.
 
 ```
 delegate_to_reviewer {"task": "...", "model": "opus", "effort": "high"}
@@ -138,6 +138,8 @@ A model tier word is looked up in the model tier table, `model_tiers`: vendor, t
 ```json
 { "model_tiers": { "claude": { "fast": "haiku" }, "codex": { "deep": "gpt-5.6-terra" } } }
 ```
+
+To see which model a tier word became and which layer set it, read `ynh info` (`model`, `model_tier` and `model_table_from`, `builtin`, `harness` or `config`, for each delegate; `default_model_tier` and `default_model_table_from` for the harness's own default) or, for a delegation that ran, the same `model_tier` and `model_table_from` in its delegation record (see [The delegation record](#the-delegation-record)).
 
 A model tier with no cell for the vendor after all three layers is refused with a reason, never dropped and never guessed: a delegation fails with the reason in its message, and `ynh run` and `ynh agent run` stop with an error before the vendor starts. The reason names the vendor and the tier and the key that would set it.
 
