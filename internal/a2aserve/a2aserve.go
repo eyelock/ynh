@@ -102,6 +102,10 @@ type Options struct {
 // "queue" and "headless" (Options.OnLive).
 const MetaOnLive = "ynh.on_live"
 
+// MetaBead is the message metadata key that names the work item (a bead) a
+// task is for; it is kept on the delegation record and shown by `ynh ps`.
+const MetaBead = "ynh.bead"
+
 // MetaAutoApprove is the message metadata key that narrows, for one task, the
 // level the delegate opens at (never wider than the endpoint's: such a task
 // is refused). MetaAutoApproveFrom reports where a task's level came from.
@@ -408,6 +412,8 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 	if v, ok := ec.Message.Metadata[MetaOnLive].(string); ok && v != "" {
 		onLive = v
 	}
+	bead, _ := ec.Message.Metadata[MetaBead].(string)
+	bead = strings.TrimSpace(bead)
 	if onLive != "" && onLive != "queue" && onLive != "headless" {
 		return nil, "", fmt.Errorf("on_live takes queue or headless, not %q", onLive)
 	}
@@ -444,7 +450,7 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 				model.Value = resolved
 			}
 			return delegation.Queue(delegation.QueueOptions{
-				Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message),
+				Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message), Bead: bead,
 				Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
 				AutoApprove: level, AutoApproveFrom: from,
 				FallbackModel: model, FallbackEffort: effort, Vendor: x.o.Vendor,
@@ -475,7 +481,7 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 		model.Value = resolved
 	}
 	return delegation.Start(delegation.StartOptions{
-		Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message),
+		Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message), Bead: bead,
 		Model: model.Value, ModelFrom: model.From, Effort: effort.Value, EffortFrom: effort.From, Vendor: x.o.Vendor,
 		Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
 		RouteReason: reason,

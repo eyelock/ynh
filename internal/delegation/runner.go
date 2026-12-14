@@ -34,7 +34,9 @@ type StartOptions struct {
 	Delegate string
 	// Task is the prompt, Model an optional model, Profile and Focus the
 	// entry's selection (at most one).
-	Task    string
+	Task string
+	// Bead is the work item the call named, kept on the record.
+	Bead    string
 	Model   string
 	Profile string
 	Focus   string
@@ -96,7 +98,7 @@ func Start(o StartOptions) (*Record, string, error) {
 	path := RecordPath(o.Parent, folder, handle)
 	rec := &Record{
 		Handle: handle, Parent: o.Parent, Delegate: o.Delegate, Folder: folder,
-		Task: o.Task, Model: o.Model, ModelFrom: o.ModelFrom, Effort: o.Effort, EffortFrom: o.EffortFrom, Vendor: o.Vendor, Profile: o.Profile, Focus: o.Focus, Chain: anc, Route: RouteHeadless, RouteReason: o.RouteReason,
+		Task: o.Task, Bead: o.Bead, Model: o.Model, ModelFrom: o.ModelFrom, Effort: o.Effort, EffortFrom: o.EffortFrom, Vendor: o.Vendor, Profile: o.Profile, Focus: o.Focus, Chain: anc, Route: RouteHeadless, RouteReason: o.RouteReason,
 		AutoApprove: o.AutoApprove, AutoApproveFrom: o.AutoApproveFrom,
 		Log: strings.TrimSuffix(path, ".json") + ".log",
 	}

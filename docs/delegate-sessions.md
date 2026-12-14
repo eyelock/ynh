@@ -207,6 +207,10 @@ belongs to, with its age, and `delegate_list` shows `asked_at` and `waiting_seco
 > ([known limit](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
 > Until a person can answer, run the parent interactively if the delegate's questions need one.
 
+### Naming the bead a task is for
+
+A delegate call may carry an optional `bead` argument, the work item the task is for. ynh has no other way to learn it: a delegated task is only a prompt. The argument travels as the A2A message metadata key `ynh.bead`, is kept as `bead` on the delegation record, and is copied to the delegate session's presence record, so `ynh ps` shows it in its `BEAD` column and `bead` field; `parent` is the session that woke the delegate. A call with no `bead` leaves both empty. To watch a delegate, run `ynh logs <address> --follow` ([Reading a delegate's output](presence.md#reading-a-delegate-s-output)).
+
 A question outlives the delegate's wait: if no answer comes, the delegate is told `unanswered`, the
 question stays open in the record, and the delegate chooses whether to keep waiting, withdraw it or carry
 on. That keeps the delegate's tool call inside its vendor's timeout without losing the question. Each

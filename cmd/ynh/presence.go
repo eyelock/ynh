@@ -32,6 +32,7 @@ func startPresence(id, vendorName, harness string, oneShot, isDelegate, acceptsT
 	case isDelegate:
 		rec.Mode = presence.ModeDelegate
 		rec.OwnerSession = ownerSession(os.Getenv(delegationRecordEnv))
+		rec.Bead, rec.Log = recordBeadAndLog(os.Getenv(delegationRecordEnv))
 	case oneShot:
 		rec.Mode = presence.ModeOneShot
 	}
@@ -84,6 +85,19 @@ func ownerSession(recordPath string) string {
 	return owner
 }
 
+// recordBeadAndLog are the bead and the output log the delegation record at
+// path names; empty when there is none or the record cannot be read.
+func recordBeadAndLog(path string) (bead, log string) {
+	if path == "" {
+		return "", ""
+	}
+	rec, err := delegation.Load(path)
+	if err != nil {
+		return "", ""
+	}
+	return rec.Bead, rec.Log
+}
+
 func cmdPs(args []string) error { return cmdPsTo(args, os.Stdout, os.Stderr) }
 
 func cmdPsTo(args []string, stdout, stderr io.Writer) error {
@@ -125,10 +139,10 @@ func cmdPsTo(args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "ADDRESS\tHARNESS\tVENDOR\tMODE\tSTATUS\tSTATE\tWRAPPER\tVENDOR PID\tSTARTED\tCWD")
+	_, _ = fmt.Fprintln(tw, "ADDRESS\tHARNESS\tVENDOR\tMODE\tSTATUS\tSTATE\tBEAD\tPARENT\tWRAPPER\tVENDOR PID\tSTARTED\tCWD")
 	for _, e := range res.Sessions {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%s\t%s\n", e.Address, e.Harness, e.Vendor, e.Mode,
-			e.Status, e.State, e.WrapperPID, e.VendorPID, startedText(e.StartedAt), e.Cwd)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%s\t%s\n", e.Address, e.Harness, e.Vendor, e.Mode,
+			e.Status, e.State, dash(e.Bead), dash(e.Parent), e.WrapperPID, e.VendorPID, startedText(e.StartedAt), e.Cwd)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -195,6 +209,14 @@ func checkOnLive(runName, id, setting, flag string, stderr io.Writer) error {
 		Fix:     "pass --on-live=refuse, or set on_live to refuse in the harness, to stop this",
 	})
 	return nil
+}
+
+// dash is s, or "-" when empty, so an empty table column stays a column.
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 // startedText is a start time for the table, "-" for a delegate known only

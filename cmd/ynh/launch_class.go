@@ -51,6 +51,7 @@ var commandClasses = map[string]launchClass{
 	"paths":      {false, "prints paths"},
 	"status":     {false, "prints status"},
 	"ps":         {false, "lists running sessions"},
+	"logs":       {false, "prints a delegate session's output"},
 	"stop":       {false, "stops a session"},
 	"reap":       {false, "removes finished session records"},
 	"search":     {false, "searches registries"},
