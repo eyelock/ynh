@@ -675,6 +675,18 @@ func TestUsageLimitFailure(t *testing.T) {
 		t.Errorf("resets_at %q is not RFC 3339: %v", r.ResetsAt, err)
 	}
 
+	// A real delegate's ynh run writes a dozen startup lines to stderr after
+	// Claude's limit line on stdout; neither stream may hide the other's.
+	preamble := `for i in 1 2 3 4 5 6 7 8 9 10 11 12 13; do echo "workspace: granted $i" >&2; done; `
+	r = startWith(`echo "You've hit your 5-hour limit · resets 8:20pm (Europe/London)"; ` + preamble + `exit 1`)
+	if r.Reason != ReasonUsageLimit || r.ResetsAt == "" {
+		t.Errorf("limit on stdout behind a stderr preamble: %+v", r)
+	}
+	r = startWith(`for i in 1 2 3 4 5 6 7 8 9 10; do echo "output $i"; done; echo "You've hit your Opus limit" >&2; exit 1`)
+	if r.Reason != ReasonUsageLimit {
+		t.Errorf("limit on stderr behind stdout output: %+v", r)
+	}
+
 	r = startWith(`echo "You've hit your Opus limit" >&2; exit 1`)
 	if r.Reason != ReasonUsageLimit || r.ResetsAt != "" {
 		t.Errorf("usage limit on stderr, no time: reason %q resets_at %q", r.Reason, r.ResetsAt)

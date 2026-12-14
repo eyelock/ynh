@@ -261,7 +261,15 @@ loop:
 			// A vendor that stopped on a usage limit says so in its own
 			// output; the adapter reads it. Nothing is retried or changed.
 			if code != nil {
-				if ul, ok := vendor.DetectUsageLimit(r.Vendor, *code, r.Result+"\n"+errTail.String(), time.Now()); ok {
+				// Each stream is read on its own: joined, whichever came
+				// second would push the other's last lines out of the
+				// detector's window (ynh's own startup lines on stderr
+				// would hide Claude's limit line on stdout).
+				ul, ok := vendor.DetectUsageLimit(r.Vendor, *code, r.Result, time.Now())
+				if !ok {
+					ul, ok = vendor.DetectUsageLimit(r.Vendor, *code, errTail.String(), time.Now())
+				}
+				if ok {
 					r.Reason = ReasonUsageLimit
 					if !ul.ResetsAt.IsZero() {
 						r.ResetsAt = ul.ResetsAt.UTC().Format(time.RFC3339)
