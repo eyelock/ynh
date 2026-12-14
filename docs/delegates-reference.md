@@ -81,13 +81,14 @@ size, cost or urgency. Model and effort each resolve on their own, from the high
 A live interactive session of the delegate is the exception. It keeps its own model and effort, so layers 2 and 3 are not applied to a task queued at it, and a call that names a `model` or `effort` while one is live is refused before it is queued (resend with `on_live: headless`, which runs a session of its own with them, or without them). A task queued at a live session reports `model_from` and `effort_from` as `live_session`, with no value, since ynh does not know the session's own. If that session ends before it takes the task, the task falls back to a headless session of its own, which opens with what layers 2 to 4 resolve to (the entry's, else the delegate's default, else the vendor's, which is no value), and the record then reports that layer in `model_from` and `effort_from`, never blank. Those values are checked when the task is queued, as a headless start checks them, so a fallback cannot fail later for a model or effort that was never valid.
 
 `effort` is `low`, `medium` or `high`, the same three levels as `ynh agent run --effort`. A `model` is a
-vendor's model name, passed as `--model=<name>`; one that is empty, starts with `-` or holds white space is
+vendor's model name, passed as `--model=<name>`, or a [model tier word](#model-tiers) (`fast`, `balanced`
+or `deep`) that ynh swaps for the vendor's model of that tier first; one that is empty, starts with `-` or holds white space is
 refused, so a model is never read by the vendor as a flag.
 
 On `a2a`, the delegate's `ynh run` passes the resolved values to its vendor CLI: Claude Code gets `--model` and
 `--effort`; Codex gets `--model` and `-c model_reasoning_effort="<level>"`. A delegate on a vendor with no
 effort setting (Copilot CLI, Cursor, OpenCode) is refused an effort from any layer, with the delegation
-`failed` and the reason in its message; an effort is never dropped quietly. A model is passed to every vendor.
+`failed` and the reason in its message; an effort is never dropped quietly. A model is passed to every vendor, after any model tier word in it is resolved, and a tier word the vendor has no model for is refused.
 `default_model` and `default_effort` apply to a delegate session, not to a plain `ynh run` of that harness.
 
 On `native` there is no call layer: the parent's own vendor starts the subagent. Layers 2 to 4 are written into
@@ -114,6 +115,38 @@ delegate_to_reviewer {"task": "...", "model": "opus", "effort": "high"}
 ```
 
 The trust gate does not cover model or effort: changing them moves no digest.
+
+## Model tiers
+
+New in v0.20.0. `fast`, `balanced` and `deep` are reserved words, the three **model tiers**, accepted wherever a model is named: the `model` argument of `delegate_to_<name>`, a `delegates_to` entry's `model`, a harness's `default_model`, and `--model` on `ynh run` and `ynh agent run`. A model tier word stands for "a model of that tier" on whichever vendor runs, so a parent need not know the delegate's vendor or its model names. Any other value is a direct vendor model, passed unchanged under the checks above, and there is no escape form: a vendor model that is literally named `fast` cannot be named directly.
+
+A model tier word is looked up in the model tier table, `model_tiers`: vendor, then model tier, then the vendor's model. The table has three layers, and a later layer wins for the one cell it sets (a layer may set a single cell):
+
+| Layer | Where it is set |
+|---|---|
+| 1. The adapter's built-in row | each vendor adapter owns its own row (`ModelTiers` in `internal/vendor`); there is no central table |
+| 2. The harness's `model_tiers` | the harness manifest: the delegate harness's own for a delegation, the parent's own for a native delegate and for `ynh run` and `ynh agent run` of that harness |
+| 3. The user's config | `model_tiers` in `config.json` in the ynh home (`~/.ynh`): the user wins, as they pay for the models and know which their account reaches |
+
+```json
+{ "model_tiers": { "claude": { "fast": "haiku" }, "codex": { "deep": "gpt-5.6-terra" } } }
+```
+
+A model tier with no cell for the vendor after all three layers is refused with a reason, never dropped and never guessed: a delegation fails with the reason in its message, and `ynh run` and `ynh agent run` stop with an error before the vendor starts. The reason names the vendor and the tier and the key that would set it.
+
+On `a2a` the resolved vendor model is what the delegate's vendor CLI gets as `--model`; on `native` it is the model written into the subagent definition. The model tier word never reaches a vendor. Where ynh writes no model on native (Copilot CLI, OpenCode), nothing changes. The trust digest does not cover `model_tiers`, as it covers neither model nor effort, and effort is unchanged.
+
+The built-in rows, one for each adapter (kept in step with the adapters by a test):
+
+| Vendor | `fast` | `balanced` | `deep` |
+|---|---|---|---|
+| `claude` | `haiku` | `sonnet` | `opus` |
+| `codex` | `gpt-6-luna` | `gpt-5.6-terra` | none |
+| `copilot` | none | none | none |
+| `cursor` | none | none | none |
+| `opencode` | none | none | none |
+
+Claude Code's names are aliases, not dated ids. Codex's are held to the vendor's own descriptions in the model list of codex-cli 0.177.1 (`codex debug models`): `gpt-6-luna` is "Fast and affordable model for easier tasks" and `gpt-5.6-terra` is "Legacy balanced model for agentic coding" (hidden from the list, but accepted by `codex exec -m`). No model in that list is described as a deep one (`gpt-reserve` is "Fast and affordable agentic coding model"), so `deep` is unset on Codex and refused with a reason until a harness's `model_tiers` or the config's sets `codex.deep`. What a vendor's account reaches varies, so the user's layer is the place to choose a deep Codex model. A vendor with no row refuses a model tier word until the harness or the config sets the cell.
 
 ## Permission level
 

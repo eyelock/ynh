@@ -71,6 +71,11 @@ type Options struct {
 	Model, Effort               string
 	DefaultModel, DefaultEffort string
 	Vendor                      string
+	// ResolveModel turns the model the call, the entry or the delegate's
+	// default chose into the vendor's: a model tier word (fast, balanced,
+	// deep) becomes the vendor model, anything else passes unchanged. An error
+	// refuses the task with its reason. Nil leaves every model as chosen.
+	ResolveModel func(model string) (string, error)
 	// Refusal, when set, is why a task is refused before anything starts or is
 	// written: a delegate that cannot run in its parent's folder (ynh #1097).
 	Refusal string
@@ -431,6 +436,13 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 			// entry and the delegate's defaults resolve to, kept on the record.
 			model := delegation.Resolve("", x.o.Model, x.o.DefaultModel)
 			effort := delegation.Resolve("", x.o.Effort, x.o.DefaultEffort)
+			if x.o.ResolveModel != nil {
+				resolved, err := x.o.ResolveModel(model.Value)
+				if err != nil {
+					return nil, "", fmt.Errorf("delegation failed: %w", err)
+				}
+				model.Value = resolved
+			}
 			return delegation.Queue(delegation.QueueOptions{
 				Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message),
 				Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
@@ -455,6 +467,13 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 	callModel, callEffort := callChoice(ec.Message)
 	model := delegation.Resolve(callModel, x.o.Model, x.o.DefaultModel)
 	effort := delegation.Resolve(callEffort, x.o.Effort, x.o.DefaultEffort)
+	if x.o.ResolveModel != nil {
+		resolved, err := x.o.ResolveModel(model.Value)
+		if err != nil {
+			return nil, "", fmt.Errorf("delegation failed: %w", err)
+		}
+		model.Value = resolved
+	}
 	return delegation.Start(delegation.StartOptions{
 		Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message),
 		Model: model.Value, ModelFrom: model.From, Effort: effort.Value, EffortFrom: effort.From, Vendor: x.o.Vendor,

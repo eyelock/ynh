@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -52,6 +54,18 @@ type Codex struct {
 func (c *Codex) Name() string        { return "codex" }
 func (c *Codex) DisplayName() string { return "OpenAI Codex" }
 func (c *Codex) CLIName() string     { return codexCLI }
+
+// ModelTiers is the built-in row of the model tier table (see Adapter.ModelTiers).
+// Each cell is held to the vendor's own description in `codex debug models`
+// (codex-cli 0.177.1): gpt-6-luna is "Fast and affordable model for easier
+// tasks" and gpt-5.6-terra is "Legacy balanced model for agentic coding".
+// No model there is described as a deep one (gpt-reserve is "Fast and
+// affordable agentic coding model"), so deep is left unset: a deep tier word
+// is refused on Codex with a reason until the harness's model_tiers or the
+// user's config sets codex.deep.
+func (c *Codex) ModelTiers() map[string]string {
+	return map[string]string{modeltier.Fast: "gpt-6-luna", modeltier.Balanced: "gpt-5.6-terra"}
+}
 
 func (c *Codex) ConfigDir() string {
 	return ".codex"

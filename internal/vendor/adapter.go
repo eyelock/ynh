@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/modeltier"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -126,6 +128,18 @@ type Adapter interface {
 
 	// ConfigDir returns the vendor's config directory name (e.g. ".claude").
 	ConfigDir() string
+
+	// ModelTiers is the adapter's built-in row of the model tier table: the
+	// vendor model each of "fast", "balanced" and "deep" stands for on this
+	// vendor, the lowest of the table's three layers (the harness manifest's
+	// model_tiers and the user's config model_tiers win over it, cell by cell:
+	// internal/modeltier). Each adapter owns its row, and there is no central
+	// table. A row may leave a tier out when the vendor has no model that
+	// fits it, and a vendor with no row returns nil; a model tier word with no
+	// cell is refused with a reason unless a higher layer sets it. Aliases, never
+	// dated ids. docs/delegates-reference.md lists every row, and a test holds
+	// the two in step.
+	ModelTiers() map[string]string
 
 	// ArtifactDirs maps artifact types to their directory names within the config dir.
 	ArtifactDirs() map[string]string
@@ -518,4 +532,25 @@ func ExportCarriesInstructions(a Adapter) bool {
 		return c.ExportCarriesInstructions()
 	}
 	return true
+}
+
+// ResolveModel is the vendor model for model on the named vendor: a model
+// tier word (fast, balanced, deep) is looked up in the user's config, the
+// harness's model_tiers and the adapter's built-in row, and any other value
+// passes through unchanged. A tier with no cell is an error that says why.
+// harnessTiers is the manifest's model_tiers (the delegate's for a
+// delegation, the parent's for native); cfg may be nil.
+func ResolveModel(vendorName, model string, harnessTiers modeltier.Table, cfg *config.Config) (string, error) {
+	if !modeltier.Is(model) {
+		return model, nil
+	}
+	var builtin map[string]string
+	if a, err := Get(vendorName); err == nil {
+		builtin = a.ModelTiers()
+	}
+	var user modeltier.Table
+	if cfg != nil {
+		user = cfg.ModelTiers
+	}
+	return modeltier.Resolve(vendorName, model, builtin, harnessTiers, user)
 }

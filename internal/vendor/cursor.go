@@ -63,6 +63,10 @@ func (c *Cursor) Name() string        { return "cursor" }
 func (c *Cursor) DisplayName() string { return "Cursor" }
 func (c *Cursor) CLIName() string     { return cursorCLI }
 
+// ModelTiers: Cursor has no built-in row yet (see Adapter.ModelTiers), so a
+// model tier word is refused on it unless the harness or the config sets the cell.
+func (c *Cursor) ModelTiers() map[string]string { return nil }
+
 func (c *Cursor) ConfigDir() string {
 	return ".cursor"
 }

@@ -62,6 +62,19 @@
       "minLength": 1,
       "pattern": "^[^\\s-][^\\s]*$"
     },
+    "model_tiers": {
+      "description": "Overrides for the model tier table, per vendor and per tier: which vendor model the reserved words fast, balanced and deep stand for. A layer between the vendor adapter's built-in row and the user's config model_tiers (which wins). For a delegate it is the delegate harness's own table; for a native delegate, the parent's. Not part of the trust digest.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {"enum": ["fast", "balanced", "deep"]},
+        "additionalProperties": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\s-][^\\s]*$"
+        }
+      }
+    },
     "default_effort": {
       "description": "The reasoning effort this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one: low, medium or high. Honoured on Claude Code and Codex; a delegate on another vendor refuses to start with one. Unset leaves the vendor's own default. Applies to delegate sessions only, not to a plain ynh run.",
       "type": "string",

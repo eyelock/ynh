@@ -135,6 +135,11 @@ func delegateRunStart(args []string, stdout io.Writer) error {
 	// The call's own choice wins over the entry's, the delegate's default and
 	// the vendor's (delegation.Resolve).
 	m, e := chooseModelAndEffort(model, effort, resolved)
+	// A model tier word becomes the vendor's model here, or is refused with
+	// its reason before a record or a session exists.
+	if m.Value, err = resolveDelegateModel(vendorName, m.Value, resolved.Harness); err != nil {
+		return fmt.Errorf("model: %w", err)
+	}
 	rec, path, err := delegation.Start(delegation.StartOptions{
 		Parent: parentID, Delegate: resolved.ID, Task: task,
 		Model: m.Value, ModelFrom: m.From, Effort: e.Value, EffortFrom: e.From, Vendor: vendorName,

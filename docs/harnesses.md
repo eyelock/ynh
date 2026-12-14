@@ -103,7 +103,7 @@ If omitted, falls back to `~/.ynh/config.json` default.
 
 From v0.18.1; v0.18.0 does not read them. The model and the reasoning effort (`low`, `medium` or `high`) this harness opens with when a parent runs it as a
 delegate, and neither the parent's call nor its `delegates_to` entry names one. Unset leaves the vendor's own
-default. They apply to a delegate session only, not to a plain `ynh run`. See
+default. `default_model` may be a model tier word (`fast`, `balanced` or `deep`; see [model_tiers](#model-tiers-optional)). They apply to a delegate session only, not to a plain `ynh run`. See
 [Model and effort](delegates-reference.md#model-and-effort).
 
 ### auto_approve (optional)
@@ -334,7 +334,7 @@ Other harnesses this one can invoke as subagents.
 | `path` | no | Subdirectory within the repo (monorepo support). Must be a relative path with no `..` traversal. |
 | `profile` | no | One of the delegate harness's own profiles, applied to it. Not with `focus`. |
 | `focus` | no | One of the delegate harness's own focuses: its profile is applied, and its prompt becomes standing instructions in the delegate's agent. Not with `profile`. |
-| `model` | no | From v0.18.1. The model the delegate opens with unless the call names its own; wins over the delegate's `default_model`. See [Model and effort](delegates-reference.md#model-and-effort). |
+| `model` | no | From v0.18.1. The model the delegate opens with unless the call names its own; wins over the delegate's `default_model`. A model tier word (`fast`, `balanced`, `deep`) is allowed. See [Model and effort](delegates-reference.md#model-and-effort). |
 | `effort` | no | From v0.18.1. The reasoning effort (`low`, `medium` or `high`) the delegate opens with unless the call names its own; wins over the delegate's `default_effort`. |
 | `transport` | no | How the parent reaches this delegate: `a2a` (its own detached ynh session) or `native` (the vendor's subagents). Overrides the harness's `transport`; `a2a` when neither says. See [Transport](#transport). |
 | `auto_approve` | no | `none`, `edits` or `all`: the most this delegate's session may open at when this harness starts it. Narrows the delegate's own [`auto_approve`](#auto-approve-optional), never widens it. Part of this harness's trust review. For `a2a` entries only: on a `native` entry it is refused at load, since a native delegate runs at its parent's level ([ynh #1091](https://github.com/eyelock/ynh/pull/1091)). See [Permission levels](permission-levels.md). |
@@ -466,6 +466,12 @@ Extra folders the vendor CLI should be able to reach, such as sibling repositori
 ### tools (optional)
 
 Limits on the session's tools: `"tools": {"deny": ["Agent"]}` names tools the session must not have, passed to each vendor that can deny them. See [Tool Deny](tool-deny.md).
+
+### model_tiers (optional)
+
+From v0.20.0. This harness's layer of the model tier table: which vendor model the reserved words `fast`, `balanced` and `deep` stand for, as an object of vendor, then tier, then the vendor's model. A layer may set a single cell: `"model_tiers": {"codex": {"deep": "gpt-5.6-terra"}}`.
+
+It wins over the vendor adapter's built-in row and loses to `model_tiers` in `config.json`. It applies to the delegation of this harness as a delegate, and to `ynh run` and `ynh agent run` of it, and to the `model` of the delegates it names itself. Any tier other than `fast`, `balanced` or `deep`, or a model that is empty, starts with `-` or holds white space, is refused when the harness loads. A model tier word with no cell on its vendor is refused with a reason. The trust digest does not cover it. See [Model tiers](delegates-reference.md#model-tiers).
 
 ### labels (optional)
 

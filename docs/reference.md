@@ -50,6 +50,7 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | Workspace folders | never-granted paths refuse first; then `YNH_WORKSPACE_ROOTS` (replaces) > `workspace_roots` in `config.json` as the allow-list; with neither, `ynh trust accept`. `--no-workspace` grants none. See [Workspace Folders](workspace.md) |
 | Telemetry relay | `--telemetry-relay` flag > `YNH_TELEMETRY_RELAY` > `telemetry_relay` in `config.json` > off |
 | Telemetry relay endpoint | `--telemetry-relay-endpoint` flag > `YNH_TELEMETRY_RELAY_ENDPOINT` > `telemetry_relay_endpoint` in `config.json` > off |
+| Model tiers | per vendor and per tier (`fast`, `balanced`, `deep`), later winning: the vendor adapter's built-in row < `model_tiers` in the harness manifest < `model_tiers` in `config.json`. A model tier with no cell for the vendor is refused. See [Model tiers](delegates-reference.md#model-tiers) |
 | Run labels | merged per key, later winning: `labels` in `config.json` < `labels` in the root harness's manifest < `YNH_LABELS` < `--label` (`--label key:` removes `key`). Invalid labels refuse the run. See [Run labels](telemetry.md#run-labels) |
 
 The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For `preview`, `export`, and `diff` it is an error if no source is specified.
