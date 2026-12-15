@@ -145,11 +145,11 @@ OpenCode's `shell` or `write`.
 | Vendor | At `none` | At `edits` |
 |---|---|---|
 | Claude Code | a command, file edit, URL or other tool gets a line | the same |
-| Codex | a command or file change gets a line | refused at start |
+| Codex | a command that needs more than the read-only sandbox allows, or a file change, gets a line; a read-only command runs with no line | refused at start |
 | Copilot CLI | a command or file edit gets a line | a command gets a line |
 | OpenCode | a command or file edit gets a line | a command gets a line |
 
-Two cases get no line. A project's own mode on Codex (see [the project's own
+Three cases get no line. On Codex at `none`, a command the read-only sandbox allows (one that only reads, such as `ls -a`) runs and returns its output, because the sandbox never asks; only a command that needs more, such as one that writes, is refused with a line (shown live, codex-cli 0.177.1). A project's own mode on Codex (see [the project's own
 mode](#the-project-s-own-mode)) passes the project's own words, not ynh's policy, so a command there is
 blocked by the sandbox and the stream may hold no item for it (not run live). And a model that never calls the tool, and
 says it cannot, is refused nothing: only its own answer says so.

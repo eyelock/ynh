@@ -199,7 +199,7 @@ line is added. The line names the vendor's own tool (`Bash`, `file_change`, `bas
 For that, ynh makes each vendor offer a denied tool and then refuse the call, since a vendor that leaves
 the tool out has nothing to report: Claude Code gets `--disallowedTools 'Bash(**)'` where `Bash` alone
 would remove the tool; Codex at `none` gets an approval policy that asks about everything, which
-`codex exec` rejects; OpenCode gets `"ask"` where `"deny"` would remove the tool, which `opencode run`
+`codex exec` rejects (a read-only command the sandbox allows, such as `ls -a`, runs and is never asked, so it gets no line); OpenCode gets `"ask"` where `"deny"` would remove the tool, which `opencode run`
 rejects. A line is added only for a call the model makes: a model that never tries a command, and says it
 cannot, is refused nothing, and only its own answer says so. A Codex run narrowed by the project's own
 mode keeps the project's words, and a command there may get no line (not run live). How each vendor reports a refusal,
