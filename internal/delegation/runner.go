@@ -155,6 +155,9 @@ func launchSession(path, folder string, supervisor, anc []string) (*Record, stri
 // runs it in rec's folder, in a process group of its own.
 type Launcher func(rec *Record) *exec.Cmd
 
+// graceCheckEvery is how often the supervisor looks for a passed stop deadline.
+var graceCheckEvery = 500 * time.Millisecond
+
 // Supervise is the session process: it runs the delegate's ynh run as its
 // child, moves the record from started to running, and records how the run
 // ended.
@@ -227,12 +230,22 @@ func Supervise(path string, launch Launcher) error {
 		stoppedEarly = make(chan struct{})
 		go func() { stopGroup(pgid); close(stoppedEarly) }()
 	}
+	// The supervisor is the one process that lives as long as the run, so it
+	// holds the stop deadline: a delegate asked to stop that has not ended by
+	// StopGraceUntil is killed here, whether or not the parent's MCP server or
+	// anyone reading the record is still around.
+	graceTick := time.NewTicker(graceCheckEvery)
+	defer graceTick.Stop()
 	var werr error
 loop:
 	for {
 		select {
 		case werr = <-waited:
 			break loop
+		case <-graceTick.C:
+			if r, err := Load(path); err == nil && !r.Status.Final() && graceOver(r) {
+				_, _ = killAfterGrace(path)
+			}
 		case <-hups:
 		case <-sigs:
 			// Mark it cancelled first, so the exit below cannot be read as a
@@ -258,6 +271,9 @@ loop:
 		r.Error = sigMsg
 		if r.Status.Final() { // a cancel got there first and stays
 			return
+		}
+		if r.StopRequestedAt != nil { // it ended itself after the stop message
+			r.StopOutcome = StopFinished
 		}
 		if code != nil && *code == 0 {
 			r.Status = StatusSucceeded
@@ -339,6 +355,12 @@ func groupAlive(pgid int) bool {
 // final from the moment Cancel marks it, so a session that ends a moment later
 // cannot turn it into a failure. A delegation already final is left as it is.
 func Cancel(path string) (*Record, error) {
+	return cancel(path, nil)
+}
+
+// cancel is Cancel with mark, when given, run in the same update that records
+// cancelled, so no reader sees the record final before mark has been applied.
+func cancel(path string, mark func(*Record)) (*Record, error) {
 	var pgid int
 	var already, safe bool
 	rec, err := Update(path, func(r *Record) {
@@ -353,6 +375,9 @@ func Cancel(path string) (*Record, error) {
 			r.Error = "cancelled, but the run was not signalled: its process could not be verified as the one recorded (no start time to compare), so it may still be running"
 		}
 		r.Status = StatusCancelled
+		if mark != nil {
+			mark(r)
+		}
 	})
 	if err != nil || already {
 		return rec, err

@@ -265,8 +265,19 @@ func TestHandleTools(t *testing.T) {
 	}
 
 	h2 := s.call("delegate_to_reviewer", map[string]any{"task": "sleep 30"}).StructuredContent.TaskID
-	c := s.call("delegate_cancel", map[string]any{"task_id": h2}).StructuredContent
-	if c.State != "canceled" {
+	// A cancel that lands before the run's process is recorded takes the
+	// cancel-at-once path and skips the grace, so wait for the record to name it with its start time.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if path, err := delegation.FindHandle(h2); err == nil {
+			if rec, err := delegation.Load(path); err == nil && rec.Pgid > 1 && rec.PgidStart != "" {
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	c := s.call("delegate_cancel", map[string]any{"task_id": h2, "grace": 1}).StructuredContent
+	if c.State != "canceled" || c.Ended != delegation.StopKilled || !strings.Contains(c.Message, "killed after the grace period") {
 		t.Errorf("cancel = %+v", c)
 	}
 

@@ -95,6 +95,12 @@ Internal. The hook ynh adds to an interactive session that can take delegated
 tasks: it prints a line telling the model a task is waiting in the harness's
 inbox, in the form the vendor passes to the model, and nothing otherwise.`,
 
+	"stop-hook": `ynh stop-hook --vendor <vendor> --event <after_tool|before_prompt>
+
+Internal. The hook ynh adds to a delegate's session: it prints the stop message
+when the parent has asked the delegate to stop (in the form the vendor passes to
+the model), and nothing otherwise.`,
+
 	"inbox-mcp": `ynh inbox-mcp --harness <run name> [--session <session id>]
 
 Internal. The MCP server a vendor starts over stdio for an interactive session:
@@ -391,14 +397,19 @@ address ynh does not know is refused with a Fix line.
 Flags:
   --follow, -f         Keep printing new output until the session ends`,
 
-	"stop": `ynh stop <session> | ynh stop --owner <session>
+	"stop": `ynh stop [--grace <seconds>] <session> | ynh stop [--grace <seconds>] --owner <session>
 
-Stop a live session: ask its vendor process to terminate, and kill it if it
-has not gone within a few seconds. A session is named by its id or its address
-(ynh:<id>), as ynh ps shows it. --owner stops every live session that session
-started (its delegates).
+Stop a live session in two steps. A delegate's session is told to finish its
+current step, record where it got to and hand back; it is killed only if it has
+not ended within the grace period (5 minutes, or YNH_STOP_GRACE), and the line
+printed says which: "finished on request" or "killed after the grace period".
+A session with no delegation record has no channel for a message: its vendor
+process is asked to terminate and killed if it has not gone within a few
+seconds. A session is named by its id or its address (ynh:<id>), as ynh ps
+shows it. --owner stops every live session that session started (its delegates).
 
 Flags:
+  --grace <seconds>    How long a delegate has to finish before it is killed
   --owner <session>    Stop every live session owned by that session`,
 
 	"reap": `ynh reap [flags]

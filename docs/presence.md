@@ -102,14 +102,14 @@ Records live in `$YNH_HOME/presence/<session_id>.json`. Ended and dead records s
 ## Stopping sessions
 
 ```
-ynh stop <session>
-ynh stop --owner <session>
+ynh stop [--grace <seconds>] <session>
+ynh stop [--grace <seconds>] --owner <session>
 ynh reap [--history] [--dry-run]
 ```
 
 A session is named by its `session_id` or its `address` (`ynh:<id>`), as `ynh ps` shows them. [ynh #895](https://github.com/eyelock/ynh/issues/895).
 
-- `ynh stop <session>` stops one live session. The record is checked against the process table first, so a pid that now belongs to another process is never signalled. ynh asks the vendor process to terminate (the wrapper, its parent, then ends the record cleanly), but only while the process at the recorded pid still started when the record says; otherwise it signals the wrapper, whose identity was just checked, and kills it if it has not gone within five seconds. A session that is not live is refused, with a Fix line.
+- `ynh stop <session>` stops one live session. A delegate's session is stopped in the two steps of [Stopping a delegate](delegate-sessions.md#stopping-a-delegate): it is told to finish its step and hand back, and killed only if it has not ended when the grace period (`--grace`, default five minutes, or `YNH_STOP_GRACE`) is over; the line printed says `finished on request` or `killed after the grace period`. Any other session (an interactive one, a one-shot run) has no channel for a message, so the rest of this item applies as it always did. The record is checked against the process table first, so a pid that now belongs to another process is never signalled. ynh asks the vendor process to terminate (the wrapper, its parent, then ends the record cleanly), but only while the process at the recorded pid still started when the record says; otherwise it signals the wrapper, whose identity was just checked, and kills it if it has not gone within five seconds. A session that is not live is refused, with a Fix line.
 - `ynh stop --owner <session>` stops every live session that session started: its delegates (a record's `owner_session`).
 - `ynh reap` stops every `orphaned` session: a delegate keeps running when its owner exits, `ynh ps` lists it as orphaned, and reap clears it. `--history` also deletes the records of ended and dead sessions, which `ynh ps --all` otherwise keeps; `--dry-run` says what would be done and does nothing. A live session is never removed.
 

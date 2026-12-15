@@ -536,6 +536,13 @@ func cmdRun(args []string) (runErr error) {
 			}
 			hookRoot = withInboxHooks(p, exe, runDirName, adapter.Name())
 		}
+		if os.Getenv(delegationRecordEnv) != "" {
+			exe, exeErr := os.Executable()
+			if exeErr != nil {
+				return fmt.Errorf("finding the ynh binary: %w", exeErr)
+			}
+			hookRoot = withStopHooks(hookRoot, exe, adapter.Name())
+		}
 		var extraServers []assembler.ExtraServer
 		a2aFiles := func(dir string) error { return writeA2ACLISkills(p, adapter, dir) }
 		// A parent with A2A delegates gets ynh's own MCP server for them

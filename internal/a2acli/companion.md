@@ -30,9 +30,16 @@ task id the CLI prints, and the rules below are the CLI's.
 - Start with `a2a send --async` (or a short blocking `send`) and poll with
   `a2a task get <task-id>`. Do not hold one long blocking `send`.
 - A task id comes only from a command's result. If a command is refused or
-  fails, stop and say so. Never invent an id.
+  fails, stop and say so. Never invent an id. A timeout on a cancel is the one
+  exception, below: it is not a failure.
 - Pass the task as a plain prompt, not a long inline script: long scripts get
   characters dropped on the way.
 - When a task reaches `input-required`, answer it with
   `a2a send --task-id <task-id> "<your answer>"` on the same task.
-- Cancel a task you no longer need with `a2a task cancel <task-id>`.
+- Cancel a task you no longer need with `a2a task cancel --timeout 330s <task-id>`.
+  A cancel is a stop in two steps: the delegate is asked to finish and hand
+  back, and the command holds for up to the grace period (five minutes by
+  default) before the delegate is killed. The CLI's own timeout is 30 seconds,
+  so a plain cancel can time out while the stop goes on. A timeout on a cancel
+  is not a failure and not a reason to report one: read the task with
+  `a2a task get <task-id>` until it is `completed`, `failed` or `canceled`.
