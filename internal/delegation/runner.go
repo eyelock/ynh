@@ -337,6 +337,12 @@ func groupAlive(pgid int) bool {
 // final from the moment Cancel marks it, so a session that ends a moment later
 // cannot turn it into a failure. A delegation already final is left as it is.
 func Cancel(path string) (*Record, error) {
+	return cancel(path, nil)
+}
+
+// cancel is Cancel with mark, when given, run in the same update that records
+// cancelled, so no reader sees the record final before mark has been applied.
+func cancel(path string, mark func(*Record)) (*Record, error) {
 	var pgid int
 	var already, safe bool
 	rec, err := Update(path, func(r *Record) {
@@ -351,6 +357,9 @@ func Cancel(path string) (*Record, error) {
 			r.Error = "cancelled, but the run was not signalled: its process could not be verified as the one recorded (no start time to compare), so it may still be running"
 		}
 		r.Status = StatusCancelled
+		if mark != nil {
+			mark(r)
+		}
 	})
 	if err != nil || already {
 		return rec, err

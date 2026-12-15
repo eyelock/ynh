@@ -45,6 +45,7 @@ const (
 	whyParent   = "ynh run adds ask_parent to a delegate session (parentMCPEntry, run.go:628); agent run and preview never do"
 	whyInbox    = "ynh run adds ynh-inbox to an interactive session of an installed harness (inboxMCPEntry, run.go:648); agent run and preview never do"
 	whyInboxHk  = "ynh run adds the inbox's before_prompt and on_stop hooks (withInboxHooks, run.go:569); agent run and preview do not"
+	whyStopHk   = "ynh run adds the delegate stop hooks (withStopHooks, run.go:571) to a delegate session, so a stop message reaches the run; agent run and preview do not"
 	whyPlugin   = "ynh run writes the plugin manifest as well as the session one (run.go:691-699); agent run writes only the session one (loop.go:1892)"
 	whySession  = "preview writes the plugin manifest but not the session one the vendor loads (preview.go:396); ynh run writes both"
 	whyProject  = "ynh run composes the project's AGENTS.md into Codex's (ComposeProjectInstructions, run.go:719); agent run and preview do not"
@@ -60,6 +61,7 @@ const (
 // installed ones, an interactive run of an installed harness.
 var expected = map[string][]drift{
 	"claude": rows(
+		both("differs", ".claude/hooks/hooks.json", whyStopHk),
 		both("run-only", ".claude/.mcp.json#ynh-delegates", whyDelegate),
 		both("run-only", ".claude/.mcp.json#ynh-parent", whyParent),
 		both("run-only", ".claude/skills/a2a-cli/LICENSE", whyA2ASkill),
@@ -90,6 +92,7 @@ var expected = map[string][]drift{
 		},
 	),
 	"codex": rows(
+		both("differs", ".codex/hooks.json", whyStopHk),
 		both("run-only", ".mcp.json#ynh-delegates", whyDelegate),
 		both("run-only", ".mcp.json#ynh-parent", whyParent),
 		both("run-only", ".codex/skills/a2a-cli/LICENSE", whyA2ASkill),
@@ -120,6 +123,7 @@ var expected = map[string][]drift{
 	// instructions (run.go:737); it declares only an A2A delegate, since
 	// Cursor has no native subagents.
 	"cursor": rows(
+		both("differs", ".cursor/hooks.json", whyStopHk),
 		both("run-only", ".cursor/mcp.json#ynh-delegates", whyDelegate),
 		both("run-only", ".cursor/mcp.json#ynh-parent", whyParent),
 		both("run-only", ".cursor/skills/a2a-cli/LICENSE", whyA2ASkill),
@@ -130,6 +134,7 @@ var expected = map[string][]drift{
 		},
 	),
 	"opencode": rows(
+		both("differs", ".opencode/plugins/ynh-hooks.ts", whyStopHk),
 		both("run-only", ".opencode/opencode.json#ynh-delegates", whyDelegate),
 		both("run-only", ".opencode/opencode.json#ynh-parent", whyParent),
 		both("run-only", ".opencode/skills/a2a-cli/LICENSE", whyA2ASkill),

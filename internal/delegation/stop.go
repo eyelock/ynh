@@ -41,7 +41,14 @@ func graceOver(r *Record) bool {
 // killAfterGrace cancels a delegation whose grace period has ended and records
 // that it was killed.
 func killAfterGrace(path string) (*Record, error) {
-	rec, err := Cancel(path)
+	// The outcome is written in the update that cancels, so a concurrent reader
+	// never sees the delegation final with no outcome (the Stop that reads it
+	// would report a kill as a plain cancel).
+	rec, err := cancel(path, func(r *Record) {
+		if r.StopOutcome == "" {
+			r.StopOutcome = StopKilled
+		}
+	})
 	if err != nil {
 		return rec, err
 	}
