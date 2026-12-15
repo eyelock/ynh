@@ -104,6 +104,11 @@ type vendorRun struct {
 // or error starts with it, so a file a tool read that holds those words is not one.
 var opencodeDenied = regexp.MustCompile(`(?i)^\s*(?:error: )?permission denied: ([A-Za-z_][\w.-]*)`)
 
+// opencodeAskRejected is how OpenCode words an ask that a one-shot run rejects
+// at once: the none and edits mappings set the denied tools to "ask" so that
+// OpenCode offers them and then refuses them.
+var opencodeAskRejected = regexp.MustCompile(`(?i)cannot ask the user for permission`)
+
 func (s *vendorRun) deny(id, tool string, input json.RawMessage, level string) {
 	line := denialLine(tool, input, level)
 	if id == "" {
@@ -288,8 +293,9 @@ func copilotInput(args json.RawMessage) json.RawMessage {
 }
 
 // opencode reads one `opencode run --format json` event. A tool call that
-// ends in an error or output of "Permission denied: <tool>" was refused by the
-// run's permission block. The answer is the text of the last step.
+// ends in an error or output of "Permission denied: <tool>", or in the error
+// "This non-interactive run cannot ask the user for permission, so the request
+// was rejected", was refused by the run's permission block. The answer is the text of the last step.
 func (s *vendorRun) opencode(line []byte, level string) {
 	var ev struct {
 		Type string `json:"type"`
@@ -328,6 +334,10 @@ func (s *vendorRun) opencode(line []byte, level string) {
 			if m := opencodeDenied.FindStringSubmatch(text); m != nil {
 				tool := m[1]
 				s.deny(ev.Part.ID, tool, st.Input, level)
+				return
+			}
+			if opencodeAskRejected.MatchString(text) && ev.Part.Tool != "" {
+				s.deny(ev.Part.ID, ev.Part.Tool, st.Input, level)
 				return
 			}
 		}

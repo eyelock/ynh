@@ -80,6 +80,23 @@ func TestVendorStream_OpenCodeNamesWhatItRefused(t *testing.T) {
 
 // A run with nothing refused reads as its answer alone, and a line that is
 // not an event is passed through.
+// Events recorded from opencode v2.5.1 with permission edit and bash set to
+// "ask", which a one-shot run rejects at once.
+func TestVendorStream_OpenCodeNamesAnAskItRejected(t *testing.T) {
+	got := runVendorStream(t, "opencode", "none",
+		`{"type":"step_start","part":{}}`,
+		`{"type":"tool_use","part":{"id":"p1","tool":"write","state":{"status":"error","input":{"path":"a.txt","content":"hi"},"error":"This non-interactive run cannot ask the user for permission, so the request was rejected. Continue without this action."}}}`,
+		`{"type":"tool_use","part":{"id":"p2","tool":"shell","state":{"status":"error","input":{"command":"ls ."},"error":"This non-interactive run cannot ask the user for permission, so the request was rejected. Continue without this action."}}}`,
+		`{"type":"text","part":{"text":"Both were rejected."}}`,
+		`{"type":"step_finish","part":{}}`)
+	want := "Both were rejected.\n" +
+		"Permission denied: write (a.txt) was refused at permission level \"none\"; level \"edits\" would allow it.\n" +
+		"Permission denied: shell (ls .) was refused at permission level \"none\"; level \"all\" would allow it.\n"
+	if got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
 func TestVendorStream_NoRefusalIsTheAnswerAlone(t *testing.T) {
 	got := runVendorStream(t, "copilot", "none", `not json`,
 		`{"type":"assistant.message","data":{"content":"ok","phase":"final_answer"}}`)

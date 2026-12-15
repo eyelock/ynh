@@ -100,8 +100,8 @@ it. A level a vendor cannot hold exactly is refused at start, never widened.
 
 | Level | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
-| `none` | `--permission-mode default --disallowedTools Bash` | `--sandbox read-only` | `--no-ask-user --deny-tool shell --deny-tool write` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"deny","bash":"deny"}}` |
-| `edits` | `--permission-mode acceptEdits --disallowedTools Bash` | refused | `--no-ask-user --allow-tool write --deny-tool shell` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"allow","bash":"deny"}}` |
+| `none` | `--permission-mode default --disallowedTools 'Bash(**)'` | `--sandbox read-only -c approval_policy={granular={...}}` (below) | `--no-ask-user --deny-tool shell --deny-tool write` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"ask","bash":"ask"}}` |
+| `edits` | `--permission-mode acceptEdits --disallowedTools 'Bash(**)'` | refused | `--no-ask-user --allow-tool write --deny-tool shell` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"allow","bash":"ask"}}` |
 | `all` | `--permission-mode bypassPermissions` | `--dangerously-bypass-approvals-and-sandbox` | `--no-ask-user --allow-all-tools` | `--force` | `--auto` |
 
 Why a cell is refused:
@@ -122,20 +122,41 @@ On Codex use `none` or `all`; on Cursor use `all`; or run the harness on another
 
 ### A refusal on each vendor
 
+A vendor that leaves a denied tool out of what it offers the model has nothing to refuse, and so nothing
+to report. So at `none` and `edits` ynh passes each vendor the setting that makes it offer the tool and
+then refuse the call, and reads the refusal:
+
+| Vendor | What ynh passes so the tool is offered and refused | How ynh sees a refusal |
+|---|---|---|
+| Claude Code | `--disallowedTools 'Bash(**)'`: a deny rule that matches every command. `--disallowedTools Bash` would remove the tool | `permission_denied` event |
+| Codex | at `none`, `-c approval_policy={granular={sandbox_approval=true,rules=true,mcp_elicitations=true,request_permissions=true}}` with `--sandbox read-only`: Codex asks about each command, and `codex exec` rejects every ask | a command or file change that ended `failed` with no exit code |
+| Copilot CLI | `--deny-tool`, which already offers the tool and refuses the call | a tool call that ended with the code `denied` |
+| OpenCode | `"ask"` for `bash` (and `edit` at `none`), where `"deny"` leaves the tool out; `opencode run` rejects every ask | a tool call that ended in the error "This non-interactive run cannot ask the user for permission, so the request was rejected" (or a result that starts `Permission denied: <tool>`) |
+
 A one-shot run at `none` or `edits` on Codex, Copilot CLI or OpenCode is read as the vendor's JSON event
 stream (`--json`, `--output-format json`, `--format json`), and ynh prints the answer as text followed by
 the same line Claude Code's has, one for each tool call the vendor refused. A caller's own flag for that
 output is refused, exit 1. A run at `all` is left as it is, since nothing is refused.
 
-| Vendor | At `none` | At `edits` | How ynh sees a refusal |
-|---|---|---|---|
-| Claude Code | file edits, URLs and other tools get a line; a command is not offered, so no line | the same | `permission_denied` event |
-| Codex | a file change gets a line; a command does not (the read-only sandbox lets it start and fail, and the stream holds no item for it) | refused at start | a command or file change that ended `failed` with no exit code |
-| Copilot CLI | a command (`bash`) or file edit (`apply_patch`) gets a line | a command gets a line | a tool call that ended with the code `denied` |
-| OpenCode | no line: a denied tool is left out, so the model is never offered it | the same | a tool result that starts `Permission denied: <tool>`, which a live run at `none` or `edits` did not produce |
+What a refusal is called differs by vendor, because the line names the vendor's own tool: Claude Code's
+`Bash` or `Write`, Codex's `Bash` (a command) or `file_change`, Copilot CLI's `bash` or `apply_patch`, and
+OpenCode's `shell` or `write`.
 
-Shown live, one session per vendor, on Claude Code 2.1.347, codex-cli 0.177.1, GitHub Copilot CLI
-1.0.125 and opencode v2.5.1, 2026-12-15.
+| Vendor | At `none` | At `edits` |
+|---|---|---|
+| Claude Code | a command, file edit, URL or other tool gets a line | the same |
+| Codex | a command or file change gets a line | refused at start |
+| Copilot CLI | a command or file edit gets a line | a command gets a line |
+| OpenCode | a command or file edit gets a line | a command gets a line |
+
+Two cases get no line. A project's own mode on Codex (see [the project's own
+mode](#the-project-s-own-mode)) passes the project's own words, not ynh's policy, so a command there is
+blocked by the sandbox and the stream may hold no item for it (not run live). And a model that never calls the tool, and
+says it cannot, is refused nothing: only its own answer says so.
+
+Shown live, one session per vendor, a command at `none` and at `edits` (Codex at `none` only) and a file
+edit at `none` (Codex, OpenCode), on Claude Code 2.1.347, codex-cli 0.177.1, GitHub Copilot CLI 1.0.125 and
+opencode v2.5.1, 2026-12-15.
 
 ### Claude Code as root
 
@@ -175,11 +196,11 @@ ynh checks the mode a one-shot Claude Code session opened in, before it does any
   ```
 
   The line names the narrowest level that would allow the action: `edits` for a file edit, `all` for
-  anything else, and none when the run is already at the widest. A command at `none` or `edits` gets no
-  line on Claude Code: both levels pass `--disallowedTools Bash`, so the model is never offered Bash,
-  Claude Code reports nothing refused, and only the session's own answer says it could not run one. A
-  delegate in a session of its own never opens a prompt, so this is how an out-of-level action is
-  reported ([ynh #1227](https://github.com/eyelock/ynh/issues/1227)).
+  anything else, and none when the run is already at the widest. A command at `none` or `edits` is
+  offered to the model and refused: both levels pass `--disallowedTools 'Bash(**)'`, a deny rule that
+  matches every command, so Claude Code reports each as refused. A delegate in a session of its own never
+  opens a prompt, so this is how an out-of-level action is reported
+  ([ynh #1227](https://github.com/eyelock/ynh/issues/1227)).
 
   The line carries no event JSON and no session id. Claude's own `--permission-mode` word is not
   named in it.
@@ -213,9 +234,9 @@ When the working folder's project settings set a mode narrower than the run's le
 the project's mode, ynh passes the vendor that mode explicitly (so a user setting cannot widen it), and
 the run prints a line naming the file and setting. A wider project mode loses to ynh's level. A project mode never refuses a run.
 On Claude Code, a project mode placed at `none` is passed as `--permission-mode <the project's own word>
---disallowedTools Bash`: `default`, `plan` and `dontAsk` still run read-only commands on their own, so Bash
+--disallowedTools 'Bash(**)'`: `default`, `plan` and `dontAsk` still run read-only commands on their own, so Bash
 is withheld as it is for a level of `none`. A mode ynh cannot place (such as `auto`) opens as
-`--permission-mode default --disallowedTools Bash`. `acceptEdits` is passed as the `edits` mapping, which
+`--permission-mode default --disallowedTools 'Bash(**)'`. `acceptEdits` is passed as the `edits` mapping, which
 also withholds Bash.
 User-level settings are not read: ynh's flags override them.
 

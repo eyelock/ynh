@@ -495,7 +495,7 @@ func TestOpenCodeEnv_PermissionKeepsMCPIsolation(t *testing.T) {
 			copies = append(copies, v)
 		}
 	}
-	if len(copies) != 1 || !strings.Contains(copies[0], `"web":{"enabled":false}`) || !strings.Contains(copies[0], `"edit":"deny"`) {
+	if len(copies) != 1 || !strings.Contains(copies[0], `"web":{"enabled":false}`) || !strings.Contains(copies[0], `"edit":"ask"`) {
 		t.Errorf("config content = %q", copies)
 	}
 }
