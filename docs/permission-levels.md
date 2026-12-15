@@ -120,6 +120,23 @@ codex cannot hold auto-approve edits exactly: it has no mode that approves file 
 
 On Codex use `none` or `all`; on Cursor use `all`; or run the harness on another vendor.
 
+### A refusal on each vendor
+
+A one-shot run at `none` or `edits` on Codex, Copilot CLI or OpenCode is read as the vendor's JSON event
+stream (`--json`, `--output-format json`, `--format json`), and ynh prints the answer as text followed by
+the same line Claude Code's has, one for each tool call the vendor refused. A caller's own flag for that
+output is refused, exit 1. A run at `all` is left as it is, since nothing is refused.
+
+| Vendor | At `none` | At `edits` | How ynh sees a refusal |
+|---|---|---|---|
+| Claude Code | file edits, URLs and other tools get a line; a command is not offered, so no line | the same | `permission_denied` event |
+| Codex | a command or file change gets a line | refused at start | a command or file change that ended `failed` with no exit code |
+| Copilot CLI | a command (`bash`) or file edit (`apply_patch`) gets a line | a command gets a line | a tool call that ended with the code `denied` |
+| OpenCode | a call gets a line naming OpenCode's tool (`shell`) | the same | a tool result that starts `Permission denied: <tool>` |
+
+Shown live, one session per vendor, on Claude Code 2.1.347, codex-cli 0.177.1, GitHub Copilot CLI
+1.0.125 and opencode v2.5.1, 2026-12-15.
+
 ### Claude Code as root
 
 Claude Code refuses `bypassPermissions` as root. ynh refuses a Claude Code one-shot run, delegate
@@ -147,17 +164,22 @@ ynh checks the mode a one-shot Claude Code session opened in, before it does any
   (`ynh permission-check --expect <mode>`) in `--settings`. ynh renders the answer itself, so the
   output still reads as text.
 - **A refusal is reported after the answer.** Every one-shot Claude Code run does this, not only a
-  delegate's reply. When Claude Code refuses a tool call, ynh prints one plain line for each refusal
-  after the answer: what was refused and the permission level (`none`, `edits` or `all`) the run
-  opened at. A command, file or URL is shown when Claude Code reports it:
+  delegate's reply, and so does a one-shot Codex, Copilot CLI or OpenCode run at `none` or `edits`
+  (see [a refusal on each vendor](#a-refusal-on-each-vendor)). When Claude Code refuses a tool call,
+  ynh prints one plain line for each refusal after the answer: what was refused and the permission level
+  (`none`, `edits` or `all`) the run opened at. A file, URL or other tool is shown when Claude Code
+  reports it:
 
   ```
-  Permission denied: Bash (touch made-by-bash.txt) was refused at permission level "none"; level "all" would allow it.
+  Permission denied: Write (made-by-write.txt) was refused at permission level "none"; level "edits" would allow it.
   ```
 
   The line names the narrowest level that would allow the action: `edits` for a file edit, `all` for
-  anything else, and none when the run is already at the widest. A delegate never opens a prompt, so
-  this is how an out-of-level action is reported ([ynh #1227](https://github.com/eyelock/ynh/issues/1227)).
+  anything else, and none when the run is already at the widest. A command at `none` or `edits` gets no
+  line on Claude Code: both levels pass `--disallowedTools Bash`, so the model is never offered Bash,
+  Claude Code reports nothing refused, and only the session's own answer says it could not run one. A
+  delegate in a session of its own never opens a prompt, so this is how an out-of-level action is
+  reported ([ynh #1227](https://github.com/eyelock/ynh/issues/1227)).
 
   The line carries no event JSON and no session id. Claude's own `--permission-mode` word is not
   named in it.

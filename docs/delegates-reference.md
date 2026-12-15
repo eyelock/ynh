@@ -177,19 +177,36 @@ A request wider than the ceiling, from the entry, the call or a flag, is refused
 session starts. A level the delegate's vendor cannot hold exactly is refused at start; see
 [what each vendor is passed](permission-levels.md#what-each-vendor-is-passed).
 
-A delegate never opens a permission prompt, in its parent's window or anywhere else
+A delegate that runs in a session of its own (`route: headless`) never opens a permission prompt
 ([ynh #1227](https://github.com/eyelock/ynh/issues/1227)). Its session is started with each vendor's
 own non-interactive setting for its level, so an action outside the level is refused at once, not put
-to anyone. The refusal is in the delegate's result: on Claude Code, one line after the answer naming
-the action, the level the run opened at and the level that would allow it:
+to anyone, in its parent's window or any other. A task queued at a live session of the delegate
+(`route: live`) is the exception: that session keeps its own permissions, so a person approves each
+prompt in its window, as in [any interactive run](permission-levels.md), and ynh adds no refusal line
+for it.
+
+For a headless delegate at `none` or `edits`, the refusal is in the delegate's result: one line after
+the answer for each refused tool call, naming the action, the level the run opened at and the level that
+would allow it, on Claude Code, Codex, Copilot CLI and OpenCode:
 
 ```
 Permission denied: Write (notes.txt) was refused at permission level "none"; level "edits" would allow it.
 ```
 
-A file edit needs `edits`; a command, or any other tool, needs `all`. The line is added for what Claude
-Code reports as refused. On the other vendors the refusal is by the vendor's own sandbox or tool
-settings, and the delegate's own answer says what it could not do; ynh adds no line for them.
+A file edit needs `edits`; a command, or any other tool, needs `all`. At `all` nothing is refused, and no
+line is added. A line is added only for a tool call the vendor was asked about. A command at `none` or
+`edits` is not asked about on Claude Code: it is started with `--disallowedTools Bash`, so the model is
+never offered the tool, Claude Code reports no refusal, and only the delegate's own answer says it could
+not run one. The other vendors do offer the tool and refuse the call, so a command gets a line there. How
+each vendor reports it, read by ynh from the vendor's JSON event stream (so a caller's own output-format
+flag is refused, as on Claude Code):
+
+| Vendor | Read from | A refusal is |
+|---|---|---|
+| Claude Code | `--output-format stream-json` | a `permission_denied` event |
+| Codex | `codex exec --json` | a command or file change that ended `failed` with no exit code (the approval it needed was rejected) |
+| Copilot CLI | `--output-format json` | a tool call that ended with the code `denied` |
+| OpenCode | `--format json` | a tool call whose result starts `Permission denied: <tool>`; OpenCode names its own tool (`shell`), not the command |
 
 A `native` delegate runs inside the parent's session, so it works under that session's permissions. An
 `auto_approve` on a native entry is refused when the harness is loaded, by every command that loads it

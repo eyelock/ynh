@@ -85,10 +85,10 @@ func TestClaudeStream_AnswerWithoutAToolIsRenderedWhenTheHookRan(t *testing.T) {
 // delegate's own, with no raw event JSON and no session id. The event has the
 // live shape (Claude Code 2.1.341): tool_use_id and message, no tool_input.
 func TestClaudeStream_PermissionDeniedIsOnePlainLine(t *testing.T) {
-	denied := `{"type":"system","subtype":"permission_denied","session_id":"b14c1ec8-2372-413d-ab7f-c481cd77c9c9","tool_name":"Bash","tool_use_id":"toolu_01A","message":"ls in '/tmp/x' needs approval."}`
-	result := `{"type":"result","subtype":"success","is_error":false,"result":"I could not list it.","session_id":"b14c1ec8-2372-413d-ab7f-c481cd77c9c9","permission_denials":[{"tool_name":"Bash","tool_use_id":"toolu_01A","tool_input":{"command":"ls  -la"}}]}`
+	denied := `{"type":"system","subtype":"permission_denied","session_id":"b14c1ec8-2372-413d-ab7f-c481cd77c9c9","tool_name":"WebFetch","tool_use_id":"toolu_01A","message":"fetching example.com needs approval."}`
+	result := `{"type":"result","subtype":"success","is_error":false,"result":"I could not fetch it.","session_id":"b14c1ec8-2372-413d-ab7f-c481cd77c9c9","permission_denials":[{"tool_name":"WebFetch","tool_use_id":"toolu_01A","tool_input":{"url":"https://example.com/a"}}]}`
 	out, killed, err := runStream(t, "acceptEdits", evHookOK, evInit, evTool, denied, result)
-	want := "I could not list it.\nPermission denied: Bash (ls -la) was refused at permission level \"edits\"; level \"all\" would allow it.\n"
+	want := "I could not fetch it.\nPermission denied: WebFetch (https://example.com/a) was refused at permission level \"edits\"; level \"all\" would allow it.\n"
 	if err != nil || killed || out != want {
 		t.Errorf("out %q want %q killed %v err %v", out, want, killed, err)
 	}
@@ -109,6 +109,9 @@ func TestDenialLine_NamesTheAllowingLevel(t *testing.T) {
 	in := json.RawMessage(`{"file_path":"a.txt"}`)
 	for _, c := range []struct{ tool, level, want string }{
 		{"Write", "none", `Permission denied: Write (a.txt) was refused at permission level "none"; level "edits" would allow it.`},
+		// Claude Code is never offered Bash at none or edits (--disallowedTools
+		// Bash), so this case is reached only by the other vendors' commands,
+		// which share this classification.
 		{"Bash", "none", `Permission denied: Bash (a.txt) was refused at permission level "none"; level "all" would allow it.`},
 		{"Write", "edits", `Permission denied: Write (a.txt) was refused at permission level "edits".`},
 		{"Bash", "all", `Permission denied: Bash (a.txt) was refused at permission level "all".`},

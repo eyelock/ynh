@@ -108,14 +108,24 @@ func allowingLevel(tool, level string) string {
 		return ""
 	}
 	need := permission.All
-	switch strings.ToLower(strings.TrimSpace(tool)) {
-	case "write", "edit", "multiedit", "notebookedit":
+	if isEditTool(tool) {
 		need = permission.Edits
 	}
 	if !cur.Narrower(need) {
 		return ""
 	}
 	return fmt.Sprintf("; level %q would allow it", string(need))
+}
+
+// isEditTool reports whether a vendor's tool name is a file edit, which the
+// edits level allows: Claude Code's Write and Edit, Codex's file_change,
+// Copilot CLI's apply_patch and create, OpenCode's write and patch.
+func isEditTool(tool string) bool {
+	switch strings.ToLower(strings.TrimSpace(tool)) {
+	case "write", "edit", "multiedit", "notebookedit", "file_change", "apply_patch", "patch", "create", "str_replace", "str_replace_editor", "insert":
+		return true
+	}
+	return false
 }
 
 // usesTool reports whether an assistant event asks to run a tool.
