@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -295,4 +296,31 @@ func TestPsShowsBeadAndParentOfADelegate(t *testing.T) {
 	if !strings.Contains(out.String(), "BEAD") || !strings.Contains(out.String(), "PARENT") || !strings.Contains(out.String(), "ynw-1") || !strings.Contains(out.String(), "ynh:own1") {
 		t.Errorf("text listing lacks bead and parent:\n%s", out.String())
 	}
+}
+
+// A delegate's presence record carries the bead and output log of the
+// delegation record it runs under, which ynh logs depends on.
+func TestDelegatePresenceCarriesTheRecordsBeadAndLog(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	rec := filepath.Join(t.TempDir(), "dlg-1.json")
+	body := `{"handle":"dlg-1","parent":"local/p","delegate":"local/dlg","folder":"/f","bead":"ynw-42","log":"/x/dlg-1.log"}`
+	if err := os.WriteFile(rec, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(delegationRecordEnv, rec)
+	end := startPresence("del9", "claude", "local--dlg", false, true, false, "", nil)
+	defer end()
+	es, err := presence.List(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range es {
+		if e.SessionID == "del9" {
+			if e.Bead != "ynw-42" || e.Log != "/x/dlg-1.log" {
+				t.Fatalf("presence bead %q log %q, want ynw-42 and /x/dlg-1.log", e.Bead, e.Log)
+			}
+			return
+		}
+	}
+	t.Fatal("delegate presence record not found")
 }
