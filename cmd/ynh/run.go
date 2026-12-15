@@ -281,6 +281,7 @@ func cmdRun(args []string) (runErr error) {
 	// --auto-approve only caps its delegates (S4).
 	stopFile := "" // set when the opened-mode check is on (see below)
 	streamMode, streamLevel := "", ""
+	vendorStreamLevel := "" // set when a vendor's refusals are read from its stream
 	if action == "" && oneShot {
 		wd, wdErr := os.Getwd()
 		if wdErr != nil {
@@ -332,6 +333,17 @@ func cmdRun(args []string) (runErr error) {
 			}
 			vendorArgs = streamed
 			streamMode, streamLevel = rp.OpenedMode, string(rp.Level)
+		}
+		// Codex, Copilot CLI and OpenCode report a refusal in their JSON
+		// stream only; ynh reads it to name the refused action in the result
+		// (ynh #1227). At all nothing is refused, so those runs are left as they are.
+		if hasVendorStream(adapter.Name()) && rp.Level != permission.All {
+			streamed, serr := withVendorStream(adapter.Name(), vendorArgs)
+			if serr != nil {
+				return serr
+			}
+			vendorArgs = streamed
+			vendorStreamLevel = string(rp.Level)
 		}
 	} else if action == "" && ra.AutoApprove != "" {
 		if err := capInteractive(ra.AutoApprove); err != nil {
@@ -880,6 +892,10 @@ func cmdRun(args []string) (runErr error) {
 		defer endPresence()
 		if streamMode != "" {
 			removeStream := vendor.OnChildStdout(claudeStreamFilter(streamMode, streamLevel, os.Stdout))
+			defer removeStream()
+		}
+		if vendorStreamLevel != "" {
+			removeStream := vendor.OnChildStdout(vendorStreamFilter(adapter.Name(), vendorStreamLevel, os.Stdout))
 			defer removeStream()
 		}
 		nudgeFolder, _ := os.Getwd()
