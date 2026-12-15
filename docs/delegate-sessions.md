@@ -213,6 +213,17 @@ on. That keeps the delegate's tool call inside its vendor's timeout without losi
 answer belongs to one question. The routes, results and limits are in the
 [reference](delegates-reference.md#questions-from-a-delegate).
 
+## Stopping a delegate
+
+Cancelling a delegate used to kill it: work in progress was lost. `delegate_cancel` (and `a2a task cancel`, and `ynh stop` on a delegate's session) now stop in two steps, so the delegate can hand back:
+
+1. **A stop message.** ynh records a stop request on the delegation. The delegate learns of it two ways: an `after_tool` and a `before_prompt` hook of ynh's own (`ynh stop-hook`, added to every delegate's session beside the harness's own) print the message to the model at its next tool result or prompt, in the form the vendor passes to the model, and a pending `ask_parent` call returns with state `stop`. The message says: finish the current step, do not start another, write down where you got to, end now.
+2. **A grace period, then a kill.** The delegate has five minutes (`grace` on the call, `--grace` on `ynh stop`, or `YNH_STOP_GRACE` in seconds). If it has not ended by then, ynh kills its process group, as cancel always did. The kill happens at the deadline whoever is watching: any status or result read of the delegation makes it, and the parent's MCP server sets a timer.
+
+The result says which way it ended. A delegate that ended itself is `completed` (or `failed`, if its exit was non-zero) with `ended: finished_on_request`, and its own hand-back is the `result`; one that was killed is `canceled` with `ended: killed_after_grace`. The delegation record keeps this as `stop_outcome`.
+
+What is not covered: a stop is read at the delegate's next tool result or prompt, so a model that is in one long step does not see it until that step ends, and one that never does is killed at the deadline. The hooks' output reaches the model on Claude Code (checked live, [ynh #1226](https://github.com/eyelock/ynh/issues/1226)); on the other vendors ynh passes it in the form each documents, and it has not been checked live there, but `ask_parent` and the kill after the grace period do not depend on it. A task queued at a live session has no run of its own to message, so cancelling it is immediate.
+
 ## Limits on delegation
 
 An A2A delegate is an ordinary new session: nothing in its own harness says who started it, and a

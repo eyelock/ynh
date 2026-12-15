@@ -274,6 +274,7 @@ func TestInputRequiredIsAnsweredOnTheSameTask(t *testing.T) {
 }
 
 func TestCancelStopsTheRunsProcessGroup(t *testing.T) {
+	t.Setenv(delegation.StopGraceEnv, "1") // the run ignores the stop message: it is killed after this
 	folder := setup(t)
 	e := open(t, folder, "reviewer")
 	c, ctx := client(t, e, e.Token)

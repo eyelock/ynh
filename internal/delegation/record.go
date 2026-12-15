@@ -51,6 +51,15 @@ const (
 	StatusRejected Status = "rejected"
 )
 
+// How a delegation that was asked to stop ended (Record.StopOutcome).
+const (
+	// StopFinished: the delegate ended itself within the grace period.
+	StopFinished = "finished_on_request"
+	// StopKilled: the delegate was still running when the grace period ended,
+	// and was killed.
+	StopKilled = "killed_after_grace"
+)
+
 // ReasonUsageLimit is Record.Reason of a delegation whose vendor stopped on a
 // usage limit.
 const ReasonUsageLimit = "usage_limit"
@@ -168,6 +177,15 @@ type Record struct {
 	Supervisor []string `json:"supervisor,omitempty"`
 
 	Questions []Question `json:"questions,omitempty"`
+
+	// StopRequestedAt is when a stop message was sent to the delegate (finish
+	// the current step, record where you got to, hand back), and StopGraceUntil
+	// when the grace period for it ends: past it, a delegate still running is
+	// killed. StopOutcome says how a stopped delegation ended (StopFinished or
+	// StopKilled); absent when it was never asked to stop.
+	StopRequestedAt *time.Time `json:"stop_requested_at,omitempty"`
+	StopGraceUntil  *time.Time `json:"stop_grace_until,omitempty"`
+	StopOutcome     string     `json:"stop_outcome,omitempty"`
 
 	// ExitCode is the exit code of the delegate's ynh run, which is the vendor
 	// CLI's own, passed through exactly. It is absent until the run ends, and

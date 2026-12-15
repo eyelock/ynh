@@ -118,6 +118,8 @@ func main() {
 		err = cmdParentMCP(os.Args[2:])
 	case "inbox-hook":
 		err = cmdInboxHook(os.Args[2:], os.Stdin, os.Stdout)
+	case "stop-hook":
+		err = cmdStopHook(os.Args[2:], os.Stdout)
 	case "inbox-mcp":
 		err = cmdInboxMCP(os.Args[2:])
 	case "mcp-headers":

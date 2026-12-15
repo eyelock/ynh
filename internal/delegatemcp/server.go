@@ -300,6 +300,13 @@ type Result struct {
 	ResetsAt string `json:"resets_at,omitempty"`
 	// LogTail is the end of the run's log, when it failed.
 	LogTail string `json:"log_tail,omitempty"`
+	// Ended says how a delegate that was asked to stop ended:
+	// finished_on_request (it ended itself within the grace period) or
+	// killed_after_grace. StopDeadline (RFC 3339) is when a delegate still
+	// finishing its step is killed. Both are absent for a delegation never
+	// asked to stop.
+	Ended        string `json:"ended,omitempty"`
+	StopDeadline string `json:"stop_deadline,omitempty"`
 	// Model and Effort are what the delegate was started with, ModelFrom and
 	// EffortFrom where each came from: call, entry, delegate_default,
 	// vendor_default (none was named, so the vendor's own applies, and the
@@ -425,6 +432,18 @@ func (s *Server) resultOf(rec *delegation.Record) Result {
 		r.WaitingSeconds = int(time.Since(q.AskedAt).Seconds())
 	default:
 		r.Message = "still running: call delegate_status or delegate_result with this task_id, with a wait if you want to hold the call"
+		if delegation.StopRequested(rec) && rec.StopGraceUntil != nil {
+			r.StopDeadline = rec.StopGraceUntil.UTC().Format(time.RFC3339)
+			r.Message = "asked to stop and finishing its step: it has until " + r.StopDeadline + " to end itself, then it is killed. Call delegate_status or delegate_result with a wait to follow it"
+		}
+	}
+	switch rec.StopOutcome {
+	case delegation.StopFinished:
+		r.Ended = rec.StopOutcome
+		r.Message = "finished on request: the delegate ended itself within the grace period after the stop message. " + r.Message
+	case delegation.StopKilled:
+		r.Ended = rec.StopOutcome
+		r.Message = "killed after the grace period: the delegate did not end itself within it"
 	}
 	return r
 }
@@ -485,8 +504,8 @@ func (s *Server) tools() []any {
 			map[string]any{"task_id": handleProp, "wait": waitProp}, []string{"task_id"}),
 		tool("delegate_result", "A delegation's result once it has completed; for one still going, its state.",
 			map[string]any{"task_id": handleProp, "wait": waitProp}, []string{"task_id"}),
-		tool("delegate_cancel", "Cancel a delegation and stop its run.",
-			map[string]any{"task_id": handleProp}, []string{"task_id"}),
+		tool("delegate_cancel", fmt.Sprintf("Stop a delegation gracefully: it first tells the delegate to finish its current step, record where it got to and hand back, waits a grace period (%d seconds unless grace is given, or YNH_STOP_GRACE is set), and kills it only if it has not ended. The result says ended: finished_on_request or killed_after_grace. A delegate that is still finishing when the call returns (it holds for the grace period, or for wait seconds if given, at most the wait limit) is killed at stop_deadline, whoever asks.", int(delegation.StopGrace().Seconds())),
+			map[string]any{"task_id": handleProp, "grace": map[string]any{"type": "integer", "minimum": 1, "description": "seconds the delegate has to finish before it is killed"}, "wait": waitProp}, []string{"task_id"}),
 		tool("delegate_reply", "Answer the question of a delegation in state input-required, with a message on the same task.",
 			map[string]any{"task_id": handleProp, "message": map[string]any{"type": "string"}, "wait": waitProp}, []string{"task_id", "message"}))
 	return out
@@ -504,6 +523,7 @@ type toolArgs struct {
 	TaskID  string `json:"task_id"`
 	Message string `json:"message"`
 	Wait    *int   `json:"wait"`
+	Grace   *int   `json:"grace"`
 	All     bool   `json:"all"`
 	OnLive  string `json:"on_live"`
 	// AutoApprove narrows, for this call, the level the delegate opens at.
@@ -573,7 +593,15 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 			s.reply(req.ID, toolError(err.Error()))
 			return
 		}
-		rec, err := delegation.Cancel(path)
+		var grace time.Duration
+		if a.Grace != nil && *a.Grace > 0 {
+			grace = time.Duration(*a.Grace) * time.Second
+		}
+		if a.Wait == nil {
+			// A cancel holds for the delegate to hand back unless told not to.
+			wait = min(s.cfg.MaxWait, cmpOr(grace, delegation.StopGrace()))
+		}
+		rec, err := s.stop(ctx, path, grace, wait)
 		if err != nil {
 			s.reply(req.ID, toolError(err.Error()))
 			return
@@ -589,6 +617,27 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 	default:
 		s.reply(req.ID, toolError("unknown tool "+p.Name))
 	}
+}
+
+func cmpOr(a, b time.Duration) time.Duration {
+	if a > 0 {
+		return a
+	}
+	return b
+}
+
+// stop asks the delegation to stop and holds up to wait for it to end; a
+// delegate still finishing its step is killed when its grace period ends even
+// if nobody asks again, by a timer here (and by any status read, which
+// reconciles the record).
+func (s *Server) stop(ctx context.Context, path string, grace, wait time.Duration) (*delegation.Record, error) {
+	rec, err := delegation.Stop(ctx, path, grace, wait)
+	if err != nil || rec.Status.Final() || rec.StopGraceUntil == nil {
+		return rec, err
+	}
+	left := time.Until(*rec.StopGraceUntil) + time.Second
+	time.AfterFunc(left, func() { _, _ = delegation.Reconcile(path) })
+	return rec, nil
 }
 
 // find is the record path of a handle that belongs to this parent. A handle
@@ -886,7 +935,7 @@ func (s *Server) taskMethod(ctx context.Context, req rpc) {
 		}
 		s.reply(req.ID, map[string]any{})
 	case "tasks/cancel":
-		rec, err := delegation.Cancel(path)
+		rec, err := s.stop(ctx, path, 0, s.cfg.MaxWait)
 		if err != nil {
 			s.fail(req.ID, -32603, err.Error())
 			return

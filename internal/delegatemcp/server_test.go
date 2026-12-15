@@ -265,8 +265,8 @@ func TestHandleTools(t *testing.T) {
 	}
 
 	h2 := s.call("delegate_to_reviewer", map[string]any{"task": "sleep 30"}).StructuredContent.TaskID
-	c := s.call("delegate_cancel", map[string]any{"task_id": h2}).StructuredContent
-	if c.State != "canceled" {
+	c := s.call("delegate_cancel", map[string]any{"task_id": h2, "grace": 1}).StructuredContent
+	if c.State != "canceled" || c.Ended != delegation.StopKilled || !strings.Contains(c.Message, "killed after the grace period") {
 		t.Errorf("cancel = %+v", c)
 	}
 

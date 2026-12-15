@@ -3,18 +3,54 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/presence"
 )
 
-// stopWait is how long a stop waits for a session to go before it kills it.
+// stopWait is how long a stop waits for a session that has no stop channel to
+// go after it is asked to terminate, before it kills it.
 var stopWait = 5 * time.Second
+
+// stopOne ends one session in two steps: a delegate's session, which has a
+// delegation record, is told to finish its step and hand back, and is killed
+// only once the grace period is over; a session with no record has no channel
+// for a message, so it is asked to terminate and killed after stopWait. It
+// returns the line to print.
+func stopOne(e presence.Entry, grace time.Duration) (string, error) {
+	if path, rec := delegation.FindRunning(e.WrapperPID); rec != nil && e.Mode == presence.ModeDelegate {
+		if !presence.Alive(e.Record) {
+			return "", fmt.Errorf("%s: %w", e.Address, presence.ErrNotLive)
+		}
+		out, err := delegation.Stop(context.Background(), path, grace, -1)
+		if err != nil {
+			return "", err
+		}
+		how := "killed after the grace period"
+		if out.StopOutcome == delegation.StopFinished {
+			how = "finished on request"
+		}
+		if presence.Alive(e.Record) {
+			// The run is over; what is left of the session goes with it.
+			if err := presence.Stop(e, stopWait); err != nil && !errors.Is(err, presence.ErrNotLive) {
+				return "", err
+			}
+		}
+		return fmt.Sprintf("Stopped %s (%s, %s): %s", e.Address, e.Harness, e.Mode, how), nil
+	}
+	if err := presence.Stop(e, stopWait); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Stopped %s (%s, %s)", e.Address, e.Harness, e.Mode), nil
+}
 
 func cmdStop(args []string) error { return cmdStopTo(args, os.Stdout, os.Stderr) }
 
@@ -24,8 +60,16 @@ func cmdStop(args []string) error { return cmdStopTo(args, os.Stdout, os.Stderr)
 func cmdStopTo(args []string, stdout, stderr io.Writer) error {
 	structured := detectJSONFormat(args)
 	var name, owner string
+	grace := delegation.StopGrace()
 	for i := 0; i < len(args); i++ {
 		switch {
+		case args[i] == "--grace" && i+1 < len(args):
+			n, err := strconv.Atoi(args[i+1])
+			if err != nil || n <= 0 {
+				return cliError(stderr, structured, errCodeInvalidInput, "--grace wants a whole number of seconds above 0")
+			}
+			grace = time.Duration(n) * time.Second
+			i++
 		case args[i] == "--owner" && i+1 < len(args):
 			owner = args[i+1]
 			i++
@@ -40,7 +84,7 @@ func cmdStopTo(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	if (name == "") == (owner == "") {
-		return cliError(stderr, structured, errCodeInvalidInput, "usage: ynh stop <session> | ynh stop --owner <session>")
+		return cliError(stderr, structured, errCodeInvalidInput, "usage: ynh stop [--grace <seconds>] <session> | ynh stop [--grace <seconds>] --owner <session>")
 	}
 	if owner != "" {
 		own, err := presence.Find(owner)
@@ -57,12 +101,13 @@ func cmdStopTo(args []string, stdout, stderr io.Writer) error {
 			if e.OwnerSession != own.SessionID {
 				continue
 			}
-			if err := presence.Stop(e, stopWait); err != nil {
+			line, err := stopOne(e, grace)
+			if err != nil {
 				errs = append(errs, err)
 				continue
 			}
 			n++
-			_, _ = fmt.Fprintf(stdout, "Stopped %s (%s, %s)\n", e.Address, e.Harness, e.Mode)
+			_, _ = fmt.Fprintln(stdout, line)
 		}
 		if n == 0 && len(errs) == 0 {
 			_, _ = fmt.Fprintf(stdout, "%s owns no live session.\n", own.Address)
@@ -73,13 +118,14 @@ func cmdStopTo(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return cliError(stderr, structured, errCodeInvalidInput, err.Error())
 	}
-	if err := presence.Stop(e, stopWait); err != nil {
+	line, err := stopOne(e, grace)
+	if err != nil {
 		if errors.Is(err, presence.ErrNotLive) {
 			return cliError(stderr, structured, errCodeInvalidInput, err.Error()+"\n  Fix: `ynh ps` lists the live sessions")
 		}
 		return err
 	}
-	_, _ = fmt.Fprintf(stdout, "Stopped %s (%s, %s)\n", e.Address, e.Harness, e.Mode)
+	_, _ = fmt.Fprintln(stdout, line)
 	return nil
 }
 

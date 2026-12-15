@@ -307,7 +307,7 @@ the run ends. A delegation already running is a detached session and goes on.
 | `working` | running: a session of its own (`route: headless`), or a live session that has taken the task |
 | `input-required` | the delegate has asked a question; answered by a message on the same task |
 | `completed` | finished; the result is an artifact |
-| `canceled` | cancelled; the run's process group is stopped |
+| `canceled` | cancelled, or killed after the grace period of a stop; the run's process group is stopped. A delegate that ends itself on a stop message ends `completed` or `failed` instead (`ended: finished_on_request`) |
 | `failed` | the error, the exit code and the last 40 lines of the run's log |
 | `rejected` | the live session declined the task, with a reason; the sender may resend it with `on_live: headless` |
 
@@ -366,7 +366,7 @@ delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, 
 | `ynh_ps` (optional `all`) | The sessions ynh has launched that are live, orphaned or unreachable, plus the delegates only an A2A endpoint knows (`source` `endpoint`: idle, or live while a task of it runs), the same listing as `ynh ps --json` ([presence](presence.md)); `all: true` adds ended and dead sessions, as `--all` does. |
 | `delegate_status` (`task_id`, optional `wait`) | The state. When `input-required`, `message` is `<delegate> asks: <question>`. |
 | `delegate_result` (`task_id`, optional `wait`) | The result once completed; the state for one still going. |
-| `delegate_cancel` (`task_id`) | Cancels and stops the run's process group. |
+| `delegate_cancel` (`task_id`, optional `grace`, optional `wait`) | Stops a delegation in two steps ([Stopping a delegate](delegate-sessions.md#stopping-a-delegate)): a stop message first (finish the current step, record where it got to, hand back), then a kill only if the delegate has not ended when the grace period is over. `grace` is the period in seconds (default 300, or `YNH_STOP_GRACE`); `wait` is how long the call holds (at most the wait limit). The result carries `ended`: `finished_on_request` when the delegate ended itself (the state is then `completed` or `failed`, with the delegate's own hand-back as `result`), or `killed_after_grace` (state `canceled`). A delegate still finishing when the call returns has state `working` and `stop_deadline`; it is killed at the deadline even if nobody asks again. A delegation with nothing running yet (queued at a live session, or not started) is cancelled at once. |
 | `delegate_reply` (`task_id`, `message`, optional `wait`) | A message on the same task: the answer to a question. A reply when no question is open (already answered, withdrawn, or the task finished) is a tool error; a withdrawn question counts, where the reply used to be dropped without an error. |
 
 **A refused delegation.** When the delegate's session is refused before it starts (a loop, the depth limit,

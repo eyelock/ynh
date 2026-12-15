@@ -483,11 +483,13 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 	})
 }
 
-// Cancel stops the delegation's process group and ends the task.
-func (x *executor) Cancel(_ context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
+// Cancel stops the delegation in two steps: the delegate is told to finish its
+// step and hand back, and is killed only if it has not ended when the grace
+// period (delegation.StopGrace) is over. The task ends canceled.
+func (x *executor) Cancel(ctx context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
 	return func(yield func(a2a.Event, error) bool) {
 		if p := x.path(ec.TaskID); p != "" {
-			if _, err := delegation.Cancel(p); err != nil {
+			if _, err := delegation.Stop(ctx, p, 0, -1); err != nil {
 				yield(nil, err)
 				return
 			}

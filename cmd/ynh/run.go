@@ -563,6 +563,13 @@ func cmdRun(args []string) (runErr error) {
 			}
 			hookRoot = withInboxHooks(p, exe, runDirName, adapter.Name())
 		}
+		if os.Getenv(delegationRecordEnv) != "" {
+			exe, exeErr := os.Executable()
+			if exeErr != nil {
+				return fmt.Errorf("finding the ynh binary: %w", exeErr)
+			}
+			hookRoot = withStopHooks(hookRoot, exe, adapter.Name())
+		}
 		hookWarnings, err := assembler.WriteComposedSessionHooks(runDir, adapter, hookRoot, resolved, assembler.DelegateServerNames(delegateMCP)...)
 		if err != nil {
 			return err

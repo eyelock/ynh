@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -183,7 +184,9 @@ func delegateRunRecord(args []string, stdout io.Writer, cancel bool) error {
 		return err
 	}
 	if cancel {
-		rec, err = delegation.Cancel(path)
+		// Two steps: a stop message, then a kill after the grace period
+		// (YNH_STOP_GRACE, default five minutes).
+		rec, err = delegation.Stop(context.Background(), path, 0, -1)
 		if err != nil {
 			return err
 		}

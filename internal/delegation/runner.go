@@ -254,6 +254,9 @@ loop:
 		if r.Status.Final() { // a cancel got there first and stays
 			return
 		}
+		if r.StopRequestedAt != nil { // it ended itself after the stop message
+			r.StopOutcome = StopFinished
+		}
 		if code != nil && *code == 0 {
 			r.Status = StatusSucceeded
 		} else {

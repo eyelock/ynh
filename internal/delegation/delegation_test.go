@@ -1,6 +1,7 @@
 package delegation
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -695,5 +696,72 @@ func TestUsageLimitFailure(t *testing.T) {
 	r = startWith(`echo "boom"; exit 1`)
 	if r.Status != StatusFailed || r.Reason != "" || r.ResetsAt != "" {
 		t.Errorf("a plain failure has no reason: %+v", r)
+	}
+}
+
+// A delegate that reads the stop request and ends itself within the grace
+// period is recorded as finished on request, with its own exit and output.
+func TestStopFinishedOnRequest(t *testing.T) {
+	folder := setup(t)
+	_, path := start(t, folder, `while ! grep -rq stop_requested_[a]t "$YNH_HOME/delegations"; do sleep 0.1; done; echo where-I-got-to`)
+	waitFor(t, path, func(r *Record) bool { return r.Status == StatusRunning && r.Pgid > 1 })
+	got, err := Stop(context.Background(), path, 20*time.Second, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusSucceeded || got.StopOutcome != StopFinished {
+		t.Fatalf("want succeeded and %s, got %s / %q", StopFinished, got.Status, got.StopOutcome)
+	}
+	if !strings.Contains(got.Result, "where-I-got-to") {
+		t.Fatalf("the delegate's own hand-back is the result, got %q", got.Result)
+	}
+}
+
+// A delegate that ignores the stop request is killed once the grace period is
+// over, and the record says so.
+func TestStopKilledAfterGrace(t *testing.T) {
+	folder := setup(t)
+	old := termGrace
+	termGrace = 200 * time.Millisecond
+	t.Cleanup(func() { termGrace = old })
+	_, path := start(t, folder, "trap '' TERM; while :; do sleep 1; done")
+	r := waitFor(t, path, func(r *Record) bool { return r.Status == StatusRunning && r.Pgid > 1 })
+	began := time.Now()
+	got, err := Stop(context.Background(), path, 700*time.Millisecond, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusCancelled || got.StopOutcome != StopKilled {
+		t.Fatalf("want cancelled and %s, got %s / %q", StopKilled, got.Status, got.StopOutcome)
+	}
+	if time.Since(began) < 600*time.Millisecond {
+		t.Fatalf("killed before the grace period was over: %v", time.Since(began))
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for groupAlive(r.Pgid) {
+		if time.Now().After(deadline) {
+			t.Fatal("the delegate survived the kill")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A hold shorter than the grace period returns with the delegate still
+// running; the next read of the record after the deadline kills it.
+func TestStopDeadlineEnforcedOnReconcile(t *testing.T) {
+	folder := setup(t)
+	old := termGrace
+	termGrace = 200 * time.Millisecond
+	t.Cleanup(func() { termGrace = old })
+	_, path := start(t, folder, "trap '' TERM; while :; do sleep 1; done")
+	waitFor(t, path, func(r *Record) bool { return r.Status == StatusRunning && r.Pgid > 1 })
+	got, err := Stop(context.Background(), path, 600*time.Millisecond, 0)
+	if err != nil || got.Status.Final() || !StopRequested(got) {
+		t.Fatalf("want still running with a stop request, got %v / %v", got.Status, err)
+	}
+	time.Sleep(800 * time.Millisecond)
+	got, err = Reconcile(path)
+	if err != nil || got.StopOutcome != StopKilled {
+		t.Fatalf("want killed_after_grace, got %q / %v", got.StopOutcome, err)
 	}
 }
