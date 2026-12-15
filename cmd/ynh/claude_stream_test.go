@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -87,7 +88,7 @@ func TestClaudeStream_PermissionDeniedIsOnePlainLine(t *testing.T) {
 	denied := `{"type":"system","subtype":"permission_denied","session_id":"b14c1ec8-2372-413d-ab7f-c481cd77c9c9","tool_name":"Bash","tool_use_id":"toolu_01A","message":"ls in '/tmp/x' needs approval."}`
 	result := `{"type":"result","subtype":"success","is_error":false,"result":"I could not list it.","session_id":"b14c1ec8-2372-413d-ab7f-c481cd77c9c9","permission_denials":[{"tool_name":"Bash","tool_use_id":"toolu_01A","tool_input":{"command":"ls  -la"}}]}`
 	out, killed, err := runStream(t, "acceptEdits", evHookOK, evInit, evTool, denied, result)
-	want := "I could not list it.\nPermission denied: Bash (ls -la) was refused at permission level \"edits\".\n"
+	want := "I could not list it.\nPermission denied: Bash (ls -la) was refused at permission level \"edits\"; level \"all\" would allow it.\n"
 	if err != nil || killed || out != want {
 		t.Errorf("out %q want %q killed %v err %v", out, want, killed, err)
 	}
@@ -99,5 +100,21 @@ func TestClaudeStream_PermissionDeniedIsOnePlainLine(t *testing.T) {
 	out, _, _ = runStream(t, "acceptEdits", evHookOK, evInit, evTool, denied, d2, evResult)
 	if strings.Count(out, "Permission denied:") != 2 {
 		t.Errorf("two denials: %q", out)
+	}
+}
+
+// The line names the narrowest level that would allow the refused action: a
+// file edit needs edits, a command needs all, and nothing is named at all.
+func TestDenialLine_NamesTheAllowingLevel(t *testing.T) {
+	in := json.RawMessage(`{"file_path":"a.txt"}`)
+	for _, c := range []struct{ tool, level, want string }{
+		{"Write", "none", `Permission denied: Write (a.txt) was refused at permission level "none"; level "edits" would allow it.`},
+		{"Bash", "none", `Permission denied: Bash (a.txt) was refused at permission level "none"; level "all" would allow it.`},
+		{"Write", "edits", `Permission denied: Write (a.txt) was refused at permission level "edits".`},
+		{"Bash", "all", `Permission denied: Bash (a.txt) was refused at permission level "all".`},
+	} {
+		if got := denialLine(c.tool, in, c.level); got != c.want {
+			t.Errorf("%s at %s: %q want %q", c.tool, c.level, got, c.want)
+		}
 	}
 }

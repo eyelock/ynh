@@ -177,6 +177,20 @@ A request wider than the ceiling, from the entry, the call or a flag, is refused
 session starts. A level the delegate's vendor cannot hold exactly is refused at start; see
 [what each vendor is passed](permission-levels.md#what-each-vendor-is-passed).
 
+A delegate never opens a permission prompt, in its parent's window or anywhere else
+([ynh #1227](https://github.com/eyelock/ynh/issues/1227)). Its session is started with each vendor's
+own non-interactive setting for its level, so an action outside the level is refused at once, not put
+to anyone. The refusal is in the delegate's result: on Claude Code, one line after the answer naming
+the action, the level the run opened at and the level that would allow it:
+
+```
+Permission denied: Write (notes.txt) was refused at permission level "none"; level "edits" would allow it.
+```
+
+A file edit needs `edits`; a command, or any other tool, needs `all`. The line is added for what Claude
+Code reports as refused. On the other vendors the refusal is by the vendor's own sandbox or tool
+settings, and the delegate's own answer says what it could not do; ynh adds no line for them.
+
 A `native` delegate runs inside the parent's session, so it works under that session's permissions. An
 `auto_approve` on a native entry is refused when the harness is loaded, by every command that loads it
 ([ynh #1091](https://github.com/eyelock/ynh/pull/1091)). From `ynh install` of a harness named `parent`:

@@ -152,8 +152,12 @@ ynh checks the mode a one-shot Claude Code session opened in, before it does any
   opened at. A command, file or URL is shown when Claude Code reports it:
 
   ```
-  Permission denied: Bash (touch made-by-bash.txt) was refused at permission level "none".
+  Permission denied: Bash (touch made-by-bash.txt) was refused at permission level "none"; level "all" would allow it.
   ```
+
+  The line names the narrowest level that would allow the action: `edits` for a file edit, `all` for
+  anything else, and none when the run is already at the widest. A delegate never opens a prompt, so
+  this is how an out-of-level action is reported ([ynh #1227](https://github.com/eyelock/ynh/issues/1227)).
 
   The line carries no event JSON and no session id. Claude's own `--permission-mode` word is not
   named in it.

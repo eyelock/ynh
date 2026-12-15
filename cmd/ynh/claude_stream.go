@@ -95,7 +95,27 @@ func denialLine(tool string, input json.RawMessage, level string) string {
 	if level == "" {
 		return "Permission denied: " + what + " was refused."
 	}
-	return fmt.Sprintf("Permission denied: %s was refused at permission level %q.", what, level)
+	return fmt.Sprintf("Permission denied: %s was refused at permission level %q%s.", what, level, allowingLevel(tool, level))
+}
+
+// allowingLevel names the narrowest permission level that would allow the
+// refused tool call, as "; level \"edits\" would allow it", or "" when the
+// run's level is unknown or already the widest. A file edit needs edits, and
+// anything else (a command, a fetch, an unknown tool) needs all.
+func allowingLevel(tool, level string) string {
+	cur, err := permission.Parse(level)
+	if err != nil {
+		return ""
+	}
+	need := permission.All
+	switch strings.ToLower(strings.TrimSpace(tool)) {
+	case "write", "edit", "multiedit", "notebookedit":
+		need = permission.Edits
+	}
+	if !cur.Narrower(need) {
+		return ""
+	}
+	return fmt.Sprintf("; level %q would allow it", string(need))
 }
 
 // usesTool reports whether an assistant event asks to run a tool.
