@@ -47,10 +47,14 @@ The CLI route and the MCP route reach the same endpoints. Why there are two is i
    a2a send -a <card address> --async "<task>"
    a2a task get -a <address> <id>
    a2a send --task-id <id> "<answer>"
-   a2a task cancel <id>
+   a2a task cancel --timeout 330s <id>
    ```
 
    `task get` repeats until the state is `completed`, or `input-required`, which `a2a send --task-id` answers.
+   A cancel holds for the delegate's grace period (five minutes by default) while the delegate is asked to
+   finish and hand back, and the CLI's own timeout is 30 seconds, so the command passes `--timeout 330s`. If
+   a cancel still times out, that is not a failure: the stop goes on, and `a2a task get` shows when the task
+   ends (see [the delegates reference](../delegates-reference.md)).
    The token comes from the credential helper ynh sets in `A2ACLI_CREDENTIAL_HELPER`, so a command carries
    no variable.
 
