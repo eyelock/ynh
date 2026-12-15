@@ -130,9 +130,9 @@ output is refused, exit 1. A run at `all` is left as it is, since nothing is ref
 | Vendor | At `none` | At `edits` | How ynh sees a refusal |
 |---|---|---|---|
 | Claude Code | file edits, URLs and other tools get a line; a command is not offered, so no line | the same | `permission_denied` event |
-| Codex | a command or file change gets a line | refused at start | a command or file change that ended `failed` with no exit code |
+| Codex | a file change gets a line; a command does not (the read-only sandbox lets it start and fail, and the stream holds no item for it) | refused at start | a command or file change that ended `failed` with no exit code |
 | Copilot CLI | a command (`bash`) or file edit (`apply_patch`) gets a line | a command gets a line | a tool call that ended with the code `denied` |
-| OpenCode | a call gets a line naming OpenCode's tool (`shell`) | the same | a tool result that starts `Permission denied: <tool>` |
+| OpenCode | no line: a denied tool is left out, so the model is never offered it | the same | a tool result that starts `Permission denied: <tool>`, which a live run at `none` or `edits` did not produce |
 
 Shown live, one session per vendor, on Claude Code 2.1.347, codex-cli 0.177.1, GitHub Copilot CLI
 1.0.125 and opencode v2.5.1, 2026-12-15.

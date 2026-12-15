@@ -187,7 +187,7 @@ for it.
 
 For a headless delegate at `none` or `edits`, the refusal is in the delegate's result: one line after
 the answer for each refused tool call, naming the action, the level the run opened at and the level that
-would allow it, on Claude Code, Codex, Copilot CLI and OpenCode:
+would allow it, on Claude Code, Codex and Copilot CLI (not OpenCode, below):
 
 ```
 Permission denied: Write (notes.txt) was refused at permission level "none"; level "edits" would allow it.
@@ -197,16 +197,16 @@ A file edit needs `edits`; a command, or any other tool, needs `all`. At `all` n
 line is added. A line is added only for a tool call the vendor was asked about. A command at `none` or
 `edits` is not asked about on Claude Code: it is started with `--disallowedTools Bash`, so the model is
 never offered the tool, Claude Code reports no refusal, and only the delegate's own answer says it could
-not run one. The other vendors do offer the tool and refuse the call, so a command gets a line there. How
+not run one. The same holds for a command on Codex (its read-only sandbox lets the command start and fail, and the event stream holds no item for it) and for any denied tool on OpenCode (it leaves the tool out): neither gets a line, and only the delegate's own answer says it could not act. Copilot CLI does offer the tool and refuse the call, so a command gets a line there. How
 each vendor reports it, read by ynh from the vendor's JSON event stream (so a caller's own output-format
 flag is refused, as on Claude Code):
 
 | Vendor | Read from | A refusal is |
 |---|---|---|
 | Claude Code | `--output-format stream-json` | a `permission_denied` event |
-| Codex | `codex exec --json` | a command or file change that ended `failed` with no exit code (the approval it needed was rejected) |
+| Codex | `codex exec --json` | a file change that ended `failed` with no exit code (the approval it needed was rejected); a command at `none` gives no such item |
 | Copilot CLI | `--output-format json` | a tool call that ended with the code `denied` |
-| OpenCode | `--format json` | a tool call whose result starts `Permission denied: <tool>`; OpenCode names its own tool (`shell`), not the command |
+| OpenCode | `--format json` | a tool result that starts `Permission denied: <tool>`; none appeared in six live runs at `none` or `edits`, because OpenCode leaves a denied tool out |
 
 A `native` delegate runs inside the parent's session, so it works under that session's permissions. An
 `auto_approve` on a native entry is refused when the harness is loaded, by every command that loads it
