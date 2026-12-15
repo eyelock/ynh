@@ -7,10 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -527,34 +525,9 @@ func cmdRun(args []string) (runErr error) {
 			}
 		}()
 		runDir = stagingDir
-		if err := assembler.AssembleTo(runDir, adapter, content); err != nil {
-			return fmt.Errorf("assembling config: %w", err)
-		}
-
-		// Check delegates against remote source allow-list
-		for _, del := range p.DelegatesTo {
-			if err := cfg.CheckSource(del.Git, p.Dir); err != nil {
-				return fmt.Errorf("delegate %q: %w", del.Git, err)
-			}
-		}
-
-		// Assemble delegate harnesses as agent files
-		delegateMCP, err := assembler.AssembleDelegates(runDir, adapter, p.DelegatesTo, p.Dir, assembler.DelegateOptions{Config: cfg, Launch: true, RootName: p.Name, RootTransport: p.Transport, RootModelTiers: p.ModelTiers()})
-		if err != nil {
-			return fmt.Errorf("assembling delegates: %w", err)
-		}
-
-		// A parent with A2A delegates reaches them with the a2a CLI: its skill
-		// and ynh's companion skill go in the vendor's skill folder.
-		if err := writeA2ACLISkills(p, adapter, runDir); err != nil {
-			return fmt.Errorf("assembling delegates: %w", err)
-		}
-
-		// Generate vendor-native hook config files, and copy in the scripts
-		// those hooks run from the harness. The hooks are the root's and
-		// those of the included harnesses that consented to them.
-		// An interactive session that can take a delegated task also gets ynh's
-		// own before_prompt and on_stop hooks, which tell it one is waiting.
+		// The A2A endpoints and ynh's own MCP servers depend on cmd/ynh's
+		// helpers and live endpoints, so they are built here and handed to
+		// Build as entries.
 		hookRoot := p
 		if action == "" && inboxEligible {
 			exe, exeErr := os.Executable()
@@ -563,28 +536,8 @@ func cmdRun(args []string) (runErr error) {
 			}
 			hookRoot = withInboxHooks(p, exe, runDirName, adapter.Name())
 		}
-		hookWarnings, err := assembler.WriteComposedSessionHooks(runDir, adapter, hookRoot, resolved, assembler.DelegateServerNames(delegateMCP)...)
-		if err != nil {
-			return err
-		}
-		warn.Print(os.Stderr, hookWarnings...)
-
-		// Generate vendor-native MCP config files. The servers are the
-		// root's and those of every included harness, composed.
-		//
-		// ynh is the client here in the Agent Plugins sense: it resolves
-		// the plugin's placeholders and ./ paths against where the package
-		// really is, and gives the package a data directory that outlives
-		// this run. The vendor CLI that launches the server sees only
-		// absolute paths.
-		dataDir := harness.PluginDataDir(p)
-		servers, _, expErr := harness.ComposeMCPServers(p, resolver.IncludedHarnesses(resolved), dataDir, os.LookupEnv)
-		if expErr != nil {
-			return expErr
-		}
-		// What the harness declares, before ynh adds its own servers.
-		declaredMCP = slices.Sorted(maps.Keys(servers))
-
+		var extraServers []assembler.ExtraServer
+		a2aFiles := func(dir string) error { return writeA2ACLISkills(p, adapter, dir) }
 		// A parent with A2A delegates gets ynh's own MCP server for them
 		// (docs/delegate-sessions.md). It needs the endpoints, which a launch
 		// opens, so they open here, before the config that names them is
@@ -600,39 +553,32 @@ func cmdRun(args []string) (runErr error) {
 			defer opened.close()
 			// The companion skill lists each delegate's card address, so the
 			// parent's command needs no variable.
-			if err := writeLiveA2ACLICompanion(adapter, runDir, opened.eps); err != nil {
-				return fmt.Errorf("assembling delegates: %w", err)
+			a2aFiles = func(dir string) error {
+				if err := writeA2ACLISkills(p, adapter, dir); err != nil {
+					return err
+				}
+				return writeLiveA2ACLICompanion(adapter, dir, opened.eps)
 			}
 			entry, eErr := delegateMCPEntry(opened.eps, parentIDOf(p, harnessID), endpointFolder, delegateQuestionsFor(p.DelegateQuestions, oneShot))
 			if eErr != nil {
 				return eErr
 			}
-			if entry != nil {
-				if _, taken := servers[delegateMCPServerName]; taken {
-					return fmt.Errorf("the harness declares an MCP server named %q, which ynh uses for its A2A delegates\n  Fix: rename the server", delegateMCPServerName)
-				}
-				if servers == nil {
-					servers = map[string]plugin.MCPServer{}
-				}
-				servers[delegateMCPServerName] = *entry
-			}
-		}
-		// A delegate session gets ynh's one tool for asking its parent a
-		// question (docs/delegate-sessions.md, "Questions from a delegate").
-		if action != "install" && action != "clean" {
+			extraServers = append(extraServers, assembler.ExtraServer{
+				Name:      delegateMCPServerName,
+				Entry:     entry,
+				Collision: fmt.Sprintf("the harness declares an MCP server named %q, which ynh uses for its A2A delegates\n  Fix: rename the server", delegateMCPServerName),
+			})
+			// A delegate session gets ynh's one tool for asking its parent a
+			// question (docs/delegate-sessions.md, "Questions from a delegate").
 			pentry, pErr := parentMCPEntry()
 			if pErr != nil {
 				return pErr
 			}
-			if pentry != nil {
-				if _, taken := servers[parentmcp.ServerName]; taken {
-					return fmt.Errorf("the harness declares an MCP server named %q, which ynh uses for a delegate's questions to its parent\n  Fix: rename the server", parentmcp.ServerName)
-				}
-				if servers == nil {
-					servers = map[string]plugin.MCPServer{}
-				}
-				servers[parentmcp.ServerName] = *pentry
-			}
+			extraServers = append(extraServers, assembler.ExtraServer{
+				Name:      parentmcp.ServerName,
+				Entry:     pentry,
+				Collision: fmt.Sprintf("the harness declares an MCP server named %q, which ynh uses for a delegate's questions to its parent\n  Fix: rename the server", parentmcp.ServerName),
+			})
 		}
 		// An interactive session of an installed harness gets ynh's inbox
 		// server, so a task another session delegates to this harness can be
@@ -644,124 +590,49 @@ func cmdRun(args []string) (runErr error) {
 			if iErr != nil {
 				return iErr
 			}
-			if _, taken := servers[inboxmcp.ServerName]; taken {
-				return fmt.Errorf("the harness declares an MCP server named %q, which ynh uses to take a delegated task in an interactive session\n  Fix: rename the server", inboxmcp.ServerName)
-			}
-			if servers == nil {
-				servers = map[string]plugin.MCPServer{}
-			}
-			servers[inboxmcp.ServerName] = *ientry
+			extraServers = append(extraServers, assembler.ExtraServer{
+				Name:      inboxmcp.ServerName,
+				Entry:     ientry,
+				Collision: fmt.Sprintf("the harness declares an MCP server named %q, which ynh uses to take a delegated task in an interactive session\n  Fix: rename the server", inboxmcp.ServerName),
+			})
 			inboxWired = true
 		}
-		if len(servers) > 0 {
-			if err := os.MkdirAll(dataDir, 0o755); err != nil {
-				return fmt.Errorf("creating plugin data dir: %w", err)
-			}
-			mcpFiles, err := adapter.GenerateMCPConfig(servers)
-			if err != nil {
-				return fmt.Errorf("generating MCP config: %w", err)
-			}
-			// The servers are expanded, so these files hold secrets: 0600 in 0700.
-			if err := vendor.WriteSecretFiles(runDir, mcpFiles); err != nil {
-				return fmt.Errorf("writing MCP config: %w", err)
-			}
-			if adapter.Name() == "codex" {
-				if err := vendor.WriteCodexEnvPassthrough(runDir, append(harness.ComposedEnvPassthrough(p, resolver.IncludedHarnesses(resolved)), inboxEnvNames(inboxWired)...)); err != nil {
-					return fmt.Errorf("writing env_passthrough names: %w", err)
+		// The per-run instructions go in before the seal, and not for a
+		// session that works in its own folder.
+		runtimeInstructions := ra.Instructions
+		if codexInFolder || cursorInProject {
+			runtimeInstructions = ""
+		}
+		var wsGrant func() ([]string, error)
+		if action != "install" && action != "clean" {
+			wsGrant = func() ([]string, error) {
+				if err := decideWorkspace(); err != nil {
+					return nil, err
 				}
+				return wsGranted, nil
 			}
 		}
-
-		// Generate vendor plugin manifest (after hooks/MCP so path pointers are accurate)
-		// The real manifest, not a synthesized one. h.Version is populated and
-		// correct here; hardcoding "0.0.0" made this path disagree with
-		// `ynd export` and with what actually ships, for the same harness.
-		pj := &plugin.HarnessJSON{
-			Name:        p.Name,
-			Version:     p.Version,
-			Description: p.Description,
-			Author:      p.Author,
-			Keywords:    p.Keywords,
+		built, err := assembler.Build(assembler.BuildOptions{
+			Dir:                      runDir,
+			Adapter:                  adapter,
+			Harness:                  p,
+			Resolved:                 resolved,
+			Content:                  content,
+			Config:                   cfg,
+			HookRoot:                 hookRoot,
+			A2AFiles:                 a2aFiles,
+			ExtraServers:             extraServers,
+			CodexEnvExtra:            inboxEnvNames(inboxWired),
+			CodexProjectInstructions: !codexInFolder,
+			RuntimeInstructions:      runtimeInstructions,
+			WorkspaceGrant:           wsGrant,
+		})
+		if err != nil {
+			return err
 		}
-		manifestFiles, mErr := adapter.GeneratePluginManifest(pj, runDir)
-		if mErr != nil {
-			return fmt.Errorf("writing plugin manifest: %w", mErr)
-		}
-		// The plugin the vendor loads is named from its own manifest. Without
-		// one the vendor falls back to the directory name, and the harness's
-		// MCP tools come out as plugin:.claude:<server>.
-		if namer, ok := adapter.(vendor.SessionPluginNamer); ok {
-			extra, nErr := namer.GenerateSessionPluginManifest(pj, runDir)
-			if nErr != nil {
-				return fmt.Errorf("writing plugin manifest: %w", nErr)
-			}
-			maps.Copy(manifestFiles, extra)
-		}
-		for relPath, content := range manifestFiles {
-			absPath := filepath.Join(runDir, relPath)
-			if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
-				return fmt.Errorf("creating manifest dir: %w", err)
-			}
-			if err := os.WriteFile(absPath, content, 0o644); err != nil {
-				return fmt.Errorf("writing manifest %s: %w", relPath, err)
-			}
-		}
-
-		// Codex runs in the run directory, so it never reads the project's own
-		// AGENTS.md: compose it in after the harness's (ynh #690).
-		if adapter.Name() == "codex" && !codexInFolder {
-			if cwd, cwdErr := os.Getwd(); cwdErr == nil {
-				pi, err := vendor.ComposeProjectInstructions(runDir, cwd)
-				if err != nil {
-					return err
-				}
-				if pi.Size > vendor.CodexProjectDocMaxBytes {
-					warn.Print(os.Stderr, warn.Warning{
-						Message: fmt.Sprintf("the composed AGENTS.md is %d bytes; Codex reads only the first %d (project_doc_max_bytes), so the end of the project's instructions will be cut off", pi.Size, vendor.CodexProjectDocMaxBytes),
-						Fix:     "shorten the project's AGENTS.md, or raise project_doc_max_bytes in Codex's config.toml",
-					})
-				}
-			}
-		}
-
-		// The per-run instructions are appended into the tree (Copilot,
-		// Cursor, OpenCode), so they go in before the seal: written into a
-		// shared, reused snapshot they would pile up across runs and leak
-		// into other sessions. They are part of the hash, so runs with
-		// different instructions get different snapshots.
-		if ra.Instructions != "" && !codexInFolder && !cursorInProject {
-			extraArgs, err := adapter.ApplyRuntimeInstructions(runDir, ra.Instructions)
-			if err != nil {
-				return fmt.Errorf("applying runtime instructions: %w", err)
-			}
-			vendorArgs = append(vendorArgs, extraArgs...)
-			instructionsApplied = true
-		}
-
-		// OpenCode's workspace grant is a rule appended to each agent file,
-		// so it is written into the tree before the seal, like the per-run
-		// instructions: it is part of the hash, and a later run that was not
-		// granted the folder (--no-workspace, a withdrawn grant) hashes to a
-		// different snapshot instead of reusing this one with the rule in it.
-		if action != "install" && action != "clean" && adapter.Name() == "opencode" {
-			if err := decideWorkspace(); err != nil {
-				return err
-			}
-			if len(wsGranted) > 0 {
-				if err := vendor.GrantOpenCodeWorkspace(runDir, wsGranted); err != nil {
-					return err
-				}
-			}
-		}
-
-		// Files a vendor writes at launch (OpenCode's session-start context
-		// and composed AGENTS.md) go in before the seal too, so a launch only
-		// reads the run dir.
-		if prep, ok := adapter.(vendor.LaunchPreparer); ok {
-			if err := prep.PrepareLaunch(runDir); err != nil {
-				return fmt.Errorf("preparing launch: %w", err)
-			}
-		}
+		declaredMCP = built.DeclaredMCP
+		vendorArgs = append(vendorArgs, built.InstructionsArgs...)
+		instructionsApplied = built.InstructionsApplied
 
 		// Seal the staged tree as a snapshot (or reuse the identical one) and
 		// swap <run>/<name> to it. From here the run dir is the snapshot's
