@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -254,4 +255,72 @@ func TestPsBoundsAnEndpointThatNeverAnswers(t *testing.T) {
 	if len(res.Sessions) != 1 {
 		t.Errorf("a silent endpoint must add nothing: %+v", res.Sessions)
 	}
+}
+
+func TestPsShowsBeadAndParentOfADelegate(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	own, err := presence.Start(presence.Record{SessionID: "own1", Harness: "seat", Vendor: "claude", Mode: presence.ModeInteractive, Cwd: "/w"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer own.End()
+	d, err := presence.Start(presence.Record{SessionID: "del1", Harness: "builder", Vendor: "claude", Mode: presence.ModeDelegate, Cwd: "/w", OwnerSession: "own1", Bead: "ynw-1", Log: "/x.log"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.End()
+	var out, errb bytes.Buffer
+	if err := cmdPsTo([]string{"--json"}, &out, &errb); err != nil {
+		t.Fatal(err)
+	}
+	var res pslist.Result
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range res.Sessions {
+		switch s.SessionID {
+		case "del1":
+			if s.Bead != "ynw-1" || s.Parent != "ynh:own1" {
+				t.Errorf("delegate = bead %q parent %q", s.Bead, s.Parent)
+			}
+		case "own1":
+			if s.Bead != "" || s.Parent != "" {
+				t.Errorf("owner = bead %q parent %q, want none", s.Bead, s.Parent)
+			}
+		}
+	}
+	out.Reset()
+	if err := cmdPsTo(nil, &out, &errb); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "BEAD") || !strings.Contains(out.String(), "PARENT") || !strings.Contains(out.String(), "ynw-1") || !strings.Contains(out.String(), "ynh:own1") {
+		t.Errorf("text listing lacks bead and parent:\n%s", out.String())
+	}
+}
+
+// A delegate's presence record carries the bead and output log of the
+// delegation record it runs under, which ynh logs depends on.
+func TestDelegatePresenceCarriesTheRecordsBeadAndLog(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	rec := filepath.Join(t.TempDir(), "dlg-1.json")
+	body := `{"handle":"dlg-1","parent":"local/p","delegate":"local/dlg","folder":"/f","bead":"ynw-42","log":"/x/dlg-1.log"}`
+	if err := os.WriteFile(rec, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(delegationRecordEnv, rec)
+	end := startPresence("del9", "claude", "local--dlg", false, true, false, "", nil)
+	defer end()
+	es, err := presence.List(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range es {
+		if e.SessionID == "del9" {
+			if e.Bead != "ynw-42" || e.Log != "/x/dlg-1.log" {
+				t.Fatalf("presence bead %q log %q, want ynw-42 and /x/dlg-1.log", e.Bead, e.Log)
+			}
+			return
+		}
+	}
+	t.Fatal("delegate presence record not found")
 }

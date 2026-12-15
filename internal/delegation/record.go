@@ -107,6 +107,9 @@ type Record struct {
 	// Folder is the parent's working folder, the delegate's too.
 	Folder string `json:"folder"`
 	Task   string `json:"task"`
+	// Bead is the work item the task was sent for, when the call named one
+	// (the delegate call's bead argument); empty otherwise.
+	Bead string `json:"bead,omitempty"`
 	// Model and Effort are what the delegate was started with, and ModelFrom
 	// and EffortFrom where each came from (call, entry, delegate_default; a
 	// vendor_default is no value, so the vendor's own applies; nor is a

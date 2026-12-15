@@ -48,6 +48,7 @@ func MailboxDir(delegate string) string {
 type QueueOptions struct {
 	Parent, Delegate string
 	Task             string
+	Bead             string
 	Model            string
 	Profile, Focus   string
 	AutoApprove      string
@@ -138,7 +139,7 @@ func Queue(o QueueOptions) (*Record, string, error) {
 	path := RecordPath(o.Parent, folder, handle)
 	rec := &Record{
 		Handle: handle, Parent: o.Parent, Delegate: o.Delegate, Folder: folder,
-		Task: o.Task, Model: o.Model, Profile: o.Profile, Focus: o.Focus, Chain: anc,
+		Task: o.Task, Bead: o.Bead, Model: o.Model, Profile: o.Profile, Focus: o.Focus, Chain: anc,
 		AutoApproveFrom:     AutoApproveInteractive,
 		FallbackAutoApprove: o.AutoApprove, FallbackAutoApproveFrom: o.AutoApproveFrom,
 		// A live session runs with its own model and effort: the record says so

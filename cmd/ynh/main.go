@@ -80,6 +80,8 @@ func main() {
 		err = cmdStatus(os.Args[2:])
 	case "ps":
 		err = cmdPs(os.Args[2:])
+	case "logs":
+		err = cmdLogs(os.Args[2:])
 	case "stop":
 		err = cmdStop(os.Args[2:])
 	case "reap":
