@@ -530,3 +530,12 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Tracking:** none.
 - **Workaround:** none needed beyond running `ynh run -v opencode` with an `Agent` deny and asking the session to start a subagent.
 - **Detail:** [Tool deny](tool-deny.md).
+
+### L47: The stop hooks are shown live on Claude Code only
+
+- **What:** a delegate asked to stop (`delegate_cancel`, `ynh stop`) reads the stop message from two hooks of ynh's own (`ynh stop-hook`, on `after_tool` and `before_prompt`) and from its `ask_parent` tool. The hooks' output reached the model on Claude Code. On Codex, Copilot CLI, Cursor and OpenCode ynh writes the hooks and prints the message in the form each vendor documents, but no live run has shown the model reading it. Cursor's print mode skips `before_prompt` ([L8](#l8-cursor-print-mode-skips-two-hooks)), so there only `after_tool` can carry it. The hooks are written by `ynh run`, not by `ynh agent run` or `ynd preview`.
+- **Owner:** ynh: the live check is deferred.
+- **Evidence:** live on Claude Code, [ynh #1226](https://github.com/eyelock/ynh/issues/1226): a real delegate stopped at its step and handed back. The other vendors are covered by unit tests of the hook output only.
+- **Tracking:** none.
+- **Workaround:** none needed: `ask_parent` and the kill at the end of the grace period do not depend on the hooks, so a delegate on any vendor is stopped at the deadline at the latest ([Stopping a delegate](delegate-sessions.md#stopping-a-delegate)).
+- **Detail:** [Stopping a delegate](delegate-sessions.md#stopping-a-delegate).

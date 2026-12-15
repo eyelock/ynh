@@ -72,8 +72,10 @@ func killAfterGrace(path string) (*Record, error) {
 //
 // wait is how long this call holds (at most grace). When it is shorter than
 // the grace period and the delegate has not ended, the record comes back still
-// running with its deadline set: the next Reconcile (any status or result
-// call) kills it once the deadline has passed.
+// running with its deadline set. The delegate's own supervisor process holds
+// the deadline and kills the run when it passes, so it holds with the parent's
+// MCP server gone; a Reconcile (any status or result call) and the parent's
+// timer make the same kill sooner if they get there first.
 func Stop(ctx context.Context, path string, grace, wait time.Duration) (*Record, error) {
 	if grace <= 0 {
 		grace = StopGrace()

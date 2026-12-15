@@ -14,6 +14,8 @@ OpenAI's harness engineering guidance emphasizes that hook blocking messages sho
 
 A session that takes delegated tasks gets two hooks of ynh's own, `before_prompt` and `on_stop`, each running `ynh inbox-hook`, added to its assembled hook config beside the harness's own. They tell the session a task is waiting in its inbox, so a reader of the generated config will find entries the harness never declared. See [Telling the session a task is waiting](delegate-sessions.md#telling-the-session-a-task-is-waiting).
 
+A delegate's session (one `ynh run` starts with a delegation record) also gets two of ynh's own stop hooks, `after_tool` and `before_prompt`, each running `ynh stop-hook`. They print the stop message to the model when the parent has asked the delegate to stop, and are silent otherwise. They are written by `ynh run` only, not by `ynh agent run` or `ynd preview` (the drift table in `test/assembly` records it). See [Stopping a delegate](delegate-sessions.md#stopping-a-delegate).
+
 ## Canonical Events
 
 ynh defines six canonical hook events. Each vendor translates these to its native event names.

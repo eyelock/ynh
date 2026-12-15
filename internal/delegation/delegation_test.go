@@ -765,3 +765,34 @@ func TestStopDeadlineEnforcedOnReconcile(t *testing.T) {
 		t.Fatalf("want killed_after_grace, got %q / %v", got.StopOutcome, err)
 	}
 }
+
+// The deadline holds with nobody reading and no parent MCP server: Stop is
+// called once with no hold and never again, and the supervisor alone kills the
+// delegate that ignores the stop request. Load, which settles nothing, is the
+// only read.
+func TestStopDeadlineEnforcedBySupervisorAlone(t *testing.T) {
+	folder := setup(t)
+	old := termGrace
+	termGrace = 200 * time.Millisecond
+	t.Cleanup(func() { termGrace = old })
+	_, path := start(t, folder, "trap '' TERM; while :; do sleep 1; done")
+	r := waitFor(t, path, func(r *Record) bool { return r.Status == StatusRunning && r.Pgid > 1 })
+	got, err := Stop(context.Background(), path, time.Second, 0)
+	if err != nil || got.Status.Final() || !StopRequested(got) {
+		t.Fatalf("want still running with a stop request, got %v / %v", got.Status, err)
+	}
+	done := waitFor(t, path, func(r *Record) bool { return r.Status.Final() })
+	if done.Status != StatusCancelled || done.StopOutcome != StopKilled {
+		t.Fatalf("want cancelled and %s, got %s / %q", StopKilled, done.Status, done.StopOutcome)
+	}
+	if time.Now().Before(got.StopGraceUntil.Add(-50 * time.Millisecond)) {
+		t.Fatal("killed before the deadline")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for groupAlive(r.Pgid) {
+		if time.Now().After(deadline) {
+			t.Fatal("the delegate survived the kill")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

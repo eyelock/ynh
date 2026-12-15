@@ -150,6 +150,9 @@ func launchSession(path, folder string, supervisor, anc []string) (*Record, stri
 // runs it in rec's folder, in a process group of its own.
 type Launcher func(rec *Record) *exec.Cmd
 
+// graceCheckEvery is how often the supervisor looks for a passed stop deadline.
+var graceCheckEvery = 500 * time.Millisecond
+
 // Supervise is the session process: it runs the delegate's ynh run as its
 // child, moves the record from started to running, and records how the run
 // ended.
@@ -222,12 +225,22 @@ func Supervise(path string, launch Launcher) error {
 		stoppedEarly = make(chan struct{})
 		go func() { stopGroup(pgid); close(stoppedEarly) }()
 	}
+	// The supervisor is the one process that lives as long as the run, so it
+	// holds the stop deadline: a delegate asked to stop that has not ended by
+	// StopGraceUntil is killed here, whether or not the parent's MCP server or
+	// anyone reading the record is still around.
+	graceTick := time.NewTicker(graceCheckEvery)
+	defer graceTick.Stop()
 	var werr error
 loop:
 	for {
 		select {
 		case werr = <-waited:
 			break loop
+		case <-graceTick.C:
+			if r, err := Load(path); err == nil && !r.Status.Final() && graceOver(r) {
+				_, _ = killAfterGrace(path)
+			}
 		case <-hups:
 		case <-sigs:
 			// Mark it cancelled first, so the exit below cannot be read as a

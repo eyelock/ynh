@@ -391,7 +391,9 @@ it again.
 
 ## Cancel a delegation
 
-Start a review and stop it at once:
+Start a review and ask it to stop at once. Cancelling is a request first: the reviewer is told to finish
+its step and hand back, and is killed only if it has not ended when the grace period (five minutes by
+default) is over. The call holds for up to 30 seconds while it waits:
 
 ```bash
 team-lead \
@@ -400,12 +402,18 @@ team-lead \
 ```
 
 ```
-The reviewer's state is canceled. I started it on README.md (task
-dlg-4e9c69e50ee808b9) and cancelled it right away. It had only reached
-"working", so it produced no review.
+I started the reviewer on README.md (task dlg-8578bd1b1f23aaf2) and cancelled
+it right away.
+
+State: completed. It ended itself within the grace period (finished_on_request)
+after the stop message, so it wasn't killed. It did no review work.
 ```
 
-The task id is different every time. It always starts with `dlg-`.
+The task id is different every time. It always starts with `dlg-`. A reviewer that has not yet seen the
+stop message, or is in the middle of one long step, may instead come back `working` with a
+`stop_deadline`, and then end `canceled` with `killed_after_grace` once the deadline passes. Either way
+the stop is final; what differs is whether the reviewer got to hand back. The
+[delegate sessions explanation](../delegate-sessions.md#stopping-a-delegate) says how.
 
 ## List what happened
 
@@ -422,7 +430,7 @@ Two delegations, both to the reviewer:
 
 | Task ID              | Delegate | State     |
 | dlg-c11fe55296d14e92 | reviewer | completed |
-| dlg-4e9c69e50ee808b9 | reviewer | canceled  |
+| dlg-8578bd1b1f23aaf2 | reviewer | completed (finished on request) |
 ```
 
 ## Add a delegate from GitHub
