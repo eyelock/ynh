@@ -453,3 +453,31 @@ func TestParseRunArgsNoWorkspace(t *testing.T) {
 		t.Errorf("harness = %q", ra.HarnessName)
 	}
 }
+
+// A harness whose only reviewable content is a scheme 4 setting is not
+// "no-commands": it is unreviewed until accepted, then accepted, then changed
+// when the setting changes (ynw-z6ml6).
+func TestTrustStateWithOnlySchemeFourSettings(t *testing.T) {
+	cases := map[string]func(p *harness.Harness){
+		"env_passthrough":     func(p *harness.Harness) { p.EnvPassthrough = []string{"GH_TOKEN"} },
+		"mcp_manual_approval": func(p *harness.Harness) { p.MCPManualApproval = true },
+		"default_vendor":      func(p *harness.Harness) { p.DefaultVendor = "codex" },
+	}
+	for name, set := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := harnessWithSensors(t, nil)
+			store := trustStore{Harnesses: map[string]trustRecord{}}
+			if st := trustStatusFor("id", p, store, nil); st.State != trustNoCommands {
+				t.Fatalf("bare harness: state = %s, want no-commands", st.State)
+			}
+			set(p)
+			if st := trustStatusFor("id", p, store, nil); st.State != trustUnreviewed {
+				t.Fatalf("state = %s, want unreviewed", st.State)
+			}
+			store.Harnesses["id"] = trustRecord{Digest: executablesDigest(harnessExecutables(p)), Scheme: trustScheme}
+			if st := trustStatusFor("id", p, store, nil); st.State != trustAccepted {
+				t.Fatalf("after accept: state = %s, want accepted", st.State)
+			}
+		})
+	}
+}

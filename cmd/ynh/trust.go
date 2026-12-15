@@ -270,11 +270,17 @@ type trustSet struct {
 
 func (t trustSet) count() int { return len(t.Sensors) + len(t.Hooks) + len(t.MCPServers) }
 
-// reviewable counts everything there is to review: the executable strings
-// and the workspace folders. count() stays executables only, because the
-// COMMANDS column and a record's Commands mean commands.
+// reviewable counts everything there is to review: the executable strings,
+// the workspace folders, the focus prompts and the scheme 4 settings
+// (env_passthrough, mcp_manual_approval, default_vendor). A harness whose only
+// content is one of those is not "no-commands": it is refused until accepted.
+// count() stays executables only, because the COMMANDS column and a record's
+// Commands mean commands.
 func (t trustSet) reviewable() int {
-	n := t.count() + len(t.Workspace) + len(t.DelegateFocuses)
+	n := t.count() + len(t.Workspace) + len(t.DelegateFocuses) + len(t.Settings)
+	if t.DefaultVendor != "" {
+		n++
+	}
 	if t.LaunchFocus != nil {
 		n++
 	}

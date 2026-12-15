@@ -647,7 +647,7 @@ bring until you run 'ynh trust accept <dir>', or pass --trust to 'ynh run',
 'ynh check' or 'ynh agent run --harness' to fetch and accept them in the same
 step (each include pinned to a full SHA). Review them first with
 'ynh trust show <dir>'. A harness with nothing to review
-(no-commands) needs no acceptance to run interactively; a one-shot run, a
+(no-commands: no commands, folders, focuses or settings such as default_vendor) needs no acceptance to run interactively; a one-shot run, a
 delegate session and 'ynh agent run' need it accepted, since acceptance covers
 the level they open at. 'ynh trust accept' of an installed harness
 whose ref floats (a branch or tag) records the exact commit that was installed,

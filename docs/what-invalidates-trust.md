@@ -23,6 +23,7 @@ JSON error code `untrusted`. The steps are in
 | The harness is uninstalled and installed again | `unreviewed`: uninstalling removes its record | the `unreviewed` refusal of the first rows: `refusing to run <id>: you have not accepted what it executes.` (or `what it asks for.`) | `ynh trust show <id>`, then `ynh trust accept <id>` |
 | The harness was accepted with ynh v0.17 or earlier, and ynh is now v0.18.0 or later | `changed` | the `changed` refusal, then `Your acceptance predates the digest covering the contents of the scripts ...` | `ynh trust show <id>`, then `ynh trust accept <id>` |
 | `env_passthrough` changes, at the top level or in a profile (digest scheme 4) | `changed` | the `changed` refusal | `ynh trust show <id>`, then `ynh trust accept <id>` |
+| A harness that runs no commands first sets `env_passthrough`, `mcp_manual_approval` or `default_vendor` (digest scheme 4) | `unreviewed`, never `no-commands`: these settings count as something to review, so it is refused until accepted once | the `unreviewed` refusal | `ynh trust show <id>`, then `ynh trust accept <id>` |
 | `mcp_manual_approval` changes, at the top level or in a profile (scheme 4) | `changed` | the same | the same |
 | The harness's own `default_vendor` changes (scheme 4) | `changed` | the same | the same |
 | The harness was accepted under digest scheme 3, and ynh is now at scheme 4 | `changed` once, with a note | the `changed` refusal, then a note about `env_passthrough`, `mcp_manual_approval`, `default_vendor` and the full-length digest | the same |
