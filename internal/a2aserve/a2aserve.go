@@ -27,6 +27,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 
@@ -75,7 +77,7 @@ type Options struct {
 	// default chose into the vendor's: a model tier word (fast, balanced,
 	// deep) becomes the vendor model, anything else passes unchanged. An error
 	// refuses the task with its reason. Nil leaves every model as chosen.
-	ResolveModel func(model string) (string, error)
+	ResolveModel func(model string) (modeltier.Resolution, error)
 	// Refusal, when set, is why a task is refused before anything starts or is
 	// written: a delegate that cannot run in its parent's folder (ynh #1097).
 	Refusal string
@@ -441,7 +443,7 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 				if err != nil {
 					return nil, "", fmt.Errorf("delegation failed: %w", err)
 				}
-				model.Value = resolved
+				model.Value, model.Tier, model.TableFrom = resolved.Model, resolved.Tier, resolved.TableFrom
 			}
 			return delegation.Queue(delegation.QueueOptions{
 				Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message),
@@ -472,11 +474,11 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 		if err != nil {
 			return nil, "", fmt.Errorf("delegation failed: %w", err)
 		}
-		model.Value = resolved
+		model.Value, model.Tier, model.TableFrom = resolved.Model, resolved.Tier, resolved.TableFrom
 	}
 	return delegation.Start(delegation.StartOptions{
 		Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message),
-		Model: model.Value, ModelFrom: model.From, Effort: effort.Value, EffortFrom: effort.From, Vendor: x.o.Vendor,
+		Model: model.Value, ModelFrom: model.From, ModelTier: model.Tier, ModelTableFrom: model.TableFrom, Effort: effort.Value, EffortFrom: effort.From, Vendor: x.o.Vendor,
 		Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
 		RouteReason: reason,
 		AutoApprove: level, AutoApproveFrom: from,

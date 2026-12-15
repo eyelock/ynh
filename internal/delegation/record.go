@@ -112,13 +112,18 @@ type Record struct {
 	// vendor_default is no value, so the vendor's own applies; nor is a
 	// live_session, a task queued at a live session, which runs with its own). Vendor is the
 	// delegate's vendor, which Effort was mapped onto.
-	Model      string `json:"model,omitempty"`
-	ModelFrom  string `json:"model_from,omitempty"`
-	Effort     string `json:"effort,omitempty"`
-	EffortFrom string `json:"effort_from,omitempty"`
-	Vendor     string `json:"vendor,omitempty"`
-	Profile    string `json:"profile,omitempty"`
-	Focus      string `json:"focus,omitempty"`
+	Model     string `json:"model,omitempty"`
+	ModelFrom string `json:"model_from,omitempty"`
+	// ModelTier is the model tier word (fast, balanced or deep) that Model was
+	// resolved from, and ModelTableFrom the layer of the model tier table that
+	// set its cell: builtin, harness or user. Both absent for a direct value.
+	ModelTier      string `json:"model_tier,omitempty"`
+	ModelTableFrom string `json:"model_table_from,omitempty"`
+	Effort         string `json:"effort,omitempty"`
+	EffortFrom     string `json:"effort_from,omitempty"`
+	Vendor         string `json:"vendor,omitempty"`
+	Profile        string `json:"profile,omitempty"`
+	Focus          string `json:"focus,omitempty"`
 	// AutoApprove is the permission level the delegate opens at, and
 	// AutoApproveFrom where it came from, one of permission.Sources (call,
 	// entry, harness, flag, delegate_default, caller_cap, project, default; or
@@ -134,6 +139,8 @@ type Record struct {
 	// record's ModelFrom and EffortFrom are live_session.
 	FallbackModel           string `json:"fallback_model,omitempty"`
 	FallbackModelFrom       string `json:"fallback_model_from,omitempty"`
+	FallbackModelTier       string `json:"fallback_model_tier,omitempty"`
+	FallbackModelTableFrom  string `json:"fallback_model_table_from,omitempty"`
 	FallbackEffort          string `json:"fallback_effort,omitempty"`
 	FallbackEffortFrom      string `json:"fallback_effort_from,omitempty"`
 	FallbackAutoApprove     string `json:"fallback_auto_approve,omitempty"`

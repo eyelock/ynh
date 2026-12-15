@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/a2acli"
 	"github.com/eyelock/ynh/internal/a2aserve"
 	"github.com/eyelock/ynh/internal/harness"
@@ -120,8 +122,10 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 			Profile: rd.Profile, Focus: rd.Focus, Folder: folder,
 			Model: d.Model, Effort: d.Effort, Refusal: refusal,
 			DefaultModel: rd.Harness.DefaultModel, DefaultEffort: rd.Harness.DefaultEffort, Vendor: vendorName,
-			ResolveModel: func(m string) (string, error) { return resolveDelegateModel(vendorName, m, rd.Harness) },
-			AutoApprove:  step.Level, AutoApproveFrom: step.From,
+			ResolveModel: func(m string) (modeltier.Resolution, error) {
+				return resolveDelegateModelFrom(vendorName, m, rd.Harness)
+			},
+			AutoApprove: step.Level, AutoApproveFrom: step.From,
 			Supervisor: []string{exe, "delegate-run", "supervise"},
 		})
 		if err != nil {

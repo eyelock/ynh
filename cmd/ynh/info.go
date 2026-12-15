@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/agentplugin"
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/config"
@@ -60,6 +62,14 @@ type infoEntry struct {
 	// and the include that closes it. A cycle is not an error.
 	IncludeNotes []string       `json:"include_notes,omitempty"`
 	DelegatesTo  []listDelegate `json:"delegates_to"`
+	// DefaultModel is the harness's own default_model, as the vendor model it
+	// resolves to; DefaultModelTier is the model tier word it names and
+	// DefaultModelTableFrom the layer of the table that set the cell (builtin,
+	// harness or user). The tier fields are absent for a direct value, and all
+	// three when the harness has no default_model.
+	DefaultModel          string `json:"default_model,omitempty"`
+	DefaultModelTier      string `json:"default_model_tier,omitempty"`
+	DefaultModelTableFrom string `json:"default_model_table_from,omitempty"`
 	// MCPServers is what a run of the harness carries: the servers of every
 	// harness its includes reach, then its own, each with where it came from.
 	MCPServers []infoMCPServer `json:"mcp_servers"`
@@ -358,6 +368,9 @@ func printInfoText(w io.Writer, name string, profiles []string, focus string) er
 	if len(loaded.Labels) > 0 {
 		_, _ = fmt.Fprintf(w, "Labels:       %s\n", labels.Encode(loaded.Labels))
 	}
+	if dm, tier, from := harnessDefaultModel(p); dm != "" {
+		_, _ = fmt.Fprintf(w, "Model:        %s%s\n", dm, tierText(tier, from))
+	}
 	if sel := view.selection; sel != nil {
 		var parts []string
 		if sel.Focus != "" {
@@ -455,7 +468,7 @@ func printInfoText(w io.Writer, name string, profiles []string, focus string) er
 				line += "  focus=" + del.Focus
 			}
 			line += "  transport=" + p.TransportOf(del) + " (" + p.TransportOrigin(del) + ")"
-			line += settingText("model", delegates[i].Model, delegates[i].ModelFrom) + settingText("effort", delegates[i].Effort, delegates[i].EffortFrom)
+			line += settingText("model", delegates[i].Model, delegates[i].ModelFrom, delegates[i].ModelTier, delegates[i].ModelTableFrom) + settingText("effort", delegates[i].Effort, delegates[i].EffortFrom, "", "")
 			if del.AutoApprove != "" {
 				line += "  auto_approve=" + del.AutoApprove + " (entry)"
 			}
@@ -654,6 +667,7 @@ func printInfoJSON(stdout, stderr io.Writer, name string, profiles []string, foc
 		Labels:           base.Labels,
 		Manifest:         compacted,
 	}
+	entry.DefaultModel, entry.DefaultModelTier, entry.DefaultModelTableFrom = harnessDefaultModel(p)
 	entry.MCPServers = view.servers
 	if view.mcpErr != nil {
 		entry.MCPServersError = view.mcpErr.Error()
@@ -698,14 +712,60 @@ func includePinState(ref string) string {
 
 // settingText is the info line's part for one resolved setting: "  model=x
 // (entry)", or "  model=(vendor default)", or nothing when it is unknown.
-func settingText(name, value, from string) string {
+// A model resolved from a tier word adds "; tier fast, builtin table".
+func settingText(name, value, from, tier, tableFrom string) string {
 	switch from {
 	case "":
 		return ""
 	case delegation.FromVendorDefault:
 		return "  " + name + "=(vendor default)"
 	}
-	return "  " + name + "=" + value + " (" + strings.ReplaceAll(from, "_", " ") + ")"
+	return "  " + name + "=" + value + " (" + strings.ReplaceAll(from, "_", " ") + tierSuffix(tier, tableFrom) + ")"
+}
+
+// tierSuffix is "; tier fast, builtin table" for a model resolved from a tier
+// word, and nothing for a direct value.
+func tierSuffix(tier, tableFrom string) string {
+	if tier == "" {
+		return ""
+	}
+	return "; tier " + tier + ", " + tableFrom + " table"
+}
+
+// tierText is " (tier fast, builtin table)" for a model resolved from a tier
+// word, and nothing for a direct value.
+func tierText(tier, tableFrom string) string {
+	if tier == "" {
+		return ""
+	}
+	return " (tier " + tier + ", " + tableFrom + " table)"
+}
+
+// harnessDefaultModel is p's own default_model resolved on p's own vendor
+// through the user's config, p's model_tiers and the vendor's built-in row:
+// the vendor model, the tier word it named and the layer that set its cell. A
+// tier word that cannot be resolved (no cell, or no vendor) comes back as
+// named, with no tier, rather than failing a read-only command.
+func harnessDefaultModel(p *harness.Harness) (model, tier, tableFrom string) {
+	if p.DefaultModel == "" {
+		return "", "", ""
+	}
+	if r, err := resolveHarnessModel(p, p.DefaultModel); err == nil {
+		return r.Model, r.Tier, r.TableFrom
+	}
+	return p.DefaultModel, "", ""
+}
+
+// resolveHarnessModel resolves model for harness h on its own vendor.
+func resolveHarnessModel(h *harness.Harness, model string) (modeltier.Resolution, error) {
+	if !modeltier.Is(model) {
+		return modeltier.Resolution{Model: model}, nil
+	}
+	v, err := delegateVendor(h)
+	if err != nil {
+		return modeltier.Resolution{}, err
+	}
+	return resolveDelegateModelFrom(v, model, h)
 }
 
 // withDelegateDefaults fills in, on each delegates_to entry of p, the model
@@ -726,6 +786,11 @@ func withDelegateDefaults(p *harness.Harness, in []listDelegate) []listDelegate 
 		m := delegation.Resolve("", d.Model, dh.DefaultModel)
 		e := delegation.Resolve("", d.Effort, dh.DefaultEffort)
 		in[i].Model, in[i].ModelFrom = m.Value, m.From
+		// A tier word is shown as the vendor model it resolves to on the
+		// delegate's own vendor; one with no cell stays as named.
+		if r, err := resolveHarnessModel(dh, m.Value); err == nil {
+			in[i].Model, in[i].ModelTier, in[i].ModelTableFrom = r.Model, r.Tier, r.TableFrom
+		}
 		in[i].Effort, in[i].EffortFrom = e.Value, e.From
 	}
 	return in

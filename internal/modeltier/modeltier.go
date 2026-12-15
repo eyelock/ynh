@@ -84,23 +84,46 @@ func checkVendorModel(m string) error {
 	return nil
 }
 
+// The layers of the table a cell can come from, as model_table_from reports.
+const (
+	FromBuiltin = "builtin"
+	FromHarness = "harness"
+	FromUser    = "user"
+)
+
+// Resolution is a model resolved through the table: Model is the vendor model;
+// Tier is the tier word that was named and TableFrom the layer whose cell
+// supplied it, both empty when a direct value was named.
+type Resolution struct {
+	Model     string
+	Tier      string
+	TableFrom string
+}
+
 // Resolve is the vendor model for model on vendorName. A value that is not a
 // model tier word comes back unchanged (and an empty one stays empty). A model
 // tier word is looked up in user, then harness, then builtin, the first that
 // has a cell for the vendor and tier; with no cell anywhere it is an error
 // that says why, never an empty value and never a guess.
 func Resolve(vendorName, model string, builtin map[string]string, harness, user Table) (string, error) {
+	r, err := ResolveFrom(vendorName, model, builtin, harness, user)
+	return r.Model, err
+}
+
+// ResolveFrom is Resolve that also says which tier was named and which layer
+// of the table set the cell.
+func ResolveFrom(vendorName, model string, builtin map[string]string, harness, user Table) (Resolution, error) {
 	if !Is(model) {
-		return model, nil
+		return Resolution{Model: model}, nil
 	}
 	if m := user[vendorName][model]; m != "" {
-		return m, nil
+		return Resolution{m, model, FromUser}, nil
 	}
 	if m := harness[vendorName][model]; m != "" {
-		return m, nil
+		return Resolution{m, model, FromHarness}, nil
 	}
 	if m := builtin[model]; m != "" {
-		return m, nil
+		return Resolution{m, model, FromBuiltin}, nil
 	}
-	return "", fmt.Errorf("model tier %q has no model for vendor %s: its adapter has no built-in row for it, and neither the harness's model_tiers nor the config's model_tiers sets %s.%s; name a model directly, or set model_tiers.%s.%s", model, vendorName, vendorName, model, vendorName, model)
+	return Resolution{}, fmt.Errorf("model tier %q has no model for vendor %s: its adapter has no built-in row for it, and neither the harness's model_tiers nor the config's model_tiers sets %s.%s; name a model directly, or set model_tiers.%s.%s", model, vendorName, vendorName, model, vendorName, model)
 }

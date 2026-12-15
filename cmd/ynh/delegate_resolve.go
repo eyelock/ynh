@@ -279,12 +279,19 @@ func delegateModelTiers(h *harness.Harness) modeltier.Table {
 // the vendor adapter's row, any other value unchanged. A tier with no cell on
 // the vendor is refused with the reason, before anything starts.
 func resolveDelegateModel(vendorName, model string, h *harness.Harness) (string, error) {
+	r, err := resolveDelegateModelFrom(vendorName, model, h)
+	return r.Model, err
+}
+
+// resolveDelegateModelFrom is resolveDelegateModel that also reports the tier
+// named and the layer of the table that set its cell.
+func resolveDelegateModelFrom(vendorName, model string, h *harness.Harness) (modeltier.Resolution, error) {
 	if !modeltier.Is(model) {
-		return model, nil
+		return modeltier.Resolution{Model: model}, nil
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		return "", err
+		return modeltier.Resolution{}, err
 	}
-	return vendor.ResolveModel(vendorName, model, delegateModelTiers(h), cfg)
+	return vendor.ResolveModelFrom(vendorName, model, delegateModelTiers(h), cfg)
 }
