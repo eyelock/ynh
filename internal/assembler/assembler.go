@@ -1,6 +1,7 @@
 package assembler
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -254,6 +255,11 @@ func CopyPicked(repoBase string, picked string, targetBaseDir string, artifactDi
 		return copyArtifactDir("skills", filepath.Join(repoBase, name), filepath.Join(targetBaseDir, targetDir, name))
 	}
 
+	// A pick is logical ("skills/x"), never the physical .agents/ folder.
+	if hint := harness.PickLayoutHint(picked); hint != "" {
+		return errors.New(hint)
+	}
+
 	// Determine which artifact type this belongs to
 	parts := strings.SplitN(picked, "/", 2)
 	if len(parts) < 2 {
@@ -290,7 +296,7 @@ func CopyPicked(repoBase string, picked string, targetBaseDir string, artifactDi
 		}
 	}
 
-	src := filepath.Join(repoBase, picked)
+	src := filepath.Join(harness.ArtifactDir(repoBase, artifactType), parts[1])
 
 	info, err := os.Stat(src)
 	if err != nil {
@@ -357,7 +363,7 @@ func pickHint(repoBase, picked string) string {
 // or pluginRoot/ for export).
 func CopyAllArtifacts(repoBase string, targetBaseDir string, artifactDirs map[string]string, transform ArtifactTransform) error {
 	for artifactType, targetDir := range artifactDirs {
-		srcDir := filepath.Join(repoBase, artifactType)
+		srcDir := harness.ArtifactDir(repoBase, artifactType)
 		if _, err := os.Stat(srcDir); os.IsNotExist(err) {
 			continue
 		}
