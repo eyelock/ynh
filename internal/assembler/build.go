@@ -1,0 +1,253 @@
+package assembler
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/plugin"
+	"github.com/eyelock/ynh/internal/resolver"
+	"github.com/eyelock/ynh/internal/vendor"
+	"github.com/eyelock/ynh/internal/warn"
+)
+
+// ExtraServer is an MCP server ynh adds to the harness's own, already built
+// by the caller: its entry depends on the caller's helpers and live endpoints.
+type ExtraServer struct {
+	// Name is the server's name in the composed config.
+	Name string
+	// Entry is the server. Nil adds nothing.
+	Entry *plugin.MCPServer
+	// Collision is the error returned when the harness already declares a
+	// server of this name.
+	Collision string
+}
+
+// BuildOptions is everything Build needs. Every step a caller may switch off
+// is an option, so a command that wants fewer steps leaves its field empty.
+type BuildOptions struct {
+	// Dir is the staging folder to assemble into, made by the caller, which
+	// also locks and seals it. Build removes it on any error.
+	Dir string
+	// Adapter is the vendor the tree is assembled for.
+	Adapter vendor.Adapter
+	// Harness is the root harness, and Resolved its resolved includes.
+	Harness  *harness.Harness
+	Resolved []resolver.ResolveResult
+	// Content is the content to assemble: the includes' and the harness's own.
+	Content []resolver.ResolvedContent
+	// Config is the allow-list delegates are checked against.
+	Config *config.Config
+
+	// HookRoot is the harness whose hooks are written; nil means Harness.
+	HookRoot *harness.Harness
+	// A2AFiles writes the a2a CLI skills into Dir; nil writes none.
+	A2AFiles func(dir string) error
+	// ExtraServers are added to the composed MCP servers, in order.
+	ExtraServers []ExtraServer
+	// CodexEnvExtra is appended to Codex's env_passthrough names.
+	CodexEnvExtra []string
+	// CodexProjectInstructions composes the project's AGENTS.md in (Codex
+	// working in the run directory).
+	CodexProjectInstructions bool
+	// RuntimeInstructions is the per-run text appended before the seal; empty
+	// applies none.
+	RuntimeInstructions string
+	// WorkspaceGrant returns the folders granted to OpenCode; nil grants none.
+	WorkspaceGrant func() ([]string, error)
+}
+
+// BuildResult is what Build learned that its caller needs.
+type BuildResult struct {
+	// DeclaredMCP is the MCP servers the harness declares, sorted, before ynh
+	// adds its own.
+	DeclaredMCP []string
+	// InstructionsArgs are the vendor arguments the runtime instructions asked
+	// for, and InstructionsApplied is true when they were applied.
+	InstructionsArgs    []string
+	InstructionsApplied bool
+}
+
+// Build assembles a harness into o.Dir for o.Adapter: content, the delegates,
+// hooks, MCP, the plugin manifests, the vendor's launch files. It stops short
+// of locking the staging folder and sealing it. On any error it removes
+// o.Dir.
+func Build(o BuildOptions) (res BuildResult, err error) {
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(o.Dir)
+		}
+	}()
+	p, adapter, runDir := o.Harness, o.Adapter, o.Dir
+
+	if err = AssembleTo(runDir, adapter, o.Content); err != nil {
+		return res, fmt.Errorf("assembling config: %w", err)
+	}
+
+	// Check delegates against remote source allow-list
+	for _, del := range p.DelegatesTo {
+		if err = o.Config.CheckSource(del.Git, p.Dir); err != nil {
+			return res, fmt.Errorf("delegate %q: %w", del.Git, err)
+		}
+	}
+
+	// Assemble delegate harnesses as agent files
+	delegateMCP, err := AssembleDelegates(runDir, adapter, p.DelegatesTo, p.Dir, DelegateOptions{Config: o.Config, Launch: true, RootName: p.Name, RootTransport: p.Transport, RootModelTiers: p.ModelTiers()})
+	if err != nil {
+		return res, fmt.Errorf("assembling delegates: %w", err)
+	}
+
+	// A parent with A2A delegates reaches them with the a2a CLI: its skill
+	// and ynh's companion skill go in the vendor's skill folder.
+	if o.A2AFiles != nil {
+		if err = o.A2AFiles(runDir); err != nil {
+			return res, fmt.Errorf("assembling delegates: %w", err)
+		}
+	}
+
+	// Vendor-native hook config files, and the scripts those hooks run.
+	hookRoot := o.HookRoot
+	if hookRoot == nil {
+		hookRoot = p
+	}
+	hookWarnings, err := WriteComposedSessionHooks(runDir, adapter, hookRoot, o.Resolved, DelegateServerNames(delegateMCP)...)
+	if err != nil {
+		return res, err
+	}
+	warn.Print(os.Stderr, hookWarnings...)
+
+	// Vendor-native MCP config files. The servers are the root's and those of
+	// every included harness, composed. ynh is the client here in the Agent
+	// Plugins sense: it resolves the plugin's placeholders and ./ paths
+	// against where the package really is, and gives the package a data
+	// directory that outlives this run.
+	dataDir := harness.PluginDataDir(p)
+	servers, _, err := harness.ComposeMCPServers(p, resolver.IncludedHarnesses(o.Resolved), dataDir, os.LookupEnv)
+	if err != nil {
+		return res, err
+	}
+	res.DeclaredMCP = slices.Sorted(maps.Keys(servers))
+
+	for _, x := range o.ExtraServers {
+		if x.Entry == nil {
+			continue
+		}
+		if _, taken := servers[x.Name]; taken {
+			err = fmt.Errorf("%s", x.Collision)
+			return res, err
+		}
+		if servers == nil {
+			servers = map[string]plugin.MCPServer{}
+		}
+		servers[x.Name] = *x.Entry
+	}
+	if len(servers) > 0 {
+		if err = os.MkdirAll(dataDir, 0o755); err != nil {
+			return res, fmt.Errorf("creating plugin data dir: %w", err)
+		}
+		mcpFiles, gErr := adapter.GenerateMCPConfig(servers)
+		if gErr != nil {
+			return res, fmt.Errorf("generating MCP config: %w", gErr)
+		}
+		// The servers are expanded, so these files hold secrets: 0600 in 0700.
+		if err = vendor.WriteSecretFiles(runDir, mcpFiles); err != nil {
+			return res, fmt.Errorf("writing MCP config: %w", err)
+		}
+		if adapter.Name() == "codex" {
+			names := append(harness.ComposedEnvPassthrough(p, resolver.IncludedHarnesses(o.Resolved)), o.CodexEnvExtra...)
+			if err = vendor.WriteCodexEnvPassthrough(runDir, names); err != nil {
+				return res, fmt.Errorf("writing env_passthrough names: %w", err)
+			}
+		}
+	}
+
+	// Vendor plugin manifest (after hooks/MCP so path pointers are accurate).
+	// The real manifest, not a synthesized one: h.Version is populated and
+	// correct here, and this path agrees with `ynd export`.
+	pj := &plugin.HarnessJSON{
+		Name:        p.Name,
+		Version:     p.Version,
+		Description: p.Description,
+		Author:      p.Author,
+		Keywords:    p.Keywords,
+	}
+	manifestFiles, err := adapter.GeneratePluginManifest(pj, runDir)
+	if err != nil {
+		return res, fmt.Errorf("writing plugin manifest: %w", err)
+	}
+	// The plugin the vendor loads is named from its own manifest. Without one
+	// the vendor falls back to the directory name, and the harness's MCP tools
+	// come out as plugin:.claude:<server>.
+	if namer, ok := adapter.(vendor.SessionPluginNamer); ok {
+		extra, nErr := namer.GenerateSessionPluginManifest(pj, runDir)
+		if nErr != nil {
+			return res, fmt.Errorf("writing plugin manifest: %w", nErr)
+		}
+		maps.Copy(manifestFiles, extra)
+	}
+	for relPath, content := range manifestFiles {
+		absPath := filepath.Join(runDir, relPath)
+		if err = os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
+			return res, fmt.Errorf("creating manifest dir: %w", err)
+		}
+		if err = os.WriteFile(absPath, content, 0o644); err != nil {
+			return res, fmt.Errorf("writing manifest %s: %w", relPath, err)
+		}
+	}
+
+	// Codex runs in the run directory, so it never reads the project's own
+	// AGENTS.md: compose it in after the harness's (ynh #690).
+	if o.CodexProjectInstructions && adapter.Name() == "codex" {
+		if cwd, cwdErr := os.Getwd(); cwdErr == nil {
+			pi, piErr := vendor.ComposeProjectInstructions(runDir, cwd)
+			if piErr != nil {
+				return res, piErr
+			}
+			if pi.Size > vendor.CodexProjectDocMaxBytes {
+				warn.Print(os.Stderr, warn.Warning{
+					Message: fmt.Sprintf("the composed AGENTS.md is %d bytes; Codex reads only the first %d (project_doc_max_bytes), so the end of the project's instructions will be cut off", pi.Size, vendor.CodexProjectDocMaxBytes),
+					Fix:     "shorten the project's AGENTS.md, or raise project_doc_max_bytes in Codex's config.toml",
+				})
+			}
+		}
+	}
+
+	// The per-run instructions are appended into the tree (Copilot, Cursor,
+	// OpenCode), so they go in before the seal: written into a shared, reused
+	// snapshot they would pile up across runs. They are part of the hash.
+	if o.RuntimeInstructions != "" {
+		extraArgs, rErr := adapter.ApplyRuntimeInstructions(runDir, o.RuntimeInstructions)
+		if rErr != nil {
+			return res, fmt.Errorf("applying runtime instructions: %w", rErr)
+		}
+		res.InstructionsArgs = extraArgs
+		res.InstructionsApplied = true
+	}
+
+	// OpenCode's workspace grant is a rule appended to each agent file, so it
+	// is written into the tree before the seal, like the per-run instructions.
+	if o.WorkspaceGrant != nil && adapter.Name() == "opencode" {
+		granted, gErr := o.WorkspaceGrant()
+		if gErr != nil {
+			return res, gErr
+		}
+		if len(granted) > 0 {
+			if err = vendor.GrantOpenCodeWorkspace(runDir, granted); err != nil {
+				return res, err
+			}
+		}
+	}
+
+	// Files a vendor writes at launch go in before the seal too, so a launch
+	// only reads the run dir.
+	if prep, ok := adapter.(vendor.LaunchPreparer); ok {
+		if err = prep.PrepareLaunch(runDir); err != nil {
+			return res, fmt.Errorf("preparing launch: %w", err)
+		}
+	}
+	return res, nil
+}
