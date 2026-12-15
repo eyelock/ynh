@@ -742,3 +742,18 @@ func TestFailureReasonBesideMessage(t *testing.T) {
 		t.Errorf("a plain failure names no reason: %q", got)
 	}
 }
+
+// A task's ynh.bead metadata reaches the delegation record on the headless
+// route (delegation.Start).
+func TestBeadMetadataReachesTheRecordOnTheHeadlessRoute(t *testing.T) {
+	e := open(t, setup(t), "eno")
+	c, ctx := client(t, e, e.Token)
+	m := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("echo ok"))
+	m.SetMeta(MetaBead, "  ynw-42 ")
+	if _, err := c.SendMessage(ctx, &a2a.SendMessageRequest{Message: m}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := onlyRecord(t); rec.Bead != "ynw-42" || rec.Route != delegation.RouteHeadless {
+		t.Fatalf("record bead %q route %q, want ynw-42 on the headless route", rec.Bead, rec.Route)
+	}
+}

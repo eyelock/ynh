@@ -32,6 +32,9 @@ type Session struct {
 	// Source is "endpoint" for a delegate known only from its A2A endpoint
 	// (it has no local record); absent for a session ynh recorded.
 	Source string `json:"source,omitempty"`
+	// Parent is the address of the session that woke this one (a delegate's
+	// owner session); absent for a session nobody woke.
+	Parent string `json:"parent,omitempty"`
 	// Endpoint is the card URL of the delegate's A2A endpoint, when the
 	// session has one.
 	Endpoint      string     `json:"endpoint,omitempty"`
@@ -76,6 +79,20 @@ func List(all bool) (Result, error) {
 		recs = nil // the questions and running tasks are extra; the listing stands without them
 	}
 	merge(&res, Probe, recs)
+	for i := range res.Sessions {
+		s := &res.Sessions[i]
+		if s.OwnerSession != "" {
+			s.Parent = presence.Address(s.OwnerSession)
+		}
+		if s.Bead == "" {
+			// A live interactive session that took a queued task works on its bead.
+			for _, r := range recs {
+				if r.Bead != "" && !r.Status.Final() && r.Route == delegation.RouteLive && r.Session == s.SessionID {
+					s.Bead = r.Bead
+				}
+			}
+		}
+	}
 	now := time.Now()
 	for _, rec := range recs {
 		if rec.Status.Final() {

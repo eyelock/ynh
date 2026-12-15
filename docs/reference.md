@@ -120,7 +120,8 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 | `ynh paths` | `--format <text\|json>` |
 | `ynh telemetry registry` | `--format <text\|json>`. See [Telemetry: The registry](telemetry.md#the-registry) |
 | `ynh status` | |
-| `ynh ps` | `--all`, `--format <text\|json>` or `--json`. Lists live, orphaned and unreachable sessions, and delegates known only from an A2A endpoint (idle, or live while a task runs); see [Session presence](presence.md) |
+| `ynh ps` | `--all`, `--format <text\|json>` or `--json`. Lists, with `bead` and `parent` columns, live, orphaned and unreachable sessions, and delegates known only from an A2A endpoint (idle, or live while a task runs); see [Session presence](presence.md) |
+| `ynh logs` | `<address>` (id or `ynh:<id>`) and `--follow` / `-f`. Prints a running delegate session's output, and with `--follow` keeps printing until it ends; see [Reading a delegate's output](presence.md#reading-a-delegate-s-output) |
 | `ynh stop` | `[--grace <seconds>] <session>` (id or `ynh:<id>`) or `--owner <session>`. A delegate is told to finish and hand back, and killed only after the grace period (default five minutes, `YNH_STOP_GRACE`). Stops a live session, or every live session that session started; see [Stopping sessions](presence.md#stopping-sessions) |
 | `ynh reap` | `--history`, `--dry-run`. Stops orphaned sessions (delegates whose owner is gone), and with `--history` deletes ended and dead records; see [Stopping sessions](presence.md#stopping-sessions) |
 | `ynh prune` | |

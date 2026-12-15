@@ -113,3 +113,24 @@ func TestDelegateRunStartRefusesATierWithNoModel(t *testing.T) {
 		t.Errorf("a refused start left records behind: %v", es)
 	}
 }
+
+// The resolver reports the tier named and the layer of the table that set the
+// cell, and nothing for a direct value.
+func TestResolveDelegateModelFromReportsTierAndLayer(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	h := &harness.Harness{Manifest: &plugin.HarnessJSON{ModelTiers: modeltier.Table{"codex": {"fast": "harness-fast"}}}}
+	for _, tt := range []struct {
+		vendor, model string
+		h             *harness.Harness
+		want          modeltier.Resolution
+	}{
+		{"codex", "fast", h, modeltier.Resolution{Model: "harness-fast", Tier: "fast", TableFrom: modeltier.FromHarness}},
+		{"codex", "fast", nil, modeltier.Resolution{Model: "gpt-6-luna", Tier: "fast", TableFrom: modeltier.FromBuiltin}},
+		{"codex", "gpt-5.4", h, modeltier.Resolution{Model: "gpt-5.4"}},
+	} {
+		got, err := resolveDelegateModelFrom(tt.vendor, tt.model, tt.h)
+		if err != nil || got != tt.want {
+			t.Errorf("%s %s = %+v, %v; want %+v", tt.vendor, tt.model, got, err, tt.want)
+		}
+	}
+}

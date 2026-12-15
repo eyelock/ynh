@@ -796,3 +796,20 @@ func TestStopDeadlineEnforcedBySupervisorAlone(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+func TestRecordKeepsTheBeadTheCallNamed(t *testing.T) {
+	folder := setup(t)
+	rec, path, err := Start(StartOptions{
+		Parent: "local/parent", Delegate: "local/delegate", Task: "exit 0", Bead: "ynw-1", Folder: folder,
+		Supervisor: []string{os.Args[0]},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, pidStart := rec.Pid, rec.PidStart
+	t.Cleanup(func() { settle(path, pid, pidStart) })
+	r := waitFor(t, path, func(r *Record) bool { return r.Status.Final() })
+	if r.Bead != "ynw-1" {
+		t.Errorf("bead = %q, want ynw-1", r.Bead)
+	}
+}

@@ -961,3 +961,24 @@ func TestYnhPsMergesA2AEndpoints(t *testing.T) {
 		t.Errorf("record with a dead endpoint status = %q, want unreachable", status["builder"])
 	}
 }
+
+// The delegate tool offers bead, and a call's bead is carried in the A2A
+// message metadata to the delegation record.
+func TestABeadOnTheCallReachesTheDelegationRecord(t *testing.T) {
+	s := newSession(t, setup(t), "", nil)
+	r := s.call("delegate_to_reviewer", map[string]any{"task": "echo hi", "bead": "ynw-42", "wait": 5})
+	if r.IsError {
+		t.Fatalf("tool error: %s", r.Content[0].Text)
+	}
+	path, err := delegation.FindHandle(r.StructuredContent.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := delegation.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Bead != "ynw-42" {
+		t.Errorf("record bead = %q, want ynw-42", rec.Bead)
+	}
+}

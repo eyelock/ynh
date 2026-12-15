@@ -100,14 +100,21 @@ session's own ([the parity record](vendor-parity.md#l42-a-delegate-s-model-and-e
 What a delegation used is recorded, and shown:
 
 - `delegate_to_<name>`, `delegate_status`, `delegate_result` and `delegate_list` carry `model`, `model_from`,
-  `effort` and `effort_from`. A `_from` is `call`, `entry`, `delegate_default`, `vendor_default` or `live_session`; with
+  `model_tier`, `model_table_from`, `effort` and `effort_from`. `model` is always the vendor model; when the delegation
+  named a [model tier word](harnesses.md#model-tiers-optional) (`fast`, `balanced` or `deep`), `model_tier` is that word
+  and `model_table_from` is the layer of the model tier table whose cell set it (`builtin`, the vendor adapter's row;
+  `harness`, the delegate harness's `model_tiers`; or `user`, the config's), and both are absent for a direct value
+  (from capabilities 0.12.0). A `_from` is `call`, `entry`, `delegate_default`, `vendor_default` or `live_session`; with
   `vendor_default` the value is absent, as nothing was passed, and with `live_session` it is absent too: the task was queued at a live session, which runs with its own.
 - `ynh info` shows what each delegate opens with when a call names none: `model=haiku (entry)`,
-  `effort=low (delegate default)` or `model=(vendor default)` in text, and `model`, `model_from`, `effort` and
-  `effort_from` in JSON. It reads the delegate harness's own default; for a delegate it cannot read it shows
+  `effort=low (delegate default)` or `model=(vendor default)` in text, and `model`, `model_from`, `model_tier`,
+  `model_table_from`, `effort` and `effort_from` in JSON. A model tier word is shown as the vendor model it resolves to on
+  the delegate's own vendor, `model=haiku (entry; tier fast, builtin table)`, with the tier and the layer in `model_tier`
+  and `model_table_from`; a tier with no cell on that vendor is shown as named. The harness's own `default_model` is
+  shown the same way, as `Model:` in text and `default_model`, `default_model_tier` and `default_model_table_from` in JSON. It reads the delegate harness's own default; for a delegate it cannot read it shows
   only what the entry says, never a guess. A call's own choice is made per call, so is never there.
   `ynh ls --format json` carries the entry's own `model` and `effort`, with `_from` of `entry`.
-- The delegation record holds the same four fields and the delegate's `vendor`.
+- The delegation record holds the same six fields (`model`, `model_from`, `model_tier`, `model_table_from`, `effort`, `effort_from`) and the delegate's `vendor`. A task queued at a live session also carries `fallback_model`, `fallback_model_from`, `fallback_model_tier`, `fallback_model_table_from`, `fallback_effort` and `fallback_effort_from`.
 
 ```
 delegate_to_reviewer {"task": "...", "model": "opus", "effort": "high"}
@@ -131,6 +138,8 @@ A model tier word is looked up in the model tier table, `model_tiers`: vendor, t
 ```json
 { "model_tiers": { "claude": { "fast": "haiku" }, "codex": { "deep": "gpt-5.6-terra" } } }
 ```
+
+To see which model a tier word became and which layer set it, read `ynh info` (`model`, `model_tier` and `model_table_from`, `builtin`, `harness` or `user`, for each delegate; `default_model_tier` and `default_model_table_from` for the harness's own default) or, for a delegation that ran, the same `model_tier` and `model_table_from` in its delegation record (see [The delegation record](#the-delegation-record)).
 
 A model tier with no cell for the vendor after all three layers is refused with a reason, never dropped and never guessed: a delegation fails with the reason in its message, and `ynh run` and `ynh agent run` stop with an error before the vendor starts. The reason names the vendor and the tier and the key that would set it.
 
@@ -356,12 +365,12 @@ there is the handle, not the A2A task id the CLI used. A task started with the C
 Every tool returns `structuredContent` with a declared `outputSchema`, and the same JSON as text. A
 delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, `working`, `input-required`, `completed`,
 `failed`, `canceled` or `rejected`), `route` (`live` or `headless`), `route_reason` (why the task went headless although a live session of the delegate was open: that session takes no tasks, and why), `session` and `cwd` (the live session that got the task, or the one started for it), `message`, `reason` and `resets_at` when a delegate [stopped on a usage limit](#a-delegate-stopped-on-a-usage-limit-v0-20-0), and `result` once completed or `log_tail` once failed; `asked_at` and
-`waiting_seconds` while `input-required`; `model`, `model_from`, `effort` and `effort_from` ([Model and effort](#model-and-effort), from v0.18.1). `delegate_list` returns them as a list under `delegations`, and
+`waiting_seconds` while `input-required`; `model`, `model_from`, `model_tier`, `model_table_from`, `effort` and `effort_from` ([Model and effort](#model-and-effort), from v0.18.1; the tier fields from capabilities 0.12.0). `delegate_list` returns them as a list under `delegations`, and
 `ynh_ps` returns `sessions`.
 
 | Tool | Does |
 |---|---|
-| `delegate_to_<name>` (`task`, optional `wait`, optional `on_live`, and from v0.18.1 `model`, `effort`) | Sends the task through the delegate's A2A endpoint, with its token. When a live interactive session of the delegate accepts tasks it is queued there (state `submitted`, `route: live`) and nothing starts; otherwise a headless session starts, opened with the model and effort the call, the parent's entry or the delegate's default chose (state `working`, `route: headless`). A live session keeps its own model and effort, so a call that names a `model` or `effort` while one is live is refused before it is queued (the task fails, naming what was asked for and the live session, and the fix: resend with `on_live: headless` to run it in a session of its own with them, or without them to queue it); a call that names neither is queued as before. The parent's entry and the delegate's default model and effort are not applied to a queued task: the live session runs with its own, and ynh does not know them, so the task still queues and its record, `delegate_status` and `delegate_result` report `model_from` and `effort_from` as `live_session` with no `model` or `effort` value. `on_live` is `queue` (the default) or `headless`, and `headless` always starts a session of its own. It returns the handle: at once with no `wait`, or after up to `wait` seconds (at most the wait limit) when the delegate finishes or asks something first. A client that offers MCP Tasks (Claude Code interactive) is the exception: it gets a task at once and `wait` is not used, so a parent there holds with `delegate_status` and a `wait` ([MCP Tasks, below](#tools), [ynh #902](https://github.com/eyelock/ynh/issues/902)). A wrong or missing token's 401 comes back as a tool error. |
+| `delegate_to_<name>` (`task`, optional `wait`, optional `on_live`, optional `bead` (the work item the task is for, shown by `ynh ps`), and from v0.18.1 `model`, `effort`) | Sends the task through the delegate's A2A endpoint, with its token. When a live interactive session of the delegate accepts tasks it is queued there (state `submitted`, `route: live`) and nothing starts; otherwise a headless session starts, opened with the model and effort the call, the parent's entry or the delegate's default chose (state `working`, `route: headless`). A live session keeps its own model and effort, so a call that names a `model` or `effort` while one is live is refused before it is queued (the task fails, naming what was asked for and the live session, and the fix: resend with `on_live: headless` to run it in a session of its own with them, or without them to queue it); a call that names neither is queued as before. The parent's entry and the delegate's default model and effort are not applied to a queued task: the live session runs with its own, and ynh does not know them, so the task still queues and its record, `delegate_status` and `delegate_result` report `model_from` and `effort_from` as `live_session` with no `model` or `effort` value. `on_live` is `queue` (the default) or `headless`, and `headless` always starts a session of its own. It returns the handle: at once with no `wait`, or after up to `wait` seconds (at most the wait limit) when the delegate finishes or asks something first. A client that offers MCP Tasks (Claude Code interactive) is the exception: it gets a task at once and `wait` is not used, so a parent there holds with `delegate_status` and a `wait` ([MCP Tasks, below](#tools), [ynh #902](https://github.com/eyelock/ynh/issues/902)). A wrong or missing token's 401 comes back as a tool error. |
 | `delegate_list` | Every delegation of this parent harness in this working folder, with its state, including those from earlier sessions and the `a2a` CLI. |
 | `ynh_ps` (optional `all`) | The sessions ynh has launched that are live, orphaned or unreachable, plus the delegates only an A2A endpoint knows (`source` `endpoint`: idle, or live while a task of it runs), the same listing as `ynh ps --json` ([presence](presence.md)); `all: true` adds ended and dead sessions, as `--all` does. |
 | `delegate_status` (`task_id`, optional `wait`) | The state. When `input-required`, `message` is `<delegate> asks: <question>`. |

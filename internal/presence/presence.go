@@ -68,6 +68,12 @@ type Record struct {
 	// does not (a task for its harness then goes headless, and says why).
 	NoTasksReason string `json:"no_tasks_reason,omitempty"`
 	OwnerSession  string `json:"owner_session,omitempty"`
+	// Bead is the work item a delegate session was started for, from the
+	// delegate call's bead argument; empty for any other session.
+	Bead string `json:"bead,omitempty"`
+	// Log is the file holding a delegate session's output (the delegation
+	// record's log), which `ynh logs` tails; empty for any other session.
+	Log string `json:"log,omitempty"`
 	// Endpoints are the A2A delegate endpoints this session opened, so `ynh ps`
 	// can ask each whether it still answers (docs/presence.md). The card URL
 	// is the endpoint's base, which serves its agent card without a token; the

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/a2aproject/a2a-go/v2/a2a"
 
 	"github.com/eyelock/ynh/internal/delegation"
@@ -13,14 +15,14 @@ import (
 
 // tierResolver stands in for cmd/ynh's resolveDelegateModel: it maps the
 // reserved words and passes anything else through.
-func tierResolver(m string) (string, error) {
+func tierResolver(m string) (modeltier.Resolution, error) {
 	switch m {
 	case "fast":
-		return "mapped-fast", nil
+		return modeltier.Resolution{Model: "mapped-fast", Tier: "fast", TableFrom: modeltier.FromBuiltin}, nil
 	case "deep":
-		return "", errors.New("model tier \"deep\" has no model for vendor codex")
+		return modeltier.Resolution{}, errors.New("model tier \"deep\" has no model for vendor codex")
 	}
-	return m, nil
+	return modeltier.Resolution{Model: m}, nil
 }
 
 // A delegation naming a model tier word (on the call, the entry or the
@@ -48,6 +50,9 @@ func TestAModelTierWordStartsTheDelegateOnTheMappedModel(t *testing.T) {
 			rec := onlyRecord(t)
 			if rec.Model != "mapped-fast" || rec.ModelFrom != tt.from || rec.Vendor != "codex" {
 				t.Errorf("record = model %q (%s) on %q; want mapped-fast from %s on codex", rec.Model, rec.ModelFrom, rec.Vendor, tt.from)
+			}
+			if rec.ModelTier != "fast" || rec.ModelTableFrom != modeltier.FromBuiltin {
+				t.Errorf("record = tier %q from the %q table; want fast from builtin", rec.ModelTier, rec.ModelTableFrom)
 			}
 		})
 	}

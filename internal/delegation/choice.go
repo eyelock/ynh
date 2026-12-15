@@ -44,19 +44,25 @@ const (
 type Setting struct {
 	Value string
 	From  string
+	// Tier is the model tier word (fast, balanced or deep) that Value was
+	// resolved from, and TableFrom the layer of the model tier table that set
+	// its cell (builtin, harness or user). Both are empty for a direct value,
+	// and for every effort.
+	Tier      string
+	TableFrom string
 }
 
 // Resolve picks the highest layer that names a value.
 func Resolve(call, entry, delegateDefault string) Setting {
 	switch {
 	case call != "":
-		return Setting{call, FromCall}
+		return Setting{Value: call, From: FromCall}
 	case entry != "":
-		return Setting{entry, FromEntry}
+		return Setting{Value: entry, From: FromEntry}
 	case delegateDefault != "":
-		return Setting{delegateDefault, FromDelegateDefault}
+		return Setting{Value: delegateDefault, From: FromDelegateDefault}
 	}
-	return Setting{"", FromVendorDefault}
+	return Setting{From: FromVendorDefault}
 }
 
 // maxModelLen bounds a model name.

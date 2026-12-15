@@ -384,6 +384,19 @@ Flags:
   --format text|json   Output format (default text)
   --json               Same as --format json`,
 
+	"logs": `ynh logs <address> [--follow]
+
+Print the output of a running delegate session: what its vendor wrote to
+standard output and error since it started. <address> is the session's address
+(ynh:<id>) or id, as ynh ps shows it.
+
+With --follow the command keeps printing as the session writes, and ends when
+the session does. A session that has finished, one that is not a delegate, or an
+address ynh does not know is refused with a Fix line.
+
+Flags:
+  --follow, -f         Keep printing new output until the session ends`,
+
 	"stop": `ynh stop [--grace <seconds>] <session> | ynh stop [--grace <seconds>] --owner <session>
 
 Stop a live session in two steps. A delegate's session is told to finish its

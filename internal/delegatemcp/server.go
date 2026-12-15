@@ -27,6 +27,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2aclient"
 	"github.com/a2aproject/a2a-go/v2/a2aclient/agentcard"
@@ -312,10 +314,15 @@ type Result struct {
 	// vendor_default (none was named, so the vendor's own applies, and the
 	// value is absent) or live_session (the task was queued at a live session,
 	// which runs with its own, so the value is absent).
-	Model      string `json:"model,omitempty"`
-	ModelFrom  string `json:"model_from,omitempty"`
-	Effort     string `json:"effort,omitempty"`
-	EffortFrom string `json:"effort_from,omitempty"`
+	Model     string `json:"model,omitempty"`
+	ModelFrom string `json:"model_from,omitempty"`
+	// ModelTier is the model tier word the model was resolved from, and
+	// ModelTableFrom the layer of the table that set its cell; both absent for
+	// a direct value.
+	ModelTier      string `json:"model_tier,omitempty"`
+	ModelTableFrom string `json:"model_table_from,omitempty"`
+	Effort         string `json:"effort,omitempty"`
+	EffortFrom     string `json:"effort_from,omitempty"`
 	// AutoApprove is the permission level the delegate opens at and
 	// AutoApproveFrom where it came from: one of permission.Sources.
 	// A task queued to a live interactive session has no level and
@@ -351,6 +358,8 @@ var resultSchema = map[string]any{
 		"waiting_seconds":   map[string]any{"type": "integer", "description": "how long the open question has waited, when input-required"},
 		"model":             map[string]any{"type": "string", "description": "the model the delegate was started with; absent when none was named and the vendor's default applies"},
 		"model_from":        map[string]any{"type": "string", "enum": delegation.Froms, "description": "where the model came from: this call, the parent's delegates_to entry, the delegate harness's default_model, the vendor's own default, or live_session (a task queued at a live session runs with that session's own model, which is not known, so no model is given)"},
+		"model_tier":        map[string]any{"type": "string", "enum": modeltier.Tiers, "description": "the model tier word the model was resolved from; absent when a model was named directly or none was"},
+		"model_table_from":  map[string]any{"type": "string", "enum": []string{modeltier.FromBuiltin, modeltier.FromHarness, modeltier.FromUser}, "description": "which layer of the model tier table set the cell the tier resolved through: the vendor adapter's built-in row, the delegate harness's model_tiers or the user's config; absent with model_tier"},
 		"effort":            map[string]any{"type": "string", "enum": []string{"low", "medium", "high"}, "description": "the reasoning effort the delegate was started with; absent when none was named"},
 		"effort_from":       map[string]any{"type": "string", "enum": delegation.Froms, "description": "where the effort came from: this call, the parent's delegates_to entry, the delegate harness's default_effort, the vendor's own default, or live_session (a task queued at a live session runs with that session's own effort, which is not known, so no effort is given)"},
 	},
@@ -401,7 +410,7 @@ func (s *Server) delegateName(rec *delegation.Record) string {
 
 func (s *Server) resultOf(rec *delegation.Record) Result {
 	r := Result{TaskID: rec.Handle, State: stateOf(rec), Delegate: s.delegateName(rec), Route: rec.Route, Session: rec.Session, Cwd: rec.SessionCwd, RouteReason: rec.RouteReason,
-		Model: rec.Model, ModelFrom: rec.ModelFrom, Effort: rec.Effort, EffortFrom: rec.EffortFrom,
+		Model: rec.Model, ModelFrom: rec.ModelFrom, ModelTier: rec.ModelTier, ModelTableFrom: rec.ModelTableFrom, Effort: rec.Effort, EffortFrom: rec.EffortFrom,
 		AutoApprove: rec.AutoApprove, AutoApproveFrom: rec.AutoApproveFrom}
 	s.mu.Lock()
 	if t, ok := s.a2a[rec.Handle]; ok {
@@ -489,6 +498,7 @@ func (s *Server) tools() []any {
 			fmt.Sprintf("Give the delegate %q a task. If a live interactive session of it is open and accepts tasks, the task is queued in front of that session (state submitted, route live) and nothing starts; otherwise a session of its own starts (state working, route headless); on_live chooses. With no wait it returns at once with a task_id; with a wait it holds the call for that long, at most the server's limit. A client that offers MCP Tasks (Claude Code interactive) is given a task at once and wait is not used: hold with delegate_status and a wait instead. Poll with delegate_status or delegate_result, answer a question with delegate_reply.", d.Name),
 			map[string]any{"task": map[string]any{"type": "string", "description": "what the delegate is to do"}, "wait": waitProp,
 				"on_live":      map[string]any{"type": "string", "enum": []string{"queue", "headless"}, "description": "when a live interactive session of the delegate is open and accepts tasks: queue (the default) puts the task in front of that session and starts nothing, headless starts a session of its own. The result's route, session and cwd say which one got it"},
+				"bead":         map[string]any{"type": "string", "description": "optional: the bead (work item) this task is for. It is recorded on the delegation and shown in the bead column of ynh ps"},
 				"model":        map[string]any{"type": "string", "description": "the model the delegate opens with, for this call only: it wins over the parent's delegates_to entry, the delegate's own default and the vendor's default. Choose it from the task's size, cost or urgency. Omit it to take the next layer down. Used when a session of its own starts: a live interactive session of the delegate keeps its own model, so a call that names one while a live session is open is refused unless on_live is headless."},
 				"effort":       map[string]any{"type": "string", "enum": []string{"low", "medium", "high"}, "description": "the reasoning effort the delegate opens with, for this call only, chosen the same way as model. Refused where the delegate's vendor has no effort setting, and refused while a live interactive session of the delegate is open unless on_live is headless, because that session keeps its own effort."},
 				"auto_approve": map[string]any{"type": "string", "enum": []string{"none", "edits", "all"}, "description": "narrow, for this call, the permission level the delegate opens at when it runs unattended. It may only narrow: a level wider than the delegate's own ceiling (its harness, the delegates_to entry, and this session's own level) is refused before the session starts. The result's auto_approve and auto_approve_from say what it opened at"}},
@@ -526,6 +536,7 @@ type toolArgs struct {
 	Grace   *int   `json:"grace"`
 	All     bool   `json:"all"`
 	OnLive  string `json:"on_live"`
+	Bead    string `json:"bead"`
 	// AutoApprove narrows, for this call, the level the delegate opens at.
 	AutoApprove string `json:"auto_approve"`
 }
@@ -731,7 +742,7 @@ func sendError(d Delegate, err error) error {
 
 // start sends the task through the delegate's A2A endpoint and returns the
 // delegation's record path and the result as it stands.
-func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, onLive, autoApprove string) (string, Result, error) {
+func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, onLive, autoApprove, bead string) (string, Result, error) {
 	c, err := s.client(ctx, d)
 	if err != nil {
 		return "", Result{}, err
@@ -750,6 +761,9 @@ func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, onL
 	}
 	if autoApprove != "" {
 		meta[a2aserve.MetaAutoApprove] = autoApprove
+	}
+	if bead != "" {
+		meta[a2aserve.MetaBead] = bead
 	}
 	if len(meta) > 0 {
 		m.Metadata = meta
@@ -802,7 +816,7 @@ func (s *Server) startTool(ctx context.Context, req rpc, d Delegate, a toolArgs,
 		s.reply(req.ID, toolError("effort: "+err.Error()))
 		return
 	}
-	path, failed, err := s.start(ctx, d, a.Task, a.Model, a.Effort, a.OnLive, a.AutoApprove)
+	path, failed, err := s.start(ctx, d, a.Task, a.Model, a.Effort, a.OnLive, a.AutoApprove, a.Bead)
 	if err != nil {
 		s.reply(req.ID, toolError(err.Error()))
 		return
