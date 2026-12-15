@@ -152,10 +152,12 @@ ynh trust show local/team
 local/team
   source:   file:///tmp/ynh-first-delegation/team (main)
   commit:   ...
-  state:    no-commands
+  state:    unreviewed
   digest:   sha256:...
 
-This harness declares no commands.
+Settings that widen what runs, or what runs without asking (...):
+
+  default_vendor: claude
 
 Permission level when run unattended (a delegate session, a one-shot 'ynh run' or 'ynh agent run'):
 
@@ -169,7 +171,7 @@ A2A delegates, the whole tree, each its own harness with its own record. 'ynh tr
     hook on_session_start: echo Reviewer session started.
 ```
 
-Two things to notice. team itself runs no commands, but when it runs with nobody watching it opens at
+Two things to notice. team itself runs no commands (its `default_vendor` is a reviewed setting, which is why it reads `unreviewed`), but when it runs with nobody watching it opens at
 `all`: it may do anything it asks to. And reviewer is listed under team, with what it runs and the
 level it opens at, to be accepted with it.
 

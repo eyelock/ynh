@@ -301,11 +301,11 @@ ynh trust show local/team-lead
 ```
 local/team-lead
   source:   /tmp/ynh-tutorial/team-lead
-  state:    no-commands
+  state:    unreviewed
   digest:   sha256:...
 ```
 
-`no-commands` means the team lead declares no commands of its own. Further down, it lists its
+`unreviewed` here, though the team lead declares no commands of its own: its `default_vendor` setting counts as something to review. Further down, it lists its
 delegate, with the reviewer's hook. On macOS the path begins `/private/tmp`, not `/tmp`, because
 `/tmp` is a link to it:
 
