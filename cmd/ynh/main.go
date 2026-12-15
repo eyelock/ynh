@@ -80,6 +80,8 @@ func main() {
 		err = cmdStatus(os.Args[2:])
 	case "ps":
 		err = cmdPs(os.Args[2:])
+	case "logs":
+		err = cmdLogs(os.Args[2:])
 	case "stop":
 		err = cmdStop(os.Args[2:])
 	case "reap":
@@ -118,6 +120,8 @@ func main() {
 		err = cmdParentMCP(os.Args[2:])
 	case "inbox-hook":
 		err = cmdInboxHook(os.Args[2:], os.Stdin, os.Stdout)
+	case "stop-hook":
+		err = cmdStopHook(os.Args[2:], os.Stdout)
 	case "inbox-mcp":
 		err = cmdInboxMCP(os.Args[2:])
 	case "mcp-headers":

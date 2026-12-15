@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+
+	"github.com/eyelock/ynh/internal/config"
 )
 
 func lockPathFn(root string) func(string) string {
@@ -345,6 +347,41 @@ func TestCurrentSnapshotIsNeverDeleted(t *testing.T) {
 	Prune(root, "h", b.Hash, lockPathFn(root))
 	if !exists(b.Dir) {
 		t.Fatal("Prune deleted the current snapshot")
+	}
+}
+
+// A pruned snapshot takes its Codex secrets file in the cache with it; the
+// current snapshot's stays.
+func TestPruneRemovesCodexMCPSecrets(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	root := t.TempDir()
+	secret := func(dir string) string {
+		return config.MCPEnvDir(dir)
+	}
+	keep := func(dir string) {
+		if err := os.MkdirAll(secret(dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(config.MCPEnvDir(dir), ".env.ynh"), []byte("K=\"v\"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Sealing b prunes a, so a's secrets must exist before b is built.
+	a := build(t, root, "h", map[string]string{"f": "v1"})
+	a.Release()
+	keep(a.Dir)
+	b := build(t, root, "h", map[string]string{"f": "v2"})
+	b.Release()
+	keep(b.Dir)
+	Prune(root, "h", b.Hash, lockPathFn(root))
+	if exists(a.Dir) {
+		t.Fatal("the old snapshot was not pruned")
+	}
+	if exists(secret(a.Dir)) {
+		t.Error("the pruned snapshot's secrets folder is still in the cache")
+	}
+	if !exists(filepath.Join(config.MCPEnvDir(b.Dir), ".env.ynh")) {
+		t.Error("Prune removed the current snapshot's secrets file")
 	}
 }
 

@@ -95,6 +95,12 @@ Internal. The hook ynh adds to an interactive session that can take delegated
 tasks: it prints a line telling the model a task is waiting in the harness's
 inbox, in the form the vendor passes to the model, and nothing otherwise.`,
 
+	"stop-hook": `ynh stop-hook --vendor <vendor> --event <after_tool|before_prompt>
+
+Internal. The hook ynh adds to a delegate's session: it prints the stop message
+when the parent has asked the delegate to stop (in the form the vendor passes to
+the model), and nothing otherwise.`,
+
 	"inbox-mcp": `ynh inbox-mcp --harness <run name> [--session <session id>]
 
 Internal. The MCP server a vendor starts over stdio for an interactive session:
@@ -123,6 +129,9 @@ Creates ~/.ynh and its subdirectories if they do not exist.`,
 	"install": `ynh install <source> [flags]
 
 Install a harness from a Git URL, a registry id, or a local path.
+
+A Git URL is https://host/owner/repo, git@host:owner/repo.git, ssh://host/owner/repo
+or the host/owner/repo shorthand. http://, git:// and any other scheme are refused.
 
 Flags:
   --path <subdir>    Install from a subdirectory of the repository
@@ -236,10 +245,16 @@ flag, never the prompt. Every later word is forwarded to the vendor, so
 itself starts with "-" cannot be given this way. The safest form for a value
 is "--model=gpt-5".
 
+Only --model is read by ynh: its value may be a model tier word (fast,
+balanced or deep), which ynh swaps for the vendor's model of that tier, or
+refuses with a reason when the vendor has none. Any other value, and any other
+flag that names a model (such as -m for Codex), is passed unchanged.
+
 Examples:
   ynh run local/david
   ynh run local/david "review this PR"
   ynh run local/david --model haiku -- "say ok"    # claude -p "say ok" --model haiku
+  ynh run local/david --model=fast -- "say ok"     # claude -p "say ok" --model=haiku
   ynh run local/david --focus code-review
   ynh run local/david -v codex -- "refactor auth"
   ynh run ./my-harness -v claude`,
@@ -356,7 +371,10 @@ Flags:
 	"ps": `ynh ps [flags]
 
 List the sessions ynh has launched that are live or orphaned (a delegate whose
-owner session is gone). Each row has the harness, vendor, launch mode
+owner session is gone), and the delegates their A2A endpoints answer for: a
+delegate known only from its endpoint (source endpoint) is idle, or live while
+a task of it runs, and a delegate whose endpoint stopped answering is
+unreachable. Each row has the harness, vendor, launch mode
 (interactive, one-shot, delegate), wrapper and vendor pid, start time and
 address. A session whose process is gone, or whose pid now belongs to another
 process, is dead and is not listed without --all.
@@ -366,14 +384,32 @@ Flags:
   --format text|json   Output format (default text)
   --json               Same as --format json`,
 
-	"stop": `ynh stop <session> | ynh stop --owner <session>
+	"logs": `ynh logs <address> [--follow]
 
-Stop a live session: ask its vendor process to terminate, and kill it if it
-has not gone within a few seconds. A session is named by its id or its address
-(ynh:<id>), as ynh ps shows it. --owner stops every live session that session
-started (its delegates).
+Print the output of a running delegate session: what its vendor wrote to
+standard output and error since it started. <address> is the session's address
+(ynh:<id>) or id, as ynh ps shows it.
+
+With --follow the command keeps printing as the session writes, and ends when
+the session does. A session that has finished, one that is not a delegate, or an
+address ynh does not know is refused with a Fix line.
 
 Flags:
+  --follow, -f         Keep printing new output until the session ends`,
+
+	"stop": `ynh stop [--grace <seconds>] <session> | ynh stop [--grace <seconds>] --owner <session>
+
+Stop a live session in two steps. A delegate's session is told to finish its
+current step, record where it got to and hand back; it is killed only if it has
+not ended within the grace period (5 minutes, or YNH_STOP_GRACE), and the line
+printed says which: "finished on request" or "killed after the grace period".
+A session with no delegation record has no channel for a message: its vendor
+process is asked to terminate and killed if it has not gone within a few
+seconds. A session is named by its id or its address (ynh:<id>), as ynh ps
+shows it. --owner stops every live session that session started (its delegates).
+
+Flags:
+  --grace <seconds>    How long a delegate has to finish before it is killed
   --owner <session>    Stop every live session owned by that session`,
 
 	"reap": `ynh reap [flags]
@@ -649,7 +685,10 @@ Flags:
                               opencode.
                               On --resume, the session's own backend is
                               used; naming a different one is refused.
-  --model <name>              Model override
+  --model <name>              Model override: a backend model, or a model tier
+                              word (fast, balanced, deep) resolved to the
+                              backend's model, or refused with a reason when it
+                              has none
   --effort low|medium|high    Reasoning effort, mapped to the backend's own
                               setting (claude, codex; refused on cursor and
                               opencode).

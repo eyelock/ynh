@@ -143,6 +143,7 @@ func buildCursorArgs(opts StartOptions, chatID string, firstTurn bool, msg strin
 		args = append(args, "--workspace", opts.WorktreeDir)
 	}
 	args = append(args, workspaceArgs(vendorCursor, opts.Workspace)...)
+	args = append(args, opts.ToolDenyArgs...)
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
 	}

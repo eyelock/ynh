@@ -1,4 +1,4 @@
-<!-- Tutorial. Written 2026-11-28 against a build of ynh develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus this pull request, in a scratch YNH_HOME with the harnesses served over file:// and a stand-in claude on PATH. Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. -->
+<!-- Tutorial. Written 2026-11-28 against a build of ynh develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus this pull request; printed output re-run 2026-12-12 on a build of develop at d6b5a3b4 (ynh #1066 and #1088 merged), in a scratch YNH_HOME with the harnesses served over file:// and a stand-in claude on PATH. Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. -->
 
 # Your First Delegation
 
@@ -160,6 +160,7 @@ This harness declares no commands.
 Permission level when run unattended (a delegate session, a one-shot 'ynh run' or 'ynh agent run'):
 
   opens at all when run unattended (not declared; the default for an accepted harness)
+  As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 
 A2A delegates, the whole tree, each its own harness with its own record. 'ynh trust accept local/team' accepts them all, or none:
 
@@ -171,6 +172,11 @@ A2A delegates, the whole tree, each its own harness with its own record. 'ynh tr
 Two things to notice. team itself runs no commands, but when it runs with nobody watching it opens at
 `all`: it may do anything it asks to. And reviewer is listed under team, with what it runs and the
 level it opens at, to be accepted with it.
+
+> **Note**: the "As root" line under team's level matters only if you run ynh as the root user, as in
+> a container. Claude Code refuses its no-approval mode as root unless the sandbox variable it names is
+> set, so ynh refuses such a run first ([ynh #1066](https://github.com/eyelock/ynh/pull/1066)). See
+> [Claude Code as root](../permission-levels.md#claude-code-as-root).
 
 ## Accept team
 
@@ -188,11 +194,14 @@ Installed harness "reviewer"
   Vendor:   claude
 Accepted local/reviewer (accept, with local/team): 1 command(s), sha256:..., opens at all when run unattended
 Accepted local/team (accept): 0 command(s), sha256:..., opens at all when run unattended
+It is accepted at commit ..., the one installed; if "main" moves, the harness reads as changed.
   opens at all when run unattended (default)
+  As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
 
 ynh showed what reviewer runs, installed it at its pinned commit, and accepted it with team, all or
-nothing. Each has its own record:
+nothing. The "It is accepted at commit" line says team was installed from a branch (`main`), not a
+pinned commit: if `main` moves on, team reads as changed and asks to be accepted again. Each has its own record:
 
 ```bash
 ynh trust
@@ -220,12 +229,11 @@ ynh run local/team --allowedTools=mcp__plugin_team_ynh-delegates
 time; ynh passes flags it does not know on to the vendor. ynh prints, before Claude Code opens:
 
 ```
-Opened 1 A2A delegate endpoint(s): reviewer
+Opened 1 A2A delegate endpoint(s): reviewer (opens at all)
 Launching claude...
 ```
 
-The first line names the delegate team can reach. The level reviewer opens at shows once team hands it
-work.
+The first line names the delegate team can reach and the level it opens at when team hands it work.
 
 ## Hand reviewer a task
 
@@ -322,6 +330,7 @@ The end of the output now reads:
 Permission level when run unattended (a delegate session, a one-shot 'ynh run' or 'ynh agent run'):
 
   opens at all when run unattended (not declared; the default for an accepted harness)
+  As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
   delegate file:///tmp/ynh-first-delegation/reviewer: edits
 
 A2A delegates, the whole tree, each its own harness with its own record. 'ynh trust accept local/team' accepts them all, or none:
@@ -344,7 +353,9 @@ It executes:
   hook on_session_start: echo Reviewer session started.
 Accepted local/reviewer (accept, with local/team): 1 command(s), sha256:..., opens at edits when run unattended
 Accepted local/team (accept): 0 command(s), sha256:..., opens at all when run unattended
+It is accepted at commit ..., the one installed; if "main" moves, the harness reads as changed.
   opens at all when run unattended (default)
+  As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
   delegate file:///tmp/ynh-first-delegation/reviewer: edits
 ```
 
@@ -393,7 +404,8 @@ at the level you give:
 ynh run local/team --auto-approve none --allowedTools=mcp__plugin_team_ynh-delegates
 ```
 
-ynh prints the same two lines as before and passes Claude Code no permission flag. The cap shows when
+ynh prints the same two lines as before, with reviewer now `(opens at none)`, and passes Claude Code
+no permission flag. The cap shows when
 reviewer runs: `delegate_status` says `auto_approve: none`, `auto_approve_from: caller_cap`.
 
 <!-- TODO(live): check caller_cap in delegate_status in a live Claude Code session. -->
@@ -406,7 +418,7 @@ ynh run local/team --auto-approve edits -- "Review calc.py."
 
 ```
 auto-approve: edits (flag)
-Opened 1 A2A delegate endpoint(s): reviewer
+Opened 1 A2A delegate endpoint(s): reviewer (opens at edits)
 Launching claude...
 ```
 

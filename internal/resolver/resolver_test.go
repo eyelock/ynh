@@ -20,6 +20,7 @@ func TestNormalizeGitURL(t *testing.T) {
 		{"https://github.com/user/repo.git", "https://github.com/user/repo.git"},
 		{"git@github.com:user/repo.git", "git@github.com:user/repo.git"},
 		{"https://gitlab.com/user/repo", "https://gitlab.com/user/repo"},
+		{"ssh://git@github.com/user/repo.git", "ssh://git@github.com/user/repo.git"},
 		{"/tmp/local-repo", "/tmp/local-repo"},
 		{"./relative-repo", "./relative-repo"},
 	}
@@ -28,6 +29,35 @@ func TestNormalizeGitURL(t *testing.T) {
 		got := NormalizeGitURL(tt.input)
 		if got != tt.want {
 			t.Errorf("NormalizeGitURL(%q) = %q, want %q", tt.input, got, tt.want)
+		}
+	}
+}
+
+func TestNormalizeGitURL_SchemeCaseInsensitive(t *testing.T) {
+	for _, in := range []string{"HTTPS://github.com/user/repo", "SSH://git@github.com/user/repo.git"} {
+		if got := NormalizeGitURL(in); got != in {
+			t.Errorf("NormalizeGitURL(%q) = %q, want it unchanged", in, got)
+		}
+	}
+}
+
+func TestCheckGitURLScheme(t *testing.T) {
+	for _, u := range []string{
+		"https://github.com/user/repo", "HTTPS://github.com/user/repo",
+		"git@github.com:user/repo.git", "ssh://git@github.com/user/repo.git",
+		"github.com/user/repo", "file:///tmp/repo", "/tmp/local-repo", "./relative-repo",
+	} {
+		if err := CheckGitURLScheme(u); err != nil {
+			t.Errorf("CheckGitURLScheme(%q) = %v, want nil", u, err)
+		}
+	}
+	for _, u := range []string{
+		"http://github.com/user/repo", "HTTP://github.com/user/repo",
+		"git://github.com/user/repo.git", "ftp://github.com/user/repo",
+	} {
+		err := CheckGitURLScheme(u)
+		if err == nil || !strings.Contains(err.Error(), "not accepted") {
+			t.Errorf("CheckGitURLScheme(%q) = %v, want a refusal", u, err)
 		}
 	}
 }

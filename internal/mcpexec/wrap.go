@@ -12,6 +12,12 @@ import (
 // PATH, like every other tool of the family.
 const Launcher = "ynh"
 
+// EnvFileFlag is the flag of `ynh mcp-exec` and `ynh mcp-headers` that names
+// the env file. It is ynh's own, not a vendor CLI's: a vendor launch file that
+// has to recognise it uses this, so it holds no `"--..."` literal that a check
+// of the vendor's flags would read as one of the vendor's.
+const EnvFileFlag = "--env-file"
+
 // References reports whether any field of s that a vendor passes to the
 // server on its command line or in its environment holds a ${VAR}.
 func References(s plugin.MCPServer) bool {
@@ -46,7 +52,7 @@ func Names(s plugin.MCPServer) []string {
 // the env keep their ${VAR} literal, because the launcher expands them from
 // the env file.
 func WrapStdio(s plugin.MCPServer, envFile string) plugin.MCPServer {
-	args := append([]string{"mcp-exec", "--env-file", envFile, "--", s.Command}, s.Args...)
+	args := append([]string{"mcp-exec", EnvFileFlag, envFile, "--", s.Command}, s.Args...)
 	s.Command = Launcher
 	s.Args = args
 	return s
@@ -76,7 +82,7 @@ func SplitHeaders(headers map[string]string) (templated, static map[string]strin
 // templated headers: `ynh mcp-headers --env-file <envFile> -- 'Name: value'
 // ...`. It carries the templates, never the values.
 func HeadersCommand(templated map[string]string, envFile string) string {
-	parts := []string{Launcher, "mcp-headers", "--env-file", shellQuote(envFile), "--"}
+	parts := []string{Launcher, "mcp-headers", EnvFileFlag, shellQuote(envFile), "--"}
 	for _, name := range slices.Sorted(maps.Keys(templated)) {
 		parts = append(parts, shellQuote(name+": "+templated[name]))
 	}

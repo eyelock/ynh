@@ -1,6 +1,7 @@
 package delegation
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -648,5 +649,167 @@ func TestStartTimeUnreadableStillSettlesAKilledSupervisor(t *testing.T) {
 func TestAutoApproveInteractiveIsAPermissionSource(t *testing.T) {
 	if AutoApproveInteractive != string(permission.SourceInteractive) {
 		t.Errorf("%q is not permission.SourceInteractive", AutoApproveInteractive)
+	}
+}
+
+func TestUsageLimitFailure(t *testing.T) {
+	folder := setup(t)
+	t.Setenv("TZ", "UTC")
+	startWith := func(task string) *Record {
+		rec, path, err := Start(StartOptions{
+			Parent: "local/parent", Delegate: "local/delegate", Task: task, Folder: folder,
+			Vendor: "claude", Supervisor: []string{os.Args[0]},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid, pidStart := rec.Pid, rec.PidStart
+		t.Cleanup(func() { settle(path, pid, pidStart) })
+		return waitFor(t, path, func(r *Record) bool { return r.Status.Final() })
+	}
+
+	r := startWith(`echo "You've hit your 5-hour limit · resets 8:20pm (Europe/London)"; exit 1`)
+	if r.Status != StatusFailed || r.Reason != ReasonUsageLimit || r.ResetsAt == "" {
+		t.Fatalf("usage limit on stdout: %+v", r)
+	}
+	if _, err := time.Parse(time.RFC3339, r.ResetsAt); err != nil {
+		t.Errorf("resets_at %q is not RFC 3339: %v", r.ResetsAt, err)
+	}
+
+	// A real delegate's ynh run writes a dozen startup lines to stderr after
+	// Claude's limit line on stdout; neither stream may hide the other's.
+	preamble := `for i in 1 2 3 4 5 6 7 8 9 10 11 12 13; do echo "workspace: granted $i" >&2; done; `
+	r = startWith(`echo "You've hit your 5-hour limit · resets 8:20pm (Europe/London)"; ` + preamble + `exit 1`)
+	if r.Reason != ReasonUsageLimit || r.ResetsAt == "" {
+		t.Errorf("limit on stdout behind a stderr preamble: %+v", r)
+	}
+	r = startWith(`for i in 1 2 3 4 5 6 7 8 9 10; do echo "output $i"; done; echo "You've hit your Opus limit" >&2; exit 1`)
+	if r.Reason != ReasonUsageLimit {
+		t.Errorf("limit on stderr behind stdout output: %+v", r)
+	}
+
+	r = startWith(`echo "You've hit your Opus limit" >&2; exit 1`)
+	if r.Reason != ReasonUsageLimit || r.ResetsAt != "" {
+		t.Errorf("usage limit on stderr, no time: reason %q resets_at %q", r.Reason, r.ResetsAt)
+	}
+
+	r = startWith(`echo "boom"; exit 1`)
+	if r.Status != StatusFailed || r.Reason != "" || r.ResetsAt != "" {
+		t.Errorf("a plain failure has no reason: %+v", r)
+	}
+}
+
+// A delegate that reads the stop request and ends itself within the grace
+// period is recorded as finished on request, with its own exit and output.
+func TestStopFinishedOnRequest(t *testing.T) {
+	folder := setup(t)
+	_, path := start(t, folder, `while ! grep -rq stop_requested_[a]t "$YNH_HOME/delegations"; do sleep 0.1; done; echo where-I-got-to`)
+	waitFor(t, path, func(r *Record) bool { return r.Status == StatusRunning && r.Pgid > 1 })
+	got, err := Stop(context.Background(), path, 20*time.Second, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusSucceeded || got.StopOutcome != StopFinished {
+		t.Fatalf("want succeeded and %s, got %s / %q", StopFinished, got.Status, got.StopOutcome)
+	}
+	if !strings.Contains(got.Result, "where-I-got-to") {
+		t.Fatalf("the delegate's own hand-back is the result, got %q", got.Result)
+	}
+}
+
+// A delegate that ignores the stop request is killed once the grace period is
+// over, and the record says so.
+func TestStopKilledAfterGrace(t *testing.T) {
+	folder := setup(t)
+	old := termGrace
+	termGrace = 200 * time.Millisecond
+	t.Cleanup(func() { termGrace = old })
+	_, path := start(t, folder, "trap '' TERM; while :; do sleep 1; done")
+	r := waitFor(t, path, func(r *Record) bool { return r.Status == StatusRunning && r.Pgid > 1 })
+	began := time.Now()
+	got, err := Stop(context.Background(), path, 700*time.Millisecond, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusCancelled || got.StopOutcome != StopKilled {
+		t.Fatalf("want cancelled and %s, got %s / %q", StopKilled, got.Status, got.StopOutcome)
+	}
+	if time.Since(began) < 600*time.Millisecond {
+		t.Fatalf("killed before the grace period was over: %v", time.Since(began))
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for groupAlive(r.Pgid) {
+		if time.Now().After(deadline) {
+			t.Fatal("the delegate survived the kill")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A hold shorter than the grace period returns with the delegate still
+// running; the next read of the record after the deadline kills it.
+func TestStopDeadlineEnforcedOnReconcile(t *testing.T) {
+	folder := setup(t)
+	old := termGrace
+	termGrace = 200 * time.Millisecond
+	t.Cleanup(func() { termGrace = old })
+	_, path := start(t, folder, "trap '' TERM; while :; do sleep 1; done")
+	waitFor(t, path, func(r *Record) bool { return r.Status == StatusRunning && r.Pgid > 1 })
+	got, err := Stop(context.Background(), path, 600*time.Millisecond, 0)
+	if err != nil || got.Status.Final() || !StopRequested(got) {
+		t.Fatalf("want still running with a stop request, got %v / %v", got.Status, err)
+	}
+	time.Sleep(800 * time.Millisecond)
+	got, err = Reconcile(path)
+	if err != nil || got.StopOutcome != StopKilled {
+		t.Fatalf("want killed_after_grace, got %q / %v", got.StopOutcome, err)
+	}
+}
+
+// The deadline holds with nobody reading and no parent MCP server: Stop is
+// called once with no hold and never again, and the supervisor alone kills the
+// delegate that ignores the stop request. Load, which settles nothing, is the
+// only read.
+func TestStopDeadlineEnforcedBySupervisorAlone(t *testing.T) {
+	folder := setup(t)
+	old := termGrace
+	termGrace = 200 * time.Millisecond
+	t.Cleanup(func() { termGrace = old })
+	_, path := start(t, folder, "trap '' TERM; while :; do sleep 1; done")
+	r := waitFor(t, path, func(r *Record) bool { return r.Status == StatusRunning && r.Pgid > 1 })
+	got, err := Stop(context.Background(), path, time.Second, 0)
+	if err != nil || got.Status.Final() || !StopRequested(got) {
+		t.Fatalf("want still running with a stop request, got %v / %v", got.Status, err)
+	}
+	done := waitFor(t, path, func(r *Record) bool { return r.Status.Final() })
+	if done.Status != StatusCancelled || done.StopOutcome != StopKilled {
+		t.Fatalf("want cancelled and %s, got %s / %q", StopKilled, done.Status, done.StopOutcome)
+	}
+	if time.Now().Before(got.StopGraceUntil.Add(-50 * time.Millisecond)) {
+		t.Fatal("killed before the deadline")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for groupAlive(r.Pgid) {
+		if time.Now().After(deadline) {
+			t.Fatal("the delegate survived the kill")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestRecordKeepsTheBeadTheCallNamed(t *testing.T) {
+	folder := setup(t)
+	rec, path, err := Start(StartOptions{
+		Parent: "local/parent", Delegate: "local/delegate", Task: "exit 0", Bead: "ynw-1", Folder: folder,
+		Supervisor: []string{os.Args[0]},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, pidStart := rec.Pid, rec.PidStart
+	t.Cleanup(func() { settle(path, pid, pidStart) })
+	r := waitFor(t, path, func(r *Record) bool { return r.Status.Final() })
+	if r.Bead != "ynw-1" {
+		t.Errorf("bead = %q, want ynw-1", r.Bead)
 	}
 }

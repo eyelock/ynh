@@ -469,7 +469,7 @@ Build a marketplace from a collection of harnesses and pre-built plugins. Each e
 
 The registry index, `.agents/harness/marketplace.json`, is also the build input ([ynh #395](https://github.com/eyelock/ynh/issues/395)). With no argument, `ynd marketplace build` reads it when the current directory has one, and writes each vendor's marketplace index **in place**, at the repository root beside it: `.claude-plugin/`, `.cursor-plugin/`, `.github/plugin/` and `.agents/plugins/`. Nothing is built: no plugins are copied or exported, and each entry's source is written in the form that vendor's index takes. Both lists are written, `harnesses` and the optional `plugins` (`ynh search` and `ynh install` read `harnesses` only). `-o` writes the indexes elsewhere, and `-v` picks vendors.
 
-A source a vendor cannot carry is refused, naming the entry and the vendor, and nothing is written: Copilot CLI cannot install from a `git-subdir` source (nor a `github` source with a `path`), and Codex's index lists local plugins only, so a remote entry stops a build for Codex. A default build over every vendor refuses when any vendor cannot carry an entry, as it does here; pass `-v` for the vendors that can, and the error names the entry, the vendor and that fix. `metadata.harnessRoot` prefixes a harness's relative path only: a plugin's relative path is relative to the repository root. OpenCode has no marketplace index and writes none. A path to a registry index works too; a build config, `./marketplace.json` with typed entries, still builds as below.
+A source a vendor cannot carry is refused, naming the entry and the vendor, and nothing is written: Copilot CLI cannot install from a `git-subdir` source (nor a `github` source with a `path`), and Codex's index lists local plugins only, so a remote entry stops a build for Codex. A default build over every vendor refuses when any vendor cannot carry an entry, as it does here; pass `-v` for the vendors that can, and the error names the entry, the vendor and that fix. `metadata.harnessRoot` prefixes a harness's relative path only: a plugin's relative path is relative to the repository root. OpenCode has no marketplace index and writes none. A path to a registry index works too; a build config, `./marketplace.json` with typed entries, still builds as below, with a warning, for this release only.
 
 ```bash
 ynd marketplace build                             # the registry index here, else ./marketplace.json
@@ -485,7 +485,9 @@ ynd marketplace build --clean                     # empty the output dir before 
 | `-v, --vendor <names>` | Comma-separated vendors. Default: every registered vendor (`claude,cursor,codex,copilot,opencode`) |
 | `--clean` | Empty the output dir before building. Refuses the filesystem root, your home, the current directory and any git working copy, except the repository a previous `ynd marketplace build` created in that directory: that one is emptied but keeps its `.git`, so the rebuild commits on top and the history survives. Asks before deleting a non-empty directory unless `-y`, `YNH_YES` or `CI` is set. Runs only once every entry has been checked, so a refused build neither creates nor empties `-o`. |
 
-**Config format** (`marketplace.json`):
+**The build config is read for this release only.** A `./marketplace.json` build config (typed entries, listing `harnesses`) still builds, but prints a warning that names `ynd migrate`, which folds it into the registry index ([ynh #395](https://github.com/eyelock/ynh/issues/395)). The release after this one refuses it with the same line ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)).
+
+**Config format** (`marketplace.json`, read for this release only):
 
 ```json
 {
@@ -524,13 +526,20 @@ still uses them, names this command as the fix, and leaves the tree
 untouched. Installs ynh copied under `~/.ynh/harnesses/` are its own and are
 converted on load.
 
+**Folding a build config.** `ynd migrate` also folds a root build config (a `./marketplace.json` that lists `harnesses` with typed entries, [ynh #395](https://github.com/eyelock/ynh/issues/395)) into the registry index, `.agents/harness/marketplace.json`, then removes the build config. The target itself is where it looks, not the tree beneath it. The index is created when there is none; when the root holds a legacy `registry.json` and no index, that is converted first and the build config folds into the result, so no legacy entry is lost. A `harness` entry goes in `harnesses` and a `plugin` entry in `plugins`; an entry's name is read from its manifest (for a remote source, taken from its path or repository), and its `description` and `version` become the entry's own fields. An entry already listed with the same source is left as it is. Everything is checked before anything is changed, and two cases refuse, leaving every file as it was and exiting non-zero:
+
+- **A conflicting name.** A name already in the index (or in the converted `registry.json`) with a different source, or listed in the other list, refuses.
+- **A harness outside `metadata.harnessRoot`.** When the index sets `metadata.harnessRoot`, a `harness` entry whose local path is not under it refuses, because the index would read that path relative to `harnessRoot` and so point at something else. Move the harness under `harnessRoot`, or list it by hand.
+
+The build config is read by `ynd marketplace build` for this release only. See [docs/migration.md](migration.md#for-marketplace-builders-the-build-config-folds-into-the-registry-index).
+
 | Flag | Description |
 |------|-------------|
-| `-n, --dry-run` | List what would be migrated and change nothing. |
+| `-n, --dry-run` | List what would be migrated and folded, and change nothing. |
 | `-y, --yes` | Skip the confirmation. Also honoured via `YNH_YES` or `CI`. |
 | `-h, --help` | Show help |
 
-This command deletes `.harness.json`, so it lists what it will touch and asks
+This command deletes `.harness.json` and the build config, so it lists what it will touch and asks
 first. The prompt refuses on EOF, so a piped or scripted run without `-y`
 declines and exits non-zero rather than migrating unattended. See
 [Exit codes](#exit-codes).

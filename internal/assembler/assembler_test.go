@@ -15,11 +15,12 @@ import (
 
 type mockAdapter struct{}
 
-func (m *mockAdapter) Name() string             { return "mock" }
-func (m *mockAdapter) DisplayName() string      { return "Mock" }
-func (m *mockAdapter) CLIName() string          { return "mock" }
-func (m *mockAdapter) ConfigDir() string        { return ".mock" }
-func (m *mockAdapter) InstructionsFile() string { return "MOCK.md" }
+func (m *mockAdapter) Name() string                  { return "mock" }
+func (m *mockAdapter) DisplayName() string           { return "Mock" }
+func (m *mockAdapter) CLIName() string               { return "mock" }
+func (m *mockAdapter) ModelTiers() map[string]string { return nil }
+func (m *mockAdapter) ConfigDir() string             { return ".mock" }
+func (m *mockAdapter) InstructionsFile() string      { return "MOCK.md" }
 func (m *mockAdapter) ArtifactDirs() map[string]string {
 	return map[string]string{
 		"skills":   "skills",

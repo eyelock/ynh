@@ -214,6 +214,9 @@ func Export(opts ExportOptions) ([]ExportResult, error) {
 			if opts.delegates, a2aLeftOut, err = ResolveExportDelegatesBy(p.DelegatesTo, p.Dir, p.Name, p.Transport, true, opts.Config); err != nil {
 				return nil, err
 			}
+			for i := range opts.delegates {
+				opts.delegates[i].rootTiers = p.ModelTiers()
+			}
 			break
 		}
 	}

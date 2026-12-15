@@ -161,6 +161,9 @@ always have, with nothing added or removed.
 | `ynh.run.started` | event (log record) | the run begins, before any worker starts |
 | `ynh.run` | span | the run, from start to end |
 | `ynh.check` | span, child of `ynh.run` | each `ynh check` between turns, and each one that runs the convergence verifiers |
+| `ynh.run.turn.ended` | event (log record) | each worker turn ends, before the gate runs |
+| `ynh.sensor.checked` | event (log record) | the gate's verdict on one sensor, after each turn |
+| `ynh.budget.spent` | event (log record) | a budget (the turn cap, the token budget or the wall clock) is spent and ends the run |
 | `ynh.run.finished` | event (log record) | the run ends |
 
 A run refused before any worker starts still emits all three, with the outcome
@@ -173,6 +176,20 @@ those three: they say which registry describes the records.
 
 Each [run label](#run-labels) is a resource attribute too, `ynh.label.<key>`,
 on every record.
+
+### Metrics
+
+Three counters, written to the same destination as the spans and events. Each
+has only enum attributes, so each has a fixed number of series.
+
+| Metric | Unit | Attributes | Counts |
+|---|---|---|---|
+| `ynh.run.turn.count` | `{turn}` | none | worker turns, as each ends |
+| `ynh.sensor.verdict.count` | `{verdict}` | `ynh.sensor.verdict` | sensor verdicts, one per sensor that ran on each turn |
+| `ynh.budget.spent.count` | `{budget}` | `ynh.run.bound_by` | budgets spent |
+
+A sensor the gate skipped gives no verdict. A turn's events and counts are
+written when it ends, so a run killed mid-turn shows the turns before it.
 
 ### Attributes
 
@@ -204,7 +221,11 @@ zero.
 | `ynh.run.focus` | all | the `--focus` given |
 | `ynh.run.profile` | all | the `--profile` given |
 | `ynh.run.resumed` | all | `true` for a `--resume` |
-| `ynh.run.turn` | call spans | the turn the call follows |
+| `ynh.run.turn` | call spans, `ynh.run.turn.ended`, `ynh.sensor.checked`, `ynh.budget.spent` | the turn the record follows or ends |
+| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | also `ynh.run.turn.ended` | that turn's own tokens, absent when the backend reported none |
+| `ynh.sensor.name` | `ynh.sensor.checked` | the sensor's name, as the harness declares it |
+| `ynh.sensor.verdict` | `ynh.sensor.checked` | the status the gate gave the sensor: `pass`, `fail`, `known`, `reported` or `deferred` |
+| `ynh.run.bound_by` | also `ynh.budget.spent` | the budget that was spent |
 | `ynh.call.outcome` | call spans | the gate's verdict (`pass`, `blocked`), the sensor's status word, or `error` when the call could not run; an `error` call has an error status |
 
 On a `--resume`, the harness, focus and profile are the ones the checkpoint
@@ -358,8 +379,7 @@ Every name above is declared in ynh's telemetry registry, an
 (ynr ADR-007): `manifest.yaml` names the tool and pins the upstream semantic
 conventions, `attributes.yaml` defines ynh's own `ynh.*` attributes with their
 types, enum members and examples, and `signals.yaml` lists each span and event
-with the attributes it carries and their requirement levels. ynh records no
-metrics yet.
+with the attributes it carries and their requirement levels, and each metric.
 
 The registry is embedded in the binary, and `ynh telemetry registry` prints it:
 
@@ -744,7 +764,7 @@ checks ynh's telemetry against the instrumentation contract (ynr ADR-006), with
 no model and no secret. Its scenarios are in
 [`.ynr/conformance.yaml`](https://github.com/eyelock/ynh/blob/develop/.ynr/conformance.yaml).
 Each runs `ynh agent run` against ynr's stub vendor, which answers as `claude`,
-on a harness in `testdata/conformance/`. The four scenarios end converged, at the
+on a harness in `testdata/conformance/`. The four scenarios (which also exercise the turn, sensor and budget events and the counters) end converged, at the
 turn cap, at the token budget, and refused before any worker starts. Each plants
 a prompt and a credential, and the check fails if either reaches a record.
 
@@ -771,9 +791,8 @@ exports to the operator's `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
 These are still to come:
 
-- **Cursor's telemetry** through the relay, once its behaviour is examined.
-- **More events**, such as one per turn, per sensor verdict or per budget
-  threshold, and metrics.
+- A **warning before a budget is spent**: `ynh.budget.spent` fires only when a
+  budget ends the run.
 
 ## See also
 

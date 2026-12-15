@@ -180,6 +180,7 @@ func buildClaudeStreamArgs(opts StartOptions) []string {
 	}
 
 	args = append(args, workspaceArgs(vendorClaude, opts.Workspace)...)
+	args = append(args, opts.ToolDenyArgs...)
 
 	// A worker has no one to approve an MCP tool call, so allow the tools of
 	// the harness's own servers, as a one-shot `ynh run` does (one rule on

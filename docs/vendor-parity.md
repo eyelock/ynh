@@ -52,12 +52,13 @@ What a harness delivers when you launch it with `ynh run` (or its launcher), int
 | `delegates_to`, `transport: native` | P [L12](#l12-delegates-carry-only-part-of-a-harness) | P [L12](#l12-delegates-carry-only-part-of-a-harness) | P [L12](#l12-delegates-carry-only-part-of-a-harness) | U [L35](#l35-cursor-under-ynh-run-not-shown-live) | P [L12](#l12-delegates-carry-only-part-of-a-harness) |
 | `delegates_to`: a model and effort per call, entry and delegate default, `transport: a2a` | Y [L42](#l42-a-delegate-s-model-and-effort) | P [L42](#l42-a-delegate-s-model-and-effort) | P [L42](#l42-a-delegate-s-model-and-effort) | U [L35](#l35-cursor-under-ynh-run-not-shown-live) | P [L42](#l42-a-delegate-s-model-and-effort) |
 | `delegates_to`: a model and effort per entry and delegate default, `transport: native` | P [L42](#l42-a-delegate-s-model-and-effort) | P [L42](#l42-a-delegate-s-model-and-effort) | N [L42](#l42-a-delegate-s-model-and-effort) | U [L35](#l35-cursor-under-ynh-run-not-shown-live) | N [L42](#l42-a-delegate-s-model-and-effort) |
-| Resume (`--resume`, with or without a prompt) | Y | P [L30](#l30-codex-resumes-a-prompt-one-shot-only) | Y | U [L38](#l38-cursor-resume-and-interactive-trust-across-snapshots-not-shown-live) | Y |
+| Resume (`--resume`, with or without a prompt) | Y | P [L30](#l30-codex-resumes-a-prompt-one-shot-only) | Y | U [L38](#l38-cursor-resume-and-interactive-trust-not-shown-live) | Y |
 | Own `ynh.session` record from `ynh run` | Y | Y | Y | Y | Y |
 <!-- TODO(live): the three permission-level rows stay U until each cell is shown live through ynh on what ships; then set each Y, or X with L17. Cursor none is X only if it ships refused. -->
 | Vendor telemetry through the relay (`--telemetry-relay`) | Y [L13](#l13-ynh-run-does-not-wire-every-vendor-s-own-telemetry) | Y [L19](#l19-vendor-telemetry-through-the-relay) | Y | X [L19](#l19-vendor-telemetry-through-the-relay) | X [L19](#l19-vendor-telemetry-through-the-relay) |
 | Permission level `none` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | Permission level `edits` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
+| Tool deny (`tools.deny`, for example `Agent`) | Y | P [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | P [L45](#l45-copilot-cannot-deny-a-subagent-tool) | X [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | U [L46](#l46-opencode-tool-deny-not-shown-live) |
 | Permission level `all` (one-shot runs and delegates; the default) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 
 ## ynh agent run
@@ -75,6 +76,7 @@ Where the backends of `ynh agent run` differ. Its flags and behaviour are in [Th
 | `--auto-approve edits` | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | – | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | `--auto-approve all` | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | Y |
 | `--sandbox srt` | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | P [L18](#l18-sandbox-srt) |
+| Tool deny (`tools.deny`) | Y | P [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | – | X [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | U [L46](#l46-opencode-tool-deny-not-shown-live) |
 | Telemetry (ynh's own spans and events) | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | Y |
 | Vendor telemetry through the relay (`--telemetry-relay`) | Y | Y | – | X [L19](#l19-vendor-telemetry-through-the-relay) | X [L19](#l19-vendor-telemetry-through-the-relay) |
 
@@ -103,7 +105,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 
 - **What:** whether Cursor reads the project's own instructions file under `ynh run` is unverified. The live check is deferred to a later release.
 - **Owner:** unknown until verified.
-- **Evidence:** checked: Cursor's docs say `AGENTS.md` is read from a project's root and subdirectories ([Rules](https://cursor.com/docs/context/rules)). Under `ynh run`, Cursor starts in the harness's run directory, not the project ([Vendor Notes](vendors.md#vendor-notes)), so the docs do not settle whether the project's own file is read. The live runs on 2026-11-05 showed Claude Code, Codex, Copilot CLI and OpenCode reading the project's file under `ynh run`. Deferred: a live `ynh run -v cursor` that shows whether Cursor reads it. No Cursor run under `ynh run` completed in this verification.
+- **Evidence:** checked: Cursor's docs say `AGENTS.md` is read from a project's root and subdirectories ([Rules](https://cursor.com/docs/context/rules)). A person's own `ynh run` on Cursor starts in the project from v0.19.0 ([Vendor Notes](vendors.md#vendor-notes)), where Cursor reads the project's own file, but ynh puts nothing of the harness there; the older runs below were made when it started in the run directory. The live runs on 2026-11-05 showed Claude Code, Codex, Copilot CLI and OpenCode reading the project's file under `ynh run`. Deferred: a live `ynh run -v cursor` that shows whether Cursor reads it. No Cursor run under `ynh run` completed in this verification.
 - **Tracking:** [ynh #751](https://github.com/eyelock/ynh/issues/751), v0.18.0: the live check is deferred to a later release. [ynh #716](https://github.com/eyelock/ynh/issues/716) records the v0.17.0 verification.
 - **Workaround:** none recorded.
 - **Detail:** [Project Instructions](artifacts.md#project-instructions).
@@ -416,12 +418,12 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Owner:** the vendor. Cursor's plugin docs list rules, commands, agents, skills, hooks and MCP servers as the components, and no instructions file ([Plugins](https://cursor.com/docs/plugins), [Plugins reference](https://cursor.com/docs/reference/plugins)); `AGENTS.md` is a project-root file ([Rules](https://cursor.com/docs/context/rules)).
 - **Evidence:** live on cursor-agent 2026.11.05, 2026-11-05: a codeword set only in the package's `.cursorrules` and `AGENTS.md` was not returned in 3 runs, while the skill's, agent's and hook's were.
 - **Tracking:** [ynh #739](https://github.com/eyelock/ynh/issues/739), v0.17.0.
-- **Workaround:** put the instructions in the installing project's `AGENTS.md`. Under `ynh run`, ynh writes them to `.cursorrules` in the run directory; whether they reach Cursor that way is unverified ([L35](#l35-cursor-under-ynh-run-not-shown-live)).
+- **Workaround:** put the instructions in the installing project's `AGENTS.md`. Where ynh writes them to `.cursorrules` in a run directory (not a person's own `ynh run` on Cursor, which starts in the project and writes nothing), whether they reach Cursor that way is unverified ([L35](#l35-cursor-under-ynh-run-not-shown-live)).
 - **Detail:** [Export Output by Vendor](vendors.md#export-output-by-vendor).
 
 ### L35: Cursor under ynh run, not shown live
 
-- **What:** under `ynh run -v cursor`, ynh writes the harness into the run directory in Cursor's project layout, but whether its instructions, skills, agents, rules, commands, MCP servers, profiles, includes, sensors and delegates then reach the model on Cursor is unverified. The live check is deferred to a later release. For v0.18.0 the Cursor cells are waived ([the decisions on ynh #729](https://github.com/eyelock/ynh/issues/729#issuecomment-6875830532)): not required for the release, and not claimed verified. Because Cursor's subagents are unverified, its adapter declares none, so a `transport: native` delegate is refused on Cursor with a Fix line; an `a2a` delegate with a Cursor parent, or a Cursor delegate, is unverified too.
+- **What:** a person's own `ynh run -v cursor` starts in the project from v0.19.0 and writes nothing of the harness into it (it prints a line saying so). The harness files ynh writes for Cursor, into a run directory in Cursor's project layout (an `ynh agent run` worker, `ynd preview`) or into the project with `--install`, are the subject here: whether its instructions, skills, agents, rules, commands, MCP servers, profiles, includes, sensors and delegates then reach the model on Cursor is unverified. The live check is deferred to a later release. For v0.18.0 the Cursor cells are waived ([the decisions on ynh #729](https://github.com/eyelock/ynh/issues/729#issuecomment-6875830532)): not required for the release, and not claimed verified. Because Cursor's subagents are unverified, its adapter declares none, so a `transport: native` delegate is refused on Cursor with a Fix line; an `a2a` delegate with a Cursor parent, or a Cursor delegate, is unverified too.
 - **Owner:** unknown until verified.
 - **Evidence:** checked: the files ynh writes, by running `ynh run` and `ynd preview` ([Project Instructions](artifacts.md#project-instructions)): instructions in `.cursorrules`, rules as `.mdc` files ([Rules](artifacts.md#rules)), MCP servers in `.cursor/mcp.json` ([MCP Servers](mcp.md#config-file-locations)), and the other artifacts linked under `.cursor/` ([Symlink Installation](vendors.md#symlink-installation-codex-cursor)). Cursor's docs name `.cursor/mcp.json` as the project file it reads MCP servers from ([MCP](https://cursor.com/docs/context/mcp)) and `.mdc` as its rule format ([Rules](https://cursor.com/docs/context/rules)); that Rules page does not mention `.cursorrules` ([ynh #742](https://github.com/eyelock/ynh/pull/742)). Shown live through `ynh run -v cursor`: hooks, session context, resume and focuses (the runs are named under **Checked on** above). Deferred: a live `ynh run -v cursor` for each of the rest. The record shows none, and the live runs on 2026-11-05 made no Cursor run under `ynh run`. On 2026-11-14, at `develop` [ce97443](https://github.com/eyelock/ynh/commit/ce974435) with cursor-agent 2026.11.05-86047df: a native delegate was refused at `ynh install` and at `ynh run -v cursor` with the Fix line; the A2A routes on Cursor stopped at `Workspace Trust Required`.
 - **Tracking:** [ynh #751](https://github.com/eyelock/ynh/issues/751), v0.18.0: the live check is deferred to a later release. [ynh #716](https://github.com/eyelock/ynh/issues/716) records the v0.17.0 verification.
@@ -446,13 +448,13 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Workaround:** call the tool from an interactive session. An approval given there for the location carries over to later one-shot runs in the same Copilot home and folder (shown on Copilot CLI 1.0.106). Under `ynh run`, a harness's MCP servers reach Copilot with `--additional-mcp-config` instead ([Copilot Format](mcp.md#copilot-format)).
 - **Detail:** [Config File Locations](mcp.md#config-file-locations).
 
-### L38: Cursor resume and interactive trust across snapshots, not shown live
+### L38: Cursor resume and interactive trust, not shown live
 
-- **What:** `ynh run -v cursor --resume` resumes the newest chat that started in any snapshot of the harness, by id, in the newest snapshot, and passes `--trust` for an accepted harness. Not shown live: that `cursor-agent --resume <id>` from a different directory continues the chat, and that `--trust` is honoured by an interactive session. The live check is deferred to a later release.
+- **What:** `ynh run -v cursor --resume` resumes the newest chat that ynh launched in the project, found by a launch log ynh keeps (a chat started in exactly that folder at or within two minutes after a noted launch), and passes no `--trust`: a person's own Cursor run starts in the project from v0.19.0 and Cursor asks for Workspace Trust itself ([ynh #1149](https://github.com/eyelock/ynh/issues/1149)). Not shown live: that `cursor-agent --resume <id>` continues such a chat, and the trust prompt of an interactive session.
 - **Owner:** unknown until verified.
-- **Evidence:** checked: the chat store's format (`~/.cursor/chats/*/<chatId>/meta.json` with `cwd` and `updatedAtMs`, read on this machine, cursor-agent 2026.11.05-86047df) and tests on fixtures; one-shot trust live on 2026-11-09: a path-run harness was refused with `Workspace Trust Required`, an accepted harness passed that stage with `--trust` and `-p`. The model calls were refused by the account's Cursor usage limit, so no chat was started.
+- **Evidence:** checked: the chat store's format (`~/.cursor/chats/*/<chatId>/meta.json` with `cwd` and `createdAtMs`, read on this machine, cursor-agent 2026.11.05-86047df) and tests on fixtures; one-shot trust live on 2026-11-09: a path-run harness was refused with `Workspace Trust Required`, an accepted harness passed that stage with `--trust` and `-p`. The model calls were refused by the account's Cursor usage limit, so no chat was started.
 - **Tracking:** [ynh #751](https://github.com/eyelock/ynh/issues/751), v0.18.0: the live check is deferred to a later release. Built in [ynh #776](https://github.com/eyelock/ynh/pull/776) for [ynh #765](https://github.com/eyelock/ynh/issues/765).
-- **Workaround:** none verified; if an interactive session still asks for trust, accept it once for that snapshot.
+- **Workaround:** none verified; Cursor asks for Workspace Trust itself in your project; accept it there.
 - **Detail:** [Vendors](vendors.md), [Delegate sessions](delegate-sessions.md).
 
 ### L39: A headless parent's model answers a delegate's question, not a person
@@ -501,3 +503,39 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Tracking:** [ynh #1058](https://github.com/eyelock/ynh/issues/1058), v0.18.2.
 - **Workaround:** none needed: a cell that cannot be held exactly is refused, never widened.
 - **Detail:** [Permission levels](permission-levels.md).
+
+### L44: Codex denies only the shell tool, Cursor denies none
+
+- **What:** `tools.deny` in a harness manifest is enforced on Codex for `Bash` only, as `--disable shell_tool` (a scoped `Bash(...)` denies the whole shell tool). Every other name stays available on Codex, and every name on Cursor: `ynh run` and `ynh agent run` name each one on stderr (`ynh: tools.deny "Agent" is not enforced on codex: ...`), and the vendor CANNOT deny it.
+- **Owner:** the vendor: Codex's `--disable <FEATURE>` removes the shell tool but not the subagent tool, and Cursor documents no tool deny that `agent --help` shows.
+- **Evidence:** live on codex-cli 0.177.1, 2026-12-12, running `codex exec` directly (not through `ynh run`, whose launch carries the flag in the stand-in test `TestRun_ToolsDenyReachesVendor`): with `--disable shell_tool` the model listed no `exec_command` tool and could not run `echo`, in two runs; without it `exec_command` was listed. With `--disable multi_agent` and with `--disable multi_agent_v2` the model still listed `spawn_agent` (`codex features list`: `multi_agent` deprecated, `multi_agent_v2` stable and off), so `Agent` is not denied. Codex's custom agents cannot restrict tools ([L31](#l31-codex-agents-cannot-restrict-tools)). `agent --help` (cursor-agent 2026.11.22) lists no tool deny flag and says nothing about `cli.json`; that Cursor's `cli.json` permissions can deny a tool (Shell, Read, Write, WebFetch, MCP) is not verified here, and not wired. Not shown live through ynh on either vendor.
+- **Tracking:** none.
+- **Workaround:** do not rely on `tools.deny` for containment on these vendors beyond Codex's `Bash`; use a vendor that holds it, or wake workers only through a path you control.
+- **Detail:** [Tool deny](tool-deny.md).
+
+### L45: Copilot cannot deny a subagent tool
+
+- **What:** on Copilot CLI `tools.deny` is passed as `--deny-tool` for `Bash` (`shell`), `Write`, `Edit`, `MultiEdit` and `NotebookEdit` (`write`), `Read` (`read`) and MCP tools (`server(tool)`). `Agent`, `Task` and any other name has no rule, so it stays available and `ynh run` names it on stderr. `ynh agent run` has no Copilot backend.
+- **Owner:** the vendor: `copilot help permissions` documents the rule kinds shell, write, read, url, memory and MCP servers, and none for a subagent.
+- **Evidence:** `copilot help permissions` and `copilot --help` (Copilot CLI 1.0.x), which also list `--excluded-tools`; its tool names are not documented, so ynh does not guess them.
+- **Tracking:** none.
+- **Workaround:** use Claude Code or OpenCode where `Agent` must be denied.
+- **Detail:** [Tool deny](tool-deny.md).
+
+### L46: OpenCode tool deny not shown live
+
+- **What:** `tools.deny` on OpenCode is written as `"deny"` entries of the `permission` block in `OPENCODE_CONFIG_CONTENT` (merged with any block already there) and `--standalone` is passed so the block is read. It has been checked against the stand-in CLI only; the permission key names (`task`, `bash`, `edit`, ...) have not been shown live.
+- **Owner:** ynh: the live check is deferred, as for the permission levels ([L43](#l43-permission-levels-not-yet-shown-live-through-ynh)).
+- **Evidence:** the stand-in test `TestRun_ToolsDenyReachesVendor` shows the launch carries the block, and `TestOpenCodeEnv_ToolsDeny` shows an agent run's turn carries it. `opencode debug config` (OpenCode 2.5.1) printed no config sources for the block, so it could not be used to check the keys.
+- **Tracking:** none.
+- **Workaround:** none needed beyond running `ynh run -v opencode` with an `Agent` deny and asking the session to start a subagent.
+- **Detail:** [Tool deny](tool-deny.md).
+
+### L47: The stop hooks are shown live on Claude Code only
+
+- **What:** a delegate asked to stop (`delegate_cancel`, `ynh stop`) reads the stop message from two hooks of ynh's own (`ynh stop-hook`, on `after_tool` and `before_prompt`) and from its `ask_parent` tool. The hooks' output reached the model on Claude Code. On Codex, Copilot CLI, Cursor and OpenCode ynh writes the hooks and prints the message in the form each vendor documents, but no live run has shown the model reading it. Cursor's print mode skips `before_prompt` ([L8](#l8-cursor-print-mode-skips-two-hooks)), so there only `after_tool` can carry it. The hooks are written by `ynh run`, not by `ynh agent run` or `ynd preview`.
+- **Owner:** ynh: the live check is deferred.
+- **Evidence:** live on Claude Code, [ynh #1226](https://github.com/eyelock/ynh/issues/1226): a real delegate stopped at its step and handed back. The other vendors are covered by unit tests of the hook output only.
+- **Tracking:** none.
+- **Workaround:** none needed: `ask_parent` and the kill at the end of the grace period do not depend on the hooks, so a delegate on any vendor is stopped at the deadline at the latest ([Stopping a delegate](delegate-sessions.md#stopping-a-delegate)).
+- **Detail:** [Stopping a delegate](delegate-sessions.md#stopping-a-delegate).

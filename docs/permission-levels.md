@@ -30,7 +30,7 @@ The order is `all` > `edits` > `none`. Finer control, such as which commands, is
 | Field or flag | Where | Can it widen? |
 |---|---|---|
 | `auto_approve` | top level of the harness manifest (`.agents/harness/plugin.json`). A profile cannot change it | it sets the harness's ceiling |
-| `auto_approve` | on an `a2a` `delegates_to` entry of the parent | no: narrows the delegate only. On a `native` entry it is accepted but does not take effect: a native delegate runs inside its parent's session, at the parent's level |
+| `auto_approve` | on an `a2a` `delegates_to` entry of the parent | no: narrows the delegate only. On a `native` entry it is refused at load ([ynh #1091](https://github.com/eyelock/ynh/pull/1091)): a native delegate runs inside its parent's session, at the parent's level |
 | `auto_approve` | the per-call argument of `delegate_to_<name>` (A2A metadata `ynh.auto_approve`; the native bridge's `--auto-approve`) | no |
 | `--auto-approve none\|edits\|all` | `ynh run`, one-shot or interactive | no |
 | `--auto-approve none\|edits\|all` | `ynh agent run` | no, with `--harness`; without it, it is the grant |
@@ -56,14 +56,25 @@ A level that is not one of the three words is refused when the harness is instal
 Error: bad: auto_approve: unknown auto-approve level "some" (supported: none, edits, all)
 ```
 
+A level on a `native` `delegates_to` entry, set on the entry or inherited from the harness's
+`transport`, is refused the same way, by every command that loads the harness
+([ynh #1091](https://github.com/eyelock/ynh/pull/1091)):
+
+```
+Error: parent: delegates_to[0] (github.com/eyelock/assistants//x): auto_approve is not accepted on a native delegate: it runs in the parent's session at the parent's level, so the level cannot be applied
+  Fix: narrow the parent with its own auto_approve, or set transport: a2a on this entry
+```
+
 ### Where the level is shown
 
 | Command | Shows |
 |---|---|
-| `ynh trust show <id>` | `opens at <level> when run unattended`, `(declared by the harness)` or `(not declared; the default for an accepted harness)`; each declaring `delegates_to` entry as `delegate <source>: <level>`; each a2a delegate with its own level and source |
+| `ynh trust show <id>` | `opens at <level> when run unattended`, `(declared by the harness)` or `(not declared; the default for an accepted harness)`; each declaring `delegates_to` entry as `delegate <source>: <level>`; each a2a delegate with its own level and source; at `all`, one more line: "As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected." ([ynh #1066](https://github.com/eyelock/ynh/pull/1066)) |
+| `ynh trust accept <id>` | the same level lines, and the same root line at `all`, under the accepted harness |
 | `ynh info <id>` | `Auto-approve: <level> (harness)` or `(default)`; `auto_approve=<level> (entry)` beside a delegate whose entry declares one |
 | `ynh ls --format json`, `ynh info --format json` | `auto_approve` and `auto_approve_from` on each harness and on each declaring `delegates_to` entry |
 | `delegate_status`, the delegate's result | `auto_approve` and `auto_approve_from` |
+| `ynh run` of a harness with `a2a` delegates | `Opened N A2A delegate endpoint(s): <name> (opens at <level>), ...`, the level each delegate opens at when this run starts it ([ynh #1088](https://github.com/eyelock/ynh/pull/1088)) |
 | a one-shot `ynh run` and `ynh agent run` | `auto-approve: <level> (<source>)` on stderr before the vendor starts, and, when the project narrowed it, a line naming the file and setting |
 
 <!-- TODO(live): delegate_status and the result carry auto_approve and auto_approve_from in internal/delegatemcp/server.go at develop 960ecb6f; not seen in a live session here (the stand-in vendor calls no tool). -->

@@ -511,3 +511,26 @@ func TestAFallenBackTaskWithNoModelOrEffortNamesTheVendorDefault(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
+
+// A task's ynh.bead metadata reaches the delegation record on the live route
+// (delegation.Queue).
+func TestBeadMetadataReachesTheRecordOnTheLiveRoute(t *testing.T) {
+	folder := setup(t)
+	liveSession(t, "eno-1", "eno")
+	e := openFor(t, folder, "eno", "local/parent", nil)
+	c, ctx := client(t, e, e.Token)
+	m := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("echo should-not-run"))
+	m.SetMeta(MetaBead, "ynw-42")
+	r, err := c.SendMessage(ctx, &a2a.SendMessageRequest{Message: m, Config: &a2a.SendMessageConfig{ReturnImmediately: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, ok := r.(*a2a.Task)
+	if !ok {
+		t.Fatalf("want a task, got %T", r)
+	}
+	rec, _ := recordOf(t, task)
+	if rec.Route != delegation.RouteLive || rec.Bead != "ynw-42" {
+		t.Fatalf("record route %q bead %q, want live and ynw-42", rec.Route, rec.Bead)
+	}
+}
