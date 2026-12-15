@@ -145,7 +145,7 @@ func Queue(o QueueOptions) (*Record, string, error) {
 		// A live session runs with its own model and effort: the record says so
 		// and names no value (ynh #1074).
 		ModelFrom: FromLiveSession, EffortFrom: FromLiveSession, Vendor: o.Vendor,
-		FallbackModel: o.FallbackModel.Value, FallbackModelFrom: o.FallbackModel.From,
+		FallbackModel: o.FallbackModel.Value, FallbackModelFrom: o.FallbackModel.From, FallbackModelTier: o.FallbackModel.Tier, FallbackModelTableFrom: o.FallbackModel.TableFrom,
 		FallbackEffort: o.FallbackEffort.Value, FallbackEffortFrom: o.FallbackEffort.From,
 		Log:   strings.TrimSuffix(path, ".json") + ".log",
 		Route: RouteLive, Session: o.Session.SessionID, SessionCwd: o.Session.Cwd,
@@ -295,7 +295,9 @@ func settleLive(path string, rec *Record) (*Record, error) {
 			r.FallbackAutoApprove, r.FallbackAutoApproveFrom = "", ""
 			// No live session's own model and effort apply to a headless one.
 			r.Model, r.ModelFrom = r.FallbackModel, r.FallbackModelFrom
+			r.ModelTier, r.ModelTableFrom = r.FallbackModelTier, r.FallbackModelTableFrom
 			r.Effort, r.EffortFrom = r.FallbackEffort, r.FallbackEffortFrom
+			r.FallbackModelTier, r.FallbackModelTableFrom = "", ""
 			r.FallbackModel, r.FallbackModelFrom, r.FallbackEffort, r.FallbackEffortFrom = "", "", "", ""
 			r.Error = "the live session ended before it took the task: started headless with the same task"
 		})

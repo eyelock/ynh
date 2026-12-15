@@ -471,7 +471,7 @@ Limits on the session's tools: `"tools": {"deny": ["Agent"]}` names tools the se
 
 From v0.20.0. This harness's layer of the model tier table: which vendor model the reserved words `fast`, `balanced` and `deep` stand for, as an object of vendor, then tier, then the vendor's model. A layer may set a single cell: `"model_tiers": {"codex": {"deep": "gpt-5.6-terra"}}`.
 
-It wins over the vendor adapter's built-in row and loses to `model_tiers` in `config.json`. It applies to the delegation of this harness as a delegate, and to `ynh run` and `ynh agent run` of it, and to the `model` of the delegates it names itself. Any tier other than `fast`, `balanced` or `deep`, or a model that is empty, starts with `-` or holds white space, is refused when the harness loads. A model tier word with no cell on its vendor is refused with a reason. The trust digest does not cover it. See [Model tiers](delegates-reference.md#model-tiers).
+It wins over the vendor adapter's built-in row and loses to `model_tiers` in `config.json`. It applies to the delegation of this harness as a delegate, and to `ynh run` and `ynh agent run` of it, and to the `model` of the delegates it names itself. Any tier other than `fast`, `balanced` or `deep`, or a model that is empty, starts with `-` or holds white space, is refused when the harness loads. A model tier word with no cell on its vendor is refused with a reason. The trust digest does not cover it. `ynh info` shows the model a tier word resolves to and the layer that set it (`model_tier`, `model_table_from`), and the delegation record carries the same two fields. See [Model tiers](delegates-reference.md#model-tiers).
 
 ### labels (optional)
 

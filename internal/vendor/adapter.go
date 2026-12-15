@@ -541,8 +541,15 @@ func ExportCarriesInstructions(a Adapter) bool {
 // harnessTiers is the manifest's model_tiers (the delegate's for a
 // delegation, the parent's for native); cfg may be nil.
 func ResolveModel(vendorName, model string, harnessTiers modeltier.Table, cfg *config.Config) (string, error) {
+	r, err := ResolveModelFrom(vendorName, model, harnessTiers, cfg)
+	return r.Model, err
+}
+
+// ResolveModelFrom is ResolveModel that also reports the tier named and the
+// layer of the table that set its cell.
+func ResolveModelFrom(vendorName, model string, harnessTiers modeltier.Table, cfg *config.Config) (modeltier.Resolution, error) {
 	if !modeltier.Is(model) {
-		return model, nil
+		return modeltier.Resolution{Model: model}, nil
 	}
 	var builtin map[string]string
 	if a, err := Get(vendorName); err == nil {
@@ -552,5 +559,5 @@ func ResolveModel(vendorName, model string, harnessTiers modeltier.Table, cfg *c
 	if cfg != nil {
 		user = cfg.ModelTiers
 	}
-	return modeltier.Resolve(vendorName, model, builtin, harnessTiers, user)
+	return modeltier.ResolveFrom(vendorName, model, builtin, harnessTiers, user)
 }
