@@ -56,6 +56,17 @@ func ArtifactDir(base, artifactType string) string {
 	return filepath.Join(root, artifactType)
 }
 
+// ScanArtifacts discovers a source tree's own artifacts from its artifact
+// root, so a tree that keeps them in .agents/ reads the same as one that keeps
+// them at its root. ScanArtifactsDir stays the scan of one given folder.
+func ScanArtifacts(base string) (*Artifacts, error) {
+	root, _, err := ArtifactRoot(base)
+	if err != nil {
+		return &Artifacts{}, err
+	}
+	return ScanArtifactsDir(root)
+}
+
 // holdsArtifacts reports whether dir has at least one skill, agent, rule or
 // command in its own skills/, agents/, rules/ or commands/ folders.
 func holdsArtifacts(dir string) bool {

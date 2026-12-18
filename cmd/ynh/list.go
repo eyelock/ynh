@@ -587,7 +587,7 @@ func buildListEntry(p *harness.Harness) listEntry {
 }
 
 func scanArtifactCounts(dir string) listArtifacts {
-	arts, _ := harness.ScanArtifactsDir(dir)
+	arts, _ := harness.ScanArtifacts(dir)
 	return listArtifacts{
 		Skills:   len(arts.Skills),
 		Agents:   len(arts.Agents),
@@ -671,7 +671,7 @@ func buildDelegates(p *harness.Harness) []listDelegate {
 
 // formatArtifactSummaryDir formats the ARTIFACTS column for ynh ls from an explicit directory.
 func formatArtifactSummaryDir(dir string) string {
-	arts, _ := harness.ScanArtifactsDir(dir)
+	arts, _ := harness.ScanArtifacts(dir)
 	if arts.Total() == 0 {
 		return "0"
 	}
