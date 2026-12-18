@@ -727,6 +727,14 @@ func loadDirWithProvenance(contentDir string, ins *plugin.InstalledJSON) (*Harne
 		return nil, fmt.Errorf("no harness manifest found in %s", dir)
 	}
 
+	// A source tree keeps its artifacts in the root folders or in .agents/,
+	// never both (ynh #1201). An Agent Plugin is derived and has no .agents/.
+	if derived == nil {
+		if _, _, err := ArtifactRoot(dir); err != nil {
+			return nil, err
+		}
+	}
+
 	if ins == nil {
 		// Tree-form: read provenance from disk. Tolerate absence; the
 		// fields default to zero and callers that need them check
