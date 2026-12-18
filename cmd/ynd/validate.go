@@ -345,6 +345,11 @@ func validateHarness(dir string) error {
 		}
 	}
 
+	// Artifacts live in the root folders or in .agents/, never both (ynh #1201).
+	if _, _, rootErr := harness.ArtifactRoot(dir); rootErr != nil {
+		issues = append(issues, rootErr.Error())
+	}
+
 	// Validate skills
 	skillsDir := filepath.Join(dir, "skills")
 	if entries, err := os.ReadDir(skillsDir); err == nil {
