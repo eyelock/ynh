@@ -407,7 +407,7 @@ acceptance does not cover them. Review them with `ynh trust show`, then
 | `unreviewed` | Never accepted. Also every install predating this command. |
 | `accepted` | The commands match what you accepted. |
 | `changed` | The commands differ from what you accepted. |
-| `no-commands` | Nothing to review: no commands, workspace folders or focuses of delegates. Most harnesses. |
+| `no-commands` | Nothing to review: no commands, workspace folders or focuses of delegates, and none of the settings `env_passthrough`, `mcp_manual_approval` or `default_vendor`. |
 | `unavailable` | What the harness executes could not be read in full, because an include is not in the cache. Nothing can be accepted; run `ynh update`. |
 
 **It blocks.** `ynh run`, `ynh agent run` (and `--resume`) and `ynh check`

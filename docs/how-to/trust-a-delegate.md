@@ -56,8 +56,8 @@ Whatever the delegate's transport, accept the **parent**. Its acceptance covers 
      Location: <YNH_HOME>/harnesses/local--reviewer
      Launcher: <YNH_HOME>/bin/reviewer
      Vendor:   claude
-   Accepted local/reviewer (accept, with local/team): 1 command(s), sha256:abab6f64cd7a3573, opens at all when run unattended
-   Accepted local/team (accept): 0 command(s), sha256:9ec767637d0d49d6, opens at all when run unattended
+   Accepted local/reviewer (accept, with local/team): 1 command(s), sha256:<64 hex>, opens at all when run unattended
+   Accepted local/team (accept): 0 command(s), sha256:<64 hex>, opens at all when run unattended
    It is accepted at commit <sha>, the one installed; if "main" moves, the harness reads as changed.
      opens at all when run unattended (default)
      As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.

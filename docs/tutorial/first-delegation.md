@@ -134,13 +134,16 @@ ynh run local/team
 ynh refuses, before Claude Code starts:
 
 ```
-Error: delegate file:///tmp/ynh-first-delegation/reviewer of team is not installed
-  Run: ynh install file:///tmp/ynh-first-delegation/reviewer --ref ..., then ynh trust accept <the installed id>
-  Accept the parent, which accepts all its a2a delegates with it: ynh trust accept local/team
+Error: refusing to run local/team: you have not accepted what it executes.
+Its settings that widen what runs, or what runs without asking:
+  default_vendor: claude
+Review them: ynh trust show local/team
+Then accept:  ynh trust accept local/team
 ```
 
-Take the last line: you do not need to install reviewer by hand, because accepting team does it for
-you. First, look at what you would be accepting.
+team has not been accepted yet, and its `default_vendor` setting is something ynh asks you to review
+first. Take the last line: accepting team also installs reviewer, so you do not need to install it by
+hand. First, look at what you would be accepting.
 
 ## Read what team will run
 
@@ -152,10 +155,12 @@ ynh trust show local/team
 local/team
   source:   file:///tmp/ynh-first-delegation/team (main)
   commit:   ...
-  state:    no-commands
+  state:    unreviewed
   digest:   sha256:...
 
-This harness declares no commands.
+Settings that widen what runs, or what runs without asking (...):
+
+  default_vendor: claude
 
 Permission level when run unattended (a delegate session, a one-shot 'ynh run' or 'ynh agent run'):
 
@@ -169,7 +174,7 @@ A2A delegates, the whole tree, each its own harness with its own record. 'ynh tr
     hook on_session_start: echo Reviewer session started.
 ```
 
-Two things to notice. team itself runs no commands, but when it runs with nobody watching it opens at
+Two things to notice. team itself runs no commands (its `default_vendor` is a reviewed setting, which is why it reads `unreviewed`), but when it runs with nobody watching it opens at
 `all`: it may do anything it asks to. And reviewer is listed under team, with what it runs and the
 level it opens at, to be accepted with it.
 

@@ -110,6 +110,9 @@ func newResumeEnv(t *testing.T) *resumeEnv {
 		t.Fatalf("writing plugin.json: %v", err)
 	}
 	s.mustRunYnh(t, "install", harnessDir)
+	// default_vendor is a reviewed setting (ynh #1031), so the harness is
+	// unreviewed until a person accepts it; accept it as `ynh trust accept` would.
+	s.mustRunYnh(t, "trust", "accept", "local/resume-test")
 
 	return env
 }

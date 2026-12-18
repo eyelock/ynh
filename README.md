@@ -68,10 +68,11 @@ EOF
 
 # Install and run
 ynh install ./david
+ynh trust accept local/david
 david
 ```
 
-This harness runs no commands of its own, so it starts at once. Once you add a hook, a sensor or an MCP server, ynh asks you to accept it first: `ynh trust show local/david`, then `ynh trust accept local/david`.
+This harness sets `default_vendor`, which counts as something to review, so ynh refuses to start it until you accept it once: `ynh trust show local/david`, then `ynh trust accept local/david`. A harness that sets none of `env_passthrough`, `mcp_manual_approval` or `default_vendor` and runs no commands starts at once.
 
 Add skills, agents, rules, and commands to the harness directory. Pull from Git repos. Compose across sources. Switch vendors. Delegate to team harnesses.
 

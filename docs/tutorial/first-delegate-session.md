@@ -279,16 +279,18 @@ team-lead \
 ynh refuses, and nothing starts:
 
 ```
-Error: refusing to run local/team-lead one-shot: you have not accepted it. It executes no commands, but a one-shot run opens at all with nobody to approve (default).
-Review it: ynh trust show local/team-lead
+Error: refusing to run local/team-lead: you have not accepted what it executes.
+Its settings that widen what runs, or what runs without asking:
+  default_vendor: claude
+Review them: ynh trust show local/team-lead
 Then accept:  ynh trust accept local/team-lead
 ```
 
 Trust is ynh's record that you have read what a harness will run, before ynh runs it. We met it in
 [Your First Trusted Harness](first-trusted-harness.md). The team lead runs no commands of its own, but
-a one-shot run (a prompt given on the command line, with nobody at the keyboard to approve each step)
-opens at `all`, the [permission level](../permission-levels.md) that lets the vendor act without
-asking. So ynh wants you to accept the team lead before it runs one-shot.
+its `default_vendor` setting is one ynh asks you to review before it runs, and its reviewer delegate
+brings a hook of its own. So ynh wants you to accept the team lead before it runs, one-shot or
+interactive.
 
 ## Trust the team lead and its reviewer
 
@@ -301,11 +303,11 @@ ynh trust show local/team-lead
 ```
 local/team-lead
   source:   /tmp/ynh-tutorial/team-lead
-  state:    no-commands
+  state:    unreviewed
   digest:   sha256:...
 ```
 
-`no-commands` means the team lead declares no commands of its own. Further down, it lists its
+`unreviewed` here, though the team lead declares no commands of its own: its `default_vendor` setting counts as something to review. Further down, it lists its
 delegate, with the reviewer's hook. On macOS the path begins `/private/tmp`, not `/tmp`, because
 `/tmp` is a link to it:
 
@@ -329,16 +331,13 @@ ynh trust accept local/team-lead
 A2A delegate /private/tmp/ynh-tutorial/reviewer of team-lead, opens at all when run unattended (default):
 It executes:
   hook on_session_start: echo Reviewer session started.
-Accepted local/reviewer (accept, with local/team-lead): 1 command(s), sha256:abab6f64cd7a3573, opens at all when run unattended
+Accepted local/reviewer (accept, with local/team-lead): 1 command(s), sha256:<64 hex>, opens at all when run unattended
 Accepted local/team-lead (accept): 0 command(s), sha256:..., opens at all when run unattended
   opens at all when run unattended (default)
   As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
 
-Two records: the reviewer, accepted `with local/team-lead`, and the team lead itself. The `sha256:`
-values are digests: fingerprints of what each harness runs, which change when it changes. On ynh 0.18.2
-the reviewer's is `abab6f64cd7a3573`.
-This trust is recorded in `/tmp/ynh-tutorial/home`, not in your usual ynh home.
+Two records: the reviewer, accepted `with local/team-lead`, and the team lead itself. The `sha256:` value of each is the one `ynh trust show` printed as `digest:`. It depends on your ynh's digest scheme as well as on the harness, so it is not shown here: it is `sha256:` followed by 64 hexadecimal characters. This trust is recorded in `/tmp/ynh-tutorial/home`, not in your usual ynh home.
 
 > **Note**: The last line is only about running as the root user. Unless you are root, it does not apply.
 
@@ -467,7 +466,9 @@ github.com/eyelock/ynh/librarian
 ```
 
 `(develop)` is the branch ynh fetched, ynh's default. The `commit:` line names the commit it fetched;
-yours will differ, and so will the digest. Then it lists the hook:
+yours will differ. So does the digest, which depends on your ynh's digest scheme: it is `sha256:` followed
+by 64 hexadecimal characters. Then
+it lists the hook:
 
 ```
 Hooks, executed by the vendor CLI with your environment:

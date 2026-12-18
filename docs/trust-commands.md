@@ -28,10 +28,10 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 
 ### Output
 
-`ynh trust accept <id>`:
+`ynh trust accept <id>` (`sha256:<64 hex>` stands for your harness's own 64 hexadecimal characters):
 
 ```
-Accepted local/greeter (accept): 2 command(s), sha256:aff830900fd54227
+Accepted local/greeter (accept): 2 command(s), sha256:<64 hex>
 ```
 
 `ynh trust accept <id>` of a parent with one `a2a` delegate, not yet installed:
@@ -44,8 +44,8 @@ Installed harness "reviewer"
   Location: <YNH_HOME>/harnesses/local--reviewer
   Launcher: <YNH_HOME>/bin/reviewer
   Vendor:   claude
-Accepted local/reviewer (accept, with local/team): 1 command(s), sha256:abab6f64cd7a3573, opens at all when run unattended
-Accepted local/team (accept): 0 command(s), sha256:9ec767637d0d49d6, opens at all when run unattended
+Accepted local/reviewer (accept, with local/team): 1 command(s), sha256:<64 hex>, opens at all when run unattended
+Accepted local/team (accept): 0 command(s), sha256:<64 hex>, opens at all when run unattended
 It is accepted at commit <sha>, the one installed; if "main" moves, the harness reads as changed.
   opens at all when run unattended (default)
   As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
@@ -81,7 +81,7 @@ from (`default`, `harness` or `entry`), then what it runs; one not installed rea
 `(not installed; accepting installs it) [not-installed]`. A harness
 with no commands prints `This harness declares no commands.` and then the same two sections.
 
-A harness that only asks for workspace folders: `Accepted local/ws (accept): 0 command(s), 1 workspace folder(s), sha256:fcec517cd7869c57`.
+A harness that only asks for workspace folders: `Accepted local/ws (accept): 0 command(s), 1 workspace folder(s), sha256:<64 hex>`.
 
 `ynh trust accept <folder>`:
 
@@ -110,7 +110,7 @@ object, with `auto_approve`, `auto_approve_from`, `delegate_levels` and `a2a_del
 | `accepted` | what it runs matches what you accepted | yes |
 | `changed` | what it runs differs from what you accepted, or the acceptance was made by an older ynh | refused |
 | `unavailable` | an include is missing from the cache, so what it runs cannot be read in full | refused |
-| `no-commands` | it runs nothing and asks for no folders | interactive runs: yes. One-shot runs (`ynh run <id> -- "<task>"`, `ynh agent run`, a delegate session): refused until accepted, because a one-shot run opens at its permission level with nobody to approve |
+| `no-commands` | it runs nothing, asks for no folders and sets none of `env_passthrough`, `mcp_manual_approval` or `default_vendor` | interactive runs: yes. One-shot runs (`ynh run <id> -- "<task>"`, `ynh agent run`, a delegate session): refused until accepted, because a one-shot run opens at its permission level with nobody to approve |
 
 A one-shot run of an unaccepted `no-commands` harness is refused, exit 1:
 
