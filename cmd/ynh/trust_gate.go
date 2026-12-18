@@ -424,6 +424,9 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 	if err == nil {
 		err = printFloating(stdout, floating)
 	}
+	if err == nil {
+		printNoUnlocks(stdout)
+	}
 	return err
 }
 
