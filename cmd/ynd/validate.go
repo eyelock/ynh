@@ -268,6 +268,11 @@ func lintAgentPluginManifest(path string, data []byte) []lintIssue {
 	return issues
 }
 
+// artifactRootFn resolves a tree's artifact root; a variable so a test can
+// make it fail, which harness.ArtifactRoot does for a tree holding artifacts
+// in both places once that refusal lands.
+var artifactRootFn = harness.ArtifactRoot
+
 func validateHarness(dir string) error {
 	rel, _ := filepath.Rel(".", dir)
 	if rel == "" {
@@ -348,12 +353,23 @@ func validateHarness(dir string) error {
 	// Validate skills
 	// Artifacts are read from the tree's artifact root: the root folders or
 	// .agents/. Messages name the folder the artifact is in.
-	artRoot, artLayout, _ := harness.ArtifactRoot(dir)
+	artRoot, artLayout, artErr := artifactRootFn(dir)
+	if artErr != nil {
+		// No root was resolved, so no artifact folder is read: joining an
+		// empty root would read the current directory's skills/.
+		issues = append(issues, artErr.Error())
+	}
+	artJoin := func(name string) string {
+		if artRoot == "" {
+			return ""
+		}
+		return filepath.Join(artRoot, name)
+	}
 	artPrefix := ""
 	if artLayout == harness.LayoutAgents {
 		artPrefix = harness.AgentsDirName + "/"
 	}
-	skillsDir := filepath.Join(artRoot, "skills")
+	skillsDir := artJoin("skills")
 	if entries, err := os.ReadDir(skillsDir); err == nil {
 		for _, entry := range entries {
 			if !entry.IsDir() {
@@ -386,7 +402,7 @@ func validateHarness(dir string) error {
 	}
 
 	// Validate agents
-	agentsDir := filepath.Join(artRoot, "agents")
+	agentsDir := artJoin("agents")
 	if entries, err := os.ReadDir(agentsDir); err == nil {
 		for _, entry := range entries {
 			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
@@ -419,7 +435,7 @@ func validateHarness(dir string) error {
 
 	// Check for unexpected non-markdown files in artifact dirs
 	for _, dirName := range []string{"agents", "rules", "commands"} {
-		artDir := filepath.Join(artRoot, dirName)
+		artDir := artJoin(dirName)
 		if entries, err := os.ReadDir(artDir); err == nil {
 			for _, entry := range entries {
 				if !entry.IsDir() && !strings.HasSuffix(entry.Name(), ".md") {
@@ -571,13 +587,16 @@ func describeHarnessChecks(dir, manifestPath string, data []byte) []string {
 		row(key, listOrNone(names))
 	}
 
-	artRoot, artLayout, _ := harness.ArtifactRoot(dir)
+	artRoot, artLayout, artErr := artifactRootFn(dir)
+	if artErr != nil {
+		row("artifacts", artErr.Error())
+	}
 	if artLayout == harness.LayoutAgents {
 		row("artifacts", harness.AgentsDirName+"/")
 	}
 	for _, sub := range []string{"skills", "agents", "rules", "commands"} {
 		var names []string
-		if entries, err := os.ReadDir(filepath.Join(artRoot, sub)); err == nil {
+		if entries, err := os.ReadDir(filepath.Join(artRoot, sub)); artRoot != "" && err == nil {
 			for _, e := range entries {
 				n := e.Name()
 				if sub != "skills" {
