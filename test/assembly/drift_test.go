@@ -46,12 +46,12 @@ const (
 	whyInbox    = "ynh run adds ynh-inbox to an interactive session of an installed harness (inboxMCPEntry, run.go:648); agent run and preview never do"
 	whyInboxHk  = "ynh run adds the inbox's before_prompt and on_stop hooks (withInboxHooks, run.go:569); agent run and preview do not"
 	whyStopHk   = "ynh run adds the delegate stop hooks (withStopHooks, run.go:571) to a delegate session, so a stop message reaches the run; agent run and preview do not"
-	whyPlugin   = "ynh run writes the plugin manifest as well as the session one (run.go:691-699); agent run writes only the session one (loop.go:1892)"
+	whyPlugin   = "ynh run writes the plugin manifest as well as the session one (run.go:691-699); agent run writes only the session one, because it sets BuildOptions.NoPluginManifest (assembleHarness in internal/agent/loop.go)"
 	whySession  = "preview writes the plugin manifest but not the session one the vendor loads (preview.go:396); ynh run writes both"
 	whyProject  = "ynh run composes the project's AGENTS.md into Codex's (ComposeProjectInstructions, run.go:719); agent run and preview do not"
 	whyRuntime  = "ynh run appends --instructions into the tree (ApplyRuntimeInstructions, run.go:738); agent run has no way to be given them"
 	whyNoLaunch = "preview assembles delegates without Launch (preview.go:351): the native delegate's MCP servers are inline in its agent file, and no launch file or env file is written"
-	whyPassthru = "preview writes no Codex env_passthrough names (preview.go:277-406); ynh run (run.go:674) and agent run (loop.go:1884) do"
+	whyPassthru = "preview writes no Codex env_passthrough names (preview.go:277-406); ynh run (run.go:674) and agent run (assembler.Build, internal/assembler/build.go) do"
 	whyRunStart = "ynh run adds YNH_SESSION_ID to Codex's env_passthrough names for the inbox (inboxEnvNames, run.go:674)"
 	whyGrant    = "OpenCode's workspace grant is a rule in each agent file that has a permissions block: ynh run and agent run both write it through assembler.Build; preview decides no grant and never writes it. Agent run and ynh run agree, so only preview has an entry"
 	whySessCtx  = "OpenCode's launch files (PrepareLaunch: the composed AGENTS.md and the session context) are written by assembler.Build, for ynh run before the seal and for agent run into its own folder; preview never writes them"
@@ -237,7 +237,7 @@ func TestAssemblyDriftToday(t *testing.T) {
 			})
 
 			// The worker's environment is the process minimum plus the root
-			// harness's env_passthrough alone (loop.go:756), though the composed
+			// harness's env_passthrough alone (RunLoop in internal/agent/loop.go, workerEnvFor in internal/agent/env.go), though the composed
 			// list, which the Codex file carries, also holds an include's names.
 			t.Run("worker environment", func(t *testing.T) {
 				if a.workerEnv["ROOT_TOKEN"] != rootToken {
