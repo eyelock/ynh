@@ -3,7 +3,7 @@
   "$id": "https://eyelock.github.io/ynh/schema/cli/trust-show.schema.json",
   "title": "ynh trust show --format json",
   "description": "Output of `ynh trust show <harness> --format json` for an installed harness (a folder has its own shape: trust-show-folder.schema.json). Everything a harness can get executed: sensor commands (through /bin/sh -c), hook commands and MCP servers (through the vendor CLI), each as resolved for a run at the top level and in every profile, with the provenance it was installed from and whether the operator has accepted this exact set. A sensor's command running the project's own tools is the feature; the gap this reports is that the harness lives in ~/.ynh/harnesses/ while its sensors run against a tree elsewhere, so the executing code is nowhere near the directory the operator is looking at. The trust gate acts on this: `ynh run`, `ynh agent run` and `ynh check` refuse an installed harness that is unreviewed, changed or unavailable, and a script the digest could not read in full blocks the run.",
-  "x-capabilities": "0.13",
+  "x-capabilities": "0.14",
   "$defs": {
     "ScriptRef": {
       "type": "object",
@@ -260,6 +260,30 @@
       "description": "RFC3339 timestamp of acceptance."
     },
     "accepted_with": { "type": "string", "description": "The harness whose acceptance covered this one, for an a2a delegate accepted through its parent. `trust ls` shows it in VIA as `with <parent>`." },
+    "content": {
+      "type": "object",
+      "description": "Whether what the harness tells the model (instructions, skills with their scripts and data, agents, rules, commands) still matches what was accepted, one entry for each source: the harness itself, each include within its pick list, each native delegate. Vendor-independent. Never changes `state`: a content change alone does not refuse a run.",
+      "required": ["state", "sources"],
+      "additionalProperties": false,
+      "properties": {
+        "state": { "type": "string", "enum": ["unreviewed", "accepted", "changed"], "description": "unreviewed: no record. accepted: every source matches. changed: a source differs, is new or is gone, or the record predates content digests." },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["source", "state"],
+            "additionalProperties": false,
+            "properties": {
+              "source": { "type": "string", "description": "`harness`, `include <chain>` or `delegate <name>`." },
+              "state": { "type": "string", "enum": ["unreviewed", "accepted", "changed"] },
+              "digest": { "type": "string", "description": "sha256: and 64 hex digits of the source's files now. Absent for a source that is gone." },
+              "accepted_digest": { "type": "string", "description": "The digest the record holds for the source, when it holds one." }
+            }
+          }
+        },
+        "note": { "type": "string", "description": "Why a record with no content digests reads as changed." }
+      }
+    },
     "accepted_via": {
       "type": "string",
       "description": "How the acceptance was recorded: accept (ynh trust accept), install --trust, run --trust, update --trust, include --trust or image. Open set: tolerate unknown members. Absent when no record exists or the record predates the field."

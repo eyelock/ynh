@@ -195,6 +195,7 @@ func checkInstallRefTrust(isLocal bool, ref string) error {
 func newAcceptance(h *harness.Harness, set trustSet, via, now string) trustRecord {
 	rec := trustRecord{
 		Digest:     executablesDigest(set),
+		Content:    set.Content,
 		Commands:   set.count(),
 		Scheme:     trustScheme,
 		Via:        via,
@@ -268,6 +269,7 @@ func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
 	for _, r := range remote {
 		extra[includeRecordPrefix+r.Key] = trustRecord{
 			Digest:     executablesDigest(r.Set),
+			Content:    r.Set.Content,
 			Commands:   r.Set.count(),
 			Scheme:     trustScheme,
 			Via:        viaRunTrust,

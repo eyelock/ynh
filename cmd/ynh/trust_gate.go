@@ -404,6 +404,7 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 	for _, r := range remote {
 		store.Harnesses[includeRecordPrefix+r.Key] = trustRecord{
 			Digest:     executablesDigest(r.Set),
+			Content:    r.Set.Content,
 			Commands:   r.Set.count(),
 			Scheme:     trustScheme,
 			Via:        viaAccept,

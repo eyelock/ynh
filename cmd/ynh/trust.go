@@ -86,6 +86,12 @@ type trustRecord struct {
 	// delegate accepted through its parent (ynh #1058, N1); `trust ls` shows
 	// it as "with <parent>". Absent for a harness accepted on its own.
 	Parent string `json:"parent,omitempty"`
+	// Content is one content digest per source (the harness, each include
+	// within its pick list, each native delegate), kept apart from Digest so
+	// a content change leaves the run digest and its acceptance alone (ynh
+	// #1026). Absent on a record written before it existed, which reads as
+	// content changed.
+	Content []contentDigest `json:"content,omitempty"`
 }
 
 type trustStore struct {
@@ -266,6 +272,9 @@ type trustSet struct {
 	// is not cached, a merge that refuses. A set with problems is partial, and
 	// a partial set must never be digested or reported as the whole.
 	Problems []string
+	// Content is the per-source content digests (see trust_content.go). Not
+	// part of the run digest.
+	Content []contentDigest
 }
 
 func (t trustSet) count() int { return len(t.Sensors) + len(t.Hooks) + len(t.MCPServers) }
@@ -736,6 +745,11 @@ func harnessExecutables(p *harness.Harness) trustSet {
 	}
 	views, problems := runViews(p)
 	set.Problems = problems
+	content, contentProblems := harnessContent(p)
+	set.Content = content
+	if len(set.Problems) == 0 {
+		set.Problems = contentProblems
+	}
 	var baseSetting trustSetting
 	baseSensors, baseHooks, baseMCP := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, v := range views {
@@ -1131,6 +1145,10 @@ type trustStatus struct {
 	// the harness is installed from another source or at another commit than
 	// the one accepted. Set only when the state is "changed" for that reason.
 	Moved string `json:"moved,omitempty"`
+	// Content is whether what the harness tells the model (instructions,
+	// skills, agents, rules, commands) matches the record, source by source.
+	// It does not change State: a content change never refuses a run.
+	Content *contentReport `json:"content,omitempty"`
 	// acceptedScheme is the digest scheme of the record, for the note that
 	// explains why a legacy record reads as changed.
 	acceptedScheme int
@@ -1175,7 +1193,9 @@ func trustStatusFor(id string, p *harness.Harness, store trustStore, environ []s
 		st.Digest, st.State, st.Problems = "", trustUnavailable, set.Problems
 		return st
 	}
+	st.Content = contentStatus(set.Content, store.Harnesses[id], false)
 	if rec, ok := store.Harnesses[id]; ok {
+		st.Content = contentStatus(set.Content, rec, true)
 		st.AcceptedDigest, st.AcceptedAt, st.AcceptedVia = rec.Digest, rec.AcceptedAt, rec.Via
 		st.AcceptedWith = rec.Parent
 		st.LegacyDigest = rec.Scheme < trustScheme
@@ -1573,6 +1593,7 @@ func printTrustDetail(w io.Writer, s trustStatus) error {
 		}
 	}
 
+	printContentSection(w, s.Content)
 	printWorkspaceSection(w, s.Workspace)
 	printSettingsSection(w, s.Settings, s.DefaultVendor)
 
