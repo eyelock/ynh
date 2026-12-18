@@ -285,7 +285,7 @@ func assembleForVendorSources(srcDir string, vendorName string, sel harness.Sele
 	if err != nil {
 		return "", previewReport{}, fmt.Errorf("loading harness: %w", err)
 	}
-	warn.Print(os.Stderr, harness.IgnoredArtifactWarnings(srcDir)...)
+	warn.Print(os.Stderr, harness.BothLayoutsWarnings(srcDir)...)
 	if workDir != "" {
 		defer func() { _ = os.RemoveAll(workDir) }()
 		srcDir = workDir

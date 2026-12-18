@@ -42,7 +42,7 @@ func cmdInspect(args []string) error {
 	fmt.Printf("Using %s for analysis.\n\n", vendor)
 
 	root := "."
-	warn.Print(os.Stderr, harness.IgnoredArtifactWarnings(root)...)
+	warn.Print(os.Stderr, harness.BothLayoutsWarnings(root)...)
 
 	// Determine where to write artifacts
 	if outputDir == "" {

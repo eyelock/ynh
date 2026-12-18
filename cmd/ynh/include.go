@@ -132,7 +132,7 @@ func cmdIncludeAdd(args []string, stdout io.Writer, gate includeGate) error {
 	if err != nil {
 		return err
 	}
-	warn.Print(os.Stderr, harness.IgnoredArtifactWarnings(dir)...)
+	warn.Print(os.Stderr, harness.BothLayoutsWarnings(dir)...)
 
 	// A filesystem path is a local include, recorded as such; a Git URL is
 	// fetched. --git keeps a path a Git source (a repository on disk).
