@@ -134,13 +134,16 @@ ynh run local/team
 ynh refuses, before Claude Code starts:
 
 ```
-Error: delegate file:///tmp/ynh-first-delegation/reviewer of team is not installed
-  Run: ynh install file:///tmp/ynh-first-delegation/reviewer --ref ..., then ynh trust accept <the installed id>
-  Accept the parent, which accepts all its a2a delegates with it: ynh trust accept local/team
+Error: refusing to run local/team: you have not accepted what it executes.
+Its settings that widen what runs, or what runs without asking:
+  default_vendor: claude
+Review them: ynh trust show local/team
+Then accept:  ynh trust accept local/team
 ```
 
-Take the last line: you do not need to install reviewer by hand, because accepting team does it for
-you. First, look at what you would be accepting.
+team has not been accepted yet, and its `default_vendor` setting is something ynh asks you to review
+first. Take the last line: accepting team also installs reviewer, so you do not need to install it by
+hand. First, look at what you would be accepting.
 
 ## Read what team will run
 

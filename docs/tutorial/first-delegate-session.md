@@ -279,16 +279,18 @@ team-lead \
 ynh refuses, and nothing starts:
 
 ```
-Error: refusing to run local/team-lead one-shot: you have not accepted it. It executes no commands, but a one-shot run opens at all with nobody to approve (default).
-Review it: ynh trust show local/team-lead
+Error: refusing to run local/team-lead: you have not accepted what it executes.
+Its settings that widen what runs, or what runs without asking:
+  default_vendor: claude
+Review them: ynh trust show local/team-lead
 Then accept:  ynh trust accept local/team-lead
 ```
 
 Trust is ynh's record that you have read what a harness will run, before ynh runs it. We met it in
 [Your First Trusted Harness](first-trusted-harness.md). The team lead runs no commands of its own, but
-a one-shot run (a prompt given on the command line, with nobody at the keyboard to approve each step)
-opens at `all`, the [permission level](../permission-levels.md) that lets the vendor act without
-asking. So ynh wants you to accept the team lead before it runs one-shot.
+its `default_vendor` setting is one ynh asks you to review before it runs, and its reviewer delegate
+brings a hook of its own. So ynh wants you to accept the team lead before it runs, one-shot or
+interactive.
 
 ## Trust the team lead and its reviewer
 
