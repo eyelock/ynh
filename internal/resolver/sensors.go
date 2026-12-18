@@ -248,7 +248,7 @@ func includeBase(p *harness.Harness, inc harness.Include) (base, source string, 
 	}
 	fetch := repoFunc(lookupOnlyRepo)
 	if IsOwnRepoSource(inc.GitSource, p.Dir) {
-		fetch = EnsureRepo
+		fetch = RefreshOwnRepo
 	}
 	b, _, err := resolveGitSourceWith(inc.GitSource, p.Dir, fetch)
 	if err != nil {
@@ -278,7 +278,7 @@ func ResolveSelectedLocal(p *harness.Harness, sel harness.Selection) ([]ResolveR
 	return resolveSelected(p, nil, func(gs harness.GitSource, dir string) (string, *RepoResult, error) {
 		fetch := repoFunc(lookupOnlyRepo)
 		if IsOwnRepoSource(gs, dir) {
-			fetch = EnsureRepo
+			fetch = RefreshOwnRepo
 		}
 		return resolveGitSourceWith(gs, dir, fetch)
 	}, sel)
@@ -323,7 +323,7 @@ func WarmPinnedIncludes(p *harness.Harness, cfg *config.Config) error {
 // and any other is cloned only when it is pinned to a full SHA.
 func warmFetch(gs harness.GitSource, dir string) repoFunc {
 	if IsOwnRepoSource(gs, dir) {
-		return EnsureRepo
+		return RefreshOwnRepo
 	}
 	return func(gitURL, ref string) (RepoResult, error) {
 		if res, ok := LookupCache(gitURL, ref); ok {
@@ -368,7 +368,7 @@ func WarmPinnedDelegates(p *harness.Harness, cfg *config.Config) error {
 func ResolveDelegateLocal(gs harness.GitSource, harnessDir string) (string, error) {
 	fetch := repoFunc(lookupOnlyRepo)
 	if IsOwnRepoSource(gs, harnessDir) {
-		fetch = EnsureRepo
+		fetch = RefreshOwnRepo
 	}
 	base, _, err := resolveGitSourceWith(gs, harnessDir, fetch)
 	return base, err
