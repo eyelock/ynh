@@ -350,6 +350,11 @@ func validateHarness(dir string) error {
 		}
 	}
 
+	// Artifacts live in the root folders or in .agents/, never both (ynh #1201).
+	if _, _, rootErr := harness.ArtifactRoot(dir); rootErr != nil {
+		issues = append(issues, rootErr.Error())
+	}
+
 	// Validate skills
 	// Artifacts are read from the tree's artifact root: the root folders or
 	// .agents/. Messages name the folder the artifact is in.
