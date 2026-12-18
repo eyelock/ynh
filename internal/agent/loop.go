@@ -534,7 +534,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 
 		var nsFocus *plugin.Focus
-		configPath, nsFocus, err = assembleHarness(harnessObj, opts.Backend, sel)
+		configPath, nsFocus, err = assembleHarness(harnessObj, opts.Backend, sel, workspaceDirs)
 		if err != nil {
 			return result, fmt.Errorf("assembling harness: %w", err)
 		}
@@ -1817,13 +1817,18 @@ func fetchIncludes(h *harness.Harness) error {
 }
 
 // assembleHarness assembles the harness for the named vendor backend into
-// a temporary directory. The caller is responsible for os.RemoveAll on the
-// returned path.
+// a temporary directory, through assembler.Build as `ynh run` does. The caller
+// is responsible for os.RemoveAll on the returned path.
 //
 // sel carries the profiles and focus chosen for included harnesses. The focus
 // of an included harness comes back when sel names one, since only resolving
-// the includes finds it.
-func assembleHarness(h *harness.Harness, backendName string, sel harness.Selection) (string, *plugin.Focus, error) {
+// the includes finds it. workspace is the folders granted to OpenCode, which
+// has no flag for them.
+//
+// Every step `ynh agent run` has never had is off: the A2A skills and servers,
+// the runtime instructions, the project's AGENTS.md for Codex and the vendor's
+// plugin manifest. The folder is the run's own, never sealed or locked.
+func assembleHarness(h *harness.Harness, backendName string, sel harness.Selection, workspace []string) (string, *plugin.Focus, error) {
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil {
 		return "", nil, fmt.Errorf("loading config: %w", cfgErr)
@@ -1858,105 +1863,24 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 	}
 	content = append(content, resolver.ResolvedContent{BasePath: h.Dir})
 
-	if err := assembler.AssembleTo(dir, adapter, content); err != nil {
-		_ = os.RemoveAll(dir)
-		return "", nil, fmt.Errorf("assembling harness: %w", err)
+	var grant func() ([]string, error)
+	if len(workspace) > 0 {
+		grant = func() ([]string, error) { return workspace, nil }
 	}
-
-	// Assemble the delegates as agent files, as `ynh run` does, each with
-	// its own includes' skills and MCP servers.
-	for _, del := range h.DelegatesTo {
-		if chkErr := cfg.CheckSource(del.Git, h.Dir); chkErr != nil {
-			_ = os.RemoveAll(dir)
-			return "", nil, fmt.Errorf("delegate %q: %w", del.Git, chkErr)
-		}
-	}
-	delegateMCP, delErr := assembler.AssembleDelegates(dir, adapter, h.DelegatesTo, h.Dir, assembler.DelegateOptions{Config: cfg, Launch: true, RootName: h.Name, RootTransport: h.Transport, RootModelTiers: h.ModelTiers()})
-	if delErr != nil {
-		_ = os.RemoveAll(dir)
-		return "", nil, fmt.Errorf("assembling delegates: %w", delErr)
-	}
-
-	// Generate vendor-native hook config, and copy in the scripts those hooks
-	// run from the harness, and from the included harnesses that consented to
-	// their hooks.
-	hookWarnings, hookErr := assembler.WriteComposedSessionHooks(dir, adapter, h, resolved, assembler.DelegateServerNames(delegateMCP)...)
-	if hookErr != nil {
-		_ = os.RemoveAll(dir)
-		return "", nil, hookErr
-	}
-	warn.Print(os.Stderr, hookWarnings...)
-
-	// Generate vendor-native MCP config: the harness's own servers and those
-	// of its included harnesses, composed.
-	dataDir := harness.PluginDataDir(h)
-	servers, _, expErr := harness.ComposeMCPServers(h, resolver.IncludedHarnesses(resolved), dataDir, os.LookupEnv)
-	if expErr != nil {
-		_ = os.RemoveAll(dir)
-		return "", nil, expErr
-	}
-	if len(servers) > 0 {
-		if mkdirErr := os.MkdirAll(dataDir, 0o755); mkdirErr != nil {
-			_ = os.RemoveAll(dir)
-			return "", nil, mkdirErr
-		}
-		mcpFiles, err := adapter.GenerateMCPConfig(servers)
-		if err != nil {
-			_ = os.RemoveAll(dir)
-			return "", nil, fmt.Errorf("generating MCP config: %w", err)
-		}
-		// The servers are expanded, so these files hold secrets: 0600 in 0700.
-		if err := vendor.WriteSecretFiles(dir, mcpFiles); err != nil {
-			_ = os.RemoveAll(dir)
-			return "", nil, err
-		}
-		if adapter.Name() == "codex" {
-			if err := vendor.WriteCodexEnvPassthrough(dir, harness.ComposedEnvPassthrough(h, resolver.IncludedHarnesses(resolved))); err != nil {
-				_ = os.RemoveAll(dir)
-				return "", nil, err
-			}
-		}
-	}
-
-	// After hooks and MCP, so the manifest's pointers to them are accurate.
-	if err := writeSessionPluginManifest(dir, adapter, h); err != nil {
-		_ = os.RemoveAll(dir)
+	// Build removes dir on any error.
+	if _, err := assembler.Build(assembler.BuildOptions{
+		Dir:              dir,
+		Adapter:          adapter,
+		Harness:          h,
+		Resolved:         resolved,
+		Content:          content,
+		Config:           cfg,
+		NoPluginManifest: true,
+		WorkspaceGrant:   grant,
+	}); err != nil {
 		return "", nil, err
 	}
-
 	return dir, nsFocus, nil
-}
-
-// writeSessionPluginManifest writes the manifest of the plugin the worker
-// loads, as `ynh run` does. Claude Code names a plugin without a manifest
-// after its directory, so without it a Claude worker's MCP tools come out as
-// plugin:.claude:<server> instead of plugin:<harness>:<server>. Vendors that
-// do not load the run as a named plugin write nothing.
-func writeSessionPluginManifest(dir string, adapter vendor.Adapter, h *harness.Harness) error {
-	namer, ok := adapter.(vendor.SessionPluginNamer)
-	if !ok {
-		return nil
-	}
-	files, err := namer.GenerateSessionPluginManifest(&plugin.HarnessJSON{
-		Name:        h.Name,
-		Version:     h.Version,
-		Description: h.Description,
-		Author:      h.Author,
-		Keywords:    h.Keywords,
-	}, dir)
-	if err != nil {
-		return fmt.Errorf("writing plugin manifest: %w", err)
-	}
-	for relPath, data := range files {
-		absPath := filepath.Join(dir, relPath)
-		if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
-			return fmt.Errorf("creating manifest dir: %w", err)
-		}
-		if err := os.WriteFile(absPath, data, 0o644); err != nil {
-			return fmt.Errorf("writing manifest %s: %w", relPath, err)
-		}
-	}
-	return nil
 }
 
 // gitAutoCommit runs `git add -A && git commit` in the given directory.

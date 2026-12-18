@@ -1,0 +1,66 @@
+== .claude/.claude-plugin/plugin.json (644)
+{
+  "name": "asm",
+  "version": "1.2.3",
+  "description": "assembly fixture"
+}
+
+== .claude/.mcp.json (600)
+{
+  "mcpServers": {
+    "docs": {
+      "command": "docs-mcp",
+      "env": {
+        "ASM_TOKEN": "asm-s3cret"
+      }
+    }
+  }
+}
+
+== .claude/agents/helper.md (755)
+---
+description: helps
+mode: all
+permissions:
+  - action: read
+    resource: "*"
+    effect: allow
+---
+Help.
+
+== .claude/hooks/hooks.json (644)
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "hooks/start.sh"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo started"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+== .claude/skills/greet/SKILL.md (755)
+---
+name: greet
+description: Greets
+---
+Say hello.
+
+== CLAUDE.md (644)
+Be careful.

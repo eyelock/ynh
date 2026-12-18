@@ -53,8 +53,8 @@ const (
 	whyNoLaunch = "preview assembles delegates without Launch (preview.go:351): the native delegate's MCP servers are inline in its agent file, and no launch file or env file is written"
 	whyPassthru = "preview writes no Codex env_passthrough names (preview.go:277-406); ynh run (run.go:674) and agent run (loop.go:1884) do"
 	whyRunStart = "ynh run adds YNH_SESSION_ID to Codex's env_passthrough names for the inbox (inboxEnvNames, run.go:674)"
-	whyGrant    = "OpenCode's workspace grant is a rule in each agent file that has a permissions block: ynh run writes it into the staged tree before the seal (run.go:746-760) and agent run at Start (opencode.go:45-47); preview decides no grant and never writes it. Agent run and ynh run agree, so only preview has an entry"
-	whySessCtx  = "OpenCode's launch files (PrepareLaunch: the composed AGENTS.md and the session context) are written by ynh run before the seal, and by agent run at Start (opencode.go:41-47); preview never writes them"
+	whyGrant    = "OpenCode's workspace grant is a rule in each agent file that has a permissions block: ynh run and agent run both write it through assembler.Build; preview decides no grant and never writes it. Agent run and ynh run agree, so only preview has an entry"
+	whySessCtx  = "OpenCode's launch files (PrepareLaunch: the composed AGENTS.md and the session context) are written by assembler.Build, for ynh run before the seal and for agent run into its own folder; preview never writes them"
 )
 
 // expected is today's drift for each scene, which is a backend and, for the
@@ -256,13 +256,13 @@ func TestAssemblyDriftToday(t *testing.T) {
 			})
 
 			if b.name == "opencode" {
-				// Start writes OpenCode's launch files for agent run (opencode.go:41-47),
-				// so the folder agent run assembled lacks them until then; ynh run writes
-				// them into the staged tree before the seal.
+				// Build writes OpenCode's launch files into the folder agent run
+				// assembles, as it does into ynh run's staged tree before the seal;
+				// Start only checks OpenCode's version.
 				t.Run("opencode launch files", func(t *testing.T) {
 					for _, p := range []string{".opencode/AGENTS.md"} {
-						if _, ok := a.probe[p]; ok {
-							t.Errorf("agent run's folder already had %s when Start checked OpenCode's version: it is written at Start now", p)
+						if _, ok := a.probe[p]; !ok {
+							t.Errorf("agent run's folder lacked %s when Start checked OpenCode's version: Build writes it", p)
 						}
 						if _, ok := a.agent[p]; !ok {
 							t.Errorf("agent run's worker was started without %s", p)
@@ -274,9 +274,9 @@ func TestAssemblyDriftToday(t *testing.T) {
 				})
 
 				// The harness requests ../shared and the scene's allow-list grants
-				// it. A granted folder is a rule in each agent file: ynh run writes
-				// it into the staged tree before the seal (run.go:746-760), agent
-				// run at Start (opencode.go:45-47), and preview never does.
+				// it. A granted folder is a rule in each agent file: ynh run and agent
+				// run both write it through Build before the seal or Start, and
+				// preview never does.
 				t.Run("opencode workspace grant", func(t *testing.T) {
 					const rule = "<FIXTURES>/shared/**"
 					granted := func(tr tree) (with, without []string) {
@@ -305,8 +305,8 @@ func TestAssemblyDriftToday(t *testing.T) {
 					if with, _ := granted(a.preview); len(with) > 0 {
 						t.Errorf("preview granted the folder in %v, which it never did at develop 96f9bd53", with)
 					}
-					if with, _ := granted(a.probe); len(with) > 0 {
-						t.Errorf("agent run's folder already held the grant in %v when Start checked OpenCode's version: it is written at Start now", with)
+					if with, _ := granted(a.probe); fmt.Sprint(with) != "[.opencode/agents/reviewer.md]" {
+						t.Errorf("agent run's folder held the grant in %v when Start checked OpenCode's version, want [.opencode/agents/reviewer.md]: Build writes it", with)
 					}
 				})
 			}
