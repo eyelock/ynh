@@ -67,7 +67,8 @@ type Admission struct {
 	MCPApprove bool
 	// ContentNarrowed: what the harness tells the model changed since it was
 	// accepted, so the worker opens at level none whatever it declares or was
-	// asked for (ynh #1026, C1). It still starts.
+	// asked for (ynh #1026, C1). The run still starts, except on a backend
+	// that cannot hold none (Cursor), which refuses it instead (decision A).
 	ContentNarrowed bool
 	// ContentLine is the one line printed when ContentNarrowed.
 	ContentLine string

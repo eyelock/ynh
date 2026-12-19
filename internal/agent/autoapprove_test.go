@@ -560,7 +560,7 @@ func TestRunLoop_AcceptedHarnessOpensAtItsLevel(t *testing.T) {
 
 // ynh #1026, K2: a worker of a harness whose content changed since it was
 // accepted opens at none whatever it declares or was asked for, prints the
-// line, and still starts.
+// line, and still starts (on a backend that can hold none; Cursor refuses).
 func TestRunLoop_ContentChangedOpensAtNone(t *testing.T) {
 	for _, tt := range []struct {
 		name string
