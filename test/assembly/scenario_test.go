@@ -311,8 +311,13 @@ func (s *scene) assembleAgentFolder(t *testing.T) (tree, string, error) {
 	if s.b.installed {
 		target, trust = "local/root", nil
 	}
-	out, _ := runCmd(wt, s.env, ynhBin, append([]string{"agent", "run", "--harness", target, "--backend", s.b.name,
-		"--task", "hi", "--worktree", wt, "--instructions", "RUNTIME-INSTRUCTIONS", "--emit-jsonl", s.trajectory()}, trust...)...)
+	args := []string{"agent", "run", "--harness", target, "--backend", s.b.name, "--task", "hi", "--worktree", wt, "--emit-jsonl", s.trajectory()}
+	// agent run refuses --instructions on cursor (validateInstructions), so a
+	// cursor run is given none and the table's nil entry means "never carried".
+	if s.b.name != "cursor" {
+		args = append(args, "--instructions", "RUNTIME-INSTRUCTIONS")
+	}
+	out, _ := runCmd(wt, s.env, ynhBin, append(args, trust...)...)
 	dir := filepath.Join(s.capture(), "agent")
 	if _, err := os.Stat(dir); err != nil {
 		return nil, out, fmt.Errorf("the stand-in worker was never started: %w\n%s", err, out)
