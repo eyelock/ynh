@@ -900,3 +900,46 @@ func TestOperatorLabelsKeptWithNoDestinationAndFilteredWhenSpoolAppearsMidRun(t 
 		t.Errorf("note = %q, want the dropped key and no value once the spool appeared", n)
 	}
 }
+
+func TestSetup_SDKDisabledWritesNothing(t *testing.T) {
+	for _, v := range []string{"true", "TRUE", " True "} {
+		clearTelemetryEnv(t)
+		spoolDir := t.TempDir()
+		t.Setenv("YNR_SPOOL", spoolDir)
+		t.Setenv("OTEL_SDK_DISABLED", v)
+		t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "ynh.label.batch=x,keep=1")
+		var stderr bytes.Buffer
+		if dest, dir := ChooseDestination(); dest != DestinationNone || dir != "" {
+			t.Errorf("%q: ChooseDestination = %q, %q; want none", v, dest, dir)
+		}
+		tel := Setup("1.0.0", Options{}, &stderr)
+		tel.StartRun().Finish("converged", true)
+		tel.StartSession().ApplyEnv()
+		tel.Shutdown()
+		if tel.Active() {
+			t.Errorf("%q: telemetry is active", v)
+		}
+		if got := os.Getenv("OTEL_RESOURCE_ATTRIBUTES"); got != "ynh.label.batch=x,keep=1" {
+			t.Errorf("%q: OTEL_RESOURCE_ATTRIBUTES changed to %q", v, got)
+		}
+		if os.Getenv("TRACEPARENT") != "" {
+			t.Errorf("%q: TRACEPARENT was set", v)
+		}
+		if stderr.Len() != 0 {
+			t.Errorf("%q: stderr = %q", v, stderr.String())
+		}
+		entries, _ := os.ReadDir(spoolDir)
+		if len(entries) != 0 {
+			t.Errorf("%q: spool holds %d entries, want none", v, len(entries))
+		}
+	}
+}
+
+func TestSDKDisabled_OtherValuesLeaveItOn(t *testing.T) {
+	for _, v := range []string{"", "false", "1", "yes"} {
+		t.Setenv("OTEL_SDK_DISABLED", v)
+		if SDKDisabled() {
+			t.Errorf("%q disabled telemetry", v)
+		}
+	}
+}

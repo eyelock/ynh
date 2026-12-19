@@ -90,6 +90,9 @@ func standingRelayEndpoint(flag string, stderr io.Writer) string {
 // started, and the vendor arguments that point a vendor configured on its
 // command line (Claude Code, Codex) at the relay.
 func startRunRelay(backend string, flag bool, endpointFlag, sessionID string, runLabels map[string]string, stderr io.Writer) (func(), []string) {
+	if telemetry.SDKDisabled() {
+		return func() {}, nil
+	}
 	standing := standingRelayEndpoint(endpointFlag, stderr)
 	if standing == "" && !telemetryRelaySetting(flag, stderr) {
 		return func() {}, nil

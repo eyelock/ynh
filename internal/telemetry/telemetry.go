@@ -57,12 +57,24 @@ const (
 // FlushTimeout bounds every flush to disk, including the one on exit.
 const FlushTimeout = 2 * time.Second
 
+// SDKDisabled reports whether OTEL_SDK_DISABLED is "true", the OpenTelemetry
+// standard switch (case-insensitive, as the specification has it). With it
+// set ynh writes no record, starts no relay and leaves the vendor's
+// environment as it found it. Any other value, including an unset or empty
+// one, leaves telemetry as it was.
+func SDKDisabled() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("OTEL_SDK_DISABLED")), "true")
+}
+
 // ChooseDestination applies the contract's order: the operator's
 // OTEL_EXPORTER_OTLP_* (an endpoint is set, or a setting the exporter cannot
 // honour, which is still the operator's choice), then YNR_SPOOL, then the laptop default
 // $XDG_STATE_HOME/ynr/spool/local if that folder exists, then nothing. It
 // returns the spool folder, made absolute, for DestinationSpool.
 func ChooseDestination() (Destination, string) {
+	if SDKDisabled() {
+		return DestinationNone, ""
+	}
 	if _, configured, unsupported := spool.HTTPOptionsFromEnv(os.Getenv); configured || unsupported != "" {
 		return DestinationOTLP, ""
 	}
@@ -179,6 +191,19 @@ type Telemetry struct {
 // minute). An agent run can last an hour; a `ynr serve` started after it
 // still receives it. Shutdown stops the search.
 func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
+	if SDKDisabled() {
+		// Off: no destination, no search for a spool, no change to the
+		// environment.
+		return &Telemetry{
+			stderr:  stderr,
+			version: version,
+			opts:    opts,
+			dest:    DestinationNone,
+			tracer:  tracenoop.NewTracerProvider().Tracer(ScopeName),
+			logger:  lognoop.NewLoggerProvider().Logger(ScopeName),
+			inst:    newInstruments(metricnoop.NewMeterProvider().Meter(ScopeName)),
+		}
+	}
 	dest, dir := ChooseDestination()
 	if dest != DestinationNone {
 		// With no destination the process's environment is left exactly as

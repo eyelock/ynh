@@ -280,6 +280,15 @@
       ]
     },
     {
+      "id": "ynh.item.key",
+      "type": "string",
+      "brief": "The key of the work item a seat claimed, released or closed, such as a bead id. Read by ynr; emitted by whatever tool holds the run's ynh.session.id.",
+      "stability": "development",
+      "examples": [
+        "ynw-gep2d.3"
+      ]
+    },
+    {
       "id": "ynh.session.id",
       "type": "string",
       "brief": "A new random id for each ynh run launch. It joins the launch's record to the vendor's own, through OTEL_RESOURCE_ATTRIBUTES.",
@@ -404,7 +413,8 @@
     "gen_ai.usage.cache_read.input_tokens",
     "gen_ai.usage.input_tokens",
     "gen_ai.usage.output_tokens",
-    "process.exit.code"
+    "process.exit.code",
+    "user.name"
   ],
   "spans": [
     {
@@ -837,6 +847,72 @@
         {
           "name": "ynh.run.bound_by",
           "requirement_level": "required"
+        }
+      ]
+    },
+    {
+      "name": "ynh.item.claimed",
+      "brief": "A seat took a work item. ynr reads it; any tool that holds the run's ynh.session.id may emit it.",
+      "attributes": [
+        {
+          "name": "ynh.item.key",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.session.id",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.harness.name",
+          "requirement_level": "required"
+        },
+        {
+          "name": "user.name",
+          "requirement_level": "recommended"
+        }
+      ]
+    },
+    {
+      "name": "ynh.item.released",
+      "brief": "A seat gave a work item up without finishing it. ynr reads it; any tool that holds the run's ynh.session.id may emit it.",
+      "attributes": [
+        {
+          "name": "ynh.item.key",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.session.id",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.harness.name",
+          "requirement_level": "required"
+        },
+        {
+          "name": "user.name",
+          "requirement_level": "recommended"
+        }
+      ]
+    },
+    {
+      "name": "ynh.item.closed",
+      "brief": "A seat finished a work item. ynr reads it; any tool that holds the run's ynh.session.id may emit it.",
+      "attributes": [
+        {
+          "name": "ynh.item.key",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.session.id",
+          "requirement_level": "required"
+        },
+        {
+          "name": "ynh.harness.name",
+          "requirement_level": "required"
+        },
+        {
+          "name": "user.name",
+          "requirement_level": "recommended"
         }
       ]
     }
