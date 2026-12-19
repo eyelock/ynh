@@ -475,6 +475,11 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			}
 			opts.AutoApprove = string(step.Level)
 			if err := validateAutoApprove(opts.AutoApprove, opts.Backend); err != nil {
+				if contentNarrowed {
+					// Fail closed, naming the content change: the caller passed
+					// no --auto-approve for the refusal to be about (ynh #1026, K2).
+					err = fmt.Errorf("the harness's content changed since it was accepted, so it would open at %s, which the %s backend cannot hold exactly; run ynh trust accept after reading the change: %w", step.Level, opts.Backend, err)
+				}
 				return result, err
 			}
 			if opts.Stderr != nil {

@@ -603,3 +603,30 @@ func TestRunLoop_ContentChangedOpensAtNone(t *testing.T) {
 		})
 	}
 }
+
+// ynh #1026, K2 (decision A, an exception to design D5): Cursor cannot hold
+// none, so a content change fails closed there, and the error names the
+// content change, not an --auto-approve the caller never passed.
+func TestRunLoop_ContentChangedFailsClosedOnCursor(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	t.Setenv(permission.CapEnv, "")
+	const id = "local/level-test"
+	dir := harness.InstalledDirByID(id)
+	if err := os.MkdirAll(filepath.Join(dir, plugin.PluginDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, plugin.PluginDir, plugin.PluginFile), `{"name":"level-test","version":"0.1.0","default_vendor":"cursor"}`)
+	mb := &mockBackend{name: "cursor", turns: []Turn{{Content: "done"}}}
+	opts := baseOpts(mb, io.Discard, io.Discard, strings.NewReader(""))
+	opts.Backend = "cursor"
+	opts.HarnessName = id
+	opts.WorktreeDir = t.TempDir()
+	opts.YNHBinary = filepath.Join(t.TempDir(), "no-such-ynh")
+	opts.Admit = func(*harness.Harness, string, string) Admission {
+		return Admission{AutoApprove: true, ContentNarrowed: true, ContentLine: "local/level-test: its content changed"}
+	}
+	_, err := RunLoop(opts)
+	if err == nil || !strings.Contains(err.Error(), "content changed") || len(mb.startOpts) != 0 {
+		t.Fatalf("err = %v, starts = %d", err, len(mb.startOpts))
+	}
+}

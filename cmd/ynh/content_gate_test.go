@@ -189,3 +189,19 @@ func TestCheckReportsAContentChangeAsANotice(t *testing.T) {
 		t.Errorf("no notice: %q", stderr.String())
 	}
 }
+
+// Cursor cannot hold none, so a content change fails closed there, naming the
+// content change and not an --auto-approve the caller never passed (decision A,
+// an exception to design D5).
+func TestContentChangedFailsClosedOnCursor(t *testing.T) {
+	p := &harness.Harness{Name: "h", AutoApprove: "all"}
+	env := func(string) string { return "" }
+	_, err := resolveRunPermission(p, "cursor", "", t.TempDir(), false, env, 1000, true)
+	if err == nil || !strings.Contains(err.Error(), "content changed") || strings.HasPrefix(err.Error(), "--auto-approve") {
+		t.Fatalf("a content change on Cursor: %v", err)
+	}
+	// Unchanged, the same harness still runs on Cursor at all.
+	if _, err := resolveRunPermission(p, "cursor", "", t.TempDir(), false, env, 1000, false); err != nil {
+		t.Fatalf("an unchanged harness on Cursor: %v", err)
+	}
+}

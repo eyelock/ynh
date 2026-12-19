@@ -99,6 +99,8 @@ Error: parent: delegates_to[0] (github.com/eyelock/assistants//x): auto_approve 
 A level is held exactly with each vendor's own restricting setting, so a user's config cannot widen
 it. A level a vendor cannot hold exactly is refused at start, never widened.
 
+A content change is the one case that narrows a run to `none` whatever the vendor. On Cursor, which cannot hold `none`, the run is refused instead of started, with an error that names the content change (it does not mention `--auto-approve`, which you did not pass): `ynh trust accept` after reading the change clears it. This is the single exception to the rule that a content-only change never refuses a run (design D5); it fails closed because Cursor has no level below `all` to open at (ynh #1026).
+
 | Level | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
 | `none` | `--permission-mode default --disallowedTools 'Bash(**)'` | `--sandbox read-only -c approval_policy={granular={...}}` (below) | `--no-ask-user --deny-tool shell --deny-tool write` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"ask","bash":"ask"}}` |

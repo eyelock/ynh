@@ -135,7 +135,7 @@ func cmdTrustShowImage(ref string, full bool, format string, structured bool, st
 	_, _ = fmt.Fprintf(stdout, "Image: %s\n", ref)
 	_, _ = fmt.Fprintf(stdout, "  harness:       %s\n", labelText(rep.Labels.Harness))
 	_, _ = fmt.Fprintf(stdout, "  trust digest:  %s\n", labelText(rep.Labels.TrustDigest))
-	_, _ = fmt.Fprintf(stdout, "  content digest: %s\n", labelText(rep.Labels.ContentDigest))
+	_, _ = fmt.Fprintf(stdout, "  content digest:%s\n", labelText(rep.Labels.ContentDigest))
 	_, _ = fmt.Fprintf(stdout, "  trust via:     %s\n", labelText(rep.Labels.TrustVia))
 	_, _ = fmt.Fprintf(stdout, "  source:        %s\n", labelText(rep.Labels.Source))
 	_, _ = fmt.Fprintf(stdout, "  commit:        %s\n", labelText(rep.Labels.SHA))

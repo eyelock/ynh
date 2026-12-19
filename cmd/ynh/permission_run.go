@@ -78,6 +78,9 @@ func resolveRunPermission(p *harness.Harness, vendorName, flag, dir string, isDe
 	}
 	m, err := res.Mapping(vendorName)
 	if err != nil {
+		if cur.From == permission.SourceContent {
+			return nil, contentRefusal(vendorName, res.Level, err)
+		}
 		return nil, fmt.Errorf("--auto-approve %s (%s): %w", res.Level, cur.From, err)
 	}
 	out.Args, out.Env, out.OpenedMode = m.Args, m.Env, res.OpenedMode(vendorName)
@@ -311,4 +314,13 @@ func setMergedEnv(add []string) error {
 		}
 	}
 	return nil
+}
+
+// contentRefusal words the one case where a content change cannot narrow a
+// run: a vendor that cannot hold the level it narrows to (Cursor cannot hold
+// none exactly). It fails closed and names the content change, not
+// --auto-approve, which the caller never passed (ynh #1026, K2; an exception
+// to design D5, docs/permission-levels.md).
+func contentRefusal(vendorName string, level permission.Level, cause error) error {
+	return fmt.Errorf("the harness's content changed since you accepted it, so it would open at %s, which %s cannot hold exactly; run ynh trust accept after reading the change: %w", level, vendorName, cause)
 }
