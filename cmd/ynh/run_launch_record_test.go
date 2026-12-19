@@ -167,6 +167,64 @@ func TestLaunchRecord_VendorEnvironment(t *testing.T) {
 	}
 }
 
+// A launch inside another ynh launch (a nested run, or a delegate, which is
+// a `ynh run` the parent starts) inherits the parent's ynh.session.id in
+// OTEL_RESOURCE_ATTRIBUTES. The whole launch records it as parent_id, on the
+// span and both events, and hands the vendor its own id, not the parent's.
+func TestLaunchRecord_RecordsTheParentSession(t *testing.T) {
+	const parent = "0123456789abcdef0123456789abcdef"
+	dir := launchTelemetryEnv(t, true)
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=dev,ynh.session.id="+parent)
+	var resource string
+	if err := launchWith(t, "claude", func() error {
+		resource = os.Getenv("OTEL_RESOURCE_ATTRIBUTES")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	var id string
+	for _, r := range readSpoolRecords(t, dir) {
+		switch r.name {
+		case telemetry.EventSessionStarted, telemetry.EventSessionFinished, telemetry.SpanSession:
+		default:
+			continue
+		}
+		seen[r.name] = true
+		if got := r.attrs[string(telemetry.AttrSessionParentID)]; got != parent {
+			t.Errorf("%s: parent_id %v, want %s", r.name, got, parent)
+		}
+		own, _ := r.attrs[string(telemetry.AttrSessionID)].(string)
+		if own == "" || own == parent {
+			t.Errorf("%s: own session id %q", r.name, own)
+		}
+		if id != "" && own != id {
+			t.Errorf("%s: session id %q, want %q", r.name, own, id)
+		}
+		id = own
+	}
+	for _, n := range []string{telemetry.EventSessionStarted, telemetry.EventSessionFinished, telemetry.SpanSession} {
+		if !seen[n] {
+			t.Errorf("no %s record", n)
+		}
+	}
+	if want := "deployment.environment.name=dev,ynh.session.id=" + id; resource != want {
+		t.Errorf("vendor OTEL_RESOURCE_ATTRIBUTES = %q, want %q", resource, want)
+	}
+}
+
+func TestLaunchRecord_TopLevelHasNoParentSession(t *testing.T) {
+	dir := launchTelemetryEnv(t, true)
+	if err := launchWith(t, "claude", func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range readSpoolRecords(t, dir) {
+		if _, ok := r.attrs[string(telemetry.AttrSessionParentID)]; ok {
+			t.Errorf("%s carries a parent_id on a top-level launch", r.name)
+		}
+	}
+}
+
 func TestLaunchRecord_JoinsTheTraceItIsGiven(t *testing.T) {
 	dir := launchTelemetryEnv(t, true)
 	t.Setenv("TRACEPARENT", testTraceParent)

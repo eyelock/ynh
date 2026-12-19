@@ -69,6 +69,19 @@ func TestDelegateLauncherDropsTheParentsSelectors(t *testing.T) {
 	}
 }
 
+// The delegate is a `ynh run` of its own; it learns who its parent is from the
+// parent's ynh.session.id, which rides in OTEL_RESOURCE_ATTRIBUTES. The
+// launcher must keep that variable.
+func TestDelegateLauncherKeepsTheParentsSessionID(t *testing.T) {
+	const attrs = "a=b,ynh.session.id=0123456789abcdef0123456789abcdef"
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", attrs)
+	t.Setenv("YNH_HOME", t.TempDir())
+	rec := &delegation.Record{Handle: "dlg-1", Parent: "local/p", Delegate: "local/d", Folder: "/x", Task: "t"}
+	if cmd := delegateLauncher(rec); !contains(cmd.Env, "OTEL_RESOURCE_ATTRIBUTES="+attrs) {
+		t.Errorf("the delegate's environment lacks the parent's session id: %v", cmd.Env)
+	}
+}
+
 func contains(ss []string, s string) bool {
 	for _, x := range ss {
 		if x == s {

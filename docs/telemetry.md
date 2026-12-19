@@ -264,6 +264,7 @@ ynh refuses still emits all three, with the outcome `refused`.
 | Attribute | On | Meaning |
 |---|---|---|
 | `ynh.session.id` | all | a new random id for each launch (32 hex digits) |
+| `ynh.session.parent_id` | launches that inherit an id | the `ynh.session.id` the launch inherited in `OTEL_RESOURCE_ATTRIBUTES` (an enclosing ynh launch: a delegate's or a nested run's parent), on the span, `ynh.session.started` and `ynh.session.finished`; absent when none was inherited |
 | `ynh.session.outcome` | span, finished | `exited` (the vendor exited 0), `failed` (it exited non-zero), `signalled` (a signal ended it) or `refused` (ynh did not start it) |
 | `process.exit.code` | span, finished | the code `ynh run` exits with: the vendor's, `128+n` for a signal as a shell reports it, `1` for `refused` |
 | `ynh.session.signal` | span, finished | the signal's name, such as `SIGTERM`, when `signalled` |
