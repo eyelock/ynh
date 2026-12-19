@@ -173,6 +173,7 @@ func buildClaudeStreamArgs(opts StartOptions) []string {
 		}
 
 		args = append(args, vendor.ClaudeDelegateAgentArgs(opts.ConfigPath)...)
+		args = append(args, opts.InstructionsArgs...)
 
 		if opts.IsolatedMCP {
 			args = append(args, vendor.ClaudeIsolationArgs(opts.ConfigPath)...)

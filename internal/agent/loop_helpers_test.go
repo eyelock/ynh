@@ -104,7 +104,7 @@ func TestNewSessionID_NonEmptyAndUnique(t *testing.T) {
 
 func TestAssembleHarness_UnknownBackend(t *testing.T) {
 	h := &harness.Harness{Name: "x", Dir: t.TempDir()}
-	_, _, _, err := assembleHarness(h, "no-such-vendor", harness.Selection{}, nil, nil)
+	_, _, _, _, err := assembleHarness(h, "no-such-vendor", harness.Selection{}, nil, "", nil)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -190,7 +190,7 @@ func TestAssembleHarness_AssemblesDelegates(t *testing.T) {
 		Dir:         t.TempDir(),
 		DelegatesTo: []harness.Delegate{{Transport: harness.TransportNative, GitSource: harness.GitSource{Git: del}}},
 	}
-	dir, _, _, err := assembleHarness(h, "claude", harness.Selection{}, nil, nil)
+	dir, _, _, _, err := assembleHarness(h, "claude", harness.Selection{}, nil, "", nil)
 	if err != nil {
 		t.Fatalf("assembleHarness: %v", err)
 	}
@@ -226,7 +226,7 @@ func TestAssembleHarness_ClaudeWritesSessionPluginManifest(t *testing.T) {
 		Dir:        t.TempDir(),
 		MCPServers: map[string]plugin.MCPServer{"docs": {Command: "docs-mcp"}},
 	}
-	dir, _, _, err := assembleHarness(h, "claude", harness.Selection{}, nil, nil)
+	dir, _, _, _, err := assembleHarness(h, "claude", harness.Selection{}, nil, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func TestAssembleHarness_ClaudeWritesSessionPluginManifest(t *testing.T) {
 func TestAssembleHarness_NonClaudeWritesNoSessionPluginManifest(t *testing.T) {
 	t.Setenv("YNH_HOME", t.TempDir())
 	h := &harness.Harness{Name: "myharness", Dir: t.TempDir()}
-	dir, _, _, err := assembleHarness(h, "codex", harness.Selection{}, nil, nil)
+	dir, _, _, _, err := assembleHarness(h, "codex", harness.Selection{}, nil, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +295,7 @@ func TestAssembleHarness_ComposesIncludedEnvPassthrough(t *testing.T) {
 	if err := fetchIncludes(h); err != nil {
 		t.Fatalf("fetchIncludes: %v", err)
 	}
-	dir, _, env, err := assembleHarness(h, "claude", harness.Selection{}, nil, nil)
+	dir, _, env, _, err := assembleHarness(h, "claude", harness.Selection{}, nil, "", nil)
 	if err != nil {
 		t.Fatalf("assembleHarness: %v", err)
 	}
