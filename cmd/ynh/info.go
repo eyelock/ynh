@@ -397,7 +397,7 @@ func printInfoText(w io.Writer, name string, profiles []string, focus string) er
 	}
 
 	// Local artifacts
-	arts, _ := harness.ScanArtifactsDir(p.Dir)
+	arts, _ := harness.ScanArtifacts(p.Dir)
 	_, _ = fmt.Fprintln(w)
 	_, _ = fmt.Fprintln(w, "Artifacts:")
 	if arts.Total() == 0 {

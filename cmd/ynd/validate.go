@@ -268,6 +268,11 @@ func lintAgentPluginManifest(path string, data []byte) []lintIssue {
 	return issues
 }
 
+// artifactRootFn resolves a tree's artifact root; a variable so a test can
+// make it fail, which harness.ArtifactRoot does for a tree holding artifacts
+// in both places once that refusal lands.
+var artifactRootFn = harness.ArtifactRoot
+
 func validateHarness(dir string) error {
 	rel, _ := filepath.Rel(".", dir)
 	if rel == "" {
@@ -346,7 +351,25 @@ func validateHarness(dir string) error {
 	}
 
 	// Validate skills
-	skillsDir := filepath.Join(dir, "skills")
+	// Artifacts are read from the tree's artifact root: the root folders or
+	// .agents/. Messages name the folder the artifact is in.
+	artRoot, artLayout, artErr := artifactRootFn(dir)
+	if artErr != nil {
+		// No root was resolved, so no artifact folder is read: joining an
+		// empty root would read the current directory's skills/.
+		issues = append(issues, artErr.Error())
+	}
+	artJoin := func(name string) string {
+		if artRoot == "" {
+			return ""
+		}
+		return filepath.Join(artRoot, name)
+	}
+	artPrefix := ""
+	if artLayout == harness.LayoutAgents {
+		artPrefix = harness.AgentsDirName + "/"
+	}
+	skillsDir := artJoin("skills")
 	if entries, err := os.ReadDir(skillsDir); err == nil {
 		for _, entry := range entries {
 			if !entry.IsDir() {
@@ -354,7 +377,7 @@ func validateHarness(dir string) error {
 			}
 			skillFile := filepath.Join(skillsDir, entry.Name(), "SKILL.md")
 			if _, err := os.Stat(skillFile); os.IsNotExist(err) {
-				issues = append(issues, fmt.Sprintf("skills/%s/ missing SKILL.md", entry.Name()))
+				issues = append(issues, fmt.Sprintf("%sskills/%s/ missing SKILL.md", artPrefix, entry.Name()))
 				continue
 			}
 			// Validate skill frontmatter
@@ -364,22 +387,22 @@ func validateHarness(dir string) error {
 			}
 			fm := parseFrontmatter(string(content))
 			if fm == nil {
-				issues = append(issues, fmt.Sprintf("skills/%s/SKILL.md missing frontmatter", entry.Name()))
+				issues = append(issues, fmt.Sprintf("%sskills/%s/SKILL.md missing frontmatter", artPrefix, entry.Name()))
 			} else {
 				if fm["name"] == "" {
-					issues = append(issues, fmt.Sprintf("skills/%s/SKILL.md missing 'name' field", entry.Name()))
+					issues = append(issues, fmt.Sprintf("%sskills/%s/SKILL.md missing 'name' field", artPrefix, entry.Name()))
 				} else if fm["name"] != entry.Name() {
-					issues = append(issues, fmt.Sprintf("skills/%s/SKILL.md name %q does not match directory", entry.Name(), fm["name"]))
+					issues = append(issues, fmt.Sprintf("%sskills/%s/SKILL.md name %q does not match directory", artPrefix, entry.Name(), fm["name"]))
 				}
 				if fm["description"] == "" {
-					issues = append(issues, fmt.Sprintf("skills/%s/SKILL.md missing 'description' field", entry.Name()))
+					issues = append(issues, fmt.Sprintf("%sskills/%s/SKILL.md missing 'description' field", artPrefix, entry.Name()))
 				}
 			}
 		}
 	}
 
 	// Validate agents
-	agentsDir := filepath.Join(dir, "agents")
+	agentsDir := artJoin("agents")
 	if entries, err := os.ReadDir(agentsDir); err == nil {
 		for _, entry := range entries {
 			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
@@ -393,18 +416,18 @@ func validateHarness(dir string) error {
 			agentName := strings.TrimSuffix(entry.Name(), ".md")
 			fm := parseFrontmatter(string(content))
 			if fm == nil {
-				issues = append(issues, fmt.Sprintf("agents/%s missing frontmatter", entry.Name()))
+				issues = append(issues, fmt.Sprintf("%sagents/%s missing frontmatter", artPrefix, entry.Name()))
 			} else {
 				if fm["name"] == "" {
-					issues = append(issues, fmt.Sprintf("agents/%s missing 'name' field", entry.Name()))
+					issues = append(issues, fmt.Sprintf("%sagents/%s missing 'name' field", artPrefix, entry.Name()))
 				} else if fm["name"] != agentName {
-					issues = append(issues, fmt.Sprintf("agents/%s name %q does not match filename", entry.Name(), fm["name"]))
+					issues = append(issues, fmt.Sprintf("%sagents/%s name %q does not match filename", artPrefix, entry.Name(), fm["name"]))
 				}
 				if fm["description"] == "" {
-					issues = append(issues, fmt.Sprintf("agents/%s missing 'description' field", entry.Name()))
+					issues = append(issues, fmt.Sprintf("%sagents/%s missing 'description' field", artPrefix, entry.Name()))
 				}
 				if fm["tools"] == "" {
-					issues = append(issues, fmt.Sprintf("agents/%s missing 'tools' field", entry.Name()))
+					issues = append(issues, fmt.Sprintf("%sagents/%s missing 'tools' field", artPrefix, entry.Name()))
 				}
 			}
 		}
@@ -412,11 +435,11 @@ func validateHarness(dir string) error {
 
 	// Check for unexpected non-markdown files in artifact dirs
 	for _, dirName := range []string{"agents", "rules", "commands"} {
-		artDir := filepath.Join(dir, dirName)
+		artDir := artJoin(dirName)
 		if entries, err := os.ReadDir(artDir); err == nil {
 			for _, entry := range entries {
 				if !entry.IsDir() && !strings.HasSuffix(entry.Name(), ".md") {
-					issues = append(issues, fmt.Sprintf("%s/%s: unexpected non-markdown file", dirName, entry.Name()))
+					issues = append(issues, fmt.Sprintf("%s%s/%s: unexpected non-markdown file", artPrefix, dirName, entry.Name()))
 				}
 			}
 		}
@@ -565,9 +588,16 @@ func describeHarnessChecks(dir, manifestPath string, data []byte) []string {
 		row(key, listOrNone(names))
 	}
 
+	artRoot, artLayout, artErr := artifactRootFn(dir)
+	if artErr != nil {
+		row("artifacts", artErr.Error())
+	}
+	if artLayout == harness.LayoutAgents {
+		row("artifacts", harness.AgentsDirName+"/")
+	}
 	for _, sub := range []string{"skills", "agents", "rules", "commands"} {
 		var names []string
-		if entries, err := os.ReadDir(filepath.Join(dir, sub)); err == nil {
+		if entries, err := os.ReadDir(filepath.Join(artRoot, sub)); artRoot != "" && err == nil {
 			for _, e := range entries {
 				n := e.Name()
 				if sub != "skills" {
@@ -1298,6 +1328,15 @@ func validateHarnessIncludes(hj map[string]any) []string {
 		if as, ok := obj["as"].(string); ok {
 			if err := harness.ValidateIncludeAlias(as); err != nil {
 				issues = append(issues, fmt.Sprintf("includes[%d].as: %v", i, err))
+			}
+		}
+		if picks, ok := obj["pick"].([]any); ok {
+			for j, p := range picks {
+				if s, ok := p.(string); ok {
+					if hint := harness.PickLayoutHint(s); hint != "" {
+						issues = append(issues, fmt.Sprintf("includes[%d].pick[%d]: %s", i, j, hint))
+					}
+				}
 			}
 		}
 		if hooks, ok := obj["hooks"]; ok {

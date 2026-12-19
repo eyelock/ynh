@@ -176,7 +176,7 @@ func parseInspectArgs(args []string) (vendor string, skipConfirm bool, outputDir
 
 // discoverExistingSkills finds SKILL.md files in skills/ subdirectories.
 func discoverExistingSkills(root string) []string {
-	skillsDir := filepath.Join(root, "skills")
+	skillsDir := harness.ArtifactDir(root, "skills")
 	if _, err := os.Stat(skillsDir); os.IsNotExist(err) {
 		return nil
 	}
@@ -201,7 +201,7 @@ func discoverExistingSkills(root string) []string {
 
 // discoverExistingAgents finds .md files in the agents/ directory.
 func discoverExistingAgents(root string) []string {
-	agentsDir := filepath.Join(root, "agents")
+	agentsDir := harness.ArtifactDir(root, "agents")
 	if _, err := os.Stat(agentsDir); os.IsNotExist(err) {
 		return nil
 	}

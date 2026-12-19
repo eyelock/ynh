@@ -319,7 +319,7 @@ func buildComposeOutput(h *harness.Harness, srcDir string, resolved []resolver.R
 	}
 
 	// Collect artifacts from main harness dir
-	mainArts, _ := harness.ScanArtifactsDir(srcDir)
+	mainArts, _ := harness.ScanArtifacts(srcDir)
 	mainSource := h.Name
 
 	var allSkills, allAgents, allRules, allCommands []composeArtifact
@@ -352,7 +352,7 @@ func buildComposeOutput(h *harness.Harness, srcDir string, resolved []resolver.R
 		}
 
 		// Scan the resolved base path for artifacts
-		incArts, _ := harness.ScanArtifactsDir(r.Content.BasePath)
+		incArts, _ := harness.ScanArtifacts(r.Content.BasePath)
 
 		// If pick is specified, filter to only those names
 		pickSet := make(map[string]bool)
