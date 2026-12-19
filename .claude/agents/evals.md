@@ -537,17 +537,21 @@ End with the before and after `git status --porcelain`, and any difference in th
 
 ## Verdict
 
-At the end, produce a single verdict line:
+At the end, produce a single verdict line that says how many tutorials were run and how many were only read:
 
 ```
-EVALS: PASS (N tutorials, 0 failures)
+EVALS: PASS (N tutorials: E executed, S structure-checked, 0 failures)
 ```
 
 or:
 
 ```
-EVALS: FAIL (N tutorials, X failures)
+EVALS: FAIL (N tutorials: E executed, S structure-checked, X failures)
 ```
+
+A tutorial is **executed** when you ran its blocks through `run.sh` (every block that [may run](#what-is-locally-testable-do-not-skip-these)) and compared their output. It is **structure-checked** when you only read it, or ran too little of it to compare output. `E + S` must equal `N`, and the manual test plan counts as one of the `N`. Never count a tutorial as executed because it looks right: a PASS for 28 tutorials with `2 executed, 26 structure-checked` is what it says, and a PASS with every tutorial executed is the goal.
+
+`scripts/evals.sh` reads this line and treats a verdict without these counts, or with counts that do not add up, as no verdict.
 
 If ANY step in ANY tutorial fails, the overall verdict is **FAIL**.
 
