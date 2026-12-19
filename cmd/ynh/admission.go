@@ -142,8 +142,9 @@ func decideTrustIn(store trustStore, id string, p *harness.Harness, purpose trus
 		}
 	}
 	adm.Trusted = true
-	// A content change never refuses a run (D5): it narrows what the run is
-	// granted (C1). Only a record that exists can be compared with.
+	// Admission never refuses a run for a content change (D5): it narrows what
+	// the run is granted (C1). Only the launch may refuse, on Cursor, which
+	// cannot hold none. Only a record that exists can be compared with.
 	if c := adm.Status.Content; c != nil && adm.Record != nil && c.State == contentChanged {
 		adm.ContentChanged = c.changedSources()
 		if len(adm.ContentChanged) == 0 {
