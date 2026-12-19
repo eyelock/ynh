@@ -17,7 +17,6 @@ import (
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/vendor"
-	"github.com/eyelock/ynh/internal/warn"
 )
 
 func cmdPreview(args []string) error {
@@ -329,95 +328,31 @@ func assembleForVendorSources(srcDir string, vendorName string, sel harness.Sele
 		BasePath: srcDir,
 	})
 
-	// Create temp dir for assembly
+	// Create temp dir for assembly. Build removes it on any error.
 	tmpDir, err := os.MkdirTemp("", "ynd-preview-*")
 	if err != nil {
 		return "", previewReport{}, fmt.Errorf("creating temp dir: %w", err)
 	}
 
-	// Clean up on failure
-	success := false
-	defer func() {
-		if !success {
-			_ = os.RemoveAll(tmpDir)
-		}
-	}()
-
-	// Assemble artifacts
-	if err := assembler.AssembleTo(tmpDir, adapter, content); err != nil {
-		return "", previewReport{}, fmt.Errorf("assembling: %w", err)
-	}
-
-	// Assemble delegates
-	delegateMCP, err := assembler.AssembleDelegates(tmpDir, adapter, h.DelegatesTo, h.Dir, assembler.DelegateOptions{Config: cfg, RootName: h.Name, RootTransport: h.Transport, RootModelTiers: h.ModelTiers()})
-	if err != nil {
-		return "", previewReport{}, fmt.Errorf("assembling delegates: %w", err)
-	}
-
-	// Generate hook config, and copy in the scripts those hooks run
-	hookWarnings, err := assembler.WriteComposedSessionHooks(tmpDir, adapter, h, resolved, assembler.DelegateServerNames(delegateMCP)...)
+	// Preview launches nothing, so Build runs without the steps a launch
+	// needs, and without a lock or a seal.
+	built, err := assembler.Build(assembler.BuildOptions{
+		Dir:                     tmpDir,
+		Adapter:                 adapter,
+		Harness:                 h,
+		Resolved:                resolved,
+		Content:                 content,
+		Config:                  cfg,
+		SkipDelegateLaunch:      true,
+		SkipDataDir:             true,
+		SkipCodexEnvPassthrough: true,
+		SkipSessionPlugin:       true,
+		SkipPrepareLaunch:       true,
+	})
 	if err != nil {
 		return "", previewReport{}, err
 	}
-	warn.Print(os.Stderr, hookWarnings...)
-
-	// Generate MCP config: the harness's own servers and those of its included
-	// harnesses, composed. Same client-side resolution as ynh run, against the
-	// same data directory, so the preview shows what a run would write.
-	// Preview does not create the directory: it launches nothing.
-	servers, mcpSources, expErr := harness.ComposeMCPServers(h, resolver.IncludedHarnesses(resolved), harness.PluginDataDir(h), os.LookupEnv)
-	if expErr != nil {
-		return "", previewReport{}, expErr
-	}
-	var secretRels []string
-	if len(servers) > 0 {
-		mcpFiles, err := adapter.GenerateMCPConfig(servers)
-		if err != nil {
-			return "", previewReport{}, fmt.Errorf("generating MCP config: %w", err)
-		}
-		if err := vendor.WriteSecretFiles(tmpDir, mcpFiles); err != nil {
-			return "", previewReport{}, fmt.Errorf("writing MCP config: %w", err)
-		}
-		for rel := range mcpFiles {
-			secretRels = append(secretRels, rel)
-		}
-	}
-
-	// Generate vendor plugin manifest (after hooks/MCP so path pointers are accurate)
-	// The real manifest, not a synthesized one. h.Version is populated and
-	// correct here; hardcoding "0.0.0" made this path disagree with
-	// `ynd export` and with what actually ships, for the same harness.
-	pj := &plugin.HarnessJSON{
-		Name:        h.Name,
-		Version:     h.Version,
-		Description: h.Description,
-		Author:      h.Author,
-		Keywords:    h.Keywords,
-	}
-	manifestFiles, err := adapter.GeneratePluginManifest(pj, tmpDir)
-	if err != nil {
-		return "", previewReport{}, fmt.Errorf("writing plugin manifest: %w", err)
-	}
-	if err := writeGeneratedFiles(tmpDir, manifestFiles); err != nil {
-		return "", previewReport{}, fmt.Errorf("writing plugin manifest: %w", err)
-	}
-
-	success = true
-	return tmpDir, previewReport{mcp: mcpSources, delegate: delegateMCP, included: resolved, secrets: secretRels}, nil
-}
-
-// writeGeneratedFiles writes a map of relative paths to file contents into baseDir.
-func writeGeneratedFiles(baseDir string, files map[string][]byte) error {
-	for relPath, data := range files {
-		absPath := filepath.Join(baseDir, relPath)
-		if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(absPath, data, 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
+	return tmpDir, previewReport{mcp: built.MCPSources, delegate: built.DelegateMCP, included: resolved, secrets: built.SecretFiles}, nil
 }
 
 // loadHarnessForPreview loads a harness without mutating the source directory.
