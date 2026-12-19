@@ -103,7 +103,7 @@ func TestNewSessionID_NonEmptyAndUnique(t *testing.T) {
 
 func TestAssembleHarness_UnknownBackend(t *testing.T) {
 	h := &harness.Harness{Name: "x", Dir: t.TempDir()}
-	_, _, err := assembleHarness(h, "no-such-vendor", harness.Selection{}, nil)
+	_, _, _, err := assembleHarness(h, "no-such-vendor", harness.Selection{}, nil, "")
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -189,7 +189,7 @@ func TestAssembleHarness_AssemblesDelegates(t *testing.T) {
 		Dir:         t.TempDir(),
 		DelegatesTo: []harness.Delegate{{Transport: harness.TransportNative, GitSource: harness.GitSource{Git: del}}},
 	}
-	dir, _, err := assembleHarness(h, "claude", harness.Selection{}, nil)
+	dir, _, _, err := assembleHarness(h, "claude", harness.Selection{}, nil, "")
 	if err != nil {
 		t.Fatalf("assembleHarness: %v", err)
 	}
@@ -225,7 +225,7 @@ func TestAssembleHarness_ClaudeWritesSessionPluginManifest(t *testing.T) {
 		Dir:        t.TempDir(),
 		MCPServers: map[string]plugin.MCPServer{"docs": {Command: "docs-mcp"}},
 	}
-	dir, _, err := assembleHarness(h, "claude", harness.Selection{}, nil)
+	dir, _, _, err := assembleHarness(h, "claude", harness.Selection{}, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestAssembleHarness_ClaudeWritesSessionPluginManifest(t *testing.T) {
 func TestAssembleHarness_NonClaudeWritesNoSessionPluginManifest(t *testing.T) {
 	t.Setenv("YNH_HOME", t.TempDir())
 	h := &harness.Harness{Name: "myharness", Dir: t.TempDir()}
-	dir, _, err := assembleHarness(h, "codex", harness.Selection{}, nil)
+	dir, _, _, err := assembleHarness(h, "codex", harness.Selection{}, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -32,6 +32,7 @@ ynh agent run --resume <session-dir> [flags]
 | `--backend <name>` | Backend to drive: `claude`, `codex`, `cursor` or `opencode` (default: `claude`; on `--resume`, the session's own) |
 | `--model <name>` | Model override passed to the backend: a backend model, or a model tier word (`fast`, `balanced`, `deep`) resolved to the backend's model, or refused with a reason when the backend has none ([Model tiers](delegates-reference.md#model-tiers)) |
 | `--effort <low\|medium\|high>` | Reasoning effort, mapped to the backend's own setting; overrides the harness's `agent.effort`. See [Effort](#effort) |
+| `--instructions "<text>"` | Per-run context added to the worker's instructions, as `ynh run --instructions` does: `--append-system-prompt` on claude, `developer_instructions` on codex, the assembled tree on opencode. Cursor reads none from the run folder, so `--instructions` is **refused** on `cursor` rather than dropped, as `--effort` is. Not restored on `--resume` |
 | `--convergence-sensor <name>` | Sensor added to the convergence verifiers, consulted once all blocking sensors pass |
 | `--sensor-overlay <json>` | Per-run sensor overrides |
 | `--worktree <dir>` | Directory the agent works in and sensors run against |
@@ -163,7 +164,7 @@ from the run directory where ynh composes the harness's instructions. So on
 every turn ynh passes them as `-c developer_instructions=<text>`, and writes
 nothing into the worktree. They add to the project's own `AGENTS.md`: Codex
 still reads that file from the worktree, and the harness's text does not
-replace it. A harness with no instructions passes nothing.
+replace it. A harness with no instructions passes nothing of its own; the run's `--instructions` go in the same `developer_instructions` override, after the harness's.
 
 **Codex and MCP approval.** A `codex` worker runs `codex exec`, which has no one
 to ask, so ynh approves the tools of the MCP servers the harness composes on
@@ -208,7 +209,7 @@ backend:
 | Backend | Their MCP servers |
 |---------|-------------------|
 | `claude` | Carried, and passed to Claude with `--agents` |
-| `cursor` | Not carried. The delegate's agent file is written without them, and ynh prints one `warning:` line per delegate on stderr |
+| `cursor` | A `native` delegate is refused before the worker starts, as `ynh run` refuses it (see [Delegates reference](delegates-reference.md#transport)); an `a2a` delegate is not a subagent, so there is nothing to carry them into |
 | `codex` | Not carried. ynh writes the delegate as a TOML custom agent, `.codex/agents/<name>.toml`, without them, since a Codex custom agent inherits the session's MCP servers and cannot set its own, and prints one `warning:` line per delegate on stderr. Each launch registers it with Codex (see [Symlink Installation](vendors.md#symlink-installation-codex-cursor)), CONFIRMED live on codex-cli 0.166.0; see [MCP Servers of Delegates](mcp.md#mcp-servers-of-delegates) |
 
 On `claude`, a delegate server's `${VAR}` references are resolved from the

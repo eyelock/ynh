@@ -49,7 +49,7 @@ const (
 	whyPlugin   = "ynh run writes the plugin manifest as well as the session one (run.go:691-699); agent run writes only the session one, because it sets BuildOptions.NoPluginManifest (assembleHarness in internal/agent/loop.go)"
 	whySession  = "preview writes the plugin manifest but not the session one the vendor loads (assembler.BuildOptions.SkipSessionPlugin); ynh run writes both"
 	whyProject  = "ynh run composes the project's AGENTS.md into Codex's (ComposeProjectInstructions, run.go:719); agent run and preview do not"
-	whyRuntime  = "ynh run appends --instructions into the tree (ApplyRuntimeInstructions, run.go:738); agent run has no way to be given them"
+	whyRuntime  = "ynh run appends --instructions into the tree (ApplyRuntimeInstructions, run.go:738) and agent run does the same through assembler.Build; preview is given no --instructions"
 	whyNoLaunch = "preview assembles delegates without Launch (assembler.BuildOptions.SkipDelegateLaunch): the native delegate's MCP servers are inline in its agent file, and no launch file or env file is written"
 	whyPassthru = "preview writes no Codex env_passthrough names (assembler.BuildOptions.SkipCodexEnvPassthrough); ynh run (run.go:674) and agent run (assembler.Build, internal/assembler/build.go) do"
 	whyRunStart = "ynh run adds YNH_SESSION_ID to Codex's env_passthrough names for the inbox (inboxEnvNames, run.go:674)"
@@ -140,9 +140,8 @@ var expected = map[string][]drift{
 		both("run-only", ".opencode/skills/a2a-cli/LICENSE", whyA2ASkill),
 		both("run-only", ".opencode/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".opencode/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
-		both("run-only", ".opencode/ynh-runtime.md", whyRuntime),
 		[]drift{
-			{"agent", "differs", ".opencode/AGENTS.md", whyRuntime},
+			{"preview", "run-only", ".opencode/ynh-runtime.md", whyRuntime},
 			{"preview", "differs", ".opencode/agents/reviewer.md", whyGrant},
 			{"preview", "run-only", ".opencode/AGENTS.md", whySessCtx},
 			{"preview", "run-only", ".opencode/ynh-session-context.md", whySessCtx},
@@ -166,8 +165,25 @@ func actualDrift(a assembled) map[string]bool {
 
 // runtimeInstructions is where `ynh run --instructions` puts the text: on the
 // vendor's command line, in the assembled folder, or nowhere (a Cursor run in
-// the project skips it). Agent run has no way to be given the text at all.
+// the project skips it). Agent run puts it in the same place, except for Codex,
+// whose worker runs in the worktree and takes it inline (see agentRuntime).
 var runtimeInstructions = map[string][]string{
+	"claude":           {"args"},
+	"claude/installed": {"args"},
+	"codex":            {"args"},
+	"codex/installed":  {"args"},
+	"cursor":           nil,
+	"opencode":         {"tree"},
+}
+
+// agentRuntime is where `ynh agent run --instructions` puts the text. Codex's
+// worker is handed it as the one -c developer_instructions override, the same
+// route ynh run takes for a session in a folder that is not its run directory;
+// Cursor's worker, which runs in the worktree, reads none from the tree: ynh
+// run in a project leaves it out, and agent run refuses --instructions on
+// cursor before assembling (validateInstructions), so the entry is nil only
+// for the assembler.
+var agentRuntime = map[string][]string{
 	"claude":           {"args"},
 	"claude/installed": {"args"},
 	"codex":            {"args"},
@@ -231,8 +247,18 @@ func TestAssemblyDriftToday(t *testing.T) {
 				if fmt.Sprint(where) != fmt.Sprint(runtimeInstructions[b.key()]) {
 					t.Errorf("--instructions reached ynh run's %v, want %v", where, runtimeInstructions[b.key()])
 				}
-				if strings.Contains(a.agentArgs, marker) || contains(a.agent, marker) || contains(a.preview, marker) {
-					t.Error("agent run or preview carries the runtime instructions, which only ynh run is given")
+				var agentWhere []string
+				if strings.Contains(a.agentArgs, marker) {
+					agentWhere = append(agentWhere, "args")
+				}
+				if contains(a.agent, marker) {
+					agentWhere = append(agentWhere, "tree")
+				}
+				if fmt.Sprint(agentWhere) != fmt.Sprint(agentRuntime[b.key()]) {
+					t.Errorf("--instructions reached agent run's %v, want %v", agentWhere, agentRuntime[b.key()])
+				}
+				if contains(a.preview, marker) {
+					t.Error("preview carries the runtime instructions, which it is never given")
 				}
 			})
 
@@ -315,8 +341,8 @@ func TestAssemblyDriftToday(t *testing.T) {
 }
 
 // ynh run refuses a native delegate on a vendor with no native subagents
-// (CheckDelegateTransports). Agent run does not check, and neither does ynd
-// preview: both assemble the folder anyway.
+// (CheckDelegateTransports). Agent run refuses it too, before it assembles
+// anything; ynd preview does not check, and assembles the folder anyway.
 func TestAssemblyNativeDelegateOnCursor(t *testing.T) {
 	s := newScene(t, backend{"cursor", "agent", false, false})
 	project := s.base + "/project"
@@ -328,8 +354,10 @@ func TestAssemblyNativeDelegateOnCursor(t *testing.T) {
 	} else if !strings.Contains(out, "native") {
 		t.Errorf("ynh run refused, but not for the native delegate: %v\n%s", err, out)
 	}
-	if _, _, err := s.assembleAgentFolder(t); err != nil {
-		t.Errorf("agent run did not assemble: %v", err)
+	if _, out, err := s.assembleAgentFolder(t); err == nil {
+		t.Error("agent run accepted a native delegate on Cursor")
+	} else if !strings.Contains(out, "native") {
+		t.Errorf("agent run refused, but not for the native delegate: %v", err)
 	}
 	// Preview does not check either: the bead for this test listed only agent
 	// run, so this is a difference found, not one assumed.
