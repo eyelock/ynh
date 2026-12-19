@@ -32,6 +32,7 @@ ynh agent run --resume <session-dir> [flags]
 | `--backend <name>` | Backend to drive: `claude`, `codex`, `cursor` or `opencode` (default: `claude`; on `--resume`, the session's own) |
 | `--model <name>` | Model override passed to the backend: a backend model, or a model tier word (`fast`, `balanced`, `deep`) resolved to the backend's model, or refused with a reason when the backend has none ([Model tiers](delegates-reference.md#model-tiers)) |
 | `--effort <low\|medium\|high>` | Reasoning effort, mapped to the backend's own setting; overrides the harness's `agent.effort`. See [Effort](#effort) |
+| `--instructions "<text>"` | Per-run context added to the worker's instructions, as `ynh run --instructions` does: `--append-system-prompt` on claude, `developer_instructions` on codex, the assembled tree on opencode. Cursor reads none from the run folder, so it is left out there, as `ynh run` in a project does. Not restored on `--resume` |
 | `--convergence-sensor <name>` | Sensor added to the convergence verifiers, consulted once all blocking sensors pass |
 | `--sensor-overlay <json>` | Per-run sensor overrides |
 | `--worktree <dir>` | Directory the agent works in and sensors run against |

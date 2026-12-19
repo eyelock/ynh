@@ -312,7 +312,7 @@ func (s *scene) assembleAgentFolder(t *testing.T) (tree, string, error) {
 		target, trust = "local/root", nil
 	}
 	out, _ := runCmd(wt, s.env, ynhBin, append([]string{"agent", "run", "--harness", target, "--backend", s.b.name,
-		"--task", "hi", "--worktree", wt}, trust...)...)
+		"--task", "hi", "--worktree", wt, "--instructions", "RUNTIME-INSTRUCTIONS"}, trust...)...)
 	dir := filepath.Join(s.capture(), "agent")
 	if _, err := os.Stat(dir); err != nil {
 		return nil, out, fmt.Errorf("the stand-in worker was never started: %w\n%s", err, out)
