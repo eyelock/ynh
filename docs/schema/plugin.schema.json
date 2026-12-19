@@ -665,6 +665,15 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "tools": {
+                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them on Claude Code and refuses a call to them on Copilot CLI, which still lists them (Claude Code and Copilot CLI; Codex, Cursor and OpenCode have no way to name an MCP tool, so ynh names it on stderr as not enforced). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allow": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "deny": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+                }
               }
             },
             "oneOf": [
@@ -729,6 +738,15 @@
                 "type": "object",
                 "additionalProperties": {
                   "type": "string"
+                }
+              },
+              "tools": {
+                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them on Claude Code and refuses a call to them on Copilot CLI, which still lists them (Claude Code and Copilot CLI; Codex, Cursor and OpenCode have no way to name an MCP tool, so ynh names it on stderr as not enforced). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allow": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "deny": { "type": "array", "items": { "type": "string", "minLength": 1 } }
                 }
               }
             },

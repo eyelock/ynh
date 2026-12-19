@@ -3,6 +3,7 @@ package agent
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -56,7 +57,7 @@ func TestAssembleHarness_Output(t *testing.T) {
 				},
 			}
 			ws := t.TempDir()
-			dir, _, err := assembleHarness(h, backend, harness.Selection{}, []string{ws})
+			dir, _, err := assembleHarness(h, backend, harness.Selection{}, []string{ws}, io.Discard)
 			if err != nil {
 				t.Fatal(err)
 			}

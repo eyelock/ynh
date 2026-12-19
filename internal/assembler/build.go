@@ -93,6 +93,9 @@ type BuildResult struct {
 	// SecretFiles are the generated MCP files, relative to Dir, that hold
 	// expanded values.
 	SecretFiles []string
+	// ComposedMCP is those servers in full (an included harness's among them),
+	// for the per-server tools filters.
+	ComposedMCP map[string]plugin.MCPServer
 	// InstructionsArgs are the vendor arguments the runtime instructions asked
 	// for, and InstructionsApplied is true when they were applied.
 	InstructionsArgs    []string
@@ -160,6 +163,7 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 	res.MCPSources = mcpSources
 	res.DelegateMCP = delegateMCP
 	res.DeclaredMCP = slices.Sorted(maps.Keys(servers))
+	res.ComposedMCP = maps.Clone(servers)
 
 	for _, x := range o.ExtraServers {
 		if x.Entry == nil {

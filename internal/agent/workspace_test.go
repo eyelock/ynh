@@ -371,3 +371,29 @@ func TestOpenCodeEnv_DenyWinsOverAutoApprove(t *testing.T) {
 		t.Fatalf("edit should stay denied at --auto-approve edits, got %q", got)
 	}
 }
+
+// A per-server tools.deny, and a server with a tools.allow, of the composed
+// servers are named on stderr under agent run, since agent run applies neither.
+func TestWarnMCPToolsNotApplied(t *testing.T) {
+	servers := map[string]plugin.MCPServer{
+		"github": {Command: "gh-mcp", Tools: &plugin.MCPToolFilter{Deny: []string{"merge_pull_request", "delete_branch"}}},
+		"docs":   {Command: "docs-mcp", Tools: &plugin.MCPToolFilter{Allow: []string{"search"}}},
+		"plain":  {Command: "plain-mcp"},
+	}
+	var buf bytes.Buffer
+	warnMCPToolsNotApplied(&buf, "claude", servers)
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("want 3 lines, got %q", buf.String())
+	}
+	for i, want := range []string{`mcp_servers.docs tools.allow`, `mcp_servers.github tools.deny "merge_pull_request"`, `mcp_servers.github tools.deny "delete_branch"`} {
+		if !strings.Contains(lines[i], want) || !strings.Contains(lines[i], "not enforced under agent run on claude") {
+			t.Errorf("line %d = %q, want %q", i, lines[i], want)
+		}
+	}
+	buf.Reset()
+	warnMCPToolsNotApplied(&buf, "claude", map[string]plugin.MCPServer{"plain": {Command: "x"}})
+	if buf.Len() != 0 {
+		t.Errorf("no filter must print nothing, got %q", buf.String())
+	}
+}

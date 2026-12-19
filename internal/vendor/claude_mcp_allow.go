@@ -26,6 +26,13 @@ func ClaudeOwnMCPAllowRule(name string, servers []string) string {
 	return "--allowedTools=" + strings.Join(rules, ",")
 }
 
+// ClaudePluginMCPTool is the name Claude Code gives one tool of a server the
+// harness declares: mcp__plugin_<harness>_<server>__<tool>. A rule naming the
+// plain mcp__<server>__<tool> matches nothing there.
+func ClaudePluginMCPTool(harness, server, tool string) string {
+	return "mcp__plugin_" + claudeMCPName(harness) + "_" + claudeMCPName(server) + "__" + tool
+}
+
 func claudeMCPName(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' {

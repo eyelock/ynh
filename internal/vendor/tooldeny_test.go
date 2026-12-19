@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/eyelock/ynh/internal/plugin"
 )
 
 func TestToolDenyArgs(t *testing.T) {
@@ -51,5 +53,25 @@ func TestToolDenyArgs_EveryVendorDecides(t *testing.T) {
 	}
 	if d, err := ToolDenyArgs("nope", nil); err != nil || len(d.Args) != 0 {
 		t.Errorf("empty deny must be a no-op, got %v %v", d, err)
+	}
+}
+
+func TestCopilotMCPDocument_ToolAllow(t *testing.T) {
+	doc, err := copilotMCPDocument(map[string]plugin.MCPServer{
+		"gh": {URL: "https://x.invalid", Tools: &plugin.MCPToolFilter{Allow: []string{"get_issue"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(doc), `"get_issue"`) || strings.Contains(string(doc), `"*"`) {
+		t.Errorf("doc = %s", doc)
+	}
+}
+
+// Claude Code names a harness's MCP tool mcp__plugin_<harness>_<server>__<tool>
+// (seen live on 2.1.346: mcp__plugin_probe_probe__deny_me).
+func TestClaudePluginMCPTool(t *testing.T) {
+	if got := ClaudePluginMCPTool("my.seat", "git hub", "merge"); got != "mcp__plugin_my_seat_git_hub__merge" {
+		t.Errorf("got %q", got)
 	}
 }
