@@ -10,6 +10,7 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | `YNH_VENDOR` | _(none)_ | `ynh run`, `ynd preview/export/create/compress/inspect/marketplace` | `-v` flag |
 | `YNH_PROFILE` | _(none)_ | `ynh run`, `ynh agent run` (only with `--harness`, not on `--resume`), `ynd export/preview/diff` | `--profile` flag |
 | `YNH_FOCUS` | _(none)_ | `ynh run`, `ynd export/preview/diff` | `--focus` flag |
+| `YNH_EXPECT_TRUST_DIGEST` | _(none)_ | `ynh run` of an image (`docker run -e`) | the trust digest the run must match, or it refuses; not passed on to a delegate (see [Trust](trust.md#ynh-image)) |
 | `YNH_HARNESS` | _(none)_ | `ynd preview/export/diff/validate/lint/fmt` | `--harness` flag / positional arg |
 | `YNH_YES` | _(none)_ | `ynd compress/inspect` | `-y` flag |
 | `CI` | _(none)_ | `ynd compress/inspect` | (lowest priority skip-confirm) |
@@ -116,7 +117,7 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 | `ynh backend add <name> <vendor>` | `--base-url` (required), `--auth-token`, `--type`, `--env KEY=VALUE` (repeatable) |
 | `ynh backend list` | `--format <text\|json>` |
 | `ynh backend remove <name> [<vendor>]` | |
-| `ynh image <name>` (refuses a harness that is not accepted and bakes the accepted record; see [Trust](trust.md#ynh-image)) | `--tag`, `--base`, `--from`, `--ref`, `--path`, `--trust`, `--entrypoint <run\|agent>`, `--dry-run` |
+| `ynh image <name>` (refuses a harness that is not accepted and bakes the accepted record; see [Trust](trust.md#ynh-image)) | `--tag`, `--base`, `--from`, `--ref`, `--path`, `--trust`, `--entrypoint <run\|agent>`, `--dry-run`, `--format text\|json` |
 | `ynh paths` | `--format <text\|json>` |
 | `ynh telemetry registry` | `--format <text\|json>`. See [Telemetry: The registry](telemetry.md#the-registry) |
 | `ynh status` | |

@@ -56,10 +56,11 @@ func TestDelegateLauncherDropsTheParentsSelectors(t *testing.T) {
 	t.Setenv("YNH_FOCUS", "the-parents-focus")
 	t.Setenv("YNH_HARNESS_FILE", "/elsewhere")
 	t.Setenv("YNH_HOME", t.TempDir())
+	t.Setenv("YNH_EXPECT_TRUST_DIGEST", "sha256:"+strings.Repeat("a", 64))
 	rec := &delegation.Record{Handle: "dlg-1", Parent: "local/p", Delegate: "local/d", Folder: "/x", Task: "t"}
 	cmd := delegateLauncher(rec)
 	for _, kv := range cmd.Env {
-		if strings.HasPrefix(kv, "YNH_FOCUS=") || strings.HasPrefix(kv, "YNH_HARNESS_FILE=") {
+		if strings.HasPrefix(kv, "YNH_FOCUS=") || strings.HasPrefix(kv, "YNH_HARNESS_FILE=") || strings.HasPrefix(kv, "YNH_EXPECT_TRUST_DIGEST=") {
 			t.Errorf("the delegate inherits %s", kv)
 		}
 	}

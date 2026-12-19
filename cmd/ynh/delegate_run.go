@@ -200,7 +200,9 @@ func delegateRunRecord(args []string, stdout io.Writer, cancel bool) error {
 // installed harness, with the entry's focus or profile, the task as the prompt
 // (so the run is non-interactive) and the model passed through to the vendor.
 // The environment keeps the parent's, minus the launch selectors the parent's
-// own session may carry, which would otherwise pick the delegate's focus.
+// own session may carry, which would otherwise pick the delegate's focus,
+// and YNH_EXPECT_TRUST_DIGEST, which pins the parent's digest and would refuse
+// the delegate's own.
 func delegateLauncher(rec *delegation.Record) *exec.Cmd {
 	exe, err := os.Executable()
 	if err != nil {
@@ -208,7 +210,7 @@ func delegateLauncher(rec *delegation.Record) *exec.Cmd {
 	}
 	cmd := exec.Command(exe, delegateRunArgs(rec)...)
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "YNH_FOCUS=") || strings.HasPrefix(kv, "YNH_HARNESS_FILE=") || strings.HasPrefix(kv, permission.SourceEnv+"=") {
+		if strings.HasPrefix(kv, "YNH_FOCUS=") || strings.HasPrefix(kv, "YNH_HARNESS_FILE=") || strings.HasPrefix(kv, expectTrustDigestEnv+"=") || strings.HasPrefix(kv, permission.SourceEnv+"=") {
 			continue
 		}
 		cmd.Env = append(cmd.Env, kv)

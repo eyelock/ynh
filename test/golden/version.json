@@ -5,6 +5,7 @@
     "agent-run-fetches-includes",
     "agent-run-harness-path",
     "delegate-graph-flattens",
+    "image-format-json",
     "include-cycles-resolve",
     "run-labels",
     "trust-counts-composed-mcp-servers",

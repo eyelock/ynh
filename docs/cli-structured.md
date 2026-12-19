@@ -124,7 +124,7 @@ Both `ynh version --format json` and `ynd version --format json` emit:
 {
   "version": "0.x.y",
   "capabilities": "0.x.y",
-  "features": ["agent-run-fetches-includes", "agent-run-harness-path", "delegate-graph-flattens", "include-cycles-resolve", "run-labels", "trust-counts-composed-mcp-servers", "trust-folder-includes", "trust-gate", "trust-show-image", "workspace-folders"]
+  "features": ["agent-run-fetches-includes", "agent-run-harness-path", "delegate-graph-flattens", "image-format-json", "include-cycles-resolve", "run-labels", "trust-counts-composed-mcp-servers", "trust-folder-includes", "trust-gate", "trust-show-image", "workspace-folders"]
 }
 ```
 
@@ -144,6 +144,8 @@ Capabilities `0.14.0` adds the content tier of the trust record ([#1026](https:/
 Capabilities `0.12.0` adds the model tier fields of [ynh #1220](https://github.com/eyelock/ynh/issues/1220): `ynh info --format json` carries `model_tier` and `model_table_from` on each `delegates_to` entry beside `model` and `model_from` (`model` is then the vendor model a tier word resolved to), and `default_model`, `default_model_tier` and `default_model_table_from` for the harness's own `default_model`; the delegation records (`delegate_to_<name>`, `delegate_status`, `delegate_result` and `delegate_list`) carry `model_tier` and `model_table_from`. All are optional and absent for a direct model value. See [Model and effort](delegates-reference.md#model-and-effort).
 
 Capabilities `0.11.0` adds the error code `untrusted`, the refusal of the trust gate ([#950](https://github.com/eyelock/ynh/issues/950)): `ynh check --format json` writes it in the error envelope, and `ynh agent run --format json` carries it as `error_code` in its result, with exit code 1. `ynh run` and an `ynh agent run` of an installed harness refuse until `ynh trust accept <harness>`, so a consumer that branches on error codes must handle it. The error-code enum is closed, so adding a member bumps the version.
+
+The feature `image-format-json` announces a new command shape, with no capabilities bump (a new schema is additive): `ynh image <name> --format json` prints the image build result ([image.schema.json](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/image.schema.json); [#1025](https://github.com/eyelock/ynh/issues/1025)). It is not enveloped.
 
 The feature `trust-show-image` announces a new command shape, with no capabilities bump (a new schema is additive, as `trust-folder-includes` was): `ynh trust show --image <ref> --format json` prints the trust labels of an image on the host that would run it, with the image's own trust show block under `--full` ([trust-show-image.schema.json](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/trust-show-image.schema.json); [#1025](https://github.com/eyelock/ynh/issues/1025)). It is not enveloped, like `ynh trust show <folder>`.
 
