@@ -167,8 +167,8 @@ func TestLoadRegistryIndex_HarnessesAreLeftOut(t *testing.T) {
 	}
 }
 
-// A registry index of harnesses alone is still a registry index: the vendor
-// indexes it writes are empty.
+// A registry index of harnesses alone is still a registry index (ynh search and
+// ynh install read it), so it loads; the build refuses it (below).
 func TestLoadRegistryIndex_HarnessesOnlyIsAccepted(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "marketplace.json")
 	body := `{"name":"a","owner":{"name":"x"},"harnesses":[{"name":"h","source":{"type":"github","repo":"github.com/a/b","path":"h"}}]}`
@@ -212,5 +212,42 @@ func TestBuildFromRegistryIndex_DefaultAllVendorsRefusesAndNamesTheFix(t *testin
 	}
 	if entries, _ := os.ReadDir(out); len(entries) != 0 {
 		t.Errorf("a refused build wrote %d entries", len(entries))
+	}
+}
+
+// A harnesses-only index has no plugins to write: the build refuses it and
+// writes nothing, so a hand-kept vendor index is never overwritten (ynh #1255).
+func TestBuildFromRegistryIndex_HarnessesOnlyRefusesAndKeepsHandKeptIndexes(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "marketplace.json")
+	body := `{"name":"a","owner":{"name":"x"},"harnesses":[{"name":"h","source":{"type":"github","repo":"github.com/a/b","path":"h"}}]}`
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	idx, err := LoadRegistryIndex(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	kept := filepath.Join(out, ".claude-plugin", "marketplace.json")
+	if err := os.MkdirAll(filepath.Dir(kept), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const handKept = `{"plugins":[{"name":"mine"}]}`
+	if err := os.WriteFile(kept, []byte(handKept), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	written, err := BuildFromRegistryIndex(idx, RegistryBuildOptions{OutputDir: out, Vendors: []string{"claude", "codex"}})
+	if err == nil || !strings.Contains(err.Error(), "lists no plugins") {
+		t.Fatalf("want a no-plugins refusal, got %v", err)
+	}
+	if len(written) != 0 {
+		t.Errorf("written = %v, want none", written)
+	}
+	if got, _ := os.ReadFile(kept); string(got) != handKept {
+		t.Errorf("hand-kept index changed: %s", got)
+	}
+	if _, err := os.Stat(filepath.Join(out, ".agents", "plugins", "marketplace.json")); err == nil {
+		t.Error("a codex index was written")
 	}
 }

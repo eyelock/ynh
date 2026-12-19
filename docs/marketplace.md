@@ -52,7 +52,8 @@ Only the index's `plugins` entries reach a vendor index. Its `harnesses` entries
 stay in the registry index for `ynh search` and `ynh install`: a harness is not a
 vendor plugin, so it has no place in a Claude, Cursor, Copilot or Codex index,
 and a harness whose source is a github repository with a path never makes the
-Copilot or Codex build refuse.
+Copilot or Codex build refuse. An index with no plugins is refused by the build,
+which writes nothing, so a hand-kept vendor index is never overwritten with an empty one.
 
 ynh's own four indexes are still committed and hand-maintained, and
 `make check-marketplace` asserts they still agree with the plugin manifests: they

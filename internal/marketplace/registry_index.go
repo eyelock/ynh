@@ -75,7 +75,7 @@ func LoadRegistryIndex(path string) (*RegistryIndex, error) {
 				harnesses++
 				continue
 			}
-			src, err := indexEntrySource(e, "")
+			src, err := indexEntrySource(e)
 			if err != nil {
 				return nil, fmt.Errorf("registry index %s: %s entry %q: %w", path, list.kind, e.Name, err)
 			}
@@ -92,15 +92,13 @@ func LoadRegistryIndex(path string) (*RegistryIndex, error) {
 
 // indexEntrySource maps a registry source onto the vendor-neutral source.
 //
-// harnessRoot prefixes a harness's relative path; a plugin's is relative to the
-// repository root and takes no prefix (ynh #395, ruled 2026-11-28).
-func indexEntrySource(e *plugin.HarnessEntry, harnessRoot string) (*vendor.MarketplaceSource, error) {
+// Only plugins are mapped (harnesses reach no vendor index, ynh #1218), and a
+// plugin's relative path is relative to the repository root: metadata.harnessRoot
+// does not apply to it (ynh #395, ruled 2026-11-28).
+func indexEntrySource(e *plugin.HarnessEntry) (*vendor.MarketplaceSource, error) {
 	if p, ok := e.SourcePath(); ok {
 		if !strings.HasPrefix(p, "./") {
 			return nil, fmt.Errorf("source %q: a relative path must start with ./", p)
-		}
-		if harnessRoot != "" && !strings.HasPrefix(p, strings.TrimSuffix(harnessRoot, "/")+"/") {
-			p = strings.TrimSuffix(harnessRoot, "/") + "/" + strings.TrimPrefix(p, "./")
 		}
 		return &vendor.MarketplaceSource{Type: "local", Path: p}, nil
 	}
@@ -128,11 +126,16 @@ func indexEntrySource(e *plugin.HarnessEntry, harnessRoot string) (*vendor.Marke
 }
 
 // BuildFromRegistryIndex writes each vendor's marketplace index from idx under
-// opts.OutputDir. Every index is generated before any is written, so an entry a
+// opts.OutputDir. An index with no plugins is refused and nothing is written. Every index is generated before any is written, so an entry a
 // vendor cannot carry (a *vendor.UnsupportedSourceError, naming the entry and
 // the vendor) leaves the directory as it was. It returns the files written,
 // relative to OutputDir.
 func BuildFromRegistryIndex(idx *RegistryIndex, opts RegistryBuildOptions) ([]string, error) {
+	// A harnesses-only index has no plugins to write. Writing the vendor indexes
+	// anyway would emit "plugins": null and overwrite any hand-kept index (ynh #1255).
+	if len(idx.Entries) == 0 {
+		return nil, fmt.Errorf("the registry index lists no plugins, so there is nothing to write into a vendor index (its harnesses reach no vendor index)\n  Fix: add a plugins entry, or leave the vendor indexes as they are")
+	}
 	vendors := opts.Vendors
 	if len(vendors) == 0 {
 		vendors = vendor.Available()
