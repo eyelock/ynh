@@ -19,7 +19,7 @@ this spec wins.
 Names, types, enum members and requirement levels are defined by ynh's Weaver registry,
 [`telemetry/registry/`](https://github.com/eyelock/ynh/tree/develop/telemetry/registry)
 (`manifest.yaml`, `attributes.yaml`, `signals.yaml`), exported as
-[`docs/schema/cli/telemetry-registry.schema.json`](../schema/cli/telemetry-registry.schema.json)
+[`docs/schema/cli/telemetry-registry.schema.json`](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/telemetry-registry.schema.json)
 and printed by `ynh telemetry registry --format json`. This spec cites the registry and
 does not copy it. Anything this spec adds MUST be added to the registry first.
 
