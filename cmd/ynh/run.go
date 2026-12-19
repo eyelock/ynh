@@ -484,6 +484,12 @@ func cmdRun(args []string) (runErr error) {
 	// when an interactive session is given the ynh-inbox server and can take a
 	// task delegated to its harness (docs/delegate-sessions.md).
 	sessionID, _ := sessions.NewID()
+	// YNH_SESSION_ID is this run's own id in every mode and on every vendor,
+	// never the id of the run that started it (ynh #1222): the vendor, its
+	// hooks and any delegate or nested run launched from its shell see it.
+	if sessionID != "" {
+		_ = os.Setenv(inboxSessionEnv, sessionID)
+	}
 	inboxWired := false
 	// Whether this session can take a task, and if not why (shown on the
 	// result of a task that went headless instead).
@@ -801,7 +807,6 @@ func cmdRun(args []string) (runErr error) {
 		// takes a delegated task with no prompt.
 		if inboxWired {
 			vendorArgs = append(inboxAllowArgs(adapter.Name(), p.Name), vendorArgs...)
-			_ = os.Setenv(inboxSessionEnv, sessionID)
 		}
 
 		// Workspace folders the harness requested and the operator granted,

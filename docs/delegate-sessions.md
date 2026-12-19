@@ -107,6 +107,10 @@ nothing needs no accepting.
 
 ## Reaching a delegate
 
+Every run, a delegate's included, sets `YNH_SESSION_ID` to its own session id, the id `ynh ps` lists for it, and
+never leaves the id of the run that started it in place. A tool that reads it from a delegate's shell, or from a
+nested `ynh run`, gets that run's id; to tell whether a session is live, look the id up in `ynh ps`.
+
 `ynh run` opens the endpoints and closes them when the run ends; a delegation already running is a
 detached session and goes on. An endpoint's address and token reach the parent through its environment
 and the MCP server's entry, never through a command. The variables and the task states are in the
