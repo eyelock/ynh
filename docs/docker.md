@@ -64,11 +64,16 @@ The image runs the base image's ynh, not the ynh that built it. When the base is
 already pulled locally, `ynh image` reads its `dev.ynh.version` label (falling back
 to `org.opencontainers.image.version`) and prints a warning to stderr if that ynh is
 older than the one building, including in a dry run. A developer build counts as
-newer than every release. The warning never stops the build or changes the
+newer than every release, so a build from a branch warns against a released base.
+It stays silent when the base's version carries a suffix, a pre-release such as
+`0.18.0-rc.1` or a local build such as `0.18.0-may-check`: such a base is often
+built from the same code, and a developer build has no release number to order it
+against, so an older pre-release base is not flagged either. A base whose version
+is not a release is never checked. The warning never stops the build or changes the
 Dockerfile; pass `--base <image>` to build on a newer ynh image. A base that is not
 pulled is not checked, so the check never pulls or runs anything.
 
-**Trust.** `ynh image` refuses a harness you have not accepted, and an accepted harness's image carries its trust record, so its run passes the gate inside the image. The machine that runs the image is never asked. See [Build an image that passes the trust gate](how-to/build-an-image-that-passes-the-trust-gate.md).
+**Trust.** `ynh image` refuses a harness you have not accepted, and an accepted harness's image carries its trust record, so its run passes the gate inside the image. The record is the acceptance of the host that built the image; the machine that runs the image is never asked, and an image is only as trustworthy as the host that built it (`ynh trust show --image <ref>` lets the running host look first: [Trust Reference](trust.md#inspecting-an-image)). See [Build an image that passes the trust gate](how-to/build-an-image-that-passes-the-trust-gate.md).
 
 ### What goes into the image
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -127,17 +128,24 @@ func delegateRunStart(args []string, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("delegate %s: %w", resolved.ID, err)
 	}
-	// A Codex delegate that carries skills cannot start (ynh #1097): refused
+	// A delegate that cannot run (Codex with skills, ynh #1097; Cursor, ynh #1110): refused
 	// here, before a record or a session, with nothing written.
-	if why := codexSkillsRefusal(resolved.Harness, vendorName); why != "" {
+	if why := delegateRefusal(resolved.Harness, vendorName); why != "" {
 		return errors.New(why)
 	}
 	// The call's own choice wins over the entry's, the delegate's default and
 	// the vendor's (delegation.Resolve).
 	m, e := chooseModelAndEffort(model, effort, resolved)
+	// A model tier word becomes the vendor's model here, or is refused with
+	// its reason before a record or a session exists.
+	mr, err := resolveDelegateModelFrom(vendorName, m.Value, resolved.Harness)
+	if err != nil {
+		return fmt.Errorf("model: %w", err)
+	}
+	m.Value, m.Tier, m.TableFrom = mr.Model, mr.Tier, mr.TableFrom
 	rec, path, err := delegation.Start(delegation.StartOptions{
 		Parent: parentID, Delegate: resolved.ID, Task: task,
-		Model: m.Value, ModelFrom: m.From, Effort: e.Value, EffortFrom: e.From, Vendor: vendorName,
+		Model: m.Value, ModelFrom: m.From, ModelTier: m.Tier, ModelTableFrom: m.TableFrom, Effort: e.Value, EffortFrom: e.From, Vendor: vendorName,
 		Profile: resolved.Profile, Focus: resolved.Focus, Folder: folder,
 		AutoApprove: string(step.Level), AutoApproveFrom: string(step.From),
 		Supervisor: []string{exe, "delegate-run", "supervise"},
@@ -178,7 +186,9 @@ func delegateRunRecord(args []string, stdout io.Writer, cancel bool) error {
 		return err
 	}
 	if cancel {
-		rec, err = delegation.Cancel(path)
+		// Two steps: a stop message, then a kill after the grace period
+		// (YNH_STOP_GRACE, default five minutes).
+		rec, err = delegation.Stop(context.Background(), path, 0, -1)
 		if err != nil {
 			return err
 		}

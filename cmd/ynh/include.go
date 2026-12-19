@@ -141,6 +141,11 @@ func cmdIncludeAdd(args []string, stdout io.Writer, gate includeGate) error {
 	if local {
 		url, opts.Local = stored, true
 	} else {
+		// A Git URL with a scheme ynh does not accept is refused before any
+		// fetch or write (ynh #1179).
+		if err := resolver.CheckGitURLScheme(url); err != nil {
+			return err
+		}
 		// Fetch before writing so pick validation happens before any mutation.
 		needFetch := installed || len(opts.Pick) > 0
 		if needFetch {

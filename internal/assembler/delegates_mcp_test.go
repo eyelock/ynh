@@ -197,8 +197,11 @@ func TestAssembleDelegates_ClaudeCarriesServers(t *testing.T) {
 		}
 	}
 
+	// The launch file names the env file through the run-directory token, which
+	// a launch resolves (ynh #1186); the file itself is in the run directory.
 	envFile := filepath.Join(workDir, "delegates", "probe", mcpexec.EnvFileName)
-	wantArgs := []any{"mcp-exec", "--env-file", envFile, "--", "python3", "/opt/probe.py"}
+	tokenFile := vendor.ClaudeRunDirToken + "/delegates/probe/" + mcpexec.EnvFileName
+	wantArgs := []any{"mcp-exec", "--env-file", tokenFile, "--", "python3", "/opt/probe.py"}
 	if launched["local"]["command"] != "ynh" || !reflect.DeepEqual(launched["local"]["args"], wantArgs) {
 		t.Errorf("a stdio server that references a variable goes through the launcher: %v", launched["local"])
 	}
@@ -212,7 +215,7 @@ func TestAssembleDelegates_ClaudeCarriesServers(t *testing.T) {
 		t.Errorf("a remote server with no reference is unchanged: %v %v", launched["open"], launched["old"])
 	}
 	docs := launched["docs"]
-	wantHelper := "ynh mcp-headers --env-file '" + envFile + "' -- 'Authorization: Bearer ${PROBE_TOKEN}'"
+	wantHelper := "ynh mcp-headers --env-file '" + tokenFile + "' -- 'Authorization: Bearer ${PROBE_TOKEN}'"
 	if docs["headersHelper"] != wantHelper {
 		t.Errorf("headersHelper = %v, want %s", docs["headersHelper"], wantHelper)
 	}
@@ -225,6 +228,9 @@ func TestAssembleDelegates_ClaudeCarriesServers(t *testing.T) {
 	args := vendor.ClaudeDelegateAgentArgs(workDir)
 	if len(args) != 2 || args[0] != "--agents" || strings.Contains(strings.Join(args, " "), secretValue) {
 		t.Errorf("launch args = %v", args)
+	}
+	if strings.Contains(args[1], vendor.ClaudeRunDirToken) || !strings.Contains(args[1], `"--env-file","`+envFile+`"`) {
+		t.Errorf("a launch resolves the token to the run directory: %s", args[1])
 	}
 
 	// The values are in the env file, in the run directory, for the owner.

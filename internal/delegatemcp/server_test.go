@@ -265,8 +265,19 @@ func TestHandleTools(t *testing.T) {
 	}
 
 	h2 := s.call("delegate_to_reviewer", map[string]any{"task": "sleep 30"}).StructuredContent.TaskID
-	c := s.call("delegate_cancel", map[string]any{"task_id": h2}).StructuredContent
-	if c.State != "canceled" {
+	// A cancel that lands before the run's process is recorded takes the
+	// cancel-at-once path and skips the grace, so wait for the record to name it with its start time.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if path, err := delegation.FindHandle(h2); err == nil {
+			if rec, err := delegation.Load(path); err == nil && rec.Pgid > 1 && rec.PgidStart != "" {
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	c := s.call("delegate_cancel", map[string]any{"task_id": h2, "grace": 1}).StructuredContent
+	if c.State != "canceled" || c.Ended != delegation.StopKilled || !strings.Contains(c.Message, "killed after the grace period") {
 		t.Errorf("cancel = %+v", c)
 	}
 
@@ -290,6 +301,24 @@ func TestReplyAnswersAQuestion(t *testing.T) {
 	}
 	if e := s.call("delegate_reply", map[string]any{"task_id": r.TaskID, "message": "again"}); !e.IsError {
 		t.Errorf("a reply to a finished task = %+v, want a tool error", e)
+	}
+}
+
+// A second reply is refused as soon as the record shows the question answered,
+// without waiting for the run to finish: the endpoint's task follows the record
+// a poll behind, so a second reply it did not record as an answer would fall
+// through and follow the record, returning the run's state, not an error (ynh #1165).
+func TestReplyRefusedOnceTheQuestionIsAnswered(t *testing.T) {
+	s := newSession(t, setup(t), "", nil)
+	r := s.call("delegate_to_reviewer", map[string]any{"task": "ask:which branch?", "wait": 5}).StructuredContent
+	if r.State != "input-required" {
+		t.Fatalf("asking = %+v", r)
+	}
+	s.call("delegate_reply", map[string]any{"task_id": r.TaskID, "message": "main"})
+	for i := 0; i < 5; i++ {
+		if e := s.call("delegate_reply", map[string]any{"task_id": r.TaskID, "message": "again"}); !e.IsError {
+			t.Fatalf("reply %d to an answered question = %+v, want a tool error", i, e)
+		}
 	}
 }
 
@@ -872,5 +901,84 @@ func TestResultSchemaSourcesMatchPermissionSources(t *testing.T) {
 		if !slices.Contains(props, w) {
 			t.Errorf("%s missing from the schema", w)
 		}
+	}
+}
+
+// ynh_ps gives the listing `ynh ps` does: a delegate only an A2A endpoint
+// knows shows as idle, and a delegate record whose endpoint stopped answering
+// reads unreachable (ynh #915).
+func TestYnhPsMergesA2AEndpoints(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	s := newSession(t, setup(t), "", nil)
+	up, err := a2aserve.Open(a2aserve.Options{Name: "reviewer", Label: "reviewer", Delegate: "local/reviewer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = up.Close() }()
+	down, err := a2aserve.Open(a2aserve.Options{Name: "builder", Label: "builder", Delegate: "local/builder"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	downCard := down.CardURL
+	if err := down.Close(); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := presence.Start(presence.Record{SessionID: "parent1", Harness: "seat", Vendor: "claude", Mode: presence.ModeInteractive, Cwd: "/w",
+		Endpoints: []presence.Endpoint{
+			{Name: "reviewer", Delegate: "local/reviewer", Card: up.CardURL},
+			{Name: "builder", Delegate: "local/builder", Card: downCard},
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.End()
+	d, err := presence.Start(presence.Record{SessionID: "del1", Harness: "builder", Vendor: "claude", Mode: presence.ModeDelegate, OwnerSession: "parent1", Cwd: "/w"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.End()
+
+	var got struct {
+		Sessions []struct {
+			SessionID, Harness, Status, Source, Endpoint string
+		} `json:"sessions"`
+	}
+	r := s.call("ynh_ps", nil)
+	if err := json.Unmarshal([]byte(r.Content[0].Text), &got); err != nil {
+		t.Fatalf("%v: %s", err, r.Raw)
+	}
+	status := map[string]string{}
+	for _, e := range got.Sessions {
+		status[e.Harness] = e.Status
+		if e.Harness == "reviewer" && (e.Source != "endpoint" || e.Endpoint != up.CardURL) {
+			t.Errorf("reviewer = %+v", e)
+		}
+	}
+	if status["reviewer"] != "idle" {
+		t.Errorf("endpoint-only delegate status = %q, want idle; sessions %+v", status["reviewer"], got.Sessions)
+	}
+	if status["builder"] != "unreachable" {
+		t.Errorf("record with a dead endpoint status = %q, want unreachable", status["builder"])
+	}
+}
+
+// The delegate tool offers bead, and a call's bead is carried in the A2A
+// message metadata to the delegation record.
+func TestABeadOnTheCallReachesTheDelegationRecord(t *testing.T) {
+	s := newSession(t, setup(t), "", nil)
+	r := s.call("delegate_to_reviewer", map[string]any{"task": "echo hi", "bead": "ynw-42", "wait": 5})
+	if r.IsError {
+		t.Fatalf("tool error: %s", r.Content[0].Text)
+	}
+	path, err := delegation.FindHandle(r.StructuredContent.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := delegation.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Bead != "ynw-42" {
+		t.Errorf("record bead = %q, want ynw-42", rec.Bead)
 	}
 }

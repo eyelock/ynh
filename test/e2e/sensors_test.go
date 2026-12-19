@@ -272,6 +272,8 @@ func TestSensors_Run_FilesGlobAndNoContent(t *testing.T) {
 
 	src := writeSensorHarness(t, manifest)
 	s.mustRunYnh(t, "install", src)
+	// default_vendor is a reviewed setting (ynh #1031): accept it first.
+	s.mustRunYnh(t, "trust", "accept", "local/sensor-run-files")
 
 	// Lay down two matching files in a per-test cwd that sensor run will
 	// glob against via --cwd.

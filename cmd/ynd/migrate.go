@@ -75,14 +75,22 @@ func cmdMigrate(args []string) error {
 	for _, b := range blocked {
 		fmt.Printf("Left alone: %s\n  %s\n", b.dir, b.reason)
 	}
-	if len(dirs) == 0 {
+	// A root build config is folded into the registry index (ynh #395, M3).
+	// Planned now, so a conflicting name refuses before anything changes.
+	fold, err := planBuildConfigFold(abs)
+	if err != nil {
+		return fmt.Errorf("refusing to fold the build config: %w", err)
+	}
+	if len(dirs) == 0 && fold == nil {
 		fmt.Println("Nothing to migrate.")
 		return nil
 	}
 
 	// Say what will change before changing it. This command deletes files, and
 	// it previously reported what it had done only after doing it (#349).
-	fmt.Printf("%d director(ies) would be migrated under %s:\n", len(dirs), abs)
+	if len(dirs) > 0 {
+		fmt.Printf("%d director(ies) would be migrated under %s:\n", len(dirs), abs)
+	}
 	for _, d := range dirs {
 		fmt.Printf("  %s\n", d)
 		for _, m := range chain {
@@ -91,6 +99,9 @@ func cmdMigrate(args []string) error {
 			}
 		}
 	}
+	if fold != nil {
+		fmt.Printf("The build config would be folded:\n  %s\n", fold.describe())
+	}
 	if dryRun {
 		fmt.Println("\nDry run: nothing was changed.")
 		return nil
@@ -98,7 +109,7 @@ func cmdMigrate(args []string) error {
 	if !yes && !skipConfirmEnv() {
 		// promptAction returns choices[0] on EOF, so the refusing answer is
 		// first: a piped stdin must not mean yes.
-		if promptAction("\nMigrate these directories? [y/N] ", "n", "y") != "y" {
+		if promptAction("\nMigrate these? [y/N] ", "n", "y") != "y" {
 			return declined("Aborted. Nothing was migrated.")
 		}
 	}
@@ -118,10 +129,20 @@ func cmdMigrate(args []string) error {
 		}
 	}
 
-	if migrated == 0 {
-		fmt.Println("Nothing to migrate.")
-	} else {
+	if fold != nil {
+		// After the chain, so the index sits where the chain left it.
+		if err := fold.apply(); err != nil {
+			return fmt.Errorf("folding %s: %w", fold.config, err)
+		}
+		fmt.Printf("Folded %s into the registry index (%d added, %d already listed)\n", fold.config, len(fold.result.Added), len(fold.result.Already))
+	}
+
+	// The fold is not a directory: it is reported above, and not counted here.
+	switch {
+	case migrated > 0:
 		fmt.Printf("Migrated %d director(ies).\n", migrated)
+	case fold == nil:
+		fmt.Println("Nothing to migrate.")
 	}
 	return nil
 }
@@ -173,6 +194,13 @@ so the command works for any format transition handled by the chain.
 This includes moving the old .ynh-plugin/ manifest directory to
 .agents/harness/. A tree where both exist, or where .ynh-plugin is a
 symlink or holds one, is listed as left alone and nothing in it is moved.
+
+A marketplace.json build config at the root (one that lists "harnesses"
+with typed entries) is folded into the registry index, which is created if
+there is none, and removed. A name listed in both with a different source
+refuses and changes nothing, and so does a harness outside the index's
+metadata.harnessRoot. The build config is read by ynd marketplace
+build for one release only.
 
 Usage:
   ynd migrate [path]              Migrate all matching dirs under path (default: .)

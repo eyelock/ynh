@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/eyelock/ynh/internal/vendor"
 )
 
 // Grace periods: how long a cancelled session gets after SIGTERM before its
@@ -32,7 +34,9 @@ type StartOptions struct {
 	Delegate string
 	// Task is the prompt, Model an optional model, Profile and Focus the
 	// entry's selection (at most one).
-	Task    string
+	Task string
+	// Bead is the work item the call named, kept on the record.
+	Bead    string
 	Model   string
 	Profile string
 	Focus   string
@@ -40,10 +44,13 @@ type StartOptions struct {
 	// and EffortFrom say where Model and Effort came from (Resolve). Vendor is
 	// the delegate's vendor, which the effort is mapped onto: a vendor with no
 	// effort setting refuses the delegation here, before anything starts.
-	Effort     string
-	ModelFrom  string
-	EffortFrom string
-	Vendor     string
+	Effort    string
+	ModelFrom string
+	// ModelTier and ModelTableFrom say, when Model was resolved from a model
+	// tier word, the word and the layer of the table that set its cell.
+	ModelTier, ModelTableFrom string
+	EffortFrom                string
+	Vendor                    string
 	// AutoApprove and AutoApproveFrom are the resolved level the delegate
 	// opens at and its source.
 	AutoApprove, AutoApproveFrom string
@@ -94,7 +101,7 @@ func Start(o StartOptions) (*Record, string, error) {
 	path := RecordPath(o.Parent, folder, handle)
 	rec := &Record{
 		Handle: handle, Parent: o.Parent, Delegate: o.Delegate, Folder: folder,
-		Task: o.Task, Model: o.Model, ModelFrom: o.ModelFrom, Effort: o.Effort, EffortFrom: o.EffortFrom, Vendor: o.Vendor, Profile: o.Profile, Focus: o.Focus, Chain: anc, Route: RouteHeadless, RouteReason: o.RouteReason,
+		Task: o.Task, Bead: o.Bead, Model: o.Model, ModelFrom: o.ModelFrom, ModelTier: o.ModelTier, ModelTableFrom: o.ModelTableFrom, Effort: o.Effort, EffortFrom: o.EffortFrom, Vendor: o.Vendor, Profile: o.Profile, Focus: o.Focus, Chain: anc, Route: RouteHeadless, RouteReason: o.RouteReason,
 		AutoApprove: o.AutoApprove, AutoApproveFrom: o.AutoApproveFrom,
 		Log: strings.TrimSuffix(path, ".json") + ".log",
 	}
@@ -148,6 +155,9 @@ func launchSession(path, folder string, supervisor, anc []string) (*Record, stri
 // runs it in rec's folder, in a process group of its own.
 type Launcher func(rec *Record) *exec.Cmd
 
+// graceCheckEvery is how often the supervisor looks for a passed stop deadline.
+var graceCheckEvery = 500 * time.Millisecond
+
 // Supervise is the session process: it runs the delegate's ynh run as its
 // child, moves the record from started to running, and records how the run
 // ended.
@@ -183,7 +193,8 @@ func Supervise(path string, launch Launcher) error {
 	cmd.Stdin = nil
 	tail := &tailBuffer{limit: resultLimit}
 	cmd.Stdout = io.MultiWriter(logf, tail)
-	cmd.Stderr = logf
+	errTail := &tailBuffer{limit: 16 << 10}
+	cmd.Stderr = io.MultiWriter(logf, errTail)
 	// The run is the leader of a process group of its own, which holds the
 	// vendor CLI and everything it starts: cancel stops that group.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -219,12 +230,22 @@ func Supervise(path string, launch Launcher) error {
 		stoppedEarly = make(chan struct{})
 		go func() { stopGroup(pgid); close(stoppedEarly) }()
 	}
+	// The supervisor is the one process that lives as long as the run, so it
+	// holds the stop deadline: a delegate asked to stop that has not ended by
+	// StopGraceUntil is killed here, whether or not the parent's MCP server or
+	// anyone reading the record is still around.
+	graceTick := time.NewTicker(graceCheckEvery)
+	defer graceTick.Stop()
 	var werr error
 loop:
 	for {
 		select {
 		case werr = <-waited:
 			break loop
+		case <-graceTick.C:
+			if r, err := Load(path); err == nil && !r.Status.Final() && graceOver(r) {
+				_, _ = killAfterGrace(path)
+			}
 		case <-hups:
 		case <-sigs:
 			// Mark it cancelled first, so the exit below cannot be read as a
@@ -251,10 +272,31 @@ loop:
 		if r.Status.Final() { // a cancel got there first and stays
 			return
 		}
+		if r.StopRequestedAt != nil { // it ended itself after the stop message
+			r.StopOutcome = StopFinished
+		}
 		if code != nil && *code == 0 {
 			r.Status = StatusSucceeded
 		} else {
 			r.Status = StatusFailed
+			// A vendor that stopped on a usage limit says so in its own
+			// output; the adapter reads it. Nothing is retried or changed.
+			if code != nil {
+				// Each stream is read on its own: joined, whichever came
+				// second would push the other's last lines out of the
+				// detector's window (ynh's own startup lines on stderr
+				// would hide Claude's limit line on stdout).
+				ul, ok := vendor.DetectUsageLimit(r.Vendor, *code, r.Result, time.Now())
+				if !ok {
+					ul, ok = vendor.DetectUsageLimit(r.Vendor, *code, errTail.String(), time.Now())
+				}
+				if ok {
+					r.Reason = ReasonUsageLimit
+					if !ul.ResetsAt.IsZero() {
+						r.ResetsAt = ul.ResetsAt.UTC().Format(time.RFC3339)
+					}
+				}
+			}
 		}
 	})
 	return err
@@ -313,6 +355,12 @@ func groupAlive(pgid int) bool {
 // final from the moment Cancel marks it, so a session that ends a moment later
 // cannot turn it into a failure. A delegation already final is left as it is.
 func Cancel(path string) (*Record, error) {
+	return cancel(path, nil)
+}
+
+// cancel is Cancel with mark, when given, run in the same update that records
+// cancelled, so no reader sees the record final before mark has been applied.
+func cancel(path string, mark func(*Record)) (*Record, error) {
 	var pgid int
 	var already, safe bool
 	rec, err := Update(path, func(r *Record) {
@@ -327,6 +375,9 @@ func Cancel(path string) (*Record, error) {
 			r.Error = "cancelled, but the run was not signalled: its process could not be verified as the one recorded (no start time to compare), so it may still be running"
 		}
 		r.Status = StatusCancelled
+		if mark != nil {
+			mark(r)
+		}
 	})
 	if err != nil || already {
 		return rec, err

@@ -436,7 +436,7 @@ The resolver clones Git repos into `~/.ynh/cache/` using a deterministic directo
 
 ### Assembler
 
-The assembler builds the vendor's layout in a staging folder, which `ynh run` seals as a content-addressed snapshot (`~/.ynh/run/.snapshots/<idfsname>/<hash>/`); `~/.ynh/run/<idfsname>` (e.g. `run/local--foo`) is a symlink to the newest one. The layout has the vendor's expected layout. It accepts the narrow `LayoutProvider` interface (not the full `Adapter`) and copies files from resolved content into the right artifact directories (e.g., `skills/` files go into `.claude/skills/`), and copies instructions (`instructions.md` or `AGENTS.md` as fallback) to the vendor's project instructions file (e.g., `CLAUDE.md`). After assembly, hook and MCP configs are generated via the adapter's `GenerateHookConfig()` and `GenerateMCPConfig()` methods, and plugin manifests via `GeneratePluginManifest()`. A snapshot is reused when its inputs hash the same and is never rewritten once sealed (a session running on it is not disturbed); a run deletes every snapshot that is neither current nor held by a live session (the session holds a shared lock for the vendor's life). Two modes:
+The assembler builds the vendor's layout in a staging folder, which `ynh run` seals as a content-addressed snapshot (`~/.ynh/run/.snapshots/<idfsname>/<hash>/`); `~/.ynh/run/<idfsname>` (e.g. `run/local--foo`) is a symlink to the newest one. The layout has the vendor's expected layout. It accepts the narrow `LayoutProvider` interface (not the full `Adapter`) and copies files from resolved content into the right artifact directories (e.g., `skills/` files go into `.claude/skills/`), and copies instructions (`instructions.md` or `AGENTS.md` as fallback) to the vendor's project instructions file (e.g., `CLAUDE.md`). After assembly, hook and MCP configs are generated via the adapter's `GenerateHookConfig()` and `GenerateMCPConfig()` methods, and plugin manifests via `GeneratePluginManifest()`. A snapshot is reused when its inputs hash the same and its tree still hashes to its name (`runsnap.Seal` re-hashes it; one a vendor wrote into is replaced, or, while a session holds it, left alone and a sibling `<hash>.<n>` is sealed), and ynh never rewrites a snapshot a session holds (a session running on it is not disturbed); a run deletes every snapshot that is neither current nor held by a live session (the session holds a shared lock for the vendor's life). Two modes:
 
 - **With pick list**: Only specified paths are copied
 - **Without pick list**: All recognized artifact directories are scanned and copied
@@ -463,6 +463,12 @@ go test ./... -cover -race
 ```
 
 ### Resolution and Assembly Test Matrix
+
+`test/assembly/` compares what the three assembly paths build from one set of fixtures per backend: `ynh run`, `ynh agent run` and `ynd preview`. It has no build tag, so it runs in `make test` and `make check`. The paths do not yet agree, and the table `expected` in `test/assembly/drift_test.go` records each difference, with a reason, as today's drift ([ynh #918](https://github.com/eyelock/ynh/issues/918)). A difference that is not in the table fails the test, and so does an entry whose difference has gone.
+
+So a change to how any of the three paths assembles a folder is made together with the table: add an entry for each difference the change creates and delete each it removes. Every entry needs a reason (the `why` constants) saying what differs and where in the code, because the table is the list of what the one assembly pipeline is to remove: an entry with no reason cannot be judged fixed or forgotten. A new agent backend is added to the `backends` list in `test/assembly/scenario_test.go`, with the stand-in CLI it needs, and gets its own entry list.
+
+The scene environment is an allow-list with temporary homes, so nothing on the machine running the test reaches it; keep it that way when you add a variable.
 
 The include/subpath logic has many combinations. Integration tests in `internal/assembler/` cover them all:
 

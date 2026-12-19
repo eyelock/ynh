@@ -175,6 +175,20 @@ To tell a person at an idle prompt, `ynh run`, which stays alive as the vendor's
 
 What is checked: the notice's logic is unit-tested (`cmd/ynh/idle_notice_test.go`). It has not been measured live on a vendor's TUI: that the notification appears and that no vendor TUI redraws over the title are release-gate checks, not yet done.
 
+### The typed nudge
+
+A session left idle at its prompt runs no hook, so a task waits until a person presses Enter. With `"idle_nudge": true` in the harness ([`idle_nudge`](harnesses.md#idle-nudge-optional)), `ynh run` runs the vendor in a pty it owns and types the waiting line, plus Enter, into the idle session. It is off by default, and only a session that takes tasks (Claude Code, Codex, Copilot CLI) is nudged, on macOS and Linux. When no nudge is typed because the session takes no tasks, `ynh run` says why; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output fall back to the vendor keeping the terminal, silently.
+
+What makes a nudge safe, from spike [ynh #908](https://github.com/eyelock/ynh/issues/908):
+
+- **The vendor says it is idle.** ynh's `on_stop` hook marks the session idle and `before_prompt` marks it busy again. Output silence alone is not enough: a nudge typed into a trust, update or permission dialog would answer the dialog.
+- **A person is never glued onto.** Nothing is typed while the person has unsent text, has typed in the last 3 seconds, or the vendor's output has moved in the last 2 seconds. Terminal replies on stdin are not counted as typing.
+- **A delegate's question is never typed into.** Nothing is typed while a delegate of the session (a delegation of this harness started from the session's folder, not yet finished) has a question open. The idle marker is still set then, and the question may be on screen as a client dialog (an elicitation put to this session's client): a typed line could land in it or answer it. The nudge goes once the question is answered or lapses, or the delegation ends.
+- **One line, sent apart.** The text goes first and Enter 400 ms later.
+- **Once per task.** A task already announced to the model is not typed again.
+
+**Job control changes with the setting on.** With `idle_nudge` on, the vendor runs in its own session (`Setsid`, in `internal/vendor/nudge_unix.go`) so ynh can own its terminal. Its process group is then orphaned and the kernel discards `SIGTSTP`, so Ctrl-Z in the session prints the vendor's "suspended" message (Claude Code prints "run fg") and nothing stops. Found in a live run ([ynh #1133 comment](https://github.com/eyelock/ynh/pull/1133#issuecomment-7631841642)). Not yet checked at an interactive terminal: Ctrl-Z itself, terminal resize, and Linux. Leave the setting off where Ctrl-Z matters.
+
 ### When it goes wrong
 
 - **Queued, not taken within take-by (5 minutes):** the task stays `submitted` and the result says `queued at live session <id>, ... not taken yet`. Nothing switches to headless by itself while that session is alive: the sender may wait, or cancel and resend with `on_live: headless`.
@@ -199,11 +213,28 @@ belongs to, with its age, and `delegate_list` shows `asked_at` and `waiting_seco
 > ([known limit](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
 > Until a person can answer, run the parent interactively if the delegate's questions need one.
 
+### Naming the bead a task is for
+
+A delegate call may carry an optional `bead` argument, the work item the task is for. ynh has no other way to learn it: a delegated task is only a prompt. The argument travels as the A2A message metadata key `ynh.bead`, is kept as `bead` on the delegation record, and is copied to the delegate session's presence record, so `ynh ps` shows it in its `BEAD` column and `bead` field; `parent` is the session that woke the delegate. A call with no `bead` leaves both empty. To watch a delegate, run `ynh logs <address> --follow` ([Reading a delegate's output](presence.md#reading-a-delegate-s-output)).
+
 A question outlives the delegate's wait: if no answer comes, the delegate is told `unanswered`, the
 question stays open in the record, and the delegate chooses whether to keep waiting, withdraw it or carry
 on. That keeps the delegate's tool call inside its vendor's timeout without losing the question. Each
 answer belongs to one question. The routes, results and limits are in the
 [reference](delegates-reference.md#questions-from-a-delegate).
+
+## Stopping a delegate
+
+Cancelling a delegate used to kill it: work in progress was lost. `delegate_cancel` (and `a2a task cancel`, and `ynh stop` on a delegate's session) now stop in two steps, so the delegate can hand back:
+
+1. **A stop message.** ynh records a stop request on the delegation. The delegate learns of it two ways: an `after_tool` and a `before_prompt` hook of ynh's own (`ynh stop-hook`, added to every delegate's session beside the harness's own) print the message to the model at its next tool result or prompt, in the form the vendor passes to the model, and a pending `ask_parent` call returns with state `stop`. The message says: finish the current step, do not start another, write down where you got to, end now.
+2. **A grace period, then a kill.** The delegate has five minutes (`grace` on the call, `--grace` on `ynh stop`, or `YNH_STOP_GRACE` in seconds). If it has not ended by then, ynh kills its process group, as cancel always did. The deadline is held by the delegate's own supervisor process (`ynh delegate-run`, the one that started the run and lives as long as it), which checks it every half second and kills the group when it passes. It does not depend on the parent: the kill is made at the deadline even when the parent's MCP server has gone because the parent session ended inside the grace period. A status or result read, or the parent's MCP server timer, makes the same kill if it gets there first.
+
+A stop is not a message over A2A: A2A has no channel into a run that is already going, so the `a2a task cancel` (or `tasks/cancel`) call is the trigger and the message travels on the delegation record, read by the delegate's hooks and `ask_parent` tool. The cancel request is held for the grace period, so the `a2a` CLI's own 30 second request timeout can end the call before the stop does; the stop goes on, and `a2a task get` shows its end.
+
+The result says which way it ended. A delegate that ended itself is `completed` (or `failed`, if its exit was non-zero) with `ended: finished_on_request`, and its own hand-back is the `result`; one that was killed is `canceled` with `ended: killed_after_grace`. The delegation record keeps this as `stop_outcome`.
+
+What is not covered: a stop is read at the delegate's next tool result or prompt, so a model that is in one long step does not see it until that step ends, and one that never does is killed at the deadline. The hooks' output reaches the model on Claude Code (checked live, [ynh #1226](https://github.com/eyelock/ynh/issues/1226)); on the other vendors ynh passes it in the form each documents, and it has not been checked live there ([L47](vendor-parity.md#l47-the-stop-hooks-are-shown-live-on-claude-code-only)), but `ask_parent` and the kill after the grace period do not depend on it. A task queued at a live session has no run of its own to message, so cancelling it is immediate.
 
 ## Limits on delegation
 
@@ -222,8 +253,9 @@ rule holds whichever vendor the parent runs on.
   harness that was run (the root's own delegate is level 1). Set `YNH_DELEGATION_MAX_DEPTH` to a
   whole number above 0 to change it.
 - **Live sessions.** A delegation is refused while 16 sessions are live under the same `YNH_HOME`,
-  which bounds a chain that is wide rather than deep. The count is every live session `ynh ps` lists,
-  whatever its launch mode (an interactive or one-shot `ynh run` counts, not only delegates), or the
+  which bounds a chain that is wide rather than deep. The count is the live local session records, which are
+  the sessions `ynh ps` lists except the delegates only an A2A endpoint knows (source `endpoint`, idle or live), which have
+  no record and are not counted, while a record `ynh ps` reads as unreachable still is, whatever its launch mode (an interactive or one-shot `ynh run` counts, not only delegates), or the
   delegations started and not yet final when there are more of those. Set `YNH_DELEGATION_MAX_LIVE`
   to a whole number above 0 to change it. A session whose process is gone is settled first and does
   not count. The refusal's Fix line names `ynh ps`, `ynh stop` and `ynh reap`
@@ -274,7 +306,7 @@ since they need ynh at runtime.
 Several live sessions of one harness are the normal case once delegates are sessions: two reviews by the
 same delegate, say. A later `ynh run` must not empty and rebuild the run dir under a live session
 ([ynh #765](https://github.com/eyelock/ynh/issues/765)). So a run dir is a content-addressed snapshot
-behind a stable link: each run assembles into a staging folder, reuses an identical snapshot or adds a
+behind a stable link: each run assembles into a staging folder, reuses an identical snapshot (after checking no vendor has written into it) or adds a
 new one, swaps the link atomically, and launches the vendor on the snapshot's real path, so the session
 reads its own snapshot to the end. A snapshot nobody holds is deleted by the next run. The steps and the
 Codex and Cursor limit are in the [reference](delegates-reference.md#run-dir-snapshots).

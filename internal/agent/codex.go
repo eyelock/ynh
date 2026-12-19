@@ -106,6 +106,7 @@ func buildCodexArgs(opts StartOptions, threadID string) []string {
 	args = append(args, vendor.CodexInlineArgs(opts.ConfigPath, opts.TrustedHooks, "")...)
 	args = append(args, "--json")
 	args = append(args, workspaceArgs(vendorCodex, opts.Workspace)...)
+	args = append(args, opts.ToolDenyArgs...)
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
 	}

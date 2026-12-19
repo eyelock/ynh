@@ -1,4 +1,4 @@
-<!-- Reference. Each command and output was run on a build of ynh v0.18.0 (develop) in a scratch YNH_HOME, 2026-11-27; the permission level and the a2a delegates re-run 2026-11-28 on a build of develop at 960ecb6f (P0 to P4 of ynh #1058 merged). Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. -->
+<!-- Reference. Each command and output was run on a build of ynh v0.18.0 (develop) in a scratch YNH_HOME, 2026-11-27; the permission level and the a2a delegates re-run 2026-11-28 on a build of develop at 960ecb6f (P0 to P4 of ynh #1058 merged); the root line and the accepted-commit line 2026-12-12 on a build of develop at d6b5a3b4. Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. -->
 
 # ynh trust Commands
 
@@ -16,6 +16,7 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 |---|---|
 | `ynh trust`, `ynh trust ls` | One line per installed harness: `HARNESS`, `STATE`, `VIA`, `COMMANDS`, `SOURCE` |
 | `ynh trust show <id>` | Everything the harness runs, the scripts behind it, the [permission level](permission-levels.md) it opens at when run unattended, each `a2a` delegate with its own state and level, its digest, and, when accepted, the accepted digest, date and route |
+| `ynh trust show <folder>` | The commands the folder's remote includes bring, as a run of that folder would execute them, or that it has none |
 | `ynh trust accept <id>` | Records the harness's current digest as accepted, and accepts each of its `a2a` delegates under the delegate's own id, at the commit it is installed at, installing one that is not installed. A remote include that brings commands, or a native delegate entry from another repository, with no full 40-character SHA ref is accepted at the commit it is at now, which is recorded (`floating` in the record) and printed; nothing is refused for floating |
 | `ynh trust accept <folder>` | Records the remote includes of a folder, for runs of that folder |
 
@@ -23,14 +24,14 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 |---|---|---|
 | `--format` | `text`, `json` | `text` |
 
-`ynh trust show` takes an installed id only, not a folder.
+`ynh trust show` takes an installed id or a folder. For a folder it shows the commands its remote includes bring, or says it has none.
 
 ### Output
 
-`ynh trust accept <id>`:
+`ynh trust accept <id>` (`sha256:<64 hex>` stands for your harness's own 64 hexadecimal characters):
 
 ```
-Accepted local/greeter (accept): 2 command(s), sha256:aff830900fd54227
+Accepted local/greeter (accept): 2 command(s), sha256:<64 hex>
 ```
 
 `ynh trust accept <id>` of a parent with one `a2a` delegate, not yet installed:
@@ -43,13 +44,16 @@ Installed harness "reviewer"
   Location: <YNH_HOME>/harnesses/local--reviewer
   Launcher: <YNH_HOME>/bin/reviewer
   Vendor:   claude
-Accepted local/reviewer (accept, with local/team): 1 command(s), sha256:abab6f64cd7a3573, opens at all when run unattended
-Accepted local/team (accept): 0 command(s), sha256:9ec767637d0d49d6, opens at all when run unattended
+Accepted local/reviewer (accept, with local/team): 1 command(s), sha256:<64 hex>, opens at all when run unattended
+Accepted local/team (accept): 0 command(s), sha256:<64 hex>, opens at all when run unattended
+It is accepted at commit <sha>, the one installed; if "main" moves, the harness reads as changed.
   opens at all when run unattended (default)
+  As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
 
 What each delegate runs is shown first; the whole tree of a2a delegates, nested ones included, is
-accepted all or nothing, and the parent last.
+accepted all or nothing, and the parent last. `It is accepted at commit` follows a harness installed
+from a branch or tag, not a full commit SHA.
 
 `ynh trust show <id>`, after what the harness executes:
 
@@ -57,6 +61,7 @@ accepted all or nothing, and the parent last.
 Permission level when run unattended (a delegate session, a one-shot 'ynh run' or 'ynh agent run'):
 
   opens at all when run unattended (not declared; the default for an accepted harness)
+  As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
   delegate file:///work/reviewer: edits
 
 A2A delegates, the whole tree, each its own harness with its own record. 'ynh trust accept local/team' accepts them all, or none:
@@ -67,13 +72,16 @@ A2A delegates, the whole tree, each its own harness with its own record. 'ynh tr
 ```
 
 The first level line reads `(declared by the harness)` when the harness sets `auto_approve`. A
+harness at `all` gets one more line, `As root, ...`, in `trust show` and `trust accept` alike
+([ynh #1066](https://github.com/eyelock/ynh/pull/1066); see
+[Claude Code as root](permission-levels.md#claude-code-as-root)). A
 `delegate <source>: <level>` line follows for each `delegates_to` entry that declares one. Each a2a
 delegate is listed with the harness that declares it, then the level it opens at and where that comes
 from (`default`, `harness` or `entry`), then what it runs; one not installed reads
 `(not installed; accepting installs it) [not-installed]`. A harness
 with no commands prints `This harness declares no commands.` and then the same two sections.
 
-A harness that only asks for workspace folders: `Accepted local/ws (accept): 0 command(s), 1 workspace folder(s), sha256:fcec517cd7869c57`.
+A harness that only asks for workspace folders: `Accepted local/ws (accept): 0 command(s), 1 workspace folder(s), sha256:<64 hex>`.
 
 `ynh trust accept <folder>`:
 
@@ -102,7 +110,7 @@ object, with `auto_approve`, `auto_approve_from`, `delegate_levels` and `a2a_del
 | `accepted` | what it runs matches what you accepted | yes |
 | `changed` | what it runs differs from what you accepted, or the acceptance was made by an older ynh | refused |
 | `unavailable` | an include is missing from the cache, so what it runs cannot be read in full | refused |
-| `no-commands` | it runs nothing and asks for no folders | interactive runs: yes. One-shot runs (`ynh run <id> -- "<task>"`, `ynh agent run`, a delegate session): refused until accepted, because a one-shot run opens at its permission level with nobody to approve |
+| `no-commands` | it runs nothing, asks for no folders and sets none of `env_passthrough`, `mcp_manual_approval` or `default_vendor` | interactive runs: yes. One-shot runs (`ynh run <id> -- "<task>"`, `ynh agent run`, a delegate session): refused until accepted, because a one-shot run opens at its permission level with nobody to approve |
 
 A one-shot run of an unaccepted `no-commands` harness is refused, exit 1:
 
@@ -140,6 +148,7 @@ naming what can move. A local folder needs no pin for its own files; its remote 
 | `ynh install ./<folder> --trust` | the installed harness, as `local/<name>`, and its `a2a` delegates | every remote include that brings commands, and every delegate entry from another repository |
 | `ynh run ./<folder> --trust` | the folder's remote includes and native delegates (with the includes they bring), fetching any not in the cache, and its `a2a` delegates | every remote include that brings commands, and every delegate entry from another repository |
 | `ynh agent run --harness ./<folder> --trust` | the same | the same |
+| `ynh check ./<folder> --trust` | the same, then runs the folder's sensors | the same |
 | `ynh image <name> --from <source> --trust` | the harness built into the image, baked as `via: image` | `--ref` for a Git source, and every remote include that brings commands, and every delegate entry from another repository |
 | `ynh update local/<name> --trust`, for a harness installed from a folder | the harness again, after the update | every remote include that brings commands, and every delegate entry from another repository |
 | `ynh include add local/<name> <url> --ref <sha> --trust`, `ynh include update ... --trust`, `ynh include remove ... --trust`, for a harness installed from a folder | the harness again, after the change | every remote include that brings commands, and every delegate entry from another repository |
@@ -151,9 +160,10 @@ Refusals:
 | `ynh trust accept <id>` or `<folder>` with a remote include or native delegate entry not at a full SHA | not a refusal: `Accepted ...`, then `Floating, accepted at what is installed now (what it executes reads as changed if it moves):` and one line each, for example `native delegate ...: no ref, so it floats with the default branch; accepted at commit <sha>, the one installed` (or `no commit could be told, so none is recorded`) |
 | a ref that can move | `Error: --trust refuses to accept this install: it is not pinned to a full commit SHA, so what runs could change under the acceptance:` then each ref, such as `the harness's own ref: "main" is a tag or branch, which can move` or `a2a delegate <source>: "main" is a tag or branch, which can move` |
 | `ynh run <id> --trust` on an installed id | `Error: --trust is for a run from a folder; an installed harness is accepted with 'ynh trust accept <id>', or at install with 'ynh install --trust'` |
+| `ynh check <id> --trust` on an installed id | `Error: check execution failed: --trust is for a check of a folder; an installed harness is accepted with 'ynh trust accept <id>'`, exit 2 |
 | `ynh include add`, `update` or `remove ... --trust`, when a remote include that stays in the harness is not pinned | `Error: --trust refuses to accept <id> after this change: it is not pinned to a full commit SHA, so what runs could change under the acceptance:` then each include that can move, then `The include change was not made.` and the way out; nothing is written |
 
-`ynh check` has no `--trust`. `ynh run --trust` is ynh's own flag and is not passed on to the vendor.
+`ynh run --trust` is ynh's own flag and is not passed on to the vendor.
 
 ## Related
 
