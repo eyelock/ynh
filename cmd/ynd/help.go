@@ -186,7 +186,9 @@ Build vendor-native marketplace indexes. Two inputs:
   .agents/harness/marketplace.json is in the current directory (or given as the
   argument), ynd writes each vendor's index in place at the repository root
   (.claude-plugin/, .cursor-plugin/, .github/plugin/, .agents/plugins/), from
-  both its harnesses and its plugins. It builds no content: each entry's source
+  its plugins (its harnesses stay in the index for ynh search and ynh install
+  and reach no vendor index; an index with no plugins is refused, so a
+  hand-kept vendor index is never overwritten). It builds no content: each entry's source
   is written in the form that vendor takes. A source a vendor cannot carry
   (Copilot CLI: git-subdir; Codex: anything not local) is refused, naming the
   entry and the vendor, and nothing is written; pass -v for the vendors that can.
@@ -230,7 +232,9 @@ Folds a marketplace.json build config at the root (typed entries, listing
 and removes the build config. A name listed in both with a different source
 refuses, and so does a harness outside the index's metadata.harnessRoot; either
 way nothing is changed. A legacy registry.json at the same root is converted
-first and keeps its entries.
+first and keeps its entries. The registry index's harnesses reach no vendor
+index (ynd marketplace build writes its plugins only), so a build config that
+published harnesses there no longer does once migrated.
 
 Safe to run more than once: it does nothing once the new layout exists.
 

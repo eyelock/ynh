@@ -511,7 +511,7 @@ func TestCmdMarketplaceBuild_NoArgumentReadsTheRegistryIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := `{"$schema":"https://eyelock.github.io/ynh/schema/marketplace.schema.json","name":"acme","owner":{"name":"Acme"},
-	"harnesses":[{"name":"reviewer","source":"./harnesses/reviewer"}],
+	"harnesses":[{"name":"reviewer","source":"./harnesses/reviewer"},{"name":"remote-reviewer","source":{"type":"github","repo":"github.com/acme/harnesses","path":"reviewer"}}],
 	"plugins":[{"name":"formatter","source":{"type":"github","repo":"github.com/acme/formatter"}}]}`
 	if err := os.WriteFile(filepath.Join(idxDir, "marketplace.json"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
@@ -533,7 +533,7 @@ func TestCmdMarketplaceBuild_NoArgumentReadsTheRegistryIndex(t *testing.T) {
 		}
 	}
 	claude, _ := os.ReadFile(filepath.Join(root, ".claude-plugin", "marketplace.json"))
-	if !strings.Contains(string(claude), `"repo": "acme/formatter"`) || !strings.Contains(string(claude), `"./harnesses/reviewer"`) {
+	if !strings.Contains(string(claude), `"repo": "acme/formatter"`) || strings.Contains(string(claude), "reviewer") {
 		t.Errorf("claude index:\n%s", claude)
 	}
 
