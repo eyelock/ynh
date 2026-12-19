@@ -63,6 +63,22 @@ type BuildOptions struct {
 	NoPluginManifest bool
 	// WorkspaceGrant returns the folders granted to OpenCode; nil grants none.
 	WorkspaceGrant func() ([]string, error)
+
+	// The fields below switch off the steps that only a launch needs, for a
+	// caller that assembles a tree to look at and never launches it
+	// (ynd preview). Each zero value keeps the step.
+
+	// SkipDelegateLaunch assembles the delegates without handing the vendor CLI
+	// a launch file for them.
+	SkipDelegateLaunch bool
+	// SkipDataDir leaves the plugin data directory uncreated.
+	SkipDataDir bool
+	// SkipCodexEnvPassthrough writes no env_passthrough names for Codex.
+	SkipCodexEnvPassthrough bool
+	// SkipSessionPlugin writes no session plugin manifest.
+	SkipSessionPlugin bool
+	// SkipPrepareLaunch leaves out the files a vendor writes at launch.
+	SkipPrepareLaunch bool
 }
 
 // BuildResult is what Build learned that its caller needs.
@@ -70,6 +86,13 @@ type BuildResult struct {
 	// DeclaredMCP is the MCP servers the harness declares, sorted, before ynh
 	// adds its own.
 	DeclaredMCP []string
+	// MCPSources is where each composed MCP server came from.
+	MCPSources []harness.MCPProvenance
+	// DelegateMCP is the MCP servers the delegates were assembled with.
+	DelegateMCP []DelegateMCP
+	// SecretFiles are the generated MCP files, relative to Dir, that hold
+	// expanded values.
+	SecretFiles []string
 	// InstructionsArgs are the vendor arguments the runtime instructions asked
 	// for, and InstructionsApplied is true when they were applied.
 	InstructionsArgs    []string
@@ -100,7 +123,7 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 	}
 
 	// Assemble delegate harnesses as agent files
-	delegateMCP, err := AssembleDelegates(runDir, adapter, p.DelegatesTo, p.Dir, DelegateOptions{Config: o.Config, Launch: true, RootName: p.Name, RootTransport: p.Transport, RootModelTiers: p.ModelTiers()})
+	delegateMCP, err := AssembleDelegates(runDir, adapter, p.DelegatesTo, p.Dir, DelegateOptions{Config: o.Config, Launch: !o.SkipDelegateLaunch, RootName: p.Name, RootTransport: p.Transport, RootModelTiers: p.ModelTiers()})
 	if err != nil {
 		return res, fmt.Errorf("assembling delegates: %w", err)
 	}
@@ -130,10 +153,12 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 	// against where the package really is, and gives the package a data
 	// directory that outlives this run.
 	dataDir := harness.PluginDataDir(p)
-	servers, _, err := harness.ComposeMCPServers(p, resolver.IncludedHarnesses(o.Resolved), dataDir, os.LookupEnv)
+	servers, mcpSources, err := harness.ComposeMCPServers(p, resolver.IncludedHarnesses(o.Resolved), dataDir, os.LookupEnv)
 	if err != nil {
 		return res, err
 	}
+	res.MCPSources = mcpSources
+	res.DelegateMCP = delegateMCP
 	res.DeclaredMCP = slices.Sorted(maps.Keys(servers))
 
 	for _, x := range o.ExtraServers {
@@ -150,8 +175,10 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 		servers[x.Name] = *x.Entry
 	}
 	if len(servers) > 0 {
-		if err = os.MkdirAll(dataDir, 0o755); err != nil {
-			return res, fmt.Errorf("creating plugin data dir: %w", err)
+		if !o.SkipDataDir {
+			if err = os.MkdirAll(dataDir, 0o755); err != nil {
+				return res, fmt.Errorf("creating plugin data dir: %w", err)
+			}
 		}
 		mcpFiles, gErr := adapter.GenerateMCPConfig(servers)
 		if gErr != nil {
@@ -161,7 +188,10 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 		if err = vendor.WriteSecretFiles(runDir, mcpFiles); err != nil {
 			return res, fmt.Errorf("writing MCP config: %w", err)
 		}
-		if adapter.Name() == "codex" {
+		for rel := range mcpFiles {
+			res.SecretFiles = append(res.SecretFiles, rel)
+		}
+		if adapter.Name() == "codex" && !o.SkipCodexEnvPassthrough {
 			names := append(harness.ComposedEnvPassthrough(p, resolver.IncludedHarnesses(o.Resolved)), o.CodexEnvExtra...)
 			if err = vendor.WriteCodexEnvPassthrough(runDir, names); err != nil {
 				return res, fmt.Errorf("writing env_passthrough names: %w", err)
@@ -189,7 +219,7 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 	// The plugin the vendor loads is named from its own manifest. Without one
 	// the vendor falls back to the directory name, and the harness's MCP tools
 	// come out as plugin:.claude:<server>.
-	if namer, ok := adapter.(vendor.SessionPluginNamer); ok {
+	if namer, ok := adapter.(vendor.SessionPluginNamer); ok && !o.SkipSessionPlugin {
 		extra, nErr := namer.GenerateSessionPluginManifest(pj, runDir)
 		if nErr != nil {
 			return res, fmt.Errorf("writing plugin manifest: %w", nErr)
@@ -251,7 +281,7 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 
 	// Files a vendor writes at launch go in before the seal too, so a launch
 	// only reads the run dir.
-	if prep, ok := adapter.(vendor.LaunchPreparer); ok {
+	if prep, ok := adapter.(vendor.LaunchPreparer); ok && !o.SkipPrepareLaunch {
 		if err = prep.PrepareLaunch(runDir); err != nil {
 			return res, fmt.Errorf("preparing launch: %w", err)
 		}
