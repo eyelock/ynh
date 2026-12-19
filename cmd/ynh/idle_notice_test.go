@@ -13,7 +13,7 @@ import (
 	"github.com/eyelock/ynh/internal/presence"
 )
 
-func queueTask(t *testing.T, delegate, parent, task string) {
+func queueNoticeTask(t *testing.T, delegate, parent, task string) {
 	t.Helper()
 	// The session the task is queued for is live, as it is when ynh queues one.
 	if _, ok := liveQueueSessions[t.Name()]; !ok {
@@ -42,7 +42,7 @@ type notified struct{ title, body string }
 func TestIdleNoticeStep(t *testing.T) {
 	isolateRun(t)
 	const run = "local--eno"
-	queueTask(t, "local/eno", "local/ynw", "review it")
+	queueNoticeTask(t, "local/eno", "local/ynw", "review it")
 
 	var tty bytes.Buffer
 	var got []notified
@@ -73,7 +73,7 @@ func TestIdleNoticeStep(t *testing.T) {
 	}
 
 	// A second task is news.
-	queueTask(t, "local/eno", "local/other", "and this")
+	queueNoticeTask(t, "local/eno", "local/other", "and this")
 	announced = idleNoticeStep(run, "s1", announced, &tty, notify)
 	if len(got) != 2 || !strings.Contains(got[1].body, "2 tasks from local/ynw, local/other") {
 		t.Errorf("notifications = %v", got)
@@ -86,7 +86,7 @@ func TestIdleNoticeStep(t *testing.T) {
 func TestIdleNoticeStep_NoActivityIsIdleAndAnEmptyInboxClearsTheTitle(t *testing.T) {
 	isolateRun(t)
 	const run = "local--eno"
-	queueTask(t, "local/eno", "local/ynw", "review it")
+	queueNoticeTask(t, "local/eno", "local/ynw", "review it")
 	var tty bytes.Buffer
 	var n int
 	notify := func(string, string) { n++ }
@@ -128,7 +128,7 @@ func TestInboxHookOnStopDeliveringATaskIsNotIdle(t *testing.T) {
 	isolateRun(t)
 	const run = "local--eno"
 	t.Setenv(inboxSessionEnv, "s-deliver")
-	queueTask(t, "local/eno", "local/ynw", "review it")
+	queueNoticeTask(t, "local/eno", "local/ynw", "review it")
 	var out strings.Builder
 	if err := cmdInboxHook([]string{"--harness", run, "--vendor", "claude", "--event", "on_stop"}, strings.NewReader("{}"), &out); err != nil {
 		t.Fatal(err)
