@@ -206,6 +206,14 @@ func updateHarness(args []string, quiet bool) error {
 			fmt.Printf("  Already up to date.\n")
 		}
 	}
+	// An include's own remote includes are read from the cache by the trust
+	// gate at any depth, so fetch the whole include graph, not only the top
+	// level fetched above (ynh #1214).
+	if len(p.Includes) > 0 {
+		if _, err := resolver.Resolve(p, cfg); err != nil {
+			fmt.Fprintf(os.Stderr, "  Warning: fetching nested includes: %v\n", err)
+		}
+	}
 	// Delegates of delegates run too: refresh them with the rest.
 	nested, nerr := fetchNestedDelegates(p, cfg)
 	if nerr != nil {
