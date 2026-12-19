@@ -38,6 +38,15 @@ ynh chooses when the run starts, in this order:
    is written, nothing is printed, and the vendor CLI's environment is exactly
    what it was before telemetry existed.
 
+### Turning telemetry off
+
+`OTEL_SDK_DISABLED=true`, the OpenTelemetry standard switch, turns ynh's
+telemetry off whatever else is set, a spool included. ynh then writes no
+record, starts no relay (a standing relay endpoint included, so the vendor is
+not pointed at one) and leaves the vendor's environment exactly as it found it.
+It does not look for the spool either. Any other value, or none, leaves the
+order above as it was.
+
 A run that found nothing looks again for the spool folder once a minute, in
 the background, as a long-lived process should (ynr ADR-004): an agent run can
 last an hour, and a `ynr serve` started after it should still receive it. When
@@ -164,6 +173,7 @@ always have, with nothing added or removed.
 | `ynh.run.turn.ended` | event (log record) | each worker turn ends, before the gate runs |
 | `ynh.sensor.checked` | event (log record) | the gate's verdict on one sensor, after each turn |
 | `ynh.budget.spent` | event (log record) | a budget (the turn cap, the token budget or the wall clock) is spent and ends the run |
+| `ynh.item.claimed`, `ynh.item.released`, `ynh.item.closed` | event (log record) | declared in the registry for a seat that takes, gives up or finishes a work item; ynh itself does not emit them, any tool that holds the run's `ynh.session.id` may. Each carries `ynh.item.key`, `ynh.session.id` and `ynh.harness.name`, and `user.name` when known. ynr reads them |
 | `ynh.run.finished` | event (log record) | the run ends |
 
 A run refused before any worker starts still emits all three, with the outcome

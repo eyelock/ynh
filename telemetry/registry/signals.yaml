@@ -176,3 +176,33 @@ groups:
     brief: Budgets spent, which end the run.
     attributes:
       - {ref: ynh.run.bound_by, requirement_level: required}
+  - id: event.ynh.item.claimed
+    type: event
+    name: ynh.item.claimed
+    stability: development
+    brief: A seat took a work item. ynr reads it; any tool that holds the run's ynh.session.id may emit it.
+    attributes:
+      - {ref: ynh.item.key, requirement_level: required}
+      - {ref: ynh.session.id, requirement_level: required}
+      - {ref: ynh.harness.name, requirement_level: required}
+      - {ref: user.name, requirement_level: recommended}
+  - id: event.ynh.item.released
+    type: event
+    name: ynh.item.released
+    stability: development
+    brief: A seat gave a work item up without finishing it. ynr reads it; any tool that holds the run's ynh.session.id may emit it.
+    attributes:
+      - {ref: ynh.item.key, requirement_level: required}
+      - {ref: ynh.session.id, requirement_level: required}
+      - {ref: ynh.harness.name, requirement_level: required}
+      - {ref: user.name, requirement_level: recommended}
+  - id: event.ynh.item.closed
+    type: event
+    name: ynh.item.closed
+    stability: development
+    brief: A seat finished a work item. ynr reads it; any tool that holds the run's ynh.session.id may emit it.
+    attributes:
+      - {ref: ynh.item.key, requirement_level: required}
+      - {ref: ynh.session.id, requirement_level: required}
+      - {ref: ynh.harness.name, requirement_level: required}
+      - {ref: user.name, requirement_level: recommended}

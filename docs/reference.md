@@ -30,6 +30,7 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | `TRACEPARENT`, `TRACESTATE` | _(none)_ | `ynh agent run` | the trace a run joins |
 | `OTEL_EXPORTER_OTLP_*` | _(none)_ | `ynh agent run` | an OTLP endpoint, which wins over the spool; exported over OTLP/HTTP, see [Exporting to an OTLP endpoint](telemetry.md#exporting-to-an-otlp-endpoint) |
 | `OTEL_RESOURCE_ATTRIBUTES` | _(none)_ | `ynh agent run` | extra telemetry resource attributes |
+| `OTEL_SDK_DISABLED` | _(unset)_ | `ynh run`, `ynh agent run` | `true` (case-insensitive) turns ynh's telemetry and the relay off, a standing relay endpoint included; beats every flag, env var and config setting that turns them on ([telemetry](telemetry.md)) |
 | `YNH_WORKSPACE_ROOTS` | _(none)_ | `ynh run`, `ynh agent run` | colon-separated allow-list of folders a harness may be granted; replaces `workspace_roots` in `config.json` for the run ([Workspace Folders](workspace.md)) |
 | `YNH_TELEMETRY_RELAY` | _(off)_ | `ynh run`, `ynh agent run` | `--telemetry-relay` flag; turns the [telemetry relay](telemetry.md#vendor-telemetry-through-the-relay) on or off |
 | `YNH_TELEMETRY_RELAY_ENDPOINT` | _(off)_ | `ynh run` | `--telemetry-relay-endpoint` flag; a standing relay's loopback `http://host:port`: the vendor's own telemetry goes there and no relay starts ([A standing relay](telemetry.md#a-standing-relay)) |
@@ -49,8 +50,8 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | Harness source | `--harness` flag > `YNH_HARNESS` > positional arg > `.` (CWD) or error |
 | Non-interactive | `-y` flag > `YNH_YES` > `CI` |
 | Workspace folders | never-granted paths refuse first; then `YNH_WORKSPACE_ROOTS` (replaces) > `workspace_roots` in `config.json` as the allow-list; with neither, `ynh trust accept`. `--no-workspace` grants none. See [Workspace Folders](workspace.md) |
-| Telemetry relay | `--telemetry-relay` flag > `YNH_TELEMETRY_RELAY` > `telemetry_relay` in `config.json` > off |
-| Telemetry relay endpoint | `--telemetry-relay-endpoint` flag > `YNH_TELEMETRY_RELAY_ENDPOINT` > `telemetry_relay_endpoint` in `config.json` > off |
+| Telemetry relay | `OTEL_SDK_DISABLED=true` > `--telemetry-relay` flag > `YNH_TELEMETRY_RELAY` > `telemetry_relay` in `config.json` > off |
+| Telemetry relay endpoint | `OTEL_SDK_DISABLED=true` > `--telemetry-relay-endpoint` flag > `YNH_TELEMETRY_RELAY_ENDPOINT` > `telemetry_relay_endpoint` in `config.json` > off |
 | Model tiers | per vendor and per tier (`fast`, `balanced`, `deep`), later winning: the vendor adapter's built-in row < `model_tiers` in the harness manifest < `model_tiers` in `config.json`. A model tier with no cell for the vendor is refused. See [Model tiers](delegates-reference.md#model-tiers) |
 | Run labels | merged per key, later winning: `labels` in `config.json` < `labels` in the root harness's manifest < `YNH_LABELS` < `--label` (`--label key:` removes `key`). Invalid labels refuse the run. See [Run labels](telemetry.md#run-labels) |
 
