@@ -93,6 +93,10 @@ type BuildResult struct {
 	// SecretFiles are the generated MCP files, relative to Dir, that hold
 	// expanded values.
 	SecretFiles []string
+	// EnvPassthrough is the variable names the run may see: the root's and
+	// every included harness's, composed and sorted. It is the one list a
+	// caller's worker environment and Codex's file are both built from.
+	EnvPassthrough []string
 	// InstructionsArgs are the vendor arguments the runtime instructions asked
 	// for, and InstructionsApplied is true when they were applied.
 	InstructionsArgs    []string
@@ -159,6 +163,7 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 	}
 	res.MCPSources = mcpSources
 	res.DelegateMCP = delegateMCP
+	res.EnvPassthrough = harness.ComposedEnvPassthrough(p, resolver.IncludedHarnesses(o.Resolved))
 	res.DeclaredMCP = slices.Sorted(maps.Keys(servers))
 
 	for _, x := range o.ExtraServers {
@@ -192,7 +197,7 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 			res.SecretFiles = append(res.SecretFiles, rel)
 		}
 		if adapter.Name() == "codex" && !o.SkipCodexEnvPassthrough {
-			names := append(harness.ComposedEnvPassthrough(p, resolver.IncludedHarnesses(o.Resolved)), o.CodexEnvExtra...)
+			names := append(slices.Clone(res.EnvPassthrough), o.CodexEnvExtra...)
 			if err = vendor.WriteCodexEnvPassthrough(runDir, names); err != nil {
 				return res, fmt.Errorf("writing env_passthrough names: %w", err)
 			}

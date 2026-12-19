@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -103,7 +104,7 @@ func TestNewSessionID_NonEmptyAndUnique(t *testing.T) {
 
 func TestAssembleHarness_UnknownBackend(t *testing.T) {
 	h := &harness.Harness{Name: "x", Dir: t.TempDir()}
-	_, _, err := assembleHarness(h, "no-such-vendor", harness.Selection{}, nil)
+	_, _, _, err := assembleHarness(h, "no-such-vendor", harness.Selection{}, nil)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -189,7 +190,7 @@ func TestAssembleHarness_AssemblesDelegates(t *testing.T) {
 		Dir:         t.TempDir(),
 		DelegatesTo: []harness.Delegate{{Transport: harness.TransportNative, GitSource: harness.GitSource{Git: del}}},
 	}
-	dir, _, err := assembleHarness(h, "claude", harness.Selection{}, nil)
+	dir, _, _, err := assembleHarness(h, "claude", harness.Selection{}, nil)
 	if err != nil {
 		t.Fatalf("assembleHarness: %v", err)
 	}
@@ -225,7 +226,7 @@ func TestAssembleHarness_ClaudeWritesSessionPluginManifest(t *testing.T) {
 		Dir:        t.TempDir(),
 		MCPServers: map[string]plugin.MCPServer{"docs": {Command: "docs-mcp"}},
 	}
-	dir, _, err := assembleHarness(h, "claude", harness.Selection{}, nil)
+	dir, _, _, err := assembleHarness(h, "claude", harness.Selection{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,12 +253,55 @@ func TestAssembleHarness_ClaudeWritesSessionPluginManifest(t *testing.T) {
 func TestAssembleHarness_NonClaudeWritesNoSessionPluginManifest(t *testing.T) {
 	t.Setenv("YNH_HOME", t.TempDir())
 	h := &harness.Harness{Name: "myharness", Dir: t.TempDir()}
-	dir, _, err := assembleHarness(h, "codex", harness.Selection{}, nil)
+	dir, _, _, err := assembleHarness(h, "codex", harness.Selection{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	if _, err := os.Stat(filepath.Join(dir, ".claude", ".claude-plugin", "plugin.json")); !os.IsNotExist(err) {
 		t.Errorf("codex worker got a Claude session manifest (stat err %v)", err)
+	}
+}
+
+// An included harness's env_passthrough reaches the assembly's composed list,
+// the one the worker environment and its worker_env record are built from, not
+// only the root's (ynh #918).
+func TestAssembleHarness_ComposesIncludedEnvPassthrough(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
+	}
+	t.Setenv("YNH_HOME", t.TempDir())
+
+	inc := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(inc, ".agents", "harness"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{"name":"inc","version":"0.1.0","env_passthrough":["INC_TOKEN"]}`
+	if err := os.WriteFile(filepath.Join(inc, ".agents", "harness", "plugin.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init"}, {"config", "user.email", "t@t"}, {"config", "user.name", "t"}, {"add", "."}, {"commit", "-m", "init"}} {
+		if out, err := exec.Command("git", append([]string{"-C", inc}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	h := &harness.Harness{
+		Name:           "root",
+		Dir:            t.TempDir(),
+		EnvPassthrough: []string{"ROOT_TOKEN"},
+		Includes:       []harness.Include{{GitSource: harness.GitSource{Git: inc}}},
+	}
+	if err := fetchIncludes(h); err != nil {
+		t.Fatalf("fetchIncludes: %v", err)
+	}
+	dir, _, env, err := assembleHarness(h, "claude", harness.Selection{}, nil)
+	if err != nil {
+		t.Fatalf("assembleHarness: %v", err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	if want := []string{"INC_TOKEN", "ROOT_TOKEN"}; !slices.Equal(env, want) {
+		t.Errorf("composed env_passthrough = %v, want %v", env, want)
 	}
 }

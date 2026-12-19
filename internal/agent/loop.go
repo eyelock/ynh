@@ -399,6 +399,9 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 
 	// ── Load and assemble harness ─────────────────────────────────────────────
 	var configPath string
+	// envPassthrough is the composed list from the assembly, which the worker
+	// environment and its trajectory record read.
+	var envPassthrough []string
 	var harnessObj *harness.Harness
 	// reportedName is the harness as the trajectory and result name it: the
 	// id for an installed harness, the manifest name for one given by path,
@@ -534,7 +537,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 
 		var nsFocus *plugin.Focus
-		configPath, nsFocus, err = assembleHarness(harnessObj, opts.Backend, sel, workspaceDirs)
+		configPath, nsFocus, envPassthrough, err = assembleHarness(harnessObj, opts.Backend, sel, workspaceDirs)
 		if err != nil {
 			return result, fmt.Errorf("assembling harness: %w", err)
 		}
@@ -777,7 +780,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		workerEnv = append(workerEnv, "YNH_AGENT_SESSION_DIR="+sessionDir)
 	}
 	if harnessObj != nil {
-		for _, name := range harnessObj.EnvPassthrough {
+		for _, name := range envPassthrough {
 			if v, ok := os.LookupEnv(name); ok {
 				workerEnv = append(workerEnv, name+"="+v)
 			}
@@ -806,7 +809,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	{
 		var declared, missing []string
 		if harnessObj != nil {
-			declared = harnessObj.EnvPassthrough
+			declared = envPassthrough
 			for _, name := range declared {
 				if _, ok := os.LookupEnv(name); !ok {
 					missing = append(missing, name)
@@ -1828,19 +1831,19 @@ func fetchIncludes(h *harness.Harness) error {
 // Every step `ynh agent run` has never had is off: the A2A skills and servers,
 // the runtime instructions, the project's AGENTS.md for Codex and the vendor's
 // plugin manifest. The folder is the run's own, never sealed or locked.
-func assembleHarness(h *harness.Harness, backendName string, sel harness.Selection, workspace []string) (string, *plugin.Focus, error) {
+func assembleHarness(h *harness.Harness, backendName string, sel harness.Selection, workspace []string) (string, *plugin.Focus, []string, error) {
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil {
-		return "", nil, fmt.Errorf("loading config: %w", cfgErr)
+		return "", nil, nil, fmt.Errorf("loading config: %w", cfgErr)
 	}
 	adapter, err := vendor.Get(backendName)
 	if err != nil {
-		return "", nil, fmt.Errorf("vendor %q: %w", backendName, err)
+		return "", nil, nil, fmt.Errorf("vendor %q: %w", backendName, err)
 	}
 
 	dir, err := os.MkdirTemp("", "ynh-agent-")
 	if err != nil {
-		return "", nil, fmt.Errorf("creating temp dir: %w", err)
+		return "", nil, nil, fmt.Errorf("creating temp dir: %w", err)
 	}
 
 	// Resolve includes exactly as `ynh run` does. Assembling from h.Dir alone
@@ -1855,7 +1858,7 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 	resolved, nsFocus, resErr := resolver.ResolveSelectedFromCache(h, cfg, sel)
 	if resErr != nil {
 		_ = os.RemoveAll(dir)
-		return "", nil, fmt.Errorf("resolving includes: %w", resErr)
+		return "", nil, nil, fmt.Errorf("resolving includes: %w", resErr)
 	}
 	var content []resolver.ResolvedContent
 	for _, r := range resolved {
@@ -1868,7 +1871,7 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 		grant = func() ([]string, error) { return workspace, nil }
 	}
 	// Build removes dir on any error.
-	if _, err := assembler.Build(assembler.BuildOptions{
+	res, err := assembler.Build(assembler.BuildOptions{
 		Dir:              dir,
 		Adapter:          adapter,
 		Harness:          h,
@@ -1877,10 +1880,11 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 		Config:           cfg,
 		NoPluginManifest: true,
 		WorkspaceGrant:   grant,
-	}); err != nil {
-		return "", nil, err
+	})
+	if err != nil {
+		return "", nil, nil, err
 	}
-	return dir, nsFocus, nil
+	return dir, nsFocus, res.EnvPassthrough, nil
 }
 
 // gitAutoCommit runs `git add -A && git commit` in the given directory.
