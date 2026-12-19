@@ -148,27 +148,23 @@ Labels merge per key from four sources; a later source wins. See
 4.1. A top-level launch (no inherited `ynh.session.id`) MUST merge in the order
 `config.json`, the root manifest, `YNH_LABELS`, `--label`. `[V-LABEL-1]`
 
-4.2. **Decision D1 (open).** This
-spec writes the recommended option, A. If the decision goes another way, this section
-changes with it.
-
-For a launch that has a parent (an inherited `ynh.session.id`), the delegate's own manifest
-MUST beat the inherited `YNH_LABELS`, key by key: the order is `config.json`, inherited
+4.2. **Decision D1 (decided 2026-12-19, option A).** For a launch that has a parent (an inherited
+`ynh.session.id`), the delegate's own manifest MUST beat the inherited `YNH_LABELS`, key by key: the order is `config.json`, inherited
 `YNH_LABELS`, manifest, `--label`. Keys the delegate's manifest does not set, such as
 `wheelhouse` or an operator's experiment label, still flow down. `[V-LABEL-2]`
 
 The reason: `YNH_LABELS` is inherited, so without this a review seat woken by the desk
 counts as the desk in ynr, which defeats per-seat spend.
 
-The alternatives, not adopted: **B**, delegates do not inherit `YNH_LABELS` at all (drops
+The alternatives, rejected: **B**, delegates do not inherit `YNH_LABELS` at all (drops
 the operator's labels); **C**, no change (ynr names a seat from `ynh.harness.name` alone,
-so per-seat label queries stay wrong).
+so per-seat label queries stay wrong). A top-level launch is unchanged.
 
 ## 5. Privacy rules
 
 ### 5.1 No content
 
-5.1.1. No emitter (ynh, ynf, or a script emitting for a seat) MUST emit any of:
+5.1.1. An emitter (ynh, ynf, or a script emitting for a seat) MUST NOT emit any of:
 
 - prompts, task text, tool inputs or outputs, or error message text;
 - file paths or email addresses;
@@ -189,22 +185,21 @@ HMAC-hashed by a relay that holds a key, and dropped by one that does not. `[V-R
 5.2.1. ynh MUST force every vendor content switch it knows off: those in
 [section 2.8](#28-vendor-enrichment). `[V-VENDOR-1]`
 
-5.2.2. **Decision D2 (open).** The
-one switch in dispute is Claude Code's `OTEL_LOG_TOOL_DETAILS`. ADR-004 says ynh sets it to
-1 so that subagents are named; the code sets 0; ADR-006 allows 1 only through the
-scrubbing relay. This spec writes the recommended option: ynh MUST keep it at 0.
-`[V-VENDOR-1]`
+5.2.2. **Decision D2 (decided 2026-12-19).** The one switch that was in dispute is Claude
+Code's `OTEL_LOG_TOOL_DETAILS`. ADR-004 said ynh sets it to 1 so that subagents are named;
+the code sets 0; ADR-006 allows 1 only through the scrubbing relay. ynh MUST keep it at 0:
+content never leaves Claude Code. `[V-VENDOR-1]`
 
 The reason: content then never leaves the vendor, whatever the relay's strip list misses.
 That list drifts (66 Claude Code attribute names unknown to ynr were seen on 2026-12-13).
-The cost: ynr's subagents query names every request `main`. The alternative: 1 when, and
+The cost: ynr shows subagent requests as `(main)`. The alternative, rejected: 1 when, and
 only when, the per-launch relay is the destination.
 
 ### 5.3 Labels
 
 5.3.1. Label keys MUST match `^[a-z][a-z0-9_.-]{0,31}$`, values `^[A-Za-z0-9._/#-]{1,64}$`,
 and there MUST be at most 16 labels. A value that starts with `/` or `~`, or holds the home
-folder, refuses the run. ynh refuses before anything is written, never exports a sanitised
+folder MUST refuse the run. ynh refuses before anything is written, never exports a sanitised
 value, and names the key, never the value, in the message. `[V-LABEL-3]`
 
 5.3.2. When a destination exists, ynh MUST remove `ynh.label.*` from the process's
@@ -273,28 +268,38 @@ second. It applies the scrubber of section 5.1. `[V-RELAY-1]`
 
 7.6. **How vendor telemetry joins a launch**, in three layers: `TRACEPARENT`;
 `ynh.session.id` in the vendor's `OTEL_RESOURCE_ATTRIBUTES`; the relay's stamp. A consumer
-MUST join on `ynh.session.id`. ynh appends only `ynh.session.id` to the vendor's resource
-attributes, so labels on vendor telemetry are not part of the contract: a consumer gets
-them through the join. `[V-ID-2]`
-
-Note: today's guide also says ynh appends each label to the vendor's resource attributes
-when it points a vendor at a relay. That is as built and a consumer MUST NOT depend on it.
+MUST join on `ynh.session.id`. ynh MUST append `ynh.session.id` to the vendor's resource
+attributes. When it points a vendor at a relay, ynh also appends each validated label (as
+built, and as the guide says); that is not part of the contract, so ynh MAY append labels and
+a consumer MUST NOT depend on labels there: it gets them through the join. `[V-ID-2]`
 
 ## 8. Events emitted for a seat: `ynh.item.*`
 
 ynr already reads `ynh.item.claimed`, `ynh.item.released` and `ynh.item.closed` (ynr
 [#199](https://github.com/eyelock/ynr/issues/199), done). The wheelhouse plugin is to emit
-them (assistants [#450](https://github.com/eyelock/assistants/issues/450), open). They sit
-in ynh's namespace but are not in ynh's registry. They are a seat's script emitting, so the
-privacy rules of section 5 bind it. `[untestable: emitted by the wheelhouse plugin, not by
-ynh; its vector belongs to assistants #450]`
+them (assistants [#450](https://github.com/eyelock/assistants/issues/450), open). The names
+stay, because ynr shipped them.
 
-## 9. Open decisions
+8.1. ynh's registry MUST declare `ynh.item.claimed`, `ynh.item.released`,
+`ynh.item.closed` and the attribute `ynh.item.key`. `[V-ITEM-1]` (checked against the
+registry golden)
+
+8.2. Each of the three events MUST carry `ynh.item.key`, `ynh.session.id` and
+`ynh.harness.name`; `user.name` is OPTIONAL. `[untestable: emitted by the wheelhouse plugin,
+not by ynh; its vector belongs to assistants #450]`
+
+8.3. Any tool that holds the run's `ynh.session.id` MAY emit these events. They are a seat's
+script emitting, so the privacy rules of section 5 bind it. `[untestable: same reason as
+8.2]`
+
+## 9. Decisions recorded
+
+Both were open in the design and are decided (2026-12-19; ynw-nzoz9 and ynw-ffhco).
 
 | Id | Question | This spec writes |
 |---|---|---|
-| D1 | whose labels win on a delegate | A: the delegate's manifest beats inherited `YNH_LABELS` (section 4.2) |
-| D2 | `OTEL_LOG_TOOL_DETAILS` for Claude Code | 0 (section 5.2.2) |
+| D1 | whose labels win on a delegate | decided A: the delegate's manifest beats inherited `YNH_LABELS` (section 4.2) |
+| D2 | `OTEL_LOG_TOOL_DETAILS` for Claude Code | decided 0 (section 5.2.2) |
 
 ## 10. Not covered
 
@@ -321,6 +326,7 @@ Written under H2. Each is a fixture launch with the stub vendor.
 | `V-ID-1`, `V-ID-2`, `V-ID-3` | new id each launch; id in the vendor's resource attributes; `YNH_SESSION_ID` never emitted |
 | `V-PARENT-1`, `V-PARENT-2` | parent id recorded when inherited; absent otherwise |
 | `V-LABEL-1` … `V-LABEL-4` | top-level order; delegate order (D1); validation; removal of `ynh.label.*` |
+| `V-ITEM-1` | the registry declares the `ynh.item.*` events and `ynh.item.key` |
 | `V-PRIV-1` | planted prompt and credential never reach a record |
 | `V-VENDOR-1` | content switches forced off in the environment ynh builds |
 | `V-DEST-1` … `V-DEST-3` | destination order; nothing without a destination; grpc and unsupported settings |

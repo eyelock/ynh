@@ -20,6 +20,7 @@
   * [Session Presence](/presence.md)
   * [Agent Loop](/agent.md)
   * [Telemetry](/telemetry.md)
+  * [Telemetry Spec (Spec 8)](/spec/telemetry.md)
   * [Namespacing](/namespacing.md)
   * [Vendor Support](/vendors.md)
   * [Vendor Feature Parity](/vendor-parity.md)
