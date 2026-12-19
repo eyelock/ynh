@@ -16,6 +16,7 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | `CI` | _(none)_ | `ynd compress/inspect` | (lowest priority skip-confirm) |
 | `YND_BACKUP_DIR` | `~/.ynd/backups` | `ynd compress` | — |
 | `YNR_SPOOL` | _(none)_ | `ynh agent run` | telemetry spool folder ([Telemetry](telemetry.md)) |
+| `YNH_SESSION_ID` | _(none)_ | `ynh run` (set by ynh, per run) | the run's own session id, the one `ynh ps` lists for it, set on every run (interactive or one-shot, installed or not, any vendor); a delegate or a nested run gets its own, never the id of the run that started it. The `--session` flag of `ynh inbox-mcp` reads it |
 | `YNH_DELEGATES` | _(none)_ | `ynh run` (set by ynh, not read) | — |
 | `YNH_DELEGATE_MAX_WAIT` | 30 | `ynh run` (read when it writes the delegates' MCP server's entry, which passes it to `ynh delegate-mcp` as `--max-wait`) | — |
 | `YNH_PARENT_ASK_MAX_WAIT` | 45 | `ynh run` of a delegate's session (read when it writes the `ynh-parent` MCP server's entry, which passes it to `ynh parent-mcp` as `--max-wait`) | — |
