@@ -377,3 +377,52 @@ func TestFolderIncludeRecordContentWithinPicks(t *testing.T) {
 		t.Errorf("a change inside the picks left the include's content digest unchanged")
 	}
 }
+
+// An unreadable file in an include's picks is not a refusal: the include keeps
+// its command record with no content digest (ynw-s5jwj).
+func TestFolderIncludeUnreadablePickDoesNotRefuse(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	fakeHome(t)
+	root := t.TempDir()
+	remote := filepath.Join(root, "remote")
+	gitRepo(t, remote, "remote-sensor")
+	writeTree(t, remote, "skills/picked/SKILL.md", "picked v1")
+	gitIn(t, remote, "add", ".")
+	gitIn(t, remote, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "skills")
+	sha := gitRevParse(t, remote)
+	folder := filepath.Join(root, "folder")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{"name":"fld","version":"0.1.0","default_vendor":"claude","includes":[{"git":"file://` + remote + `","ref":"` + sha + `","pick":["skills/picked"]}]}`
+	if err := writePluginJSONFile(folder, []byte(manifest)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolver.EnsureRepo("file://"+remote, sha); err != nil {
+		t.Fatal(err)
+	}
+	p, err := harness.LoadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := resolver.ResolveIncludesLocal(p, harness.Selection{})
+	if err != nil || len(resolved) == 0 {
+		t.Fatalf("resolve: %v", err)
+	}
+	file := filepath.Join(resolved[0].Content.BasePath, "skills/picked/SKILL.md")
+	if err := os.Chmod(file, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(file, 0o644) })
+	for _, verb := range []string{"run", "accept"} {
+		rs, err := remoteIncludes(p, verb)
+		if err != nil || len(rs) != 1 {
+			t.Fatalf("remoteIncludes(%s) = %+v, %v; an unreadable pick must not refuse", verb, rs, err)
+		}
+		if len(rs[0].Set.Content) != 0 {
+			t.Errorf("remoteIncludes(%s): content digest recorded for an unreadable pick: %+v", verb, rs[0].Set.Content)
+		}
+	}
+}

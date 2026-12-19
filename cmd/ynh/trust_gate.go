@@ -347,11 +347,12 @@ func remoteIncludesFor(p *harness.Harness, verb, fix string) ([]remoteInclude, e
 		// The include's content is digested within the folder's picks for it,
 		// as harnessContent does for an installed harness's include, so a
 		// change outside the picks leaves it unchanged.
-		d, err := digestContent(contentSrc{name: "include " + r.Chain, base: r.Content.BasePath, picks: r.Content.Paths, noInstructions: r.Content.NoInstructions})
-		if err != nil {
-			return nil, untrustedf("refusing to %s %s: %s", verb, p.Name, includesUnreadable(p, []string{fmt.Sprintf("include %s: %v", r.Chain, err)}, fix))
+		// A file that cannot be read stays out of the refusal (ynw-s5jwj,
+		// docs/trust-commands.md): the include keeps its command record with
+		// no content digest, which reads as changed.
+		if d, err := digestContent(contentSrc{name: "include " + r.Chain, base: r.Content.BasePath, picks: r.Content.Paths, noInstructions: r.Content.NoInstructions}); err == nil {
+			set.Content = []contentDigest{{Source: "include " + r.Chain, Digest: d}}
 		}
-		set.Content = []contentDigest{{Source: "include " + r.Chain, Digest: d}}
 		out = append(out, remoteInclude{Key: r.RemoteKey, Set: set, Commit: r.Commit})
 	}
 	slices.SortFunc(out, func(a, b remoteInclude) int { return strings.Compare(a.Key, b.Key) })
