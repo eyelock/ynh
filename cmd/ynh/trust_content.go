@@ -341,6 +341,7 @@ const (
 	contentUnreviewed = "unreviewed"
 	contentAccepted   = "accepted"
 	contentChanged    = "changed"
+	contentUnreadable = "unreadable"
 )
 
 const contentPredatesNote = "this record was written before content digests existed, so its content reads as changed until it is accepted again"
@@ -390,6 +391,20 @@ func contentStatus(current []contentDigest, rec trustRecord, haveRecord bool) *c
 	return r
 }
 
+// withContentProblems turns a content report into "unreadable" when the content
+// could not be read, naming why and the files' own fix. It leaves the
+// harness's state alone.
+func withContentProblems(r *contentReport, problems []string) *contentReport {
+	if len(problems) == 0 {
+		return r
+	}
+	return &contentReport{
+		State:   contentUnreadable,
+		Sources: []contentSource{},
+		Note:    "content could not be read, so it is not compared: " + strings.Join(problems, "; ") + ". Make the file readable; this does not change the harness's state",
+	}
+}
+
 // changedSources names the sources whose content differs from the record.
 func (r *contentReport) changedSources() []string {
 	var out []string
@@ -406,7 +421,7 @@ func (r *contentReport) changedSources() []string {
 
 // printContentSection writes the content block of `trust show`.
 func printContentSection(w io.Writer, r *contentReport) {
-	if r == nil || len(r.Sources) == 0 {
+	if r == nil || (len(r.Sources) == 0 && r.State != contentUnreadable) {
 		return
 	}
 	_, _ = fmt.Fprintf(w, "\nContent (instructions, skills, agents, rules and commands), by source: %s\n\n", r.State)

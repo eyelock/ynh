@@ -338,7 +338,7 @@ func remoteIncludesFor(p *harness.Harness, verb, fix string) ([]remoteInclude, e
 		if len(own.Problems) > 0 {
 			return nil, untrustedf("refusing to %s %s: %s", verb, p.Name, includesUnreadable(p, own.Problems, fix))
 		}
-		set := trustSet{Sensors: own.Sensors, Hooks: own.Hooks, MCPServers: own.MCPServers, Settings: own.Settings}
+		set := trustSet{Sensors: own.Sensors, Hooks: own.Hooks, MCPServers: own.MCPServers, Settings: own.Settings, Content: own.Content}
 		if set.count() == 0 {
 			continue
 		}

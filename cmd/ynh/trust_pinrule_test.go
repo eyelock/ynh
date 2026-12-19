@@ -91,6 +91,9 @@ func TestTrustAcceptFolder_AcceptsFloatingIncludeAtItsCommit(t *testing.T) {
 		if !strings.HasPrefix(k, includeRecordPrefix) || !isFullSHA(rec.SHA) || len(rec.Floating) != 1 {
 			t.Errorf("record %s = %+v, want the include's commit and floating entry", k, rec)
 		}
+		if len(rec.Content) == 0 {
+			t.Errorf("record %s carries no content digests: a folder run's include records have a content tier", k)
+		}
 	}
 	if !strings.Contains(out.String(), "accepted at commit") {
 		t.Errorf("output does not say which commit:\n%s", out.String())

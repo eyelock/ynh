@@ -249,3 +249,38 @@ func TestTrustShowReportsContentChangePerSource(t *testing.T) {
 		t.Errorf("a pre-content record must read as changed: %+v", pre.Content)
 	}
 }
+
+func TestContentReadFailureStaysOutOfRunState(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	t.Setenv("YNH_HOME", t.TempDir())
+	root := t.TempDir()
+	seedContent(t, root)
+	data := filepath.Join(root, "skills/s1/data.txt")
+	writeTree(t, root, "skills/s1/data.txt", "data")
+	h := hookHarness("ynm hook a")
+	h.Dir = root
+
+	rec := newAcceptance(h, harnessExecutables(h), viaAccept, "2026-12-18T00:00:00Z")
+	store := trustStore{Harnesses: map[string]trustRecord{"id": rec}}
+	if err := os.Chmod(data, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(data, 0o600) })
+
+	set := harnessExecutables(h)
+	if len(set.Problems) != 0 {
+		t.Fatalf("a content read error must not make the run set unavailable: %v", set.Problems)
+	}
+	st := trustStatusFor("id", h, store, nil)
+	if st.State != trustAccepted {
+		t.Errorf("state %q, want accepted: a content read failure must not move it", st.State)
+	}
+	if st.Content == nil || st.Content.State != contentUnreadable || !strings.Contains(st.Content.Note, "data.txt") {
+		t.Errorf("content block must name the unreadable file: %+v", st.Content)
+	}
+	if out := showText(t, st); !strings.Contains(out, "unreadable") || !strings.Contains(out, "data.txt") {
+		t.Errorf("trust show hides the content read failure:\n%s", out)
+	}
+}

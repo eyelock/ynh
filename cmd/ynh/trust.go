@@ -275,6 +275,11 @@ type trustSet struct {
 	// Content is the per-source content digests (see trust_content.go). Not
 	// part of the run digest.
 	Content []contentDigest
+	// ContentProblems is why Content could not be read. It is not in
+	// Problems: a content change never moves the harness's state (D5), so
+	// neither does a content file that cannot be read; trust show reports it
+	// in the content block.
+	ContentProblems []string
 }
 
 func (t trustSet) count() int { return len(t.Sensors) + len(t.Hooks) + len(t.MCPServers) }
@@ -745,11 +750,7 @@ func harnessExecutables(p *harness.Harness) trustSet {
 	}
 	views, problems := runViews(p)
 	set.Problems = problems
-	content, contentProblems := harnessContent(p)
-	set.Content = content
-	if len(set.Problems) == 0 {
-		set.Problems = contentProblems
-	}
+	set.Content, set.ContentProblems = harnessContent(p)
 	var baseSetting trustSetting
 	baseSensors, baseHooks, baseMCP := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, v := range views {
@@ -1207,6 +1208,7 @@ func trustStatusFor(id string, p *harness.Harness, store trustStore, environ []s
 			st.State = trustChanged
 		}
 	}
+	st.Content = withContentProblems(st.Content, set.ContentProblems)
 	// Nothing to review outranks "never reviewed": a harness that executes
 	// nothing cannot be a risk, and flagging it forever would train people to
 	// ignore the state column that matters.
