@@ -846,5 +846,7 @@ func TestSupervisorEndsWhenItsFolderIsGone(t *testing.T) {
 	}
 	if r, _ := Load(path); r.Status != StatusCancelled {
 		t.Errorf("status = %s, want cancelled", r.Status)
+	} else if r.Error != FolderGoneMsg {
+		t.Errorf("error = %q, want %q", r.Error, FolderGoneMsg)
 	}
 }

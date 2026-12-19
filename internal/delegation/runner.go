@@ -162,6 +162,10 @@ var graceCheckEvery = 500 * time.Millisecond
 // Supervise is the session process: it runs the delegate's ynh run as its
 // child, moves the record from started to running, and records how the run
 // ended.
+// FolderGoneMsg is the reason a run's record carries when its supervisor ended it
+// because the run's folder was removed.
+const FolderGoneMsg = "canceled: the run's folder was removed"
+
 func Supervise(path string, launch Launcher) error {
 	// A cancel signals the delegate's group, not this process; a stray signal
 	// to this one is a cancel too.
@@ -239,6 +243,7 @@ func Supervise(path string, launch Launcher) error {
 	defer graceTick.Stop()
 	var werr error
 	cancelled := false
+	folderGone := false
 loop:
 	for {
 		select {
@@ -252,8 +257,10 @@ loop:
 				_, _ = Update(path, func(r *Record) {
 					if !r.Status.Final() {
 						r.Status = StatusCancelled
+						r.Error = FolderGoneMsg
 					}
 				})
+				folderGone = true
 				go stopGroup(pgid)
 			}
 			if r, err := Load(path); err == nil && !r.Status.Final() && graceOver(r) {
@@ -283,6 +290,9 @@ loop:
 		r.ExitCode = code
 		r.Error = sigMsg
 		if r.Status.Final() { // a cancel got there first and stays
+			if folderGone && r.Status == StatusCancelled {
+				r.Error = FolderGoneMsg // the signal text of the group stop would hide why
+			}
 			return
 		}
 		if r.StopRequestedAt != nil { // it ended itself after the stop message
