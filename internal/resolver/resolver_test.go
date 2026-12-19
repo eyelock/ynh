@@ -982,3 +982,63 @@ func TestGitLabel(t *testing.T) {
 		}
 	}
 }
+
+// The scheme check sits in the fetch path (ynh #1185), so every route that
+// fetches refuses http://, git:// and ftp:// before the cache is touched.
+func schemeTestRepo(t *testing.T) string {
+	t.Helper()
+	srcDir := t.TempDir()
+	runGit(t, srcDir, "init")
+	runGit(t, srcDir, "config", "user.email", "test@test.com")
+	runGit(t, srcDir, "config", "user.name", "Test")
+	if err := os.WriteFile(filepath.Join(srcDir, "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, srcDir, "add", ".")
+	runGit(t, srcDir, "commit", "-m", "init")
+	t.Setenv("YNH_HOME", t.TempDir())
+	return srcDir
+}
+
+func TestResolveGitSource_RefusesUnsafeSchemes(t *testing.T) {
+	schemeTestRepo(t)
+	for _, u := range []string{"http://github.com/o/r", "git://github.com/o/r", "ftp://github.com/o/r"} {
+		_, _, err := ResolveGitSource(harness.GitSource{Git: u}, "")
+		if err == nil || !strings.Contains(err.Error(), "is not accepted") {
+			t.Errorf("ResolveGitSource(%q) = %v, want the scheme refusal", u, err)
+		}
+	}
+	entries, _ := os.ReadDir(config.CacheDir())
+	if len(entries) != 0 {
+		t.Errorf("a refusal left %d cache entries", len(entries))
+	}
+}
+
+func TestResolveGitSource_AcceptsFileURL(t *testing.T) {
+	src := schemeTestRepo(t)
+	if _, _, err := ResolveGitSource(harness.GitSource{Git: "file://" + src}, ""); err != nil {
+		t.Errorf("file:// source refused: %v", err)
+	}
+}
+
+func TestResolve_ManifestURLRefusesUnsafeScheme(t *testing.T) {
+	schemeTestRepo(t)
+	p := &harness.Harness{
+		Name:     "test",
+		Includes: []harness.Include{{GitSource: harness.GitSource{Git: "git://example.com/o/r"}}},
+	}
+	if _, err := Resolve(p, nil); err == nil || !strings.Contains(err.Error(), "is not accepted") {
+		t.Errorf("Resolve with a git:// include = %v, want the scheme refusal", err)
+	}
+}
+
+func TestResolve_ManifestURLAcceptsFileURL(t *testing.T) {
+	src := schemeTestRepo(t)
+	p := &harness.Harness{
+		Name:     "test",
+		Includes: []harness.Include{{GitSource: harness.GitSource{Git: "file://" + src}}},
+	}
+	if _, err := Resolve(p, nil); err != nil {
+		t.Errorf("Resolve with a file:// include: %v", err)
+	}
+}
