@@ -40,6 +40,8 @@ const (
 	AttrHarnessVersion attribute.Key = "ynh.harness.version"
 	// The commit the harness was installed from.
 	AttrHarnessCommit attribute.Key = "ynh.harness.commit"
+	// The key of the work item a seat claimed, released or closed, such as a bead id. Read by ynr; emitted by whatever tool holds the run's ynh.session.id.
+	AttrItemKey attribute.Key = "ynh.item.key"
 	// A new random id for each ynh run launch. It joins the launch's record to the vendor's own, through OTEL_RESOURCE_ATTRIBUTES.
 	AttrSessionID attribute.Key = "ynh.session.id"
 	// How the launch ended. It also sets the span's status, ok for exited and an error otherwise.
@@ -59,6 +61,7 @@ const (
 	AttrGenAIUsageInputTokens              attribute.Key = "gen_ai.usage.input_tokens"
 	AttrGenAIUsageOutputTokens             attribute.Key = "gen_ai.usage.output_tokens"
 	AttrProcessExitCode                    attribute.Key = "process.exit.code"
+	AttrUserName                           attribute.Key = "user.name"
 )
 
 // Span names.
@@ -87,6 +90,12 @@ const (
 	EventSensorChecked = "ynh.sensor.checked"
 	// A budget (the turn cap, the token budget or the wall clock) was spent, and the run ends.
 	EventBudgetSpent = "ynh.budget.spent"
+	// A seat took a work item. ynr reads it; any tool that holds the run's ynh.session.id may emit it.
+	EventItemClaimed = "ynh.item.claimed"
+	// A seat gave a work item up without finishing it. ynr reads it; any tool that holds the run's ynh.session.id may emit it.
+	EventItemReleased = "ynh.item.released"
+	// A seat finished a work item. ynr reads it; any tool that holds the run's ynh.session.id may emit it.
+	EventItemClosed = "ynh.item.closed"
 )
 
 // Metric names.

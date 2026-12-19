@@ -259,6 +259,10 @@ func (r *runRelay) endpoint(backend string) string {
 }
 
 func (r *runRelay) start(backend string) {
+	// OTEL_SDK_DISABLED=true: no relay, no standing endpoint, no note.
+	if telemetry.SDKDisabled() {
+		return
+	}
 	what := "the telemetry relay is on"
 	if r.standing != "" {
 		what = "a standing relay endpoint is set"

@@ -91,7 +91,7 @@ func TestTelemetryRegistryJSON(t *testing.T) {
 		events = append(events, e.Name)
 	}
 	if !slices.Equal(spans, []string{telemetry.SpanRun, telemetry.SpanSession, telemetry.SpanCheck}) ||
-		!slices.Equal(events, []string{telemetry.EventRunStarted, telemetry.EventRunFinished, telemetry.EventSessionStarted, telemetry.EventSessionFinished, telemetry.EventRunTurnEnded, telemetry.EventSensorChecked, telemetry.EventBudgetSpent}) {
+		!slices.Equal(events, []string{telemetry.EventRunStarted, telemetry.EventRunFinished, telemetry.EventSessionStarted, telemetry.EventSessionFinished, telemetry.EventRunTurnEnded, telemetry.EventSensorChecked, telemetry.EventBudgetSpent, telemetry.EventItemClaimed, telemetry.EventItemReleased, telemetry.EventItemClosed}) {
 		t.Errorf("spans %v, events %v", spans, events)
 	}
 }

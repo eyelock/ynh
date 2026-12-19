@@ -114,6 +114,11 @@ groups:
         stability: development
         brief: The commit the harness was installed from.
         examples: ["3f2c9a1"]
+      - id: ynh.item.key
+        type: string
+        stability: development
+        brief: "The key of the work item a seat claimed, released or closed, such as a bead id. Read by ynr; emitted by whatever tool holds the run's ynh.session.id."
+        examples: ["ynw-gep2d.3"]
       - id: ynh.session.id
         type: string
         stability: development
