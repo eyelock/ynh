@@ -262,7 +262,7 @@
     "accepted_with": { "type": "string", "description": "The harness whose acceptance covered this one, for an a2a delegate accepted through its parent. `trust ls` shows it in VIA as `with <parent>`." },
     "content": {
       "type": "object",
-      "description": "Whether what the harness tells the model (instructions, skills with their scripts and data, agents, rules, commands) still matches what was accepted, one entry for each source: the harness itself, each include within its pick list, each native delegate. Vendor-independent. Never changes `state`: a content change alone does not refuse a run.",
+      "description": "Whether what the harness tells the model (instructions, skills with their scripts and data, agents, rules, commands) still matches what was accepted, one entry for each source: the harness itself, each include within its pick list, each native delegate. Vendor-independent. Never changes `state`: a content change alone does not refuse a run, except on Cursor, which cannot hold the narrowed level `none` and so refuses it (see docs/permission-levels.md).",
       "required": ["state", "sources"],
       "additionalProperties": false,
       "properties": {

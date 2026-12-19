@@ -474,12 +474,16 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				step = step.Narrowed(permission.Step{Level: permission.None, From: permission.SourceContent})
 			}
 			opts.AutoApprove = string(step.Level)
-			if err := validateAutoApprove(opts.AutoApprove, opts.Backend); err != nil {
-				if contentNarrowed {
-					// Fail closed, naming the content change: the caller passed
-					// no --auto-approve for the refusal to be about (ynh #1026, K2).
-					err = fmt.Errorf("the harness's content changed since it was accepted, so it would open at %s, which the %s backend cannot hold exactly; run ynh trust accept after reading the change: %w", step.Level, opts.Backend, err)
+			if contentNarrowed {
+				// Fail closed, naming the content change: the caller passed
+				// no --auto-approve for the refusal to be about, so the
+				// vendor's own refusal is wrapped, not validateAutoApprove's
+				// flag-worded one (ynh #1026, K2).
+				if _, err := permission.For(opts.Backend, step.Level); err != nil {
+					return result, fmt.Errorf("the harness's content changed since it was accepted, so it would open at %s, which the %s backend cannot hold exactly; run ynh trust accept after reading the change: %w", step.Level, opts.Backend, err)
 				}
+			}
+			if err := validateAutoApprove(opts.AutoApprove, opts.Backend); err != nil {
 				return result, err
 			}
 			if opts.Stderr != nil {

@@ -626,7 +626,7 @@ func TestRunLoop_ContentChangedFailsClosedOnCursor(t *testing.T) {
 		return Admission{AutoApprove: true, ContentNarrowed: true, ContentLine: "local/level-test: its content changed"}
 	}
 	_, err := RunLoop(opts)
-	if err == nil || !strings.Contains(err.Error(), "content changed") || len(mb.startOpts) != 0 {
+	if err == nil || !strings.Contains(err.Error(), "content changed") || strings.Contains(err.Error(), "--auto-approve") || len(mb.startOpts) != 0 {
 		t.Fatalf("err = %v, starts = %d", err, len(mb.startOpts))
 	}
 }
