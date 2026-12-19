@@ -269,6 +269,9 @@ func cmdRun(args []string) (runErr error) {
 	// harness is refused before anything launches.
 	oneShot := prompt != "" && !ra.Interactive
 	grant := grantsFor(adm, adapter.Name(), oneShot, p.MCPManualApproval)
+	if line := adm.contentLine(oneShot, ra.AutoApprove); line != "" && action == "" {
+		fmt.Fprintln(os.Stderr, line)
+	}
 	if action == "" && oneShot {
 		if err := oneShotAcceptanceRefusal(adm); err != nil {
 			return err
@@ -290,7 +293,7 @@ func cmdRun(args []string) (runErr error) {
 		if wdErr != nil {
 			return wdErr
 		}
-		rp, perr := resolveRunPermission(loaded, adapter.Name(), ra.AutoApprove, wd, os.Getenv(delegationHandleEnv) != "", os.Getenv, os.Geteuid())
+		rp, perr := resolveRunPermission(loaded, adapter.Name(), ra.AutoApprove, wd, os.Getenv(delegationHandleEnv) != "", os.Getenv, os.Geteuid(), adm.contentNarrowed())
 		if perr != nil {
 			return perr
 		}

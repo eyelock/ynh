@@ -36,7 +36,7 @@ type runPermission struct {
 // delegate is run with the level its delegation resolved, and the source of
 // it in permission.SourceEnv, so isDelegate names the harness's declaration
 // delegate_default.
-func resolveRunPermission(p *harness.Harness, vendorName, flag, dir string, isDelegate bool, getenv func(string) string, euid int) (*runPermission, error) {
+func resolveRunPermission(p *harness.Harness, vendorName, flag, dir string, isDelegate bool, getenv func(string) string, euid int, contentChanged bool) (*runPermission, error) {
 	// The words of auto_approve_from are permission's, in one place.
 	base := permission.Step{Level: permission.Level(p.AutoApproveOf()), From: permission.SourceDefault}
 	if p.AutoApprove != "" {
@@ -58,6 +58,11 @@ func resolveRunPermission(p *harness.Harness, vendorName, flag, dir string, isDe
 		return nil, err
 	}
 	cur = cur.Narrowed(permission.Step{Level: limit, From: permission.SourceCallerCap})
+	// What the harness tells the model changed since it was accepted: it still
+	// runs, at none (ynh #1026, C1).
+	if contentChanged {
+		cur = cur.Narrowed(permission.Step{Level: permission.None, From: permission.SourceContent})
+	}
 
 	res, err := permission.Resolve(dir, vendorName, cur.Level)
 	if err != nil {

@@ -51,6 +51,45 @@ type Admission struct {
 	Refusal error
 	// Record is the trust record the harness's id matched, nil when none did.
 	Record *trustRecord
+	// ContentChanged names the sources whose content differs from the record
+	// (ynh #1026, C1): the harness runs, but narrowed to level none with no
+	// MCP pre-approval. Empty when the content matches, when nothing is
+	// accepted, and for a folder run, which has no record to compare.
+	ContentChanged []string
+	// ContentNote is why a record that lists no sources reads as changed (C3).
+	ContentNote string
+}
+
+// contentNarrowed reports whether this launch loses its grants to a content
+// change.
+func (a Admission) contentNarrowed() bool {
+	return a.minted && a.Refusal == nil && len(a.ContentChanged) > 0
+}
+
+// contentLine is the one line a launch prints when a content change narrowed
+// it: what changed, and what it runs without. requested is a --auto-approve
+// (or per-call) level wider than none, which is narrowed, not refused, and
+// the line says so. "" when nothing was narrowed.
+func (a Admission) contentLine(oneShot bool, requested string) string {
+	if !a.contentNarrowed() {
+		return ""
+	}
+	when := ""
+	if a.Record != nil && a.Record.AcceptedAt != "" {
+		when = " on " + a.Record.AcceptedAt
+	}
+	what := "its content changed since you accepted it" + when + " (" + strings.Join(a.ContentChanged, ", ") + ")"
+	if a.ContentNote != "" {
+		what = "its content is not covered by what you accepted" + when + " (accepted before content digests existed)"
+	}
+	runs := "so it runs without auto-approval"
+	if oneShot {
+		runs = "so it opens at none, with no MCP pre-approval"
+		if requested != "" && requested != "none" {
+			runs += " (--auto-approve " + requested + " is narrowed to none)"
+		}
+	}
+	return fmt.Sprintf("%s: %s, %s. ynh trust accept %s restores it.", a.ID, what, runs, a.ID)
 }
 
 // err is the Admission's refusal, and a refusal too when nobody decided:
@@ -103,6 +142,15 @@ func decideTrustIn(store trustStore, id string, p *harness.Harness, purpose trus
 		}
 	}
 	adm.Trusted = true
+	// A content change never refuses a run (D5): it narrows what the run is
+	// granted (C1). Only a record that exists can be compared with.
+	if c := adm.Status.Content; c != nil && adm.Record != nil && c.State == contentChanged {
+		adm.ContentChanged = c.changedSources()
+		if len(adm.ContentChanged) == 0 {
+			adm.ContentChanged = []string{"no content digests recorded"}
+		}
+		adm.ContentNote = c.Note
+	}
 	return adm
 }
 
@@ -186,7 +234,7 @@ func grantsFor(adm Admission, vendorName string, oneShot, manualApproval bool) g
 		return grants{}
 	}
 	return grants{
-		MCPApprove:     oneShot && !manualApproval && (vendorName == "claude" || vendorName == "codex" || vendorName == "copilot"),
+		MCPApprove:     oneShot && !manualApproval && !adm.contentNarrowed() && (vendorName == "claude" || vendorName == "codex" || vendorName == "copilot"),
 		CopilotOneShot: oneShot && vendorName == "copilot",
 		AutoApprove:    true,
 		Workspace:      true,
@@ -211,7 +259,7 @@ var grantRows = []struct {
 
 // agentAdmission is what `ynh agent run` hands the loop: the refusal, or the
 // grants of a one-shot run on the backend the loop resolved.
-func agentAdmission(adm Admission, backend string, manualApproval bool) agent.Admission {
+func agentAdmission(adm Admission, backend string, manualApproval bool, requested string) agent.Admission {
 	if err := adm.err(); err != nil {
 		return agent.Admission{Refusal: err}
 	}
@@ -220,5 +268,5 @@ func agentAdmission(adm Admission, backend string, manualApproval bool) agent.Ad
 		return agent.Admission{Refusal: err}
 	}
 	g := grantsFor(adm, backend, true, manualApproval)
-	return agent.Admission{MCPApprove: g.MCPApprove, AutoApprove: g.AutoApprove}
+	return agent.Admission{MCPApprove: g.MCPApprove, AutoApprove: g.AutoApprove, ContentLine: adm.contentLine(true, requested), ContentNarrowed: adm.contentNarrowed()}
 }

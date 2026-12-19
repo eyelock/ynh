@@ -92,6 +92,7 @@ Error: parent: delegates_to[0] (github.com/eyelock/assistants//x): auto_approve 
 | `caller_cap` | the level of the session that started the delegate |
 | `project` | the working folder's own permission mode |
 | `interactive` | a task queued to a live interactive session of the delegate, where a person approves each action; no level is recorded |
+| `content` | the harness's instructions, skills, agents, rules or commands changed since you accepted it, so it opens at `none` until `ynh trust accept` (ynh #1026) |
 
 ## What each vendor is passed
 

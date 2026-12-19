@@ -146,6 +146,24 @@ func harnessContent(p *harness.Harness) ([]contentDigest, []string) {
 	return out, nil
 }
 
+// contentSetDigest is one digest over a record's per-source list, for the
+// image label dev.ynh.harness.content-digest: it moves when any source's
+// digest does, or a source is added or removed. "" for an empty list.
+func contentSetDigest(list []contentDigest) string {
+	if len(list) == 0 {
+		return ""
+	}
+	h := sha256.New()
+	field(h, fmt.Sprintf("ynh-content-set/%d", contentScheme))
+	sorted := slices.Clone(list)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Source < sorted[j].Source })
+	for _, c := range sorted {
+		field(h, c.Source)
+		field(h, c.Digest)
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
 // digestContent fingerprints one source, and the sources folded into it.
 func digestContent(s contentSrc) (string, error) {
 	h := sha256.New()

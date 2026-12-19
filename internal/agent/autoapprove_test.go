@@ -557,3 +557,49 @@ func TestRunLoop_AcceptedHarnessOpensAtItsLevel(t *testing.T) {
 		})
 	}
 }
+
+// ynh #1026, K2: a worker of a harness whose content changed since it was
+// accepted opens at none whatever it declares or was asked for, prints the
+// line, and still starts.
+func TestRunLoop_ContentChangedOpensAtNone(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		adm  Admission
+		want string
+	}{
+		{"unchanged keeps the harness's level", Admission{MCPApprove: true, AutoApprove: true}, "all"},
+		{"changed opens at none", Admission{AutoApprove: true, ContentNarrowed: true, ContentLine: "local/level-test: its content changed"}, "none"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("YNH_HOME", t.TempDir())
+			t.Setenv(permission.CapEnv, "")
+			const id = "local/level-test"
+			dir := harness.InstalledDirByID(id)
+			if err := os.MkdirAll(filepath.Join(dir, plugin.PluginDir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(dir, plugin.PluginDir, plugin.PluginFile), `{"name":"level-test","version":"0.1.0","default_vendor":"claude"}`)
+			mb := &mockBackend{name: "claude", turns: []Turn{{Content: "done"}}}
+			var stderr bytes.Buffer
+			opts := baseOpts(mb, io.Discard, &stderr, strings.NewReader(""))
+			opts.Backend = "claude"
+			opts.HarnessName = id
+			opts.WorktreeDir = t.TempDir()
+			opts.YNHBinary = filepath.Join(t.TempDir(), "no-such-ynh")
+			opts.Admit = func(*harness.Harness, string, string) Admission { return tt.adm }
+			_, err := RunLoop(opts) // the mock worker ends before convergence; only the start matters
+			if len(mb.startOpts) != 1 {
+				t.Fatalf("worker started %d times; err: %v", len(mb.startOpts), err)
+			}
+			if got := mb.startOpts[0].AutoApprove; got != tt.want {
+				t.Errorf("opened at %q, want %q", got, tt.want)
+			}
+			if mb.startOpts[0].TrustedHarness != tt.adm.MCPApprove {
+				t.Errorf("TrustedHarness = %v with MCPApprove %v", mb.startOpts[0].TrustedHarness, tt.adm.MCPApprove)
+			}
+			if tt.adm.ContentNarrowed && !strings.Contains(stderr.String(), tt.adm.ContentLine) {
+				t.Errorf("the line was not printed: %q", stderr.String())
+			}
+		})
+	}
+}
