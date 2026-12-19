@@ -345,6 +345,9 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	if err := validateEffort(opts.Effort, opts.Backend); err != nil {
 		return result, err
 	}
+	if err := validateInstructions(opts.Instructions, opts.Backend); err != nil {
+		return result, err
+	}
 	if opts.WorktreeDir == "" {
 		var err error
 		opts.WorktreeDir, err = os.Getwd()
@@ -2147,4 +2150,16 @@ func resolveToolsDeny(w io.Writer, backend string, deny []string) (vendor.ToolDe
 		}
 	}
 	return denial, nil
+}
+
+// validateInstructions refuses a run's --instructions on a backend that has no
+// way to carry them, rather than running with the text silently gone. Cursor's
+// worker runs in the worktree and reads no instructions from the run folder,
+// so there is nowhere to put them.
+func validateInstructions(text, backend string) error {
+	if text != "" && backend == vendorCursor {
+		return fmt.Errorf("cursor reads no instructions from the run folder when the worker runs in the worktree, " +
+			"so --instructions cannot be honoured; run without --instructions, put the text in the task, or use a different backend")
+	}
+	return nil
 }

@@ -26,7 +26,7 @@ This page is reference: facts only. Steps are in the how-tos and reasons are in
 value wins; `a2a` applies when neither says. `ynh info` prints each delegate's resolved transport and its
 source: `transport=a2a (default)`, `transport=native (entry)` or `(harness)`.
 
-A `native` delegate on a vendor with no native subagents is refused by `ynh install`, `ynh run` and
+A `native` delegate on a vendor with no native subagents is refused by `ynh install`, `ynh run`, `ynh agent run` and
 `ynd validate`, with no fallback to `a2a`:
 
 ```

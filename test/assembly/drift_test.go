@@ -179,8 +179,10 @@ var runtimeInstructions = map[string][]string{
 // agentRuntime is where `ynh agent run --instructions` puts the text. Codex's
 // worker is handed it as the one -c developer_instructions override, the same
 // route ynh run takes for a session in a folder that is not its run directory;
-// Cursor's worker, which runs in the worktree, reads none from the tree, so
-// ynh run in a project and agent run both leave it out.
+// Cursor's worker, which runs in the worktree, reads none from the tree: ynh
+// run in a project leaves it out, and agent run refuses --instructions on
+// cursor before assembling (validateInstructions), so the entry is nil only
+// for the assembler.
 var agentRuntime = map[string][]string{
 	"claude":           {"args"},
 	"claude/installed": {"args"},

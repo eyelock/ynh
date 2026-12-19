@@ -53,6 +53,23 @@ func TestAssembleHarness_RuntimeInstructions(t *testing.T) {
 	}
 }
 
+// Cursor has nowhere to put the text, so --instructions is refused there, as
+// --effort is, and never dropped without a word.
+func TestValidateInstructions(t *testing.T) {
+	for _, backend := range []string{"claude", "codex", "opencode"} {
+		if err := validateInstructions("text", backend); err != nil {
+			t.Errorf("%s refused --instructions: %v", backend, err)
+		}
+	}
+	if err := validateInstructions("", "cursor"); err != nil {
+		t.Errorf("cursor with no --instructions refused: %v", err)
+	}
+	err := validateInstructions("text", "cursor")
+	if err == nil || !strings.Contains(err.Error(), "--instructions cannot be honoured") {
+		t.Errorf("cursor with --instructions: err = %v, want a refusal naming --instructions", err)
+	}
+}
+
 func TestAssembleHarness_NoInstructionsAddsNothing(t *testing.T) {
 	t.Setenv("YNH_HOME", t.TempDir())
 	h := &harness.Harness{Name: "h", Dir: t.TempDir()}
