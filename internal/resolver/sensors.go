@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
+	"strings"
 
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
@@ -190,6 +191,10 @@ func applyProfileSensorOverrides(merged map[string]plugin.Sensor, profile string
 // collectIncludedSensors reads the sensors declared by each include.
 func collectIncludedSensors(p *harness.Harness) ([]IncludedSensor, error) {
 	var out []IncludedSensor
+	// The same plugin included twice (the top level and a profile, say) at the
+	// same git+path+ref is one publisher, not two: its sensors are read once.
+	// Different refs are different publishers and still collide by name.
+	seen := map[string]bool{}
 	for _, inc := range p.Includes {
 		// Checked before the include is resolved: an include whose sensors
 		// are ignored anyway must not fail a gate for not being cached.
@@ -203,6 +208,12 @@ func collectIncludedSensors(p *harness.Harness) ([]IncludedSensor, error) {
 		if base == "" {
 			continue
 		}
+		key := inc.Git + "\x00" + inc.Local + "\x00" + inc.Path + "\x00" + inc.Ref
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		source = describeInclude(source, inc)
 		// includeBase has already applied inc.Path.
 		dir := base
 		hj, err := plugin.LoadPluginJSON(dir)
@@ -218,6 +229,27 @@ func collectIncludedSensors(p *harness.Harness) ([]IncludedSensor, error) {
 	}
 	return out, nil
 }
+
+// describeInclude adds the path, ref and profile of an include to its source
+// name, so a collision says which of two includes of one URL it means.
+func describeInclude(source string, inc harness.Include) string {
+	var parts []string
+	if inc.Path != "" {
+		parts = append(parts, "path "+inc.Path)
+	}
+	if inc.Ref != "" {
+		parts = append(parts, "ref "+inc.Ref)
+	}
+	if inc.Profile != "" {
+		parts = append(parts, "profile "+inc.Profile)
+	} else {
+		parts = append(parts, "top level")
+	}
+	return source + " (" + strings.Join(parts, ", ") + ")"
+}
+
+// IsNotCached reports whether err is a git include missing from the cache.
+func IsNotCached(err error) bool { return errors.Is(err, errNotCached) }
 
 // errNotCached is what lookupOnlyRepo reports for a cache miss.
 var errNotCached = errors.New("not in the include cache")

@@ -576,3 +576,42 @@ func TestReadIncludeSensors(t *testing.T) {
 		t.Fatalf("warm cache: %v %v", got, err)
 	}
 }
+
+// The same plugin included at the top level and in a profile, at one ref, is
+// one publisher: its sensors merge and nothing collides.
+func TestSameIncludeTwiceMerges(t *testing.T) {
+	root := t.TempDir()
+	writeHarness(t, filepath.Join(root, "a"), "a", map[string]any{"lint": commandSensor("blocking")})
+	h := &harness.Harness{Name: "c", Dir: root, Includes: []harness.Include{
+		{GitSource: harness.GitSource{Local: "a"}},
+		{GitSource: harness.GitSource{Local: "a"}, Profile: "retro"},
+	}}
+	got, err := MergeIncludedSensors(h, nil)
+	if err != nil {
+		t.Fatalf("same include twice must merge: %v", err)
+	}
+	if _, ok := got["lint"]; !ok || len(got) != 1 {
+		t.Errorf("want one sensor lint, got %v", got)
+	}
+}
+
+// Two different paths of one source still collide, and the error names the
+// path and the profile of each.
+func TestCollisionNamesPathAndProfile(t *testing.T) {
+	root := t.TempDir()
+	writeHarness(t, filepath.Join(root, "a", "x"), "a", map[string]any{"lint": commandSensor("blocking")})
+	writeHarness(t, filepath.Join(root, "b", "y"), "b", map[string]any{"lint": commandSensor("advisory")})
+	h := &harness.Harness{Name: "c", Dir: root, Includes: []harness.Include{
+		{GitSource: harness.GitSource{Local: "a", Path: "x"}},
+		{GitSource: harness.GitSource{Local: "b", Path: "y"}, Profile: "retro"},
+	}}
+	_, err := MergeIncludedSensors(h, nil)
+	if err == nil {
+		t.Fatal("expected a refusal")
+	}
+	for _, want := range []string{"top level", "profile retro"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+}
