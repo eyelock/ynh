@@ -120,6 +120,7 @@ groups:
       - {ref: ynh.session.outcome, requirement_level: required}
       - {ref: process.exit.code, requirement_level: required}
       - {ref: ynh.session.signal, requirement_level: recommended}
+      - {ref: ynh.session.parent_id, requirement_level: recommended}
       - {ref: ynh.session.vendor, requirement_level: recommended}
       - {ref: ynh.run.focus, requirement_level: recommended}
       - {ref: ynh.run.profile, requirement_level: recommended}

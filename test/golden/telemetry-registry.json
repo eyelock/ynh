@@ -757,6 +757,10 @@
           "requirement_level": "recommended"
         },
         {
+          "name": "ynh.session.parent_id",
+          "requirement_level": "recommended"
+        },
+        {
           "name": "ynh.session.vendor",
           "requirement_level": "recommended"
         },
