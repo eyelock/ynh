@@ -266,7 +266,7 @@
       "required": ["state", "sources"],
       "additionalProperties": false,
       "properties": {
-        "state": { "type": "string", "enum": ["unreviewed", "accepted", "changed"], "description": "unreviewed: no record. accepted: every source matches. changed: a source differs, is new or is gone, or the record predates content digests." },
+        "state": { "type": "string", "enum": ["unreviewed", "accepted", "changed", "unreadable"], "description": "unreviewed: no record. accepted: every source matches. changed: a source differs, is new or is gone, or the record predates content digests. unreadable: the content could not be read, so it is not compared; the harness's own state is unchanged." },
         "sources": {
           "type": "array",
           "items": {

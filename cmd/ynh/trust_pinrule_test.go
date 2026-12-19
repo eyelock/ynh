@@ -328,3 +328,52 @@ func TestFloatingNativeDelegate_RefusalShowAndAcceptAgree(t *testing.T) {
 		t.Errorf("after accept the gate still refuses: %v", gerr)
 	}
 }
+
+// A folder run's include record digests the include within the folder's picks
+// for it: a change outside the picks leaves it unchanged, one inside moves it.
+func TestFolderIncludeRecordContentWithinPicks(t *testing.T) {
+	fakeHome(t)
+	root := t.TempDir()
+	remote := filepath.Join(root, "remote")
+	gitRepo(t, remote, "remote-sensor")
+	writeTree(t, remote, "skills/picked/SKILL.md", "picked v1")
+	writeTree(t, remote, "skills/other/SKILL.md", "other v1")
+	gitIn(t, remote, "add", ".")
+	gitIn(t, remote, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "skills")
+	sha := gitRevParse(t, remote)
+	folder := filepath.Join(root, "folder")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{"name":"fld","version":"0.1.0","default_vendor":"claude","includes":[{"git":"file://` + remote + `","ref":"` + sha + `","pick":["skills/picked"]}]}`
+	if err := writePluginJSONFile(folder, []byte(manifest)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolver.EnsureRepo("file://"+remote, sha); err != nil {
+		t.Fatal(err)
+	}
+	p, err := harness.LoadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := func() (string, string) {
+		rs, err := remoteIncludes(p, "run")
+		if err != nil || len(rs) != 1 || len(rs[0].Set.Content) != 1 {
+			t.Fatalf("remoteIncludes = %+v, %v", rs, err)
+		}
+		resolved, err := resolver.ResolveIncludesLocal(p, harness.Selection{})
+		if err != nil || len(resolved) == 0 {
+			t.Fatalf("resolve: %v", err)
+		}
+		return rs[0].Set.Content[0].Digest, resolved[0].Content.BasePath
+	}
+	before, base := digest()
+	writeTree(t, base, "skills/other/SKILL.md", "other v2")
+	if after, _ := digest(); after != before {
+		t.Errorf("a change outside the folder's picks moved the include's content digest")
+	}
+	writeTree(t, base, "skills/picked/SKILL.md", "picked v2")
+	if after, _ := digest(); after == before {
+		t.Errorf("a change inside the picks left the include's content digest unchanged")
+	}
+}

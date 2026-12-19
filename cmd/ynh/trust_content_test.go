@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eyelock/ynh/internal/clischema"
 	"github.com/eyelock/ynh/internal/harness"
 )
 
@@ -282,5 +283,29 @@ func TestContentReadFailureStaysOutOfRunState(t *testing.T) {
 	}
 	if out := showText(t, st); !strings.Contains(out, "unreadable") || !strings.Contains(out, "data.txt") {
 		t.Errorf("trust show hides the content read failure:\n%s", out)
+	}
+
+	// The unreadable state is in the published schemas: the same status as JSON
+	// validates, as the goldens do.
+	raw, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"state":"unreadable"`) {
+		t.Fatalf("fixture has no unreadable content: %s", raw)
+	}
+	// trust-show takes the one status; trust takes a list of them.
+	for name, doc := range map[string]any{"trust-show": v, "trust": []any{v}} {
+		schema, err := clischema.Get(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := schema.Validate(doc); err != nil {
+			t.Errorf("%s schema rejects unreadable content: %v\n%s", name, err, raw)
+		}
 	}
 }
