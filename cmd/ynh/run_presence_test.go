@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -36,5 +37,36 @@ func TestRunRecordsPresenceForTheLifeOfTheSession(t *testing.T) {
 	all, _ := presence.List(true)
 	if len(all) != 1 || all[0].Status != presence.StatusEnded {
 		t.Errorf("history: %+v", all)
+	}
+}
+
+// Every run's YNH_SESSION_ID is its own presence id, never the id of the run
+// that started it, interactive or one-shot (ynh #1222).
+func TestRunSetsItsOwnSessionID(t *testing.T) {
+	for _, args := range [][]string{{"-v", "claude"}, {"-v", "claude", "--trust", "--", "do a thing"}} {
+		isolateRun(t)
+		work := t.TempDir()
+		harnessDir := filepath.Join(work, "h")
+		writeSkillHarness(t, harnessDir, "h")
+		t.Chdir(work)
+		t.Setenv(inboxSessionEnv, "outer-session")
+
+		var env string
+		var during []presence.Entry
+		stubLaunch(t, func(string, runArgs) error {
+			env = os.Getenv(inboxSessionEnv)
+			var err error
+			during, err = presence.List(false)
+			return err
+		})
+		if err := cmdRun(append([]string{harnessDir}, args...)); err != nil {
+			t.Fatal(err)
+		}
+		if env == "" || env == "outer-session" {
+			t.Fatalf("%v: YNH_SESSION_ID = %q, want this run's own id", args, env)
+		}
+		if len(during) != 1 || during[0].SessionID != env {
+			t.Errorf("%v: ynh ps lists %+v, want the run's id %q", args, during, env)
+		}
 	}
 }
