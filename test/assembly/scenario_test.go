@@ -312,7 +312,7 @@ func (s *scene) assembleAgentFolder(t *testing.T) (tree, string, error) {
 		target, trust = "local/root", nil
 	}
 	out, _ := runCmd(wt, s.env, ynhBin, append([]string{"agent", "run", "--harness", target, "--backend", s.b.name,
-		"--task", "hi", "--worktree", wt}, trust...)...)
+		"--task", "hi", "--worktree", wt, "--emit-jsonl", s.trajectory()}, trust...)...)
 	dir := filepath.Join(s.capture(), "agent")
 	if _, err := os.Stat(dir); err != nil {
 		return nil, out, fmt.Errorf("the stand-in worker was never started: %w\n%s", err, out)
@@ -320,6 +320,35 @@ func (s *scene) assembleAgentFolder(t *testing.T) (tree, string, error) {
 	n := *s.norm
 	n.add(filepath.Join(s.base, "tmp"), "<TMP>")
 	return readTree(t, dir, &n), out, nil
+}
+
+// trajectory is where agent run writes the run's trajectory.
+func (s *scene) trajectory() string { return filepath.Join(s.base, "trajectory.jsonl") }
+
+// workerEnvEvent reads the data of the trajectory's worker_env event: the
+// names the run recorded as passed, declared and missing.
+func workerEnvEvent(t *testing.T, path string) (passed, declared, missing []string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("agent run left no trajectory: %v", err)
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		var e struct {
+			Type string `json:"type"`
+			Data struct {
+				Passed   []string `json:"passed"`
+				Declared []string `json:"declared"`
+				Missing  []string `json:"missing"`
+			} `json:"data"`
+		}
+		if line == "" || json.Unmarshal([]byte(line), &e) != nil || e.Type != "worker_env" {
+			continue
+		}
+		return e.Data.Passed, e.Data.Declared, e.Data.Missing
+	}
+	t.Fatalf("the trajectory has no worker_env event:\n%.600s", raw)
+	return
 }
 
 // assemblePreview runs `ynd preview` and reads its output folder.
@@ -361,6 +390,8 @@ type assembled struct {
 	// and stderr together: the workspace lines that say why a folder was or
 	// was not granted.
 	runOut, agentOut string
+	// The worker_env event of agent run's trajectory.
+	envPassed, envDeclared, envMissing []string
 }
 
 func assembleAll(t *testing.T, b backend) assembled {
@@ -388,5 +419,6 @@ func assembleAll(t *testing.T, b backend) assembled {
 			a.workerEnv[k] = v
 		}
 	}
+	a.envPassed, a.envDeclared, a.envMissing = workerEnvEvent(t, s.trajectory())
 	return a
 }

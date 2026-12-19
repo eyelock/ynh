@@ -247,6 +247,19 @@ func TestAssemblyDriftToday(t *testing.T) {
 				if a.workerEnv["INC_TOKEN"] != incToken {
 					t.Errorf("the worker has no INC_TOKEN, which an include names: %q", a.workerEnv["INC_TOKEN"])
 				}
+				// The trajectory's worker_env record names the include's variable
+				// too: declared and passed (the unset case is TestRunLoop_WorkerEnvNamesIncludeVariable).
+				has := func(l []string, n string) bool {
+					for _, x := range l {
+						if x == n {
+							return true
+						}
+					}
+					return false
+				}
+				if !has(a.envDeclared, "INC_TOKEN") || !has(a.envPassed, "INC_TOKEN") || has(a.envMissing, "INC_TOKEN") {
+					t.Errorf("worker_env with INC_TOKEN set: declared %v, passed %v, missing %v", a.envDeclared, a.envPassed, a.envMissing)
+				}
 				if b.name == "codex" {
 					for _, p := range []string{".ynh-env-passthrough.json"} {
 						if !strings.Contains(a.agent[p], "INC_TOKEN") {
