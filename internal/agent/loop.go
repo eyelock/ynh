@@ -28,6 +28,7 @@ import (
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/labels"
 	"github.com/eyelock/ynh/internal/namespace"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/vendor"
@@ -64,6 +65,13 @@ type Admission struct {
 	// the backend. The run still withholds them when the harness's profile
 	// sets mcp_manual_approval, which only the run has resolved.
 	MCPApprove bool
+	// ContentNarrowed: what the harness tells the model changed since it was
+	// accepted, so the worker opens at level none whatever it declares or was
+	// asked for (ynh #1026, C1). The run still starts, except on a backend
+	// that cannot hold none (Cursor), which refuses it instead (decision A).
+	ContentNarrowed bool
+	// ContentLine is the one line printed when ContentNarrowed.
+	ContentLine string
 }
 
 // RunOptions configures a single agent loop session.
@@ -417,7 +425,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	// the harness as loaded, before any focus or profile, as for workspaces.
 	var loadedHarness *harness.Harness
 	var loadedID string
-	var harnessTrusted, autoApproveGranted bool
+	var harnessTrusted, autoApproveGranted, contentNarrowed bool
 
 	if opts.HarnessName != "" {
 		// An installed id or a local harness directory, resolved exactly as
@@ -444,6 +452,10 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				return result, &ExitError{Code: ExitRefused, ErrorCode: untrustedCode, Message: adm.Refusal.Error()}
 			}
 			harnessTrusted, autoApproveGranted = adm.MCPApprove, adm.AutoApprove
+			contentNarrowed = adm.ContentNarrowed
+			if contentNarrowed && adm.ContentLine != "" && opts.Stderr != nil {
+				_, _ = fmt.Fprintln(opts.Stderr, adm.ContentLine)
+			}
 		}
 		// --auto-approve widens what the harness's commands may do without
 		// asking, so a harness the gate did not vouch for does not get it
@@ -454,12 +466,24 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		// An accepted harness's worker opens at the harness's level (D7): its
 		// declared one, else all, narrowed by --auto-approve and by the
 		// session that called it (D6). A wider --auto-approve is refused.
-		if opts.Admit != nil && harnessTrusted {
+		if opts.Admit != nil && (harnessTrusted || contentNarrowed) {
 			step, lerr := agentHarnessStep(harnessObj, opts.AutoApprove)
 			if lerr != nil {
 				return result, &ExitError{Code: ExitRefused, Message: lerr.Error()}
 			}
+			if contentNarrowed {
+				step = step.Narrowed(permission.Step{Level: permission.None, From: permission.SourceContent})
+			}
 			opts.AutoApprove = string(step.Level)
+			if contentNarrowed {
+				// Fail closed, naming the content change: the caller passed
+				// no --auto-approve for the refusal to be about, so the
+				// vendor's own refusal is wrapped, not validateAutoApprove's
+				// flag-worded one (ynh #1026, K2).
+				if _, err := permission.For(opts.Backend, step.Level); err != nil {
+					return result, fmt.Errorf("the harness's content changed since it was accepted, so it would open at %s, which the %s backend cannot hold exactly; run ynh trust accept after reading the change: %w", step.Level, opts.Backend, err)
+				}
+			}
 			if err := validateAutoApprove(opts.AutoApprove, opts.Backend); err != nil {
 				return result, err
 			}
