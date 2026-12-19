@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -420,6 +421,9 @@ func cmdInstall(args []string) error {
 		})
 		fmt.Printf("  Fetched %s\n", resolver.ShortGitURL(gitURL))
 	}
+	if err := checkIncludeSensors(p); err != nil {
+		return err
+	}
 	for _, del := range p.DelegatesTo {
 		if err := cfg.CheckSource(del.Git, p.Dir); err != nil {
 			return fmt.Errorf("delegate %q: %w", del.Git, err)
@@ -657,5 +661,36 @@ exec ynh run %q "$@"
 		return err
 	}
 
+	return nil
+}
+
+// checkIncludeSensors refuses at install what would make the harness
+// unavailable at run: a sensor declared by two includes, at the top level or
+// in any profile. An include not in the cache is skipped, as it cannot be read.
+func checkIncludeSensors(p *harness.Harness) error {
+	check := func(label string, h *harness.Harness) error {
+		c := *h
+		if _, err := resolver.WithIncludedSensors(&c); err != nil && !resolver.IsNotCached(err) {
+			return fmt.Errorf("%s: %w", label, err)
+		}
+		return nil
+	}
+	if err := check("the harness", p); err != nil {
+		return err
+	}
+	names := make([]string, 0, len(p.Profiles))
+	for n := range p.Profiles {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		rp, err := harness.ResolveProfile(p, n)
+		if err != nil {
+			continue
+		}
+		if err := check("profile "+n, rp); err != nil {
+			return err
+		}
+	}
 	return nil
 }
