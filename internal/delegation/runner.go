@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -237,12 +238,24 @@ func Supervise(path string, launch Launcher) error {
 	graceTick := time.NewTicker(graceCheckEvery)
 	defer graceTick.Stop()
 	var werr error
+	cancelled := false
 loop:
 	for {
 		select {
 		case werr = <-waited:
 			break loop
 		case <-graceTick.C:
+			// The folder the run works in is gone (a test's temporary folder, a deleted
+			// worktree): nothing is left to run for, so stop rather than live on.
+			if _, err := os.Stat(rec.Folder); errors.Is(err, fs.ErrNotExist) && !cancelled {
+				cancelled = true
+				_, _ = Update(path, func(r *Record) {
+					if !r.Status.Final() {
+						r.Status = StatusCancelled
+					}
+				})
+				go stopGroup(pgid)
+			}
 			if r, err := Load(path); err == nil && !r.Status.Final() && graceOver(r) {
 				_, _ = killAfterGrace(path)
 			}

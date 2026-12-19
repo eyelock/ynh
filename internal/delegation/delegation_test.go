@@ -813,3 +813,38 @@ func TestRecordKeepsTheBeadTheCallNamed(t *testing.T) {
 		t.Errorf("bead = %q, want ynw-1", r.Bead)
 	}
 }
+
+// A supervisor whose folder is removed under it stops the run and ends, rather
+// than living on for ever (ynh #1257).
+func TestSupervisorEndsWhenItsFolderIsGone(t *testing.T) {
+	logs := setup(t)
+	work := t.TempDir()
+	old := graceCheckEvery
+	graceCheckEvery = 50 * time.Millisecond
+	t.Cleanup(func() { graceCheckEvery = old })
+	path := RecordPath("local/parent", work, "dlg-gone")
+	rec := &Record{Handle: "dlg-gone", Parent: "local/parent", Delegate: "local/delegate", Folder: work,
+		Task: "sleep 60", Log: logs + "/gone.log"}
+	if err := create(path, rec); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- Supervise(path, func(r *Record) *exec.Cmd { return exec.Command("sh", "-c", r.Task) })
+	}()
+	waitFor(t, path, func(r *Record) bool { return r.Status == StatusRunning })
+	if err := os.RemoveAll(work); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("the supervisor outlived its folder")
+	}
+	if r, _ := Load(path); r.Status != StatusCancelled {
+		t.Errorf("status = %s, want cancelled", r.Status)
+	}
+}
