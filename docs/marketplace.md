@@ -48,6 +48,12 @@ repository root, with each entry's source in the form that vendor takes
 ([ynd marketplace build](ynd.md#marketplace-build)). That is the layout a
 repository that is already the plugin needs.
 
+Only the index's `plugins` entries reach a vendor index. Its `harnesses` entries
+stay in the registry index for `ynh search` and `ynh install`: a harness is not a
+vendor plugin, so it has no place in a Claude, Cursor, Copilot or Codex index,
+and a harness whose source is a github repository with a path never makes the
+Copilot or Codex build refuse.
+
 ynh's own four indexes are still committed and hand-maintained, and
 `make check-marketplace` asserts they still agree with the plugin manifests: they
 list their plugins at `"."` and `"./.claude"`, and ynh has no registry index

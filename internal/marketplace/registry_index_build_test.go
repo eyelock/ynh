@@ -127,8 +127,8 @@ func TestLoadRegistryIndex_Checks(t *testing.T) {
 		"no owner":    {`{"name":"a","harnesses":[{"name":"h","source":"./h"}]}`, "owner.name"},
 		"empty":       {`{"name":"a","owner":{"name":"x"},"harnesses":[]}`, "at least one"},
 		"twice":       {`{"name":"a","owner":{"name":"x"},"harnesses":[{"name":"h","source":"./h"}],"plugins":[{"name":"h","source":"./p"}]}`, "listed twice"},
-		"no dotslash": {`{"name":"a","owner":{"name":"x"},"harnesses":[{"name":"h","source":"h"}]}`, "must start with ./"},
-		"bad type":    {`{"name":"a","owner":{"name":"x"},"harnesses":[{"name":"h","source":{"type":"npm"}}]}`, "not github"},
+		"no dotslash": {`{"name":"a","owner":{"name":"x"},"plugins":[{"name":"h","source":"h"}]}`, "must start with ./"},
+		"bad type":    {`{"name":"a","owner":{"name":"x"},"plugins":[{"name":"h","source":{"type":"npm"}}]}`, "not github"},
 	} {
 		if _, err := LoadRegistryIndex(write(tc.body)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
@@ -136,8 +136,52 @@ func TestLoadRegistryIndex_Checks(t *testing.T) {
 	}
 }
 
-// metadata.harnessRoot prefixes a harness's relative path, never a plugin's: a
-// plugin's is relative to the repository root.
+// The build writes plugin entries only: harnesses stay in the registry index
+// for ynh and reach no vendor index, whatever their source (ynh #1218).
+func TestLoadRegistryIndex_HarnessesAreLeftOut(t *testing.T) {
+	idx, err := LoadRegistryIndex(registryFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range idx.Entries {
+		if e.Name == "reviewer" || e.Name == "remote-reviewer" {
+			t.Errorf("harness %q is in the vendor entries", e.Name)
+		}
+	}
+	// The github-with-path harness would be refused by Copilot and Codex as a
+	// plugin; as a harness the build passes for both.
+	out := t.TempDir()
+	sub := *idx
+	sub.Entries = idx.Entries[:1] // lint-tools, local
+	if _, err := BuildFromRegistryIndex(&sub, RegistryBuildOptions{OutputDir: out, Vendors: []string{"copilot", "codex"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{".github/plugin/marketplace.json", ".agents/plugins/marketplace.json"} {
+		b, err := os.ReadFile(filepath.Join(out, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "reviewer") {
+			t.Errorf("%s lists a harness:\n%s", rel, b)
+		}
+	}
+}
+
+// A registry index of harnesses alone is still a registry index: the vendor
+// indexes it writes are empty.
+func TestLoadRegistryIndex_HarnessesOnlyIsAccepted(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "marketplace.json")
+	body := `{"name":"a","owner":{"name":"x"},"harnesses":[{"name":"h","source":{"type":"github","repo":"github.com/a/b","path":"h"}}]}`
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadRegistryIndex(p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// metadata.harnessRoot applies to harnesses, which the build leaves out; a
+// plugin's path is relative to the repository root and takes no prefix.
 func TestLoadRegistryIndex_HarnessRootDoesNotPrefixPlugins(t *testing.T) {
 	idx, err := LoadRegistryIndex(registryFixture)
 	if err != nil {
@@ -149,7 +193,7 @@ func TestLoadRegistryIndex_HarnessRootDoesNotPrefixPlugins(t *testing.T) {
 			got[e.Name] = e.Source.Path
 		}
 	}
-	if got["reviewer"] != "./harnesses/reviewer" || got["lint-tools"] != "./plugins/lint-tools" {
+	if got["lint-tools"] != "./plugins/lint-tools" {
 		t.Errorf("local paths = %v", got)
 	}
 }
