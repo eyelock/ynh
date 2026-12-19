@@ -236,15 +236,16 @@ func TestAssemblyDriftToday(t *testing.T) {
 				}
 			})
 
-			// The worker's environment is the process minimum plus the root
-			// harness's env_passthrough alone (RunLoop in internal/agent/loop.go, workerEnvFor in internal/agent/env.go), though the composed
-			// list, which the Codex file carries, also holds an include's names.
+			// The worker's environment is the process minimum plus the composed
+			// env_passthrough list (RunLoop in internal/agent/loop.go,
+			// workerEnvFor in internal/agent/env.go): the root's names and every
+			// include's, the list the Codex file carries too.
 			t.Run("worker environment", func(t *testing.T) {
 				if a.workerEnv["ROOT_TOKEN"] != rootToken {
 					t.Errorf("the worker has no ROOT_TOKEN, which the root names: %q", a.workerEnv["ROOT_TOKEN"])
 				}
-				if v, ok := a.workerEnv["INC_TOKEN"]; ok {
-					t.Errorf("the worker has INC_TOKEN=%q, which only an include names; the design moves agent run to the composed list", v)
+				if a.workerEnv["INC_TOKEN"] != incToken {
+					t.Errorf("the worker has no INC_TOKEN, which an include names: %q", a.workerEnv["INC_TOKEN"])
 				}
 				if b.name == "codex" {
 					for _, p := range []string{".ynh-env-passthrough.json"} {
