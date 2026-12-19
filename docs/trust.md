@@ -274,6 +274,8 @@ The same rule covers the workers of `ynh agent run` on every backend, decided fo
 
 An installed harness you have not accepted is refused by the gate before any of this is reached, so in practice the case that gets none is the folder run. A run with no `--harness` runs no harness commands, so `--auto-approve` there is your own grant. Every vendor's row is in [What an accepted harness gets, by vendor](trust-by-vendor.md). See also [MCP Servers](mcp.md), [Agent Loop](agent.md) and [Vendors](vendors.md).
 
+Every command that accepts a harness (`trust accept`, `install --trust`, `update --trust`, `include --trust`, `image --from --trust`) prints this table's rows for each vendor right after its `Accepted` line, and `trust accept --format json` carries them as `unlocks`; see [Output](trust-commands.md#output). A folder run's `--trust` prints that it unlocks none of them.
+
 A one-shot Copilot run of a folder harness, and `--auto-approve` on one, as ynh prints them:
 
 ```

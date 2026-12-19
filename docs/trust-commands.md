@@ -34,6 +34,17 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 Accepted local/greeter (accept): 2 command(s), sha256:<64 hex>
 ```
 
+After the `Accepted` line, `ynh trust accept`, `ynh install --trust`, `ynh update --trust`, `ynh include --trust` and `ynh image --from --trust` each print what the acceptance unlocks on every vendor, read from the same table the launch uses (`grantsFor`). `ynh trust accept <id> --format json` carries it as `unlocks`, one `{"vendor", "unlocks"}` entry per vendor. For a harness that sets `mcp_manual_approval` the MCP row is left out for Claude Code and Codex. `ynh run <folder> --trust` and `ynh trust accept <folder>` accept only remote includes and say that a folder run unlocks none of it.
+
+```
+  What this acceptance unlocks, by vendor (a one-shot run; see docs/trust.md#what-follows-trust):
+    Claude Code:  Own MCP tools on a one-shot run; `ynh agent run --auto-approve`; Workspace folders
+    Codex:        Own MCP tools on a one-shot run; `ynh agent run --auto-approve`; Workspace folders; Codex hooks and project trust
+    Copilot:      Own MCP tools on a one-shot run; One-shot run approves every tool; `ynh agent run --auto-approve`; Workspace folders
+    Cursor:       `ynh agent run --auto-approve`; Workspace folders; Cursor `--trust`, on the workers of `ynh agent run` only (a person's own `ynh run` never passes it)
+    OpenCode:     `ynh agent run --auto-approve`; Workspace folders
+```
+
 `ynh trust accept <id>` of a parent with one `a2a` delegate, not yet installed:
 
 ```

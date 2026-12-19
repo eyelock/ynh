@@ -511,6 +511,7 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 			// The same verb every other way of accepting prints. It goes to
 			// stderr: with --dry-run stdout is the Dockerfile.
 			_, _ = fmt.Fprintf(stderr, "Accepted local/%s (%s): %d command(s), %s\n", p.Name, viaImage, rec.Commands, rec.Digest)
+			printUnlocks(stderr, manualApprovalOf(p))
 		}
 	}
 

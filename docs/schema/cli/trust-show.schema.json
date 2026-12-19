@@ -352,6 +352,19 @@
         "additionalProperties": false
       }
     },
+    "unlocks": {
+      "type": "array",
+      "description": "What the acceptance unlocks on each vendor, on a one-shot run: one entry per vendor, in the order of the grants table in docs/trust.md, each naming the grants (read from `grantsFor`). Filled by `trust accept` only.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "vendor": { "type": "string", "description": "The vendor's name, such as claude." },
+          "unlocks": { "type": "array", "items": { "type": "string" }, "description": "The grants, by the labels docs/trust.md uses." }
+        },
+        "required": ["vendor", "unlocks"],
+        "additionalProperties": false
+      }
+    },
     "delegate_focuses": {
       "type": "array",
       "description": "The focuses that native delegates_to entries select, in entry order (an a2a delegate's focus is reviewed under its own trust grant). Each prompt becomes the delegate's standing instructions for every task it is given, so it steers that subagent as launch_focus steers a session. Present only when a native entry selects a focus. Covered by digest. Filled by `trust show` only.",

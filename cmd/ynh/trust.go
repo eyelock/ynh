@@ -1139,6 +1139,9 @@ type trustStatus struct {
 	// AcceptedDelegates are the delegates `trust accept` recorded, each with
 	// its id and digest. Filled by `trust accept` only.
 	AcceptedDelegates []acceptedDelegate `json:"accepted_delegates,omitempty"`
+	// Unlocks is what the acceptance unlocks on each vendor, set by
+	// `trust accept` (ynh #1007).
+	Unlocks []vendorUnlock `json:"unlocks,omitempty"`
 	// AcceptedWith is the parent whose acceptance covered this harness, for a
 	// delegate accepted through its parent.
 	AcceptedWith string `json:"accepted_with,omitempty"`
@@ -1447,6 +1450,7 @@ func cmdTrustAccept(args []string, stdout, stderr io.Writer) error {
 		fillAutoApprove(&st, p)
 		st.A2ADelegates = a2aDelegateReports(p, store)
 		st.AcceptedDelegates = accepted
+		st.Unlocks = unlocksFor(manualApprovalOf(p))
 		return writeJSON(stdout, st)
 	}
 	workspaceNote := ""
@@ -1465,6 +1469,7 @@ func cmdTrustAccept(args []string, stdout, stderr io.Writer) error {
 		// The level acceptance covers (ynh #1058, D3): said at the moment it
 		// is accepted, with where it comes from and each entry's own.
 		printAcceptedLevel(stdout, p, set)
+		printUnlocks(stdout, manualApprovalOf(p))
 	}
 	return err
 }
