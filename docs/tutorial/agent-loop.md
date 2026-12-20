@@ -239,7 +239,7 @@ A run that hits its cap instead ends like this — the same fixture with
 ```
 
 `worker_env` is the second event of every run, and it records what the worker
-was actually given: the variables passed, the ones the harness declared in
+was actually given: the variables passed, the ones the harness (and any harness it includes) declared in
 `env_passthrough`, and any it declared that were not set. A run whose
 `env_passthrough` is empty passes nothing — the worker does not inherit your
 environment, so it cannot leak a credential it never held, and the event says so
