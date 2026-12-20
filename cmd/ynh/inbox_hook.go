@@ -138,8 +138,13 @@ func cmdInboxHook(args []string, stdin io.Reader, stdout io.Writer) error {
 	// The vendor's own idle signal, for the typed nudge: a prompt about to be
 	// answered makes the session busy; a stop that is not continued makes it
 	// idle. Kept whether or not a task waits, and whether or not idle_nudge is on.
+	// The idle notice waits on the same turn edges: it does not ring a session
+	// that is in the middle of a turn.
 	if event == inboxEventBeforePrompt {
 		presence.SetIdle(session, false)
+		writeActivity(session, activityBusy)
+	} else {
+		writeActivity(session, activityIdle)
 	}
 	es, err := delegation.Inbox(run)
 	if err != nil || len(es) == 0 {
@@ -163,6 +168,10 @@ func cmdInboxHook(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	if len(fresh) > 0 {
 		writeAnnounced(session, announced, fresh)
+		// The block that delivers the task starts a turn no before_prompt will
+		// mark, so the session is busy again, not idle: the idle notice must not
+		// ring for a task the model already has.
+		writeActivity(session, activityBusy)
 	}
 	_, err = fmt.Fprintln(stdout, out)
 	return err

@@ -75,6 +75,10 @@ pulled is not checked, so the check never pulls or runs anything.
 
 **Trust.** `ynh image` refuses a harness you have not accepted, and an accepted harness's image carries its trust record, so its run passes the gate inside the image. The record is the acceptance of the host that built the image; the machine that runs the image is never asked, and an image is only as trustworthy as the host that built it (`ynh trust show --image <ref>` lets the running host look first: [Trust Reference](trust.md#inspecting-an-image)). See [Build an image that passes the trust gate](how-to/build-an-image-that-passes-the-trust-gate.md).
 
+A base whose ynh is older than 0.18.0 predates the [trust gate](trust.md#ynh-image):
+it runs the baked harness with no trust check. A build that bakes an acceptance
+record warns about that too, with the same `--base` fix.
+
 ### What goes into the image
 
 The harness source is copied into the build context the way git sees it: tracked
@@ -341,6 +345,7 @@ anything:
 | `dev.ynh.harness.sha` | **Commit the harness came from.** Empty when there is none to name |
 | `dev.ynh.harness.default-vendor` | Vendor baked as the default |
 | `dev.ynh.harness.trust-digest` | Trust digest of the harness the image carries, on every image (the digest of a harness that executes nothing is still a digest). Pass it as `docker run -e YNH_EXPECT_TRUST_DIGEST=<digest>` and the image refuses to start, exit 1 with code `untrusted`, when the digest it computes differs, or when the value is not a full `sha256:` digest. `ynh image` prints it after "Harness image built", and `--format json` carries it as `trust_digest` |
+| `dev.ynh.harness.content-digest` | One digest over the per-source content digests the build host recorded (instructions, skills, agents, rules, commands). It moves when any source's content does. Informational: `ynh trust show --image` reports it, and the gate never reads it |
 | `dev.ynh.harness.trust-via` | How the build host accepted the harness (`image`), empty when no acceptance was baked. Informational: the gate never reads it |
 | `dev.ynh.harness.source` | Where the harness came from, empty for a local one. Informational |
 | `dev.ynh.entrypoint` | `run` or `agent` — see below |

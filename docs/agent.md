@@ -105,7 +105,8 @@ warm because the run fetched first.
 ## What the agent can see
 
 The worker receives only the environment variables the harness declares in
-`env_passthrough`, plus the process minimum (`PATH`, `HOME`, `USER`, `SHELL`,
+`env_passthrough`, together with those every included harness declares (an
+include widens the worker's environment), plus the process minimum (`PATH`, `HOME`, `USER`, `SHELL`,
 `TMPDIR`, `TZ`, `LANG`, `TERM`, `LC_*`) — not the operator's environment.
 
 This applies to tools the worker runs as well as to the worker. A tool
@@ -215,8 +216,8 @@ On `claude`, a delegate server's `${VAR}` references are resolved from the
 delegate's own `env_passthrough`, against the environment `ynh agent run` was
 started in, and their values go to a `.env.ynh` file in the loop's temporary
 config directory, which is removed when the run ends. The worker's own
-environment is built from the root harness's `env_passthrough` only, as above,
-and does not need the delegate's variables: the launcher that starts the server
+environment is built from the composed `env_passthrough` list, the root's and
+every include's, as above, and does not need the delegate's variables: the launcher that starts the server
 reads the file. A reference that is undeclared or unset stops the run before
 any worker starts, with an error naming the delegate, the server and the field.
 [MCP Servers of Delegates](mcp.md#mcp-servers-of-delegates) explains how the

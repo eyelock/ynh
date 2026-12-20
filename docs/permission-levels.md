@@ -92,11 +92,14 @@ Error: parent: delegates_to[0] (github.com/eyelock/assistants//x): auto_approve 
 | `caller_cap` | the level of the session that started the delegate |
 | `project` | the working folder's own permission mode |
 | `interactive` | a task queued to a live interactive session of the delegate, where a person approves each action; no level is recorded |
+| `content` | the harness's instructions, skills, agents, rules or commands changed since you accepted it, so it opens at `none` until `ynh trust accept` (ynh #1026) |
 
 ## What each vendor is passed
 
 A level is held exactly with each vendor's own restricting setting, so a user's config cannot widen
 it. A level a vendor cannot hold exactly is refused at start, never widened.
+
+A content change is the one case that narrows a run to `none` whatever the vendor. On Cursor, which cannot hold `none`, the run is refused instead of started, with an error that names the content change (it does not mention `--auto-approve`, which you did not pass): `ynh trust accept` after reading the change clears it. This is the single exception to the rule that a content-only change never refuses a run (design D5); it fails closed because Cursor has no level below `all` to open at (ynh #1026).
 
 | Level | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|

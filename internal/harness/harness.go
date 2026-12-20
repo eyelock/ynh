@@ -87,6 +87,10 @@ type Include struct {
 	// Instructions is the include's "instructions" flag. nil means true; see
 	// InstructionsEnabled.
 	Instructions *bool
+	// Profile names the profile whose "includes" this entry came from. Empty
+	// for the harness's own includes. Errors name it so a duplicate can be
+	// found.
+	Profile string
 	// SHA is the resolved commit at install/update time, populated from
 	// installed.json's resolved slice. Empty for local-path includes and for
 	// pre-migration installs that predate SHA recording.
@@ -1059,6 +1063,7 @@ func ResolveProfile(h *Harness, profileName string) (*Harness, error) {
 				As:           inc.As,
 				Hooks:        inc.Hooks,
 				Instructions: inc.Instructions,
+				Profile:      profileName,
 			})
 		}
 		resolved.Includes = merged
