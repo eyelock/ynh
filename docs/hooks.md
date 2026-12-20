@@ -130,7 +130,7 @@ warning: hook event on_session_end has no equivalent on cursor, so it is not wri
 
 ### How `ynh run` prints these warnings
 
-The samples above show a warning on its own, as `ynd preview`, `ynd export` and `ynh agent run` print it. `ynh run` holds every warning its setup raises (assembly, workspace folders, hooks, isolation) and prints them together, numbered, after `Launching <vendor>...` and just before the vendor starts, so none scrolls away behind the vendor's own output:
+The samples above show a warning on its own, as `ynd preview`, `ynd export` and `ynh agent run` print it. `ynh run` holds every warning its setup raises (assembly, workspace folders, hooks, isolation and the vendor adapter's own launch) and prints them together, numbered, after `Launching <vendor>...` and just before the vendor starts, so none scrolls away behind the vendor's own output:
 
 ```
 Launching cursor...
@@ -139,7 +139,7 @@ warning 1 of 2: hook matcher "Bash" on before_tool is written to Cursor as-is, b
 warning 2 of 2: hook event on_stop: Cursor's CLI does not run stop hooks in print mode (confirmed live), so those hooks will not fire this session
 ```
 
-The warnings a vendor adapter raises in its own launch (Cursor's print-mode hooks above, for one) are in the same batch. The ones that are not: a warning raised after the vendor's process has started, and the plain notes ynh prints as it goes ("ynh: ... runs from a folder", "auto-approve: ...", the `session:` notes), which are not warnings and print where they happen. A run that stops before it launches prints what it held, still numbered, as it ends.
+Cursor's print-mode hooks above are one adapter launch warning. The ones that are not in the batch: a warning raised after the vendor's process has started, and the plain notes ynh prints as it goes ("ynh: ... runs from a folder", "auto-approve: ...", the `session:` notes), which are not warnings and print where they happen. The telemetry and relay notices belong to `ynh agent run`, not `ynh run`: there each prints as it is raised and is also listed in the result's `warnings` (see [Agent](agent.md)). A run that stops before it launches prints what it held, still numbered, as it ends.
 
 ## Manifest Format
 

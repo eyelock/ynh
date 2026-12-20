@@ -117,9 +117,9 @@ YNH_WORKSPACE_ROOTS=/tmp/ynh-tutorial/ws ynh run local/seat -- "hello"
 Expected on stderr:
 
 ```
-warning: workspace: "../../elsewhere" not granted: /tmp/ynh-tutorial/elsewhere is outside the YNH_WORKSPACE_ROOTS allow-list (/tmp/ynh-tutorial/ws)
   workspace: granted /tmp/ynh-tutorial/ws/ynh (inside the YNH_WORKSPACE_ROOTS allow-list)
 Launching claude...
+warning 1 of 1: workspace: "../../elsewhere" not granted: /tmp/ynh-tutorial/elsewhere is outside the YNH_WORKSPACE_ROOTS allow-list (/tmp/ynh-tutorial/ws)
 ```
 
 The granted folder became `--add-dir`. The refused one did not. With an allow-list set, trust cannot grant what the list does not cover.
@@ -151,9 +151,9 @@ Expected on stderr:
 ```
 ynh: greedy runs from a folder, so its own commands are not trust-checked; the commands its remote includes bring are.
 auto-approve: all (default)
-warning: workspace: "~" not granted: ... is your home directory
-warning: workspace: "/" not granted: / is the filesystem root
 Launching claude...
+warning 1 of 2: workspace: "~" not granted: ... is your home directory
+warning 2 of 2: workspace: "/" not granted: / is the filesystem root
 ```
 
 `ynd validate` reports the same entries as errors, before anyone runs the harness:
