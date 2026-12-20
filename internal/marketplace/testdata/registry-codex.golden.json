@@ -5,16 +5,6 @@
   },
   "plugins": [
     {
-      "name": "reviewer",
-      "source": {
-        "source": "local",
-        "path": "./harnesses/reviewer"
-      },
-      "policy": {
-        "installation": "AVAILABLE"
-      }
-    },
-    {
       "name": "lint-tools",
       "source": {
         "source": "local",

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -127,17 +128,24 @@ func delegateRunStart(args []string, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("delegate %s: %w", resolved.ID, err)
 	}
-	// A Codex delegate that carries skills cannot start (ynh #1097): refused
+	// A delegate that cannot run (Codex with skills, ynh #1097; Cursor, ynh #1110): refused
 	// here, before a record or a session, with nothing written.
-	if why := codexSkillsRefusal(resolved.Harness, vendorName); why != "" {
+	if why := delegateRefusal(resolved.Harness, vendorName); why != "" {
 		return errors.New(why)
 	}
 	// The call's own choice wins over the entry's, the delegate's default and
 	// the vendor's (delegation.Resolve).
 	m, e := chooseModelAndEffort(model, effort, resolved)
+	// A model tier word becomes the vendor's model here, or is refused with
+	// its reason before a record or a session exists.
+	mr, err := resolveDelegateModelFrom(vendorName, m.Value, resolved.Harness)
+	if err != nil {
+		return fmt.Errorf("model: %w", err)
+	}
+	m.Value, m.Tier, m.TableFrom = mr.Model, mr.Tier, mr.TableFrom
 	rec, path, err := delegation.Start(delegation.StartOptions{
 		Parent: parentID, Delegate: resolved.ID, Task: task,
-		Model: m.Value, ModelFrom: m.From, Effort: e.Value, EffortFrom: e.From, Vendor: vendorName,
+		Model: m.Value, ModelFrom: m.From, ModelTier: m.Tier, ModelTableFrom: m.TableFrom, Effort: e.Value, EffortFrom: e.From, Vendor: vendorName,
 		Profile: resolved.Profile, Focus: resolved.Focus, Folder: folder,
 		AutoApprove: string(step.Level), AutoApproveFrom: string(step.From),
 		Supervisor: []string{exe, "delegate-run", "supervise"},
@@ -178,7 +186,9 @@ func delegateRunRecord(args []string, stdout io.Writer, cancel bool) error {
 		return err
 	}
 	if cancel {
-		rec, err = delegation.Cancel(path)
+		// Two steps: a stop message, then a kill after the grace period
+		// (YNH_STOP_GRACE, default five minutes).
+		rec, err = delegation.Stop(context.Background(), path, 0, -1)
 		if err != nil {
 			return err
 		}
@@ -190,7 +200,9 @@ func delegateRunRecord(args []string, stdout io.Writer, cancel bool) error {
 // installed harness, with the entry's focus or profile, the task as the prompt
 // (so the run is non-interactive) and the model passed through to the vendor.
 // The environment keeps the parent's, minus the launch selectors the parent's
-// own session may carry, which would otherwise pick the delegate's focus.
+// own session may carry, which would otherwise pick the delegate's focus,
+// and YNH_EXPECT_TRUST_DIGEST, which pins the parent's digest and would refuse
+// the delegate's own.
 func delegateLauncher(rec *delegation.Record) *exec.Cmd {
 	exe, err := os.Executable()
 	if err != nil {
@@ -198,7 +210,7 @@ func delegateLauncher(rec *delegation.Record) *exec.Cmd {
 	}
 	cmd := exec.Command(exe, delegateRunArgs(rec)...)
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "YNH_FOCUS=") || strings.HasPrefix(kv, "YNH_HARNESS_FILE=") || strings.HasPrefix(kv, permission.SourceEnv+"=") {
+		if strings.HasPrefix(kv, "YNH_FOCUS=") || strings.HasPrefix(kv, "YNH_HARNESS_FILE=") || strings.HasPrefix(kv, expectTrustDigestEnv+"=") || strings.HasPrefix(kv, permission.SourceEnv+"=") {
 			continue
 		}
 		cmd.Env = append(cmd.Env, kv)

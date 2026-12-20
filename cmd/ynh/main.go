@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/vendor"
 )
 
@@ -36,6 +37,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error: %s\n", helpForUnknown(os.Args[1]))
 		os.Exit(1)
 	}
+
+	// One command is one run: a harness's own repo is refreshed in the include
+	// cache once, however many times its includes are resolved on the way
+	// (the trust gate, the sensor walks, the launch itself; ynh #1241).
+	resolver.RefreshOwnReposOnce()
 
 	// Auto-migration gate: every command except a few that must remain
 	// callable on a legacy home (migrate itself, version, help, paths)
@@ -80,6 +86,8 @@ func main() {
 		err = cmdStatus(os.Args[2:])
 	case "ps":
 		err = cmdPs(os.Args[2:])
+	case "logs":
+		err = cmdLogs(os.Args[2:])
 	case "stop":
 		err = cmdStop(os.Args[2:])
 	case "reap":
@@ -118,6 +126,8 @@ func main() {
 		err = cmdParentMCP(os.Args[2:])
 	case "inbox-hook":
 		err = cmdInboxHook(os.Args[2:], os.Stdin, os.Stdout)
+	case "stop-hook":
+		err = cmdStopHook(os.Args[2:], os.Stdout)
 	case "inbox-mcp":
 		err = cmdInboxMCP(os.Args[2:])
 	case "mcp-headers":

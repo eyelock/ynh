@@ -228,8 +228,12 @@ type Harness struct {
 	// DelegateQuestions is where a delegate's question goes: "model", "client" or
 	// empty, which is auto by session (delegate_questions).
 	DelegateQuestions string
+	// IdleNudge types a nudge into an idle live session (idle_nudge).
+	IdleNudge bool
 	// Workspace is the manifest's requested workspace folders, as written.
 	Workspace []string
+	// ToolsDeny is tools.deny: tools the vendor session must not have.
+	ToolsDeny []string
 	// Labels is the manifest's run labels, as written; validated when a run
 	// starts (internal/labels).
 	Labels   map[string]string
@@ -838,8 +842,12 @@ func loadDirWithProvenance(contentDir string, ins *plugin.InstalledJSON) (*Harne
 	p.MCPManualApproval = hj.MCPManualApproval
 	p.OnLive = hj.OnLive
 	p.DelegateQuestions = hj.DelegateQuestions
+	p.IdleNudge = hj.IdleNudge
 	if len(hj.Workspace) > 0 {
 		p.Workspace = hj.Workspace
+	}
+	if hj.Tools != nil {
+		p.ToolsDeny = hj.Tools.Deny
 	}
 	if len(hj.Labels) > 0 {
 		p.Labels = hj.Labels
@@ -1130,8 +1138,12 @@ func LoadFile(path string) (*Harness, error) {
 	p.MCPManualApproval = hj.MCPManualApproval
 	p.OnLive = hj.OnLive
 	p.DelegateQuestions = hj.DelegateQuestions
+	p.IdleNudge = hj.IdleNudge
 	if len(hj.Workspace) > 0 {
 		p.Workspace = hj.Workspace
+	}
+	if hj.Tools != nil {
+		p.ToolsDeny = hj.Tools.Deny
 	}
 	if len(hj.Labels) > 0 {
 		p.Labels = hj.Labels

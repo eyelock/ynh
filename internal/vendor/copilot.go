@@ -43,6 +43,10 @@ func (c *Copilot) Name() string        { return "copilot" }
 func (c *Copilot) DisplayName() string { return "GitHub Copilot CLI" }
 func (c *Copilot) CLIName() string     { return copilotCLI }
 
+// ModelTiers: Copilot has no built-in row yet (see Adapter.ModelTiers), so a
+// model tier word is refused on it unless the harness or the config sets the cell.
+func (c *Copilot) ModelTiers() map[string]string { return nil }
+
 func (c *Copilot) ConfigDir() string {
 	return ".copilot"
 }

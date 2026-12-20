@@ -204,6 +204,9 @@ func TestTrustShowFolderGolden(t *testing.T) {
 	validateGolden(t, "trust-show-folder", "trust-show-folder.json")
 }
 
+// TestImageGolden validates `ynh image <name> --format json`.
+func TestImageGolden(t *testing.T) { validateGolden(t, "image", "image.json") }
+
 // TestTrustShowImageGolden validates `ynh trust show --image <ref> --format json`.
 func TestTrustShowImageGolden(t *testing.T) {
 	validateGolden(t, "trust-show-image", "trust-show-image.json")

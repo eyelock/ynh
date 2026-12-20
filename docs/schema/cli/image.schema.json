@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eyelock.github.io/ynh/schema/cli/image.schema.json",
+  "title": "ynh image --format json",
+  "description": "Output of `ynh image <name> --format json`, printed on stdout once the image is built (docker's own build output goes to stderr). `trust_digest` is the digest of what the harness in the image executes, the value a running host passes as YNH_EXPECT_TRUST_DIGEST so an image rebuilt with different commands will not start (ynh #1025). It is also the image's dev.ynh.harness.trust-digest label. Not enveloped. Not available with --dry-run, which builds no image.",
+  "x-capabilities": "0.13",
+  "type": "object",
+  "properties": {
+    "image": { "type": "string", "description": "The tag the image was built under." },
+    "harness": { "type": "string", "description": "The harness the image carries." },
+    "trust_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "The full trust digest." }
+  },
+  "required": ["image", "harness", "trust_digest"],
+  "additionalProperties": false
+}

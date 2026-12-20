@@ -55,7 +55,14 @@ jobs:
           version: "~> v2"
           args: release --clean --skip=docker
         env:
+          # Writes the release here. The formula is rendered but not uploaded (skip_upload).
           GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+
+      # Strips the redundant version line and commits the formula to eyelock/homebrew-tap.
+      - uses: eyelock/actions/formula-version-strip@54dcca4959df3464cad3488e32cf8bd797321bc6  # formula-version-strip-v1
+        with:
+          formula: dist/homebrew/Formula/ynh.rb
+          tap-token: ${{ secrets.RELEASE_TOKEN }}
 
   docker:
     name: Docker

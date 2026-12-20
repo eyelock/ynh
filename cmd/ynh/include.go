@@ -11,6 +11,7 @@ import (
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/resolver"
+	"github.com/eyelock/ynh/internal/warn"
 )
 
 func cmdInclude(args []string) error {
@@ -131,6 +132,7 @@ func cmdIncludeAdd(args []string, stdout io.Writer, gate includeGate) error {
 	if err != nil {
 		return err
 	}
+	warn.Print(os.Stderr, harness.BothLayoutsWarnings(dir)...)
 
 	// A filesystem path is a local include, recorded as such; a Git URL is
 	// fetched. --git keeps a path a Git source (a repository on disk).
@@ -141,6 +143,11 @@ func cmdIncludeAdd(args []string, stdout io.Writer, gate includeGate) error {
 	if local {
 		url, opts.Local = stored, true
 	} else {
+		// A Git URL with a scheme ynh does not accept is refused before any
+		// fetch or write (ynh #1179).
+		if err := resolver.CheckGitURLScheme(url); err != nil {
+			return err
+		}
 		// Fetch before writing so pick validation happens before any mutation.
 		needFetch := installed || len(opts.Pick) > 0
 		if needFetch {

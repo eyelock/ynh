@@ -52,7 +52,7 @@ RUN --mount=type=cache,target=/root/.npm \
     npm install -g --include=optional "@openai/codex@${CODEX_VERSION}"
 
 # Stage 2c: Cursor Agent CLI (parallel)
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS cursor-cli
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS cursor-cli
 RUN apk add --no-cache curl bash
 
 # The installer at cursor.com/install is regenerated per release: it embeds
@@ -88,7 +88,7 @@ RUN set -eu; \
     rm -rf /tmp/agent /tmp/agent.tar.gz
 
 # Stage 2d: ynr (parallel), only the slim binary
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS ynr-cli
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS ynr-cli
 RUN apk add --no-cache curl cosign
 
 ARG YNR_VERSION

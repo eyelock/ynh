@@ -436,7 +436,7 @@ func uncarriedWarnings(p *harness.Harness, content []resolver.ResolvedContent, c
 		}
 		n := 0
 		for _, rc := range content {
-			n += countDir(filepath.Join(rc.BasePath, t))
+			n += countDir(harness.ArtifactDir(rc.BasePath, t))
 		}
 		if n > 0 {
 			// No fix on the three below: no selected vendor can carry them in an Agent Plugin.

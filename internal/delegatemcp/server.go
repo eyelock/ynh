@@ -27,6 +27,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2aclient"
 	"github.com/a2aproject/a2a-go/v2/a2aclient/agentcard"
@@ -34,7 +36,7 @@ import (
 	"github.com/eyelock/ynh/internal/a2aserve"
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/permission"
-	"github.com/eyelock/ynh/internal/presence"
+	"github.com/eyelock/ynh/internal/pslist"
 )
 
 const (
@@ -292,17 +294,35 @@ type Result struct {
 	// the open question was asked and how long it has waited.
 	AskedAt        string `json:"asked_at,omitempty"`
 	WaitingSeconds int    `json:"waiting_seconds,omitempty"`
+	// Reason says why a failed delegation failed, when ynh can tell: usage_limit
+	// (the vendor stopped on a usage limit; nothing was retried and the model
+	// was not changed). ResetsAt (RFC 3339) is when the vendor said it lifts,
+	// absent when it gave no time.
+	Reason   string `json:"reason,omitempty"`
+	ResetsAt string `json:"resets_at,omitempty"`
 	// LogTail is the end of the run's log, when it failed.
 	LogTail string `json:"log_tail,omitempty"`
+	// Ended says how a delegate that was asked to stop ended:
+	// finished_on_request (it ended itself within the grace period) or
+	// killed_after_grace. StopDeadline (RFC 3339) is when a delegate still
+	// finishing its step is killed. Both are absent for a delegation never
+	// asked to stop.
+	Ended        string `json:"ended,omitempty"`
+	StopDeadline string `json:"stop_deadline,omitempty"`
 	// Model and Effort are what the delegate was started with, ModelFrom and
 	// EffortFrom where each came from: call, entry, delegate_default,
 	// vendor_default (none was named, so the vendor's own applies, and the
 	// value is absent) or live_session (the task was queued at a live session,
 	// which runs with its own, so the value is absent).
-	Model      string `json:"model,omitempty"`
-	ModelFrom  string `json:"model_from,omitempty"`
-	Effort     string `json:"effort,omitempty"`
-	EffortFrom string `json:"effort_from,omitempty"`
+	Model     string `json:"model,omitempty"`
+	ModelFrom string `json:"model_from,omitempty"`
+	// ModelTier is the model tier word the model was resolved from, and
+	// ModelTableFrom the layer of the table that set its cell; both absent for
+	// a direct value.
+	ModelTier      string `json:"model_tier,omitempty"`
+	ModelTableFrom string `json:"model_table_from,omitempty"`
+	Effort         string `json:"effort,omitempty"`
+	EffortFrom     string `json:"effort_from,omitempty"`
 	// AutoApprove is the permission level the delegate opens at and
 	// AutoApproveFrom where it came from: one of permission.Sources.
 	// A task queued to a live interactive session has no level and
@@ -329,6 +349,8 @@ var resultSchema = map[string]any{
 		"route_reason":      map[string]any{"type": "string", "description": "why the task went headless although a live session of the delegate was open: that session takes no tasks, and why"},
 		"message":           map[string]any{"type": "string", "description": "what the state means and what to do next; the delegate's question when input-required"},
 		"result":            map[string]any{"type": "string", "description": "the delegate's output, when completed"},
+		"reason":            map[string]any{"type": "string", "enum": []string{delegation.ReasonUsageLimit}, "description": "why the delegation failed, when ynh can tell: usage_limit, the delegate's vendor stopped on a usage limit (ynh does not retry or change the model); absent for any other failure"},
+		"resets_at":         map[string]any{"type": "string", "description": "when the vendor said the usage limit lifts (RFC 3339); absent when it gave no time, never guessed"},
 		"log_tail":          map[string]any{"type": "string", "description": "the end of the run's log, when failed"},
 		"auto_approve":      map[string]any{"type": "string", "enum": []string{"none", "edits", "all"}, "description": "the permission level the delegate opens at when it runs unattended"},
 		"auto_approve_from": map[string]any{"type": "string", "enum": sourceWords(), "description": "where auto_approve came from; interactive is a task queued to a live interactive session, where a person approves each action and no level is recorded"},
@@ -336,6 +358,8 @@ var resultSchema = map[string]any{
 		"waiting_seconds":   map[string]any{"type": "integer", "description": "how long the open question has waited, when input-required"},
 		"model":             map[string]any{"type": "string", "description": "the model the delegate was started with; absent when none was named and the vendor's default applies"},
 		"model_from":        map[string]any{"type": "string", "enum": delegation.Froms, "description": "where the model came from: this call, the parent's delegates_to entry, the delegate harness's default_model, the vendor's own default, or live_session (a task queued at a live session runs with that session's own model, which is not known, so no model is given)"},
+		"model_tier":        map[string]any{"type": "string", "enum": modeltier.Tiers, "description": "the model tier word the model was resolved from; absent when a model was named directly or none was"},
+		"model_table_from":  map[string]any{"type": "string", "enum": []string{modeltier.FromBuiltin, modeltier.FromHarness, modeltier.FromUser}, "description": "which layer of the model tier table set the cell the tier resolved through: the vendor adapter's built-in row, the delegate harness's model_tiers or the user's config; absent with model_tier"},
 		"effort":            map[string]any{"type": "string", "enum": []string{"low", "medium", "high"}, "description": "the reasoning effort the delegate was started with; absent when none was named"},
 		"effort_from":       map[string]any{"type": "string", "enum": delegation.Froms, "description": "where the effort came from: this call, the parent's delegates_to entry, the delegate harness's default_effort, the vendor's own default, or live_session (a task queued at a live session runs with that session's own effort, which is not known, so no effort is given)"},
 	},
@@ -386,7 +410,7 @@ func (s *Server) delegateName(rec *delegation.Record) string {
 
 func (s *Server) resultOf(rec *delegation.Record) Result {
 	r := Result{TaskID: rec.Handle, State: stateOf(rec), Delegate: s.delegateName(rec), Route: rec.Route, Session: rec.Session, Cwd: rec.SessionCwd, RouteReason: rec.RouteReason,
-		Model: rec.Model, ModelFrom: rec.ModelFrom, Effort: rec.Effort, EffortFrom: rec.EffortFrom,
+		Model: rec.Model, ModelFrom: rec.ModelFrom, ModelTier: rec.ModelTier, ModelTableFrom: rec.ModelTableFrom, Effort: rec.Effort, EffortFrom: rec.EffortFrom,
 		AutoApprove: rec.AutoApprove, AutoApproveFrom: rec.AutoApproveFrom}
 	s.mu.Lock()
 	if t, ok := s.a2a[rec.Handle]; ok {
@@ -399,6 +423,7 @@ func (s *Server) resultOf(rec *delegation.Record) Result {
 		r.Message = "the delegate finished; its output is in result"
 	case "failed":
 		r.Message = a2aserve.FailureText(rec)
+		r.Reason, r.ResetsAt = rec.Reason, rec.ResetsAt
 		r.LogTail = a2aserve.LogTail(rec.Log, a2aserve.LogTailLines)
 	case "submitted":
 		r.Message = a2aserve.QueuedText(rec)
@@ -416,6 +441,18 @@ func (s *Server) resultOf(rec *delegation.Record) Result {
 		r.WaitingSeconds = int(time.Since(q.AskedAt).Seconds())
 	default:
 		r.Message = "still running: call delegate_status or delegate_result with this task_id, with a wait if you want to hold the call"
+		if delegation.StopRequested(rec) && rec.StopGraceUntil != nil {
+			r.StopDeadline = rec.StopGraceUntil.UTC().Format(time.RFC3339)
+			r.Message = "asked to stop and finishing its step: it has until " + r.StopDeadline + " to end itself, then it is killed. Call delegate_status or delegate_result with a wait to follow it"
+		}
+	}
+	switch rec.StopOutcome {
+	case delegation.StopFinished:
+		r.Ended = rec.StopOutcome
+		r.Message = "finished on request: the delegate ended itself within the grace period after the stop message. " + r.Message
+	case delegation.StopKilled:
+		r.Ended = rec.StopOutcome
+		r.Message = "killed after the grace period: the delegate did not end itself within it"
 	}
 	return r
 }
@@ -461,6 +498,7 @@ func (s *Server) tools() []any {
 			fmt.Sprintf("Give the delegate %q a task. If a live interactive session of it is open and accepts tasks, the task is queued in front of that session (state submitted, route live) and nothing starts; otherwise a session of its own starts (state working, route headless); on_live chooses. With no wait it returns at once with a task_id; with a wait it holds the call for that long, at most the server's limit. A client that offers MCP Tasks (Claude Code interactive) is given a task at once and wait is not used: hold with delegate_status and a wait instead. Poll with delegate_status or delegate_result, answer a question with delegate_reply.", d.Name),
 			map[string]any{"task": map[string]any{"type": "string", "description": "what the delegate is to do"}, "wait": waitProp,
 				"on_live":      map[string]any{"type": "string", "enum": []string{"queue", "headless"}, "description": "when a live interactive session of the delegate is open and accepts tasks: queue (the default) puts the task in front of that session and starts nothing, headless starts a session of its own. The result's route, session and cwd say which one got it"},
+				"bead":         map[string]any{"type": "string", "description": "optional: the bead (work item) this task is for. It is recorded on the delegation and shown in the bead column of ynh ps"},
 				"model":        map[string]any{"type": "string", "description": "the model the delegate opens with, for this call only: it wins over the parent's delegates_to entry, the delegate's own default and the vendor's default. Choose it from the task's size, cost or urgency. Omit it to take the next layer down. Used when a session of its own starts: a live interactive session of the delegate keeps its own model, so a call that names one while a live session is open is refused unless on_live is headless."},
 				"effort":       map[string]any{"type": "string", "enum": []string{"low", "medium", "high"}, "description": "the reasoning effort the delegate opens with, for this call only, chosen the same way as model. Refused where the delegate's vendor has no effort setting, and refused while a live interactive session of the delegate is open unless on_live is headless, because that session keeps its own effort."},
 				"auto_approve": map[string]any{"type": "string", "enum": []string{"none", "edits", "all"}, "description": "narrow, for this call, the permission level the delegate opens at when it runs unattended. It may only narrow: a level wider than the delegate's own ceiling (its harness, the delegates_to entry, and this session's own level) is refused before the session starts. The result's auto_approve and auto_approve_from say what it opened at"}},
@@ -468,7 +506,7 @@ func (s *Server) tools() []any {
 	}
 	list := tool("delegate_list", "List this session's delegations with their state.", map[string]any{}, nil)
 	list["outputSchema"] = listSchema
-	ps := tool("ynh_ps", "List the sessions ynh has launched that are live or orphaned, with harness, vendor, launch mode, pids, start time and address (the same listing as `ynh ps --json`). all=true adds ended and dead sessions.",
+	ps := tool("ynh_ps", "List the sessions ynh has launched that are live, orphaned or unreachable, and the delegates only an A2A endpoint knows (source endpoint: idle, or live while a task of it runs; see docs/presence.md), with harness, vendor, launch mode, pids, start time and address (the same listing as `ynh ps --json`). all=true adds ended and dead sessions.",
 		map[string]any{"all": map[string]any{"type": "boolean", "description": "include ended and dead sessions"}}, nil)
 	ps["outputSchema"] = map[string]any{"type": "object", "properties": map[string]any{"sessions": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}}, "required": []string{"sessions"}}
 	out = append(out, list, ps,
@@ -476,8 +514,8 @@ func (s *Server) tools() []any {
 			map[string]any{"task_id": handleProp, "wait": waitProp}, []string{"task_id"}),
 		tool("delegate_result", "A delegation's result once it has completed; for one still going, its state.",
 			map[string]any{"task_id": handleProp, "wait": waitProp}, []string{"task_id"}),
-		tool("delegate_cancel", "Cancel a delegation and stop its run.",
-			map[string]any{"task_id": handleProp}, []string{"task_id"}),
+		tool("delegate_cancel", fmt.Sprintf("Stop a delegation gracefully: it first tells the delegate to finish its current step, record where it got to and hand back, waits a grace period (%d seconds unless grace is given, or YNH_STOP_GRACE is set), and kills it only if it has not ended. The result says ended: finished_on_request or killed_after_grace. A delegate that is still finishing when the call returns (it holds for the grace period, or for wait seconds if given, at most the wait limit) is killed at stop_deadline, whoever asks.", int(delegation.StopGrace().Seconds())),
+			map[string]any{"task_id": handleProp, "grace": map[string]any{"type": "integer", "minimum": 1, "description": "seconds the delegate has to finish before it is killed"}, "wait": waitProp}, []string{"task_id"}),
 		tool("delegate_reply", "Answer the question of a delegation in state input-required, with a message on the same task.",
 			map[string]any{"task_id": handleProp, "message": map[string]any{"type": "string"}, "wait": waitProp}, []string{"task_id", "message"}))
 	return out
@@ -495,8 +533,10 @@ type toolArgs struct {
 	TaskID  string `json:"task_id"`
 	Message string `json:"message"`
 	Wait    *int   `json:"wait"`
+	Grace   *int   `json:"grace"`
 	All     bool   `json:"all"`
 	OnLive  string `json:"on_live"`
+	Bead    string `json:"bead"`
 	// AutoApprove narrows, for this call, the level the delegate opens at.
 	AutoApprove string `json:"auto_approve"`
 }
@@ -540,12 +580,12 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 		}
 		s.reply(req.ID, toolResult(out, false))
 	case "ynh_ps":
-		es, err := presence.List(a.All)
+		res, err := pslist.List(a.All)
 		if err != nil {
 			s.reply(req.ID, toolError(err.Error()))
 			return
 		}
-		s.reply(req.ID, toolResult(map[string]any{"sessions": es}, false))
+		s.reply(req.ID, toolResult(res, false))
 	case "delegate_status", "delegate_result":
 		path, err := s.find(a.TaskID)
 		if err != nil {
@@ -564,7 +604,15 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 			s.reply(req.ID, toolError(err.Error()))
 			return
 		}
-		rec, err := delegation.Cancel(path)
+		var grace time.Duration
+		if a.Grace != nil && *a.Grace > 0 {
+			grace = time.Duration(*a.Grace) * time.Second
+		}
+		if a.Wait == nil {
+			// A cancel holds for the delegate to hand back unless told not to.
+			wait = min(s.cfg.MaxWait, cmpOr(grace, delegation.StopGrace()))
+		}
+		rec, err := s.stop(ctx, path, grace, wait)
 		if err != nil {
 			s.reply(req.ID, toolError(err.Error()))
 			return
@@ -580,6 +628,27 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 	default:
 		s.reply(req.ID, toolError("unknown tool "+p.Name))
 	}
+}
+
+func cmpOr(a, b time.Duration) time.Duration {
+	if a > 0 {
+		return a
+	}
+	return b
+}
+
+// stop asks the delegation to stop and holds up to wait for it to end; a
+// delegate still finishing its step is killed when its grace period ends even
+// if nobody asks again, by a timer here (and by any status read, which
+// reconciles the record).
+func (s *Server) stop(ctx context.Context, path string, grace, wait time.Duration) (*delegation.Record, error) {
+	rec, err := delegation.Stop(ctx, path, grace, wait)
+	if err != nil || rec.Status.Final() || rec.StopGraceUntil == nil {
+		return rec, err
+	}
+	left := time.Until(*rec.StopGraceUntil) + time.Second
+	time.AfterFunc(left, func() { _, _ = delegation.Reconcile(path) })
+	return rec, nil
 }
 
 // find is the record path of a handle that belongs to this parent. A handle
@@ -673,7 +742,7 @@ func sendError(d Delegate, err error) error {
 
 // start sends the task through the delegate's A2A endpoint and returns the
 // delegation's record path and the result as it stands.
-func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, onLive, autoApprove string) (string, Result, error) {
+func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, onLive, autoApprove, bead string) (string, Result, error) {
 	c, err := s.client(ctx, d)
 	if err != nil {
 		return "", Result{}, err
@@ -692,6 +761,9 @@ func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, onL
 	}
 	if autoApprove != "" {
 		meta[a2aserve.MetaAutoApprove] = autoApprove
+	}
+	if bead != "" {
+		meta[a2aserve.MetaBead] = bead
 	}
 	if len(meta) > 0 {
 		m.Metadata = meta
@@ -744,7 +816,7 @@ func (s *Server) startTool(ctx context.Context, req rpc, d Delegate, a toolArgs,
 		s.reply(req.ID, toolError("effort: "+err.Error()))
 		return
 	}
-	path, failed, err := s.start(ctx, d, a.Task, a.Model, a.Effort, a.OnLive, a.AutoApprove)
+	path, failed, err := s.start(ctx, d, a.Task, a.Model, a.Effort, a.OnLive, a.AutoApprove, a.Bead)
 	if err != nil {
 		s.reply(req.ID, toolError(err.Error()))
 		return
@@ -784,6 +856,17 @@ func (s *Server) replyTo(ctx context.Context, handle, message string, wait time.
 	}
 	if strings.TrimSpace(message) == "" {
 		return Result{}, errors.New("message is required: it is the answer to the delegate's question")
+	}
+	// The record decides whether there is a question to answer, before the
+	// endpoint is asked: its task follows the record a poll behind, so a task
+	// the record shows finished can still be working there, and would accept
+	// a second reply as if it were an answer (ynh #1165).
+	rec, err := delegation.Load(path)
+	if err != nil {
+		return Result{}, err
+	}
+	if a2aserve.OpenQuestion(rec) == nil {
+		return Result{}, errors.New("the delegate has no open question: a message on a task is an answer, and this task is not asking")
 	}
 	s.mu.Lock()
 	t, known := s.a2a[handle]
@@ -866,7 +949,7 @@ func (s *Server) taskMethod(ctx context.Context, req rpc) {
 		}
 		s.reply(req.ID, map[string]any{})
 	case "tasks/cancel":
-		rec, err := delegation.Cancel(path)
+		rec, err := s.stop(ctx, path, 0, s.cfg.MaxWait)
 		if err != nil {
 			s.fail(req.ID, -32603, err.Error())
 			return

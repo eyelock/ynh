@@ -924,6 +924,24 @@ type RepoResult struct {
 
 // EnsureRepo clones or updates a Git repo in the cache directory.
 func EnsureRepo(gitURL string, ref string) (RepoResult, error) {
+	return EnsureRepoChecked(gitURL, ref, nil)
+}
+
+// EnsureRepoChecked is EnsureRepo with a check run on the repo while the
+// cache entry's lock is still held. If check returns an error and this call
+// made the clone (Cloned), the clone is removed before the lock is released,
+// so a refusal leaves the cache as it found it and no other ynh process using
+// the same entry can see it vanish. The lock file is never removed: peers may
+// already hold or wait on it. A nil check is plain EnsureRepo. The result is
+// returned with the check's error, wrapped in a *CheckError.
+func EnsureRepoChecked(gitURL string, ref string, check func(RepoResult) error) (RepoResult, error) {
+	// The one scheme check inside the fetch path (ynh #1185): every route that
+	// clones, including profile include add and URLs read from harness
+	// manifests and registry entries, refuses http:// and git:// here, before
+	// the cache is touched.
+	if err := CheckGitURLScheme(gitURL); err != nil {
+		return RepoResult{}, err
+	}
 	cacheDir := config.CacheDir()
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		return RepoResult{}, err
@@ -940,8 +958,18 @@ func EnsureRepo(gitURL string, ref string) (RepoResult, error) {
 	lockErr := withRepoLock(repoDir+".lock", func() error {
 		r, err := ensureRepoLocked(repoDir, fullURL, ref)
 		result = r
-		return err
+		if err != nil || check == nil {
+			return err
+		}
+		if cerr := check(r); cerr != nil {
+			if r.Cloned {
+				_ = os.RemoveAll(repoDir)
+			}
+			return &CheckError{Err: cerr}
+		}
+		return nil
 	})
+
 	return result, lockErr
 }
 
@@ -1412,14 +1440,40 @@ func cloneAtSHA(dir, url, sha string) error {
 	return nil
 }
 
+// CheckGitURLScheme is the one scheme check for every command that takes a Git
+// URL: delegate add, delegate update, install and include add (ynh #1175, #1179).
+// It refuses a URL with a scheme other than https://, ssh:// or file://, before
+// anything is fetched or stored: http:// and git:// are unencrypted,
+// unauthenticated transports for code that runs with the parent's tools, and
+// NormalizeGitURL would mangle them into an unusable git@http:: form. The scheme
+// is matched without regard to case. A value with no "://" (git@host:owner/repo.git,
+// the host/owner/repo shorthand, a local path) is not judged here, and file://
+// passes because each command already handles it (a delegate refuses it as a
+// local path; install and include add treat it as a Git source). Callers check
+// local paths before calling it, so a path is never refused by this function.
+func CheckGitURLScheme(url string) error {
+	i := strings.Index(url, "://")
+	if i < 0 {
+		return nil
+	}
+	switch scheme := strings.ToLower(url[:i]); scheme {
+	case "https", "ssh", "file":
+		return nil
+	default:
+		return fmt.Errorf("%q uses %s://, which is not accepted: use https://, an SSH form (git@host:owner/repo.git or ssh://host/owner/repo.git) or the host/owner/repo shorthand", url, scheme)
+	}
+}
+
 // NormalizeGitURL ensures a full Git URL from shorthand.
 // Local paths (starting with / or .) are returned as-is.
 // Shorthand like "github.com/user/repo" becomes "git@github.com:user/repo.git" (SSH).
-// SSH URLs (git@...), HTTPS URLs, and file:// URLs are passed through unchanged.
+// SSH URLs (git@... and ssh://...), HTTPS URLs, and file:// URLs are passed through unchanged.
 // (file:// is a valid git transport for local bare repos and lets the E2E suite
 // exercise the cloner against controlled fixtures without going to the network.)
 func NormalizeGitURL(url string) string {
-	if strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "git@") || strings.HasPrefix(url, "file://") {
+	// The scheme is case-insensitive (CheckGitURLScheme accepts HTTPS://).
+	lower := strings.ToLower(url)
+	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(url, "git@") || strings.HasPrefix(lower, "ssh://") || strings.HasPrefix(lower, "file://") {
 		return url
 	}
 	if strings.HasPrefix(url, "/") || strings.HasPrefix(url, ".") {
@@ -1477,3 +1531,10 @@ func repoDirName(url string, ref string) string {
 	// Fallback: single segment
 	return fmt.Sprintf("%s--%s", parts[len(parts)-1], hash)
 }
+
+// CheckError wraps an error from an EnsureRepoChecked check so the caller can
+// tell it from a clone or lock failure.
+type CheckError struct{ Err error }
+
+func (e *CheckError) Error() string { return e.Err.Error() }
+func (e *CheckError) Unwrap() error { return e.Err }

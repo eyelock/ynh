@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/delegation"
@@ -31,6 +33,11 @@ type ExportDelegate struct {
 	// model and effort are what the subagent runs with: its entry's own, else
 	// the delegate harness's default, else none (the vendor's).
 	model, effort string
+	// rootTiers is the exporting harness's own model_tiers and cfg the user's
+	// config: the layers, with the adapter's row, that turn a model tier word
+	// in model into the vendor's model when the file is written.
+	rootTiers map[string]map[string]string
+	cfg       *config.Config
 }
 
 // ResolveExportDelegates resolves each delegate as a harness: its includes
@@ -71,7 +78,7 @@ func ResolveExportDelegatesBy(delegates []harness.Delegate, harnessDir, rootName
 		}
 		out = append(out, ExportDelegate{harness: delHarness, basePath: basePath, included: included, focus: focus, declared: fd.Declared, servers: servers,
 			model:  delegation.Resolve("", fd.Entry.Model, delHarness.DefaultModel).Value,
-			effort: delegation.Resolve("", fd.Entry.Effort, delHarness.DefaultEffort).Value})
+			effort: delegation.Resolve("", fd.Entry.Effort, delHarness.DefaultEffort).Value, cfg: cfg})
 	}
 	return out, skipped, nil
 }
@@ -100,7 +107,14 @@ func WriteDelegates(outputDir string, delegates []ExportDelegate, carrier assemb
 		}
 
 		if sc, ok := carrier.(assembler.DelegateSettingsCarrier); ok && sc != nil {
-			if lines := sc.DelegateSettingsFrontmatter(del.model, del.effort); len(lines) > 0 {
+			model := del.model
+			if named, isNamed := carrier.(interface{ Name() string }); isNamed && modeltier.Is(model) {
+				var err error
+				if model, err = vendor.ResolveModel(named.Name(), model, del.rootTiers, del.cfg); err != nil {
+					return fmt.Errorf("delegate %s: %w", del.harness.Name, err)
+				}
+			}
+			if lines := sc.DelegateSettingsFrontmatter(model, del.effort); len(lines) > 0 {
 				mcpLine = strings.Join(append(lines, nonEmptyLine(mcpLine)...), "\n")
 			}
 		}
