@@ -742,6 +742,9 @@ Flags:
   --entrypoint <run|agent>
                     What the image starts: "run" (default) or "agent"
   --dry-run         Print the Dockerfile and build nothing
+  --format text|json
+                    Output format (default text); json reports the built image and
+                    cannot be used with --dry-run
   --trust           With --from, accept what the harness executes and bake the
                     acceptance (via: image). Needs --ref at a full 40-character
                     commit SHA for a remote source and its remote includes.
