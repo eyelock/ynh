@@ -90,8 +90,43 @@ func TestCmdImage_AcceptedHarnessLabelsTheDigest(t *testing.T) {
 	if !strings.Contains(stdout.String(), want) {
 		t.Errorf("Dockerfile lacks %s:\n%s", want, stdout.String())
 	}
+	wantContent := `dev.ynh.harness.content-digest="` + contentSetDigest(store.Harnesses[id].Content) + `"`
+	if len(store.Harnesses[id].Content) == 0 || !strings.Contains(stdout.String(), wantContent) {
+		t.Errorf("Dockerfile lacks %s:\n%s", wantContent, stdout.String())
+	}
 	if !strings.Contains(stdout.String(), "trust.json") {
 		t.Errorf("Dockerfile does not mention the baked trust record:\n%s", stdout.String())
+	}
+}
+
+// A base image whose ynh predates the trust gate warns for an installed,
+// accepted harness too, not only for --from; so does an accepted commandless
+// one, which bakes a record since ynh #1058.
+func TestCmdImage_WarnsOnPreGateBaseForInstalledHarness(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YNH_HOME", home)
+	id, _ := installHookedWithScript(t, home)
+	if err := cmdTrustTo([]string{"accept", id}, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	plain := installListTestHarness(t, home, "plain", plainHarness)
+	acceptForTest(t, plain)
+	for _, tt := range []struct {
+		name, labels, id string
+		warns            bool
+	}{
+		{"accepted, old base", `{"dev.ynh.version":"0.17.1"}`, id, true},
+		{"accepted, new base", `{"dev.ynh.version":"0.18.0"}`, id, false},
+		{"commandless, accepted, old base", `{"dev.ynh.version":"0.17.1"}`, plain, true},
+	} {
+		stubBaseLabels(t, tt.labels)
+		var out, errOut bytes.Buffer
+		if err := cmdImageTo([]string{tt.id, "--dry-run"}, &out, &errOut); err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if got := strings.Contains(errOut.String(), "predates the trust gate"); got != tt.warns {
+			t.Errorf("%s: warned = %v, want %v:\n%s", tt.name, got, tt.warns, errOut.String())
+		}
 	}
 }
 
@@ -257,6 +292,12 @@ func TestCmdImage_InstalledHarnessBakesItsInstallSource(t *testing.T) {
 				t.Fatal(err)
 			}
 			st := trustStatusFor("local/hooked", inImage, store, nil)
+			// The content digests the build host baked match what the image's own
+			// ynh computes from its copy (ynh #1026, D6): a mismatch would narrow
+			// every run of the image to none.
+			if st.Content == nil || st.Content.State != contentAccepted {
+				t.Errorf("in the image: content = %+v, want accepted", st.Content)
+			}
 			if st.State != trustAccepted || st.Moved != "" {
 				t.Errorf("in the image: state = %q, moved = %q, want accepted", st.State, st.Moved)
 			}

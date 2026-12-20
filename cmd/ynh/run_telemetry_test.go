@@ -445,3 +445,33 @@ func TestStartRunRelay_RealRelayStampsSessionID(t *testing.T) {
 		t.Errorf("no spool record carries ynh.session.id=%s (stderr %q)", id, stderr.String())
 	}
 }
+
+// OTEL_SDK_DISABLED=true with a spool present and the relay on: no relay
+// starts, no note is written and the environment is untouched.
+func TestStartRunRelay_SDKDisabled(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("YNR_SPOOL", filepath.Join(t.TempDir(), "spool"))
+	t.Setenv("YNH_TELEMETRY_RELAY", "1")
+	t.Setenv("OTEL_SDK_DISABLED", "true")
+	t.Setenv("COPILOT_OTEL_FILE_EXPORTER_PATH", "/tmp/elsewhere.jsonl")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "a=b")
+	stub := installStubYnr(t, "serve")
+	for _, standing := range []string{"", "http://127.0.0.1:4318"} {
+		var stderr bytes.Buffer
+		stop, args := startRunRelay("copilot", true, standing, "sess", map[string]string{"batch": "x"}, &stderr)
+		stop()
+		if stub.started() {
+			t.Fatalf("standing %q: a relay started", standing)
+		}
+		if len(args) != 0 || stderr.Len() != 0 {
+			t.Errorf("standing %q: args %v, stderr %q; want none", standing, args, stderr.String())
+		}
+		if got := os.Getenv("COPILOT_OTEL_FILE_EXPORTER_PATH"); got != "/tmp/elsewhere.jsonl" {
+			t.Errorf("vendor env changed: %q", got)
+		}
+		if got := os.Getenv("OTEL_RESOURCE_ATTRIBUTES"); got != "a=b" {
+			t.Errorf("OTEL_RESOURCE_ATTRIBUTES changed: %q", got)
+		}
+	}
+}

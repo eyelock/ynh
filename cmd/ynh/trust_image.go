@@ -18,11 +18,12 @@ import (
 
 // The labels an image carries about its trust (docs/docker.md).
 const (
-	imageLabelHarness     = "dev.ynh.harness"
-	imageLabelTrustDigest = "dev.ynh.harness.trust-digest"
-	imageLabelTrustVia    = "dev.ynh.harness.trust-via"
-	imageLabelSource      = "dev.ynh.harness.source"
-	imageLabelSHA         = "dev.ynh.harness.sha"
+	imageLabelHarness       = "dev.ynh.harness"
+	imageLabelTrustDigest   = "dev.ynh.harness.trust-digest"
+	imageLabelContentDigest = "dev.ynh.harness.content-digest"
+	imageLabelTrustVia      = "dev.ynh.harness.trust-via"
+	imageLabelSource        = "dev.ynh.harness.source"
+	imageLabelSHA           = "dev.ynh.harness.sha"
 )
 
 // imageLabelNotSet is how an absent label is shown in text: an image built
@@ -32,11 +33,12 @@ const imageLabelNotSet = "not set"
 // trustImageLabels is the labels block of `trust show --image --format json`.
 // A label the image does not carry is null.
 type trustImageLabels struct {
-	Harness     *string `json:"harness"`
-	TrustDigest *string `json:"trust_digest"`
-	TrustVia    *string `json:"trust_via"`
-	Source      *string `json:"source"`
-	SHA         *string `json:"sha"`
+	Harness       *string `json:"harness"`
+	TrustDigest   *string `json:"trust_digest"`
+	ContentDigest *string `json:"content_digest"`
+	TrustVia      *string `json:"trust_via"`
+	Source        *string `json:"source"`
+	SHA           *string `json:"sha"`
 }
 
 // trustImageReport is `ynh trust show --image <ref> --format json`.
@@ -103,11 +105,12 @@ func cmdTrustShowImage(ref string, full bool, format string, structured bool, st
 		return cliError(stderr, structured, errCodeIOError, fmt.Sprintf("reading the labels of %s: %v", ref, err))
 	}
 	rep := trustImageReport{Image: ref, Labels: trustImageLabels{
-		Harness:     labelPtr(labels, imageLabelHarness),
-		TrustDigest: labelPtr(labels, imageLabelTrustDigest),
-		TrustVia:    labelPtr(labels, imageLabelTrustVia),
-		Source:      labelPtr(labels, imageLabelSource),
-		SHA:         labelPtr(labels, imageLabelSHA),
+		Harness:       labelPtr(labels, imageLabelHarness),
+		TrustDigest:   labelPtr(labels, imageLabelTrustDigest),
+		ContentDigest: labelPtr(labels, imageLabelContentDigest),
+		TrustVia:      labelPtr(labels, imageLabelTrustVia),
+		Source:        labelPtr(labels, imageLabelSource),
+		SHA:           labelPtr(labels, imageLabelSHA),
 	}}
 
 	var status trustStatus
@@ -132,6 +135,7 @@ func cmdTrustShowImage(ref string, full bool, format string, structured bool, st
 	_, _ = fmt.Fprintf(stdout, "Image: %s\n", ref)
 	_, _ = fmt.Fprintf(stdout, "  harness:       %s\n", labelText(rep.Labels.Harness))
 	_, _ = fmt.Fprintf(stdout, "  trust digest:  %s\n", labelText(rep.Labels.TrustDigest))
+	_, _ = fmt.Fprintf(stdout, "  content digest: %s\n", labelText(rep.Labels.ContentDigest))
 	_, _ = fmt.Fprintf(stdout, "  trust via:     %s\n", labelText(rep.Labels.TrustVia))
 	_, _ = fmt.Fprintf(stdout, "  source:        %s\n", labelText(rep.Labels.Source))
 	_, _ = fmt.Fprintf(stdout, "  commit:        %s\n", labelText(rep.Labels.SHA))

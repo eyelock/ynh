@@ -28,6 +28,7 @@ import (
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/labels"
 	"github.com/eyelock/ynh/internal/namespace"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/vendor"
@@ -64,6 +65,13 @@ type Admission struct {
 	// the backend. The run still withholds them when the harness's profile
 	// sets mcp_manual_approval, which only the run has resolved.
 	MCPApprove bool
+	// ContentNarrowed: what the harness tells the model changed since it was
+	// accepted, so the worker opens at level none whatever it declares or was
+	// asked for (ynh #1026, C1). The run still starts, except on a backend
+	// that cannot hold none (Cursor), which refuses it instead (decision A).
+	ContentNarrowed bool
+	// ContentLine is the one line printed when ContentNarrowed.
+	ContentLine string
 }
 
 // RunOptions configures a single agent loop session.
@@ -399,6 +407,9 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 
 	// ── Load and assemble harness ─────────────────────────────────────────────
 	var configPath string
+	// envPassthrough is the composed list from the assembly, which the worker
+	// environment and its trajectory record read.
+	var envPassthrough []string
 	var harnessObj *harness.Harness
 	// reportedName is the harness as the trajectory and result name it: the
 	// id for an installed harness, the manifest name for one given by path,
@@ -417,7 +428,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	// the harness as loaded, before any focus or profile, as for workspaces.
 	var loadedHarness *harness.Harness
 	var loadedID string
-	var harnessTrusted, autoApproveGranted bool
+	var harnessTrusted, autoApproveGranted, contentNarrowed bool
 
 	if opts.HarnessName != "" {
 		// An installed id or a local harness directory, resolved exactly as
@@ -444,6 +455,10 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				return result, &ExitError{Code: ExitRefused, ErrorCode: untrustedCode, Message: adm.Refusal.Error()}
 			}
 			harnessTrusted, autoApproveGranted = adm.MCPApprove, adm.AutoApprove
+			contentNarrowed = adm.ContentNarrowed
+			if contentNarrowed && adm.ContentLine != "" && opts.Stderr != nil {
+				_, _ = fmt.Fprintln(opts.Stderr, adm.ContentLine)
+			}
 		}
 		// --auto-approve widens what the harness's commands may do without
 		// asking, so a harness the gate did not vouch for does not get it
@@ -454,12 +469,24 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		// An accepted harness's worker opens at the harness's level (D7): its
 		// declared one, else all, narrowed by --auto-approve and by the
 		// session that called it (D6). A wider --auto-approve is refused.
-		if opts.Admit != nil && harnessTrusted {
+		if opts.Admit != nil && (harnessTrusted || contentNarrowed) {
 			step, lerr := agentHarnessStep(harnessObj, opts.AutoApprove)
 			if lerr != nil {
 				return result, &ExitError{Code: ExitRefused, Message: lerr.Error()}
 			}
+			if contentNarrowed {
+				step = step.Narrowed(permission.Step{Level: permission.None, From: permission.SourceContent})
+			}
 			opts.AutoApprove = string(step.Level)
+			if contentNarrowed {
+				// Fail closed, naming the content change: the caller passed
+				// no --auto-approve for the refusal to be about, so the
+				// vendor's own refusal is wrapped, not validateAutoApprove's
+				// flag-worded one (ynh #1026, K2).
+				if _, err := permission.For(opts.Backend, step.Level); err != nil {
+					return result, fmt.Errorf("the harness's content changed since it was accepted, so it would open at %s, which the %s backend cannot hold exactly; run ynh trust accept after reading the change: %w", step.Level, opts.Backend, err)
+				}
+			}
 			if err := validateAutoApprove(opts.AutoApprove, opts.Backend); err != nil {
 				return result, err
 			}
@@ -534,7 +561,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 
 		var nsFocus *plugin.Focus
-		configPath, nsFocus, err = assembleHarness(harnessObj, opts.Backend, sel, workspaceDirs)
+		configPath, nsFocus, envPassthrough, err = assembleHarness(harnessObj, opts.Backend, sel, workspaceDirs)
 		if err != nil {
 			return result, fmt.Errorf("assembling harness: %w", err)
 		}
@@ -777,7 +804,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		workerEnv = append(workerEnv, "YNH_AGENT_SESSION_DIR="+sessionDir)
 	}
 	if harnessObj != nil {
-		for _, name := range harnessObj.EnvPassthrough {
+		for _, name := range envPassthrough {
 			if v, ok := os.LookupEnv(name); ok {
 				workerEnv = append(workerEnv, name+"="+v)
 			}
@@ -806,7 +833,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	{
 		var declared, missing []string
 		if harnessObj != nil {
-			declared = harnessObj.EnvPassthrough
+			declared = envPassthrough
 			for _, name := range declared {
 				if _, ok := os.LookupEnv(name); !ok {
 					missing = append(missing, name)
@@ -1828,19 +1855,19 @@ func fetchIncludes(h *harness.Harness) error {
 // Every step `ynh agent run` has never had is off: the A2A skills and servers,
 // the runtime instructions, the project's AGENTS.md for Codex and the vendor's
 // plugin manifest. The folder is the run's own, never sealed or locked.
-func assembleHarness(h *harness.Harness, backendName string, sel harness.Selection, workspace []string) (string, *plugin.Focus, error) {
+func assembleHarness(h *harness.Harness, backendName string, sel harness.Selection, workspace []string) (string, *plugin.Focus, []string, error) {
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil {
-		return "", nil, fmt.Errorf("loading config: %w", cfgErr)
+		return "", nil, nil, fmt.Errorf("loading config: %w", cfgErr)
 	}
 	adapter, err := vendor.Get(backendName)
 	if err != nil {
-		return "", nil, fmt.Errorf("vendor %q: %w", backendName, err)
+		return "", nil, nil, fmt.Errorf("vendor %q: %w", backendName, err)
 	}
 
 	dir, err := os.MkdirTemp("", "ynh-agent-")
 	if err != nil {
-		return "", nil, fmt.Errorf("creating temp dir: %w", err)
+		return "", nil, nil, fmt.Errorf("creating temp dir: %w", err)
 	}
 
 	// Resolve includes exactly as `ynh run` does. Assembling from h.Dir alone
@@ -1855,7 +1882,7 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 	resolved, nsFocus, resErr := resolver.ResolveSelectedFromCache(h, cfg, sel)
 	if resErr != nil {
 		_ = os.RemoveAll(dir)
-		return "", nil, fmt.Errorf("resolving includes: %w", resErr)
+		return "", nil, nil, fmt.Errorf("resolving includes: %w", resErr)
 	}
 	var content []resolver.ResolvedContent
 	for _, r := range resolved {
@@ -1868,7 +1895,7 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 		grant = func() ([]string, error) { return workspace, nil }
 	}
 	// Build removes dir on any error.
-	if _, err := assembler.Build(assembler.BuildOptions{
+	res, err := assembler.Build(assembler.BuildOptions{
 		Dir:              dir,
 		Adapter:          adapter,
 		Harness:          h,
@@ -1877,10 +1904,11 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 		Config:           cfg,
 		NoPluginManifest: true,
 		WorkspaceGrant:   grant,
-	}); err != nil {
-		return "", nil, err
+	})
+	if err != nil {
+		return "", nil, nil, err
 	}
-	return dir, nsFocus, nil
+	return dir, nsFocus, res.EnvPassthrough, nil
 }
 
 // gitAutoCommit runs `git add -A && git commit` in the given directory.
