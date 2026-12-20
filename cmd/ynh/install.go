@@ -670,7 +670,7 @@ exec ynh run %q "$@"
 func checkIncludeSensors(p *harness.Harness) error {
 	check := func(label string, h *harness.Harness) error {
 		c := *h
-		if _, err := resolver.WithIncludedSensors(&c); err != nil && !resolver.IsNotCached(err) {
+		if _, err := resolver.WithIncludedSensors(&c); err != nil && errors.Is(err, resolver.ErrSensorCollision) {
 			return fmt.Errorf("%s: %w", label, err)
 		}
 		return nil

@@ -30,6 +30,8 @@ type IncludedSensor struct {
 	Name   string
 	Sensor plugin.Sensor
 	Source string
+	// Detail is Source plus the include's path, ref and profile, for errors.
+	Detail string
 	// Dir is the directory the manifest was read from.
 	Dir string
 }
@@ -68,9 +70,11 @@ func WithIncludedSensors(h *harness.Harness) (*harness.Harness, error) {
 func MergeIncludedSensors(p *harness.Harness, overrides map[string]plugin.SensorOverride) (map[string]plugin.Sensor, error) {
 	merged := map[string]plugin.Sensor{}
 	origin := map[string]string{}
+	detail := map[string]string{}
 	for name, s := range p.Sensors {
 		merged[name] = s
 		origin[name] = "this harness"
+		detail[name] = "this harness"
 	}
 
 	incoming, err := collectIncludedSensors(p)
@@ -93,8 +97,8 @@ func MergeIncludedSensors(p *harness.Harness, overrides map[string]plugin.Sensor
 			// "first wins") a reader could apply without knowing the
 			// resolution order.
 			return nil, fmt.Errorf(
-				"sensor %q is declared by both %s and %s: rename one, or drop the include",
-				in.Name, origin[in.Name], in.Source)
+				"%w: sensor %q is declared by both %s and %s: rename one, or drop the include",
+				ErrSensorCollision, in.Name, detail[in.Name], in.Detail)
 		}
 		// The sensor resolves its command and fixture against the harness
 		// that published it, not the consumer.
@@ -102,6 +106,7 @@ func MergeIncludedSensors(p *harness.Harness, overrides map[string]plugin.Sensor
 		in.Sensor.Origin = in.Source
 		merged[in.Name] = in.Sensor
 		origin[in.Name] = in.Source
+		detail[in.Name] = in.Detail
 	}
 
 	for name, ov := range overrides {
@@ -213,7 +218,7 @@ func collectIncludedSensors(p *harness.Harness) ([]IncludedSensor, error) {
 			continue
 		}
 		seen[key] = true
-		source = describeInclude(source, inc)
+		detailed := describeInclude(source, inc)
 		// includeBase has already applied inc.Path.
 		dir := base
 		hj, err := plugin.LoadPluginJSON(dir)
@@ -224,7 +229,7 @@ func collectIncludedSensors(p *harness.Harness) ([]IncludedSensor, error) {
 			continue
 		}
 		for name, s := range hj.Sensors {
-			out = append(out, IncludedSensor{Name: name, Sensor: s, Source: source, Dir: dir})
+			out = append(out, IncludedSensor{Name: name, Sensor: s, Source: source, Detail: detailed, Dir: dir})
 		}
 	}
 	return out, nil
@@ -250,6 +255,9 @@ func describeInclude(source string, inc harness.Include) string {
 
 // IsNotCached reports whether err is a git include missing from the cache.
 func IsNotCached(err error) bool { return errors.Is(err, errNotCached) }
+
+// ErrSensorCollision marks a sensor declared by two includes.
+var ErrSensorCollision = errors.New("sensor collision")
 
 // errNotCached is what lookupOnlyRepo reports for a cache miss.
 var errNotCached = errors.New("not in the include cache")
