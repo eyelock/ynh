@@ -37,6 +37,7 @@ groups:
       - {ref: ynh.session.outcome, requirement_level: required}
       - {ref: process.exit.code, requirement_level: required}
       - {ref: ynh.session.signal, requirement_level: recommended}
+      - {ref: ynh.session.parent_id, requirement_level: recommended}
       - {ref: ynh.session.vendor, requirement_level: recommended}
       - {ref: ynh.run.focus, requirement_level: recommended}
       - {ref: ynh.run.profile, requirement_level: recommended}
@@ -101,6 +102,7 @@ groups:
     brief: A `ynh run` launch began, before the vendor CLI started. A start with no finish is how a crash shows.
     attributes:
       - {ref: ynh.session.id, requirement_level: required}
+      - {ref: ynh.session.parent_id, requirement_level: recommended}
       - {ref: ynh.session.vendor, requirement_level: recommended}
       - {ref: ynh.run.focus, requirement_level: recommended}
       - {ref: ynh.run.profile, requirement_level: recommended}
@@ -118,6 +120,7 @@ groups:
       - {ref: ynh.session.outcome, requirement_level: required}
       - {ref: process.exit.code, requirement_level: required}
       - {ref: ynh.session.signal, requirement_level: recommended}
+      - {ref: ynh.session.parent_id, requirement_level: recommended}
       - {ref: ynh.session.vendor, requirement_level: recommended}
       - {ref: ynh.run.focus, requirement_level: recommended}
       - {ref: ynh.run.profile, requirement_level: recommended}

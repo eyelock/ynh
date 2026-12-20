@@ -354,7 +354,7 @@ the run ends. A delegation already running is a detached session and goes on.
 | `working` | running: a session of its own (`route: headless`), or a live session that has taken the task |
 | `input-required` | the delegate has asked a question; answered by a message on the same task |
 | `completed` | finished; the result is an artifact |
-| `canceled` | cancelled, or killed after the grace period of a stop; the run's process group is stopped. A delegate that ends itself on a stop message ends `completed` or `failed` instead (`ended: finished_on_request`) |
+| `canceled` | cancelled, killed after the grace period of a stop, or ended because the run's folder was removed (a deleted worktree, say); the run's process group is stopped. For a removed folder `error` reads `canceled: the run's folder was removed`, and `ended` and `stop_outcome` are unset. A delegate that ends itself on a stop message ends `completed` or `failed` instead (`ended: finished_on_request`) |
 | `failed` | the error, the exit code and the last 40 lines of the run's log |
 | `rejected` | the live session declined the task, with a reason; the sender may resend it with `on_live: headless` |
 

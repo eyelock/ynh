@@ -9,11 +9,6 @@
   },
   "plugins": [
     {
-      "name": "reviewer",
-      "source": "./harnesses/reviewer",
-      "description": "Code reviewer"
-    },
-    {
       "name": "lint-tools",
       "source": "./plugins/lint-tools",
       "description": "Linters"

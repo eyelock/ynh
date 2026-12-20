@@ -58,3 +58,59 @@ func TestWithLabels(t *testing.T) {
 		t.Errorf("no labels: %q", got)
 	}
 }
+
+func TestInheritedSessionID(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"", ""},
+		{"a=b", ""},
+		{"ynh.session.id=abc", "abc"},
+		{"a=b,ynh.session.id=abc,c=d", "abc"},
+		{"ynh%2Esession.id=a%20c", "a c"},
+	} {
+		if got := inheritedSessionID(tc.in); got != tc.want {
+			t.Errorf("inheritedSessionID(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// startAttr finds an attribute among the ones a session started with.
+func startAttr(s *Session, key string) (string, bool) {
+	for _, kv := range s.start {
+		if string(kv.Key) == key {
+			return kv.Value.AsString(), true
+		}
+	}
+	return "", false
+}
+
+func TestSession_RecordsParentID(t *testing.T) {
+	// A delegate and a nested run both inherit the enclosing launch's id.
+	for _, name := range []string{"delegate", "nested"} {
+		t.Run(name, func(t *testing.T) {
+			clearTelemetryEnv(t)
+			t.Setenv(resourceEnv, "a=b,ynh.session.id=parentparentparent")
+			tel := Setup("test", Options{}, nil)
+			defer tel.Shutdown()
+			s := tel.StartSession()
+			defer s.Finish(SessionOutcomeExited, true)
+			if got, ok := startAttr(s, "ynh.session.parent_id"); !ok || got != "parentparentparent" {
+				t.Errorf("parent_id = %q, %v", got, ok)
+			}
+			if got, _ := startAttr(s, "ynh.session.id"); got == "parentparentparent" || got != s.ID() {
+				t.Errorf("own id = %q", got)
+			}
+		})
+	}
+}
+
+func TestSession_TopLevelHasNoParentID(t *testing.T) {
+	clearTelemetryEnv(t)
+	t.Setenv(resourceEnv, "a=b")
+	tel := Setup("test", Options{}, nil)
+	defer tel.Shutdown()
+	s := tel.StartSession()
+	defer s.Finish(SessionOutcomeExited, true)
+	if got, ok := startAttr(s, "ynh.session.parent_id"); ok {
+		t.Errorf("top-level launch has parent_id %q", got)
+	}
+}
