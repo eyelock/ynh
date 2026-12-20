@@ -80,6 +80,8 @@ func Assemble(adapter LayoutProvider, content []resolver.ResolvedContent) (strin
 	}
 
 	if err := assembleInto(workDir, adapter, content); err != nil {
+		// The caller gets no path on failure, so nothing else could remove it.
+		_ = os.RemoveAll(workDir)
 		return "", err
 	}
 	return workDir, nil
