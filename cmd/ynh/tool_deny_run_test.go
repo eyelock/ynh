@@ -72,3 +72,32 @@ func TestRun_ToolsDenyReachesVendor(t *testing.T) {
 		})
 	}
 }
+
+// A per-server tools.deny on a server an included harness declares reaches
+// the launch, since the denies are read from the composed servers the run
+// launches and not from the root's own.
+func TestRun_IncludedServerToolsDenyReachesVendor(t *testing.T) {
+	isolateRun(t)
+	work := t.TempDir()
+	inc := filepath.Join(work, "inc")
+	root := filepath.Join(work, "root")
+	for dir, manifest := range map[string]string{
+		inc:  `{"name":"inc","version":"0.1.0","mcp_servers":{"gh":{"command":"gh-mcp","tools":{"deny":["merge_pull_request"]}}}}`,
+		root: `{"name":"root","version":"0.1.0","includes":[{"local":"` + inc + `"}]}`,
+	} {
+		if err := os.MkdirAll(filepath.Join(dir, ".agents/harness"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".agents/harness/plugin.json"), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(work)
+	args := captureLaunch(t)
+	if err := cmdRun([]string{root, "-v", "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(*args, "--disallowedTools=mcp__plugin_root_gh__merge_pull_request") {
+		t.Errorf("the included server's deny is missing from %q", *args)
+	}
+}
