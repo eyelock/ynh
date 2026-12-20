@@ -17,7 +17,6 @@ import (
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/vendor"
-	"github.com/eyelock/ynh/internal/warn"
 )
 
 func cmdPreview(args []string) error {
@@ -285,7 +284,6 @@ func assembleForVendorSources(srcDir string, vendorName string, sel harness.Sele
 	if err != nil {
 		return "", previewReport{}, fmt.Errorf("loading harness: %w", err)
 	}
-	warn.Print(os.Stderr, harness.BothLayoutsWarnings(srcDir)...)
 	if workDir != "" {
 		defer func() { _ = os.RemoveAll(workDir) }()
 		srcDir = workDir

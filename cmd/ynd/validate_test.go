@@ -2121,4 +2121,18 @@ func TestValidateHarness_ArtifactsInBothLayouts(t *testing.T) {
 	if !strings.Contains(out.String(), ".agents/") || !strings.Contains(out.String(), "skills") {
 		t.Errorf("report should name both places, got:\n%s", out.String())
 	}
+	// Reported once, and with no notice that ynh still reads the root folders.
+	// The "checked" summary also names the refusal, so count issue lines only.
+	n := 0
+	for _, line := range strings.Split(out.String(), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "- ") && strings.Contains(line, "holds artifacts in both") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("both-layouts refusal listed %d times as an issue, want 1:\n%s", n, out.String())
+	}
+	if strings.Contains(out.String(), "reads the root folders now") {
+		t.Errorf("stale ynh #1202 notice still printed:\n%s", out.String())
+	}
 }

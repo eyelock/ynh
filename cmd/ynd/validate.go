@@ -270,7 +270,7 @@ func lintAgentPluginManifest(path string, data []byte) []lintIssue {
 
 // artifactRootFn resolves a tree's artifact root; a variable so a test can
 // make it fail, which harness.ArtifactRoot does for a tree holding artifacts
-// in both places once that refusal lands.
+// in both places (ynh #1201): the refusal is reported once, from this call.
 var artifactRootFn = harness.ArtifactRoot
 
 func validateHarness(dir string) error {
@@ -348,11 +348,6 @@ func validateHarness(dir string) error {
 		if string(instrData) != string(agentsData) {
 			issues = append(issues, "both instructions.md and AGENTS.md exist with different content — remove one or make them identical")
 		}
-	}
-
-	// Artifacts live in the root folders or in .agents/, never both (ynh #1201).
-	if _, _, rootErr := harness.ArtifactRoot(dir); rootErr != nil {
-		issues = append(issues, rootErr.Error())
 	}
 
 	// Validate skills
@@ -456,7 +451,6 @@ func validateHarness(dir string) error {
 	if data != nil && json.Unmarshal(data, &hjw) == nil {
 		warnings = hookVendorWarnings(hjw)
 	}
-	warnings = append(warnings, harness.BothLayoutsWarnings(dir)...)
 
 	checked := describeHarnessChecks(dir, manifestPath, data)
 	for _, n := range notes {
