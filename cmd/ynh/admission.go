@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"io"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/eyelock/ynh/internal/agent"
@@ -94,8 +96,42 @@ func decideTrustIn(store trustStore, id string, p *harness.Harness, purpose trus
 		adm.Refusal = rewordRefusal(err, purpose, id)
 		return adm
 	}
+	if purpose == purposeRun || purpose == purposeResume {
+		if err := expectedDigestRefusal(adm.Status.Digest, id); err != nil {
+			adm.Refusal = err
+			return adm
+		}
+	}
 	adm.Trusted = true
 	return adm
+}
+
+// expectTrustDigestEnv is the operator's demand on the image it runs (ynh
+// #1025, D1): `docker run -e YNH_EXPECT_TRUST_DIGEST=sha256:<64 hex>`.
+const expectTrustDigestEnv = "YNH_EXPECT_TRUST_DIGEST"
+
+var fullTrustDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// expectedDigestRefusal checks the trust digest this start computes against
+// the one the operator expects, when they set one. It is checked in addition
+// to the baked record, never instead of it, and only for the harness a run
+// starts (a delegate's own digest is not the one the operator pinned). A value
+// that is not a full sha256 digest, or one that differs, is a refusal: an
+// expectation the operator set is a demand, not a grant. Unset changes nothing.
+func expectedDigestRefusal(actual, id string) error {
+	want, set := os.LookupEnv(expectTrustDigestEnv)
+	if !set || want == "" {
+		return nil
+	}
+	if !fullTrustDigest.MatchString(want) {
+		return untrustedf("refusing to run %s: %s is %q, which is not a full trust digest (sha256: and 64 lowercase hex digits).\n"+
+			"  Fix: pass the digest 'ynh image' printed or 'ynh trust show --image <ref>' lists, in full", id, expectTrustDigestEnv, want)
+	}
+	if want != actual {
+		return untrustedf("refusing to run %s: its trust digest is not the one you expect.\n  expected: %s\n  actual:   %s\n"+
+			"  Fix: review what it executes with 'ynh trust show %s', then expect the digest you accept, or unset %s", id, want, actual, id, expectTrustDigestEnv)
+	}
+	return nil
 }
 
 // purposeVerb is what a refusal says the launch was: "run <name>" or "build an
@@ -134,7 +170,8 @@ type grants struct {
 	Workspace bool
 	// CodexHooks: Codex trusts the run directory and the hooks written there.
 	CodexHooks bool
-	// CursorTrust: cursor-agent is passed --trust.
+	// CursorTrust: cursor-agent is passed --trust on an `ynh agent run` worker
+	// (never on a person's own `ynh run`).
 	CursorTrust bool
 }
 
@@ -169,7 +206,7 @@ var grantRows = []struct {
 	{"`ynh agent run --auto-approve`", func(g grants) bool { return g.AutoApprove }},
 	{"Workspace folders", func(g grants) bool { return g.Workspace }},
 	{"Codex hooks and project trust", func(g grants) bool { return g.CodexHooks }},
-	{"Cursor `--trust`", func(g grants) bool { return g.CursorTrust }},
+	{"Cursor `--trust`, on the workers of `ynh agent run` only (a person's own `ynh run` never passes it)", func(g grants) bool { return g.CursorTrust }},
 }
 
 // agentAdmission is what `ynh agent run` hands the loop: the refusal, or the

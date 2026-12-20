@@ -64,11 +64,16 @@ The image runs the base image's ynh, not the ynh that built it. When the base is
 already pulled locally, `ynh image` reads its `dev.ynh.version` label (falling back
 to `org.opencontainers.image.version`) and prints a warning to stderr if that ynh is
 older than the one building, including in a dry run. A developer build counts as
-newer than every release. The warning never stops the build or changes the
+newer than every release, so a build from a branch warns against a released base.
+It stays silent when the base's version carries a suffix, a pre-release such as
+`0.18.0-rc.1` or a local build such as `0.18.0-may-check`: such a base is often
+built from the same code, and a developer build has no release number to order it
+against, so an older pre-release base is not flagged either. A base whose version
+is not a release is never checked. The warning never stops the build or changes the
 Dockerfile; pass `--base <image>` to build on a newer ynh image. A base that is not
 pulled is not checked, so the check never pulls or runs anything.
 
-**Trust.** `ynh image` refuses a harness you have not accepted, and an accepted harness's image carries its trust record, so its run passes the gate inside the image. The machine that runs the image is never asked. See [Build an image that passes the trust gate](how-to/build-an-image-that-passes-the-trust-gate.md).
+**Trust.** `ynh image` refuses a harness you have not accepted, and an accepted harness's image carries its trust record, so its run passes the gate inside the image. The record is the acceptance of the host that built the image; the machine that runs the image is never asked, and an image is only as trustworthy as the host that built it (`ynh trust show --image <ref>` lets the running host look first: [Trust Reference](trust.md#inspecting-an-image)). See [Build an image that passes the trust gate](how-to/build-an-image-that-passes-the-trust-gate.md).
 
 A base whose ynh is older than 0.18.0 predates the [trust gate](trust.md#ynh-image):
 it runs the baked harness with no trust check. A build that bakes an acceptance
@@ -339,7 +344,9 @@ anything:
 | `dev.ynh.harness.version` | Author-declared version from the manifest |
 | `dev.ynh.harness.sha` | **Commit the harness came from.** Empty when there is none to name |
 | `dev.ynh.harness.default-vendor` | Vendor baked as the default |
-| `dev.ynh.harness.trust-digest` | Trust digest of the harness the image carries. Present when the image bakes the accepted trust record, and absent otherwise (a harness with nothing to accept has none) |
+| `dev.ynh.harness.trust-digest` | Trust digest of the harness the image carries, on every image (the digest of a harness that executes nothing is still a digest). Pass it as `docker run -e YNH_EXPECT_TRUST_DIGEST=<digest>` and the image refuses to start, exit 1 with code `untrusted`, when the digest it computes differs, or when the value is not a full `sha256:` digest. `ynh image` prints it after "Harness image built", and `--format json` carries it as `trust_digest` |
+| `dev.ynh.harness.trust-via` | How the build host accepted the harness (`image`), empty when no acceptance was baked. Informational: the gate never reads it |
+| `dev.ynh.harness.source` | Where the harness came from, empty for a local one. Informational |
 | `dev.ynh.entrypoint` | `run` or `agent` — see below |
 | `dev.ynh.assembled-by` | Version of ynh that built the image |
 

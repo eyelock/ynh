@@ -2,6 +2,7 @@ package harness
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -373,7 +374,16 @@ func FindUpdateTarget(dir, url string, opts UpdateOptions) (plugin.IncludeMeta, 
 // to several (e.g. a skill and an agent share a basename) all candidates
 // are suggested; when it matches none the full available list is shown.
 func ValidatePicks(basePath string, picks []string) error {
-	artifacts, err := ScanArtifactsDir(basePath)
+	for _, pick := range picks {
+		if hint := PickLayoutHint(pick); hint != "" {
+			return errors.New(hint)
+		}
+	}
+	root, _, err := ArtifactRoot(basePath)
+	if err != nil {
+		return fmt.Errorf("resolving the artifact root for pick validation: %w", err)
+	}
+	artifacts, err := ScanArtifactsDir(root)
 	if err != nil {
 		return fmt.Errorf("scanning artifacts for pick validation: %w", err)
 	}

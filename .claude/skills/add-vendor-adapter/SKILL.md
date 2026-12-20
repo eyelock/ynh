@@ -59,6 +59,7 @@ surface; "not supported" is a valid answer if documented (see pitfalls).
 | MCP isolation | `IsolateMCP` (+ `MCPEnvIsolator` when the switch is an environment variable) | A flag that runs with only the given MCP config (full isolation: Claude's `--strict-mcp-config`). Without one, look for the vendor listing the servers it would load and turning one off per launch, and turn off every listed server the harness does not compose (Codex: `codex mcp list --json` and `-c mcp_servers.<name>.enabled=false`; Copilot: `copilot mcp list --json` and `--disable-mcp-server`; OpenCode: `opencode debug config` and a disabled placeholder per server in `OPENCODE_CONFIG_CONTENT`, via `MCPEnvIsolator`; see `internal/vendor/mcp_isolation.go`). Never copy a listed server's command, url, environment or headers into a launch: a listing can show `{env:NAME}` values substituted. "Not supported" is valid with a one-line warning when the vendor has neither (Cursor). Record the vendor in the isolation table in `docs/mcp.md`
 | Artifact rewrite | `ArtifactTransformer` (optional) | Does it need a different file name or frontmatter (Cursor's `.mdc`)? |
 | Native subagents | `SupportsNativeSubagents` | `true` if a delegate can run as one of the vendor's own subagents (`transport: native`), else `false`: a native delegate is then refused. A bare `true` or `false`; `scripts/subagent-parity.sh` checks it |
+| Model tiers | `ModelTiers` | The adapter's built-in row of the model tier table: the vendor model that `fast`, `balanced` and `deep` stand for. Required by the interface, so a vendor with no row yet returns `nil` (a model tier word is then refused on it until a harness or the config sets the cell). Use aliases, never dated ids, and take each name from the CLI's own model list and start it live. Add the row to `docs/delegates-reference.md` ("Model tiers"): `TestModelTierDocsMatchAdapters` fails when the two differ |
 | Export / plugin | `GeneratePluginManifest`, `PluginManifestDir`, `ExportArtifactDirs`, `SupportsExportDelegates` (+ `ExportManifestGenerator`) | A plugin manifest format? Which artifact types a plugin may carry |
 | Marketplace | `MarketplaceManifestDir`, `GenerateMarketplaceIndex` | A marketplace index format, or none |
 | Agent Plugins | `AgentPluginLayout` | Does it read agent-plugins.org packages? Its namespace |
@@ -329,6 +330,13 @@ writing these were:
 - [ ] `test/e2e/`: add the vendor to the end-to-end matrix once the adapter is
   stable enough for real fixtures. CI runs it on every pull request and as the release
   gate (`.github/CONTRIBUTING.md` § E2E test suite).
+- [ ] `test/assembly/`: add the vendor to the `backends` list in
+  `scenario_test.go` (with its stand-in CLI) and its entry list to the
+  `expected` drift table in `drift_test.go`. The test runs in `make test` and
+  compares `ynh run`, `ynh agent run` and `ynd preview`; every difference
+  needs an entry with a reason, and an entry whose difference has gone fails
+  the test too (`.github/CONTRIBUTING.md` § Resolution and Assembly Test
+  Matrix).
 
 ## Order of operations
 

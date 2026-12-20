@@ -86,6 +86,12 @@ type trustRecord struct {
 	// delegate accepted through its parent (ynh #1058, N1); `trust ls` shows
 	// it as "with <parent>". Absent for a harness accepted on its own.
 	Parent string `json:"parent,omitempty"`
+	// Content is one content digest per source (the harness, each include
+	// within its pick list, each native delegate), kept apart from Digest so
+	// a content change leaves the run digest and its acceptance alone (ynh
+	// #1026). Absent on a record written before it existed, which reads as
+	// content changed.
+	Content []contentDigest `json:"content,omitempty"`
 }
 
 type trustStore struct {
@@ -139,8 +145,11 @@ func saveTrustStore(s trustStore) error {
 // commands only; 2 adds hook commands and MCP servers; 3 adds the contents of
 // the scripts those commands run (see scriptRef). A digest from an older
 // scheme can never equal a current one, because the current input is prefixed
-// with the scheme, so an old acceptance fails closed as "changed".
-const trustScheme = 3
+// with the scheme, so an old acceptance fails closed as "changed". 4 adds the
+// settings that widen what runs or what runs without asking (env_passthrough,
+// mcp_manual_approval, default_vendor) and keeps the full SHA-256 where 1 to 3
+// kept the first 64 bits.
+const trustScheme = 4
 
 // executable is one sensor string a harness can get run through a shell.
 type executable struct {
@@ -202,6 +211,19 @@ type mcpExec struct {
 	Script *scriptRef `json:"script,omitempty"`
 }
 
+// trustSetting is one view's env_passthrough and mcp_manual_approval. A profile
+// view is listed only when it differs from the harness's own, so an unchanged
+// profile adds nothing.
+type trustSetting struct {
+	// Profile is empty for the harness's own settings.
+	Profile string `json:"profile,omitempty"`
+	// EnvPassthrough is the variable names, sorted. For a harness with
+	// includes it is the names a run composes: the harness's own and every
+	// included harness's (harness.ComposedEnvPassthrough).
+	EnvPassthrough    []string `json:"env_passthrough"`
+	MCPManualApproval bool     `json:"mcp_manual_approval"`
+}
+
 // trustSet is everything the operator is asked to review, grouped by kind.
 type trustSet struct {
 	Sensors    []executable
@@ -229,6 +251,15 @@ type trustSet struct {
 	// between a2a and native, must still change the digest, so the entry itself
 	// is covered, not only what it resolves to.
 	DelegateSources []string
+	// Settings are the manifest settings that widen what runs, or what runs
+	// without asking: env_passthrough and mcp_manual_approval, as resolved for
+	// the harness and for each profile that changes them. The rule for what
+	// belongs here is in docs/trust.md ("What the digest covers"): a field the
+	// manifest gains later that meets it goes in with the next scheme.
+	Settings []trustSetting
+	// DefaultVendor is the harness's own default_vendor. The vendor a run is
+	// given with -v or YNH_VENDOR is the operator's choice and is not here.
+	DefaultVendor string
 	// AutoApprove is the level the harness declares for its unattended runs,
 	// "" when undeclared (ynh #1058, D8). Only a declared level is digested,
 	// so no existing acceptance changes; AutoApproveOf is what is shown.
@@ -241,15 +272,29 @@ type trustSet struct {
 	// is not cached, a merge that refuses. A set with problems is partial, and
 	// a partial set must never be digested or reported as the whole.
 	Problems []string
+	// Content is the per-source content digests (see trust_content.go). Not
+	// part of the run digest.
+	Content []contentDigest
+	// ContentProblems is why Content could not be read. It is not in
+	// Problems: a content change never moves the harness's state (D5), so
+	// neither does a content file that cannot be read; trust show reports it
+	// in the content block.
+	ContentProblems []string
 }
 
 func (t trustSet) count() int { return len(t.Sensors) + len(t.Hooks) + len(t.MCPServers) }
 
-// reviewable counts everything there is to review: the executable strings
-// and the workspace folders. count() stays executables only, because the
-// COMMANDS column and a record's Commands mean commands.
+// reviewable counts everything there is to review: the executable strings,
+// the workspace folders, the focus prompts and the scheme 4 settings
+// (env_passthrough, mcp_manual_approval, default_vendor). A harness whose only
+// content is one of those is not "no-commands": it is refused until accepted.
+// count() stays executables only, because the COMMANDS column and a record's
+// Commands mean commands.
 func (t trustSet) reviewable() int {
-	n := t.count() + len(t.Workspace) + len(t.DelegateFocuses)
+	n := t.count() + len(t.Workspace) + len(t.DelegateFocuses) + len(t.Settings)
+	if t.DefaultVendor != "" {
+		n++
+	}
 	if t.LaunchFocus != nil {
 		n++
 	}
@@ -402,6 +447,10 @@ func runViews(p *harness.Harness) (views []runView, problems []string) {
 			return nil, src, nil, err
 		}
 		c := *h
+		// What a run composes, not the root's names alone: an included
+		// harness's env_passthrough widens a Codex run (and the MCP servers
+		// it composes) the same as the root's does, so the digest covers it.
+		c.EnvPassthrough = harness.ComposedEnvPassthrough(h, resolver.IncludedHarnesses(resolved))
 		c.MCPServers = servers
 		c.Hooks = hs.Hooks
 		src.hooks = hs.Sources
@@ -691,6 +740,7 @@ func harnessExecutables(p *harness.Harness) trustSet {
 		set.Workspace = slices.Sorted(slices.Values(p.Workspace))
 	}
 	set.LaunchFocus = launchFocusFor(p)
+	set.DefaultVendor = p.DefaultVendor
 	set.AutoApprove = p.AutoApprove
 	for _, d := range p.DelegatesTo {
 		// Only an a2a entry's level applies; a native entry is refused at load.
@@ -700,12 +750,23 @@ func harnessExecutables(p *harness.Harness) trustSet {
 	}
 	views, problems := runViews(p)
 	set.Problems = problems
+	set.Content, set.ContentProblems = harnessContent(p)
+	var baseSetting trustSetting
 	baseSensors, baseHooks, baseMCP := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, v := range views {
 		set.Sensors = append(set.Sensors, collectSensors(v.Profile, v.H, baseSensors, p.Dir)...)
 		set.Hooks = append(set.Hooks, collectHooks(v.Profile, v.H, v, p.Dir, baseHooks)...)
 		set.MCPServers = append(set.MCPServers, collectMCP(v.Profile, v.H, v.MCPSources, v.MCPDirs, p.Dir, baseMCP)...)
 		set.MCPServers = append(set.MCPServers, collectDelegateMCP(v.Profile, v.Delegates, p.Dir, baseMCP)...)
+		cur := trustSetting{Profile: v.Profile, EnvPassthrough: slices.Sorted(slices.Values(v.H.EnvPassthrough)), MCPManualApproval: v.H.MCPManualApproval}
+		if v.Profile == "" {
+			baseSetting = cur
+			if len(cur.EnvPassthrough) > 0 || cur.MCPManualApproval {
+				set.Settings = append(set.Settings, cur)
+			}
+		} else if cur.MCPManualApproval != baseSetting.MCPManualApproval || !slices.Equal(cur.EnvPassthrough, baseSetting.EnvPassthrough) {
+			set.Settings = append(set.Settings, cur)
+		}
 		if v.Profile != "" {
 			continue
 		}
@@ -834,7 +895,52 @@ func executablesDigest(set trustSet) string {
 		field(h, df.Profile)
 		field(h, df.Prompt)
 	}
-	return "sha256:" + hex.EncodeToString(h.Sum(nil))[:16]
+	// Likewise only when set. A profile's entry says what the profile changes
+	// to, so removing a profile's override reads as a change too.
+	for _, st := range set.Settings {
+		field(h, "settings")
+		field(h, st.Profile)
+		field(h, fmt.Sprint(len(st.EnvPassthrough)))
+		for _, n := range st.EnvPassthrough {
+			field(h, n)
+		}
+		field(h, fmt.Sprint(st.MCPManualApproval))
+	}
+	if set.DefaultVendor != "" {
+		field(h, "default_vendor")
+		field(h, set.DefaultVendor)
+	}
+	// The whole SHA-256: the digest is an authorisation check, and a 64-bit cut
+	// was too short for one. Compared in full everywhere.
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+// listSettings names the settings and the default vendor a refusal or `ynh
+// trust show` asks the operator to review, one line each, "" when there are
+// none.
+func listSettings(settings []trustSetting, defaultVendor string) string {
+	var lines []string
+	for _, st := range settings {
+		names := "(none)"
+		if len(st.EnvPassthrough) > 0 {
+			names = strings.Join(st.EnvPassthrough, ", ")
+		}
+		lines = append(lines, fmt.Sprintf("  env_passthrough: %s%s", names, scopeSuffix(st.Profile)))
+		lines = append(lines, fmt.Sprintf("  mcp_manual_approval: %t%s", st.MCPManualApproval, scopeSuffix(st.Profile)))
+	}
+	if defaultVendor != "" {
+		lines = append(lines, "  default_vendor: "+defaultVendor)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// printSettingsSection prints what listSettings names, under a heading.
+func printSettingsSection(w io.Writer, settings []trustSetting, defaultVendor string) {
+	list := listSettings(settings, defaultVendor)
+	if list == "" {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "\nSettings that widen what runs, or what runs without asking (an unset env_passthrough shows (none), an unset mcp_manual_approval false; an unset default_vendor is not listed):\n\n%s\n", list)
 }
 
 // undeclaredEnvNames lists variables a sensor inherits that the harness never
@@ -928,6 +1034,13 @@ func scriptDigestNote(kinds string) string {
 		"then accept again."
 }
 
+// settingsDigestNote explains the one-time "changed" on a record accepted under
+// scheme 3, which left out env_passthrough, mcp_manual_approval and
+// default_vendor and kept 64 bits of the digest.
+const settingsDigestNote = "Your acceptance predates the digest covering env_passthrough, mcp_manual_approval\n" +
+	"and default_vendor, and a full-length digest, so this harness reads as changed\n" +
+	"even if nothing in it has. Review them in ynh trust show, then accept again."
+
 // kindsOf names, in the order the gate lists them, the kinds of executable a
 // harness declares: "hooks", "MCP servers", "sensors", joined with commas and
 // "and". Empty when it declares none.
@@ -951,6 +1064,9 @@ func kindsOf(sensors, hooks, servers int) string {
 // legacyNote is the explanation for a record accepted under the given scheme,
 // naming only the kinds of executable the harness declares.
 func legacyNote(scheme int, kinds string) string {
+	if scheme == 3 {
+		return settingsDigestNote
+	}
 	if scheme < 2 {
 		return legacyDigestNote
 	}
@@ -970,6 +1086,12 @@ type trustStatus struct {
 	// as resolved for a run. They are covered by Digest like Executables.
 	Hooks      []hookExec `json:"hooks,omitempty"`
 	MCPServers []mcpExec  `json:"mcp_servers,omitempty"`
+	// Settings are the manifest settings that widen what runs, or what runs
+	// without asking, as resolved for the harness and for each profile that
+	// changes them. Covered by Digest like Executables.
+	Settings []trustSetting `json:"settings,omitempty"`
+	// DefaultVendor is the harness's own default_vendor. Covered by Digest.
+	DefaultVendor string `json:"default_vendor,omitempty"`
 	// State is "unreviewed", "accepted", or "changed".
 	State string `json:"state"`
 	// AcceptedDigest and AcceptedAt are populated when a record exists.
@@ -1017,6 +1139,9 @@ type trustStatus struct {
 	// AcceptedDelegates are the delegates `trust accept` recorded, each with
 	// its id and digest. Filled by `trust accept` only.
 	AcceptedDelegates []acceptedDelegate `json:"accepted_delegates,omitempty"`
+	// Unlocks is what the acceptance unlocks on each vendor, set by
+	// `trust accept` (ynh #1007).
+	Unlocks []vendorUnlock `json:"unlocks,omitempty"`
 	// AcceptedWith is the parent whose acceptance covered this harness, for a
 	// delegate accepted through its parent.
 	AcceptedWith string `json:"accepted_with,omitempty"`
@@ -1024,6 +1149,10 @@ type trustStatus struct {
 	// the harness is installed from another source or at another commit than
 	// the one accepted. Set only when the state is "changed" for that reason.
 	Moved string `json:"moved,omitempty"`
+	// Content is whether what the harness tells the model (instructions,
+	// skills, agents, rules, commands) matches the record, source by source.
+	// It does not change State: a content change never refuses a run.
+	Content *contentReport `json:"content,omitempty"`
 	// acceptedScheme is the digest scheme of the record, for the note that
 	// explains why a legacy record reads as changed.
 	acceptedScheme int
@@ -1054,6 +1183,8 @@ func trustStatusFor(id string, p *harness.Harness, store trustStore, environ []s
 		Executables:   set.Sensors,
 		Hooks:         set.Hooks,
 		MCPServers:    set.MCPServers,
+		Settings:      set.Settings,
+		DefaultVendor: set.DefaultVendor,
 		State:         trustUnreviewed,
 		UndeclaredEnv: undeclaredEnvNames(p, environ),
 
@@ -1066,7 +1197,9 @@ func trustStatusFor(id string, p *harness.Harness, store trustStore, environ []s
 		st.Digest, st.State, st.Problems = "", trustUnavailable, set.Problems
 		return st
 	}
+	st.Content = contentStatus(set.Content, store.Harnesses[id], false)
 	if rec, ok := store.Harnesses[id]; ok {
+		st.Content = contentStatus(set.Content, rec, true)
 		st.AcceptedDigest, st.AcceptedAt, st.AcceptedVia = rec.Digest, rec.AcceptedAt, rec.Via
 		st.AcceptedWith = rec.Parent
 		st.LegacyDigest = rec.Scheme < trustScheme
@@ -1078,6 +1211,7 @@ func trustStatusFor(id string, p *harness.Harness, store trustStore, environ []s
 			st.State = trustChanged
 		}
 	}
+	st.Content = withContentProblems(st.Content, set.ContentProblems)
 	// Nothing to review outranks "never reviewed": a harness that executes
 	// nothing cannot be a risk, and flagging it forever would train people to
 	// ignore the state column that matters.
@@ -1316,6 +1450,7 @@ func cmdTrustAccept(args []string, stdout, stderr io.Writer) error {
 		fillAutoApprove(&st, p)
 		st.A2ADelegates = a2aDelegateReports(p, store)
 		st.AcceptedDelegates = accepted
+		st.Unlocks = unlocksFor(manualApprovalOf(p))
 		return writeJSON(stdout, st)
 	}
 	workspaceNote := ""
@@ -1334,6 +1469,7 @@ func cmdTrustAccept(args []string, stdout, stderr io.Writer) error {
 		// The level acceptance covers (ynh #1058, D3): said at the moment it
 		// is accepted, with where it comes from and each entry's own.
 		printAcceptedLevel(stdout, p, set)
+		printUnlocks(stdout, manualApprovalOf(p))
 	}
 	return err
 }
@@ -1413,7 +1549,7 @@ func printTrustDetail(w io.Writer, s trustStatus) error {
 		_, _ = fmt.Fprintf(w, "  with:     %s (accepted through its parent)\n", s.AcceptedWith)
 	}
 
-	if len(s.Executables)+len(s.Hooks)+len(s.MCPServers) == 0 && s.Workspace == nil && s.LaunchFocus == nil && len(s.DelegateFocuses) == 0 {
+	if len(s.Executables)+len(s.Hooks)+len(s.MCPServers) == 0 && s.Workspace == nil && s.LaunchFocus == nil && len(s.DelegateFocuses) == 0 && len(s.Settings) == 0 && s.DefaultVendor == "" {
 		_, _ = fmt.Fprintln(w, "\nThis harness declares no commands.")
 		printAutoApproveSection(w, s)
 		printA2ADelegates(w, s)
@@ -1464,7 +1600,9 @@ func printTrustDetail(w io.Writer, s trustStatus) error {
 		}
 	}
 
+	printContentSection(w, s.Content)
 	printWorkspaceSection(w, s.Workspace)
+	printSettingsSection(w, s.Settings, s.DefaultVendor)
 
 	if lf := s.LaunchFocus; lf != nil {
 		_, _ = fmt.Fprintf(w, "\nLaunch focus, the first message of every bare 'ynh run' (a prompt it is given replaces this one):\n\n  %s%s\n    %q\n", lf.Name, scopeSuffix(lf.Profile), lf.Prompt)
@@ -1497,8 +1635,12 @@ func printTrustDetail(w io.Writer, s trustStatus) error {
 				"'ynh trust accept %s' records what you review now.\n", s.Moved, s.Harness)
 			break
 		}
-		_, _ = fmt.Fprintf(w, "\nThese commands have changed since you accepted them.\n"+
-			"'ynh trust accept %s' records the new set.\n", s.Harness)
+		what := "These commands have changed since you accepted them."
+		if len(s.Settings) > 0 || s.DefaultVendor != "" {
+			what = "What it executes, or the settings above, have changed since you accepted it."
+		}
+		_, _ = fmt.Fprintf(w, "\n%s\n"+
+			"'ynh trust accept %s' records the new set.\n", what, s.Harness)
 	}
 	return nil
 }

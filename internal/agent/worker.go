@@ -86,6 +86,12 @@ type StartOptions struct {
 	// vendor's flag through vendor.WorkspaceArgs; one whose vendor has none
 	// never receives any, because the decision reports it before this point.
 	Workspace []string
+	// ToolDenyArgs and ToolDenyEnv are the harness's tools.deny in the
+	// backend vendor's own form, rendered by vendor.ToolDenyArgs, the one
+	// function `ynh run` uses. A tool the vendor cannot deny is not here: the
+	// loop has already named it on stderr.
+	ToolDenyArgs []string
+	ToolDenyEnv  []string
 	// TrustedHooks is set when the operator's trust record accepts the
 	// harness (cmd/ynh decides), so a backend that must be told to run its
 	// hooks does. Only codex reads it: its worker runs in the worktree, so it

@@ -104,19 +104,38 @@ func TestResolveInstallSourceAtSignNoRegistries(t *testing.T) {
 	}
 }
 
-func TestResolveInstallSourceHTTPNotRegistry(t *testing.T) {
+// install refuses http://, git:// and other schemes through the shared check,
+// and accepts https:// (any case), SSH forms and the shorthand (ynh #1179).
+func TestResolveInstallSource_URLSchemes(t *testing.T) {
 	cfg := &config.Config{}
 
-	// http:// should be treated as Git URL, not registry
-	result, err := resolveInstallSource("http://github.com/user/repo", "", cfg)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	for _, src := range []string{
+		"http://github.com/user/repo", "HTTP://github.com/user/repo",
+		"git://github.com/user/repo.git", "ftp://github.com/user/repo",
+	} {
+		_, err := resolveInstallSource(src, "", cfg)
+		if err == nil || !strings.Contains(err.Error(), "not accepted") ||
+			!strings.Contains(err.Error(), "git@host:owner/repo.git") {
+			t.Errorf("%q: expected refusal naming the accepted forms, got: %v", src, err)
+		}
 	}
-	if result.gitURL != "" {
-		t.Error("HTTP URL should pass through")
-	}
-	if result.sourceType != "git" {
-		t.Errorf("sourceType = %q, want %q", result.sourceType, "git")
+
+	for _, src := range []string{
+		"https://github.com/user/repo", "HTTPS://github.com/user/repo",
+		"git@github.com:user/repo.git", "ssh://git@github.com/user/repo.git",
+		"github.com/user/repo",
+	} {
+		result, err := resolveInstallSource(src, "", cfg)
+		if err != nil {
+			t.Errorf("%q: expected accepted, got: %v", src, err)
+			continue
+		}
+		if result.sourceType != "git" {
+			t.Errorf("%q: sourceType = %q, want git", src, result.sourceType)
+		}
+		if result.gitURL != "" {
+			t.Errorf("%q: Git URL should pass through, got gitURL %q", src, result.gitURL)
+		}
 	}
 }
 

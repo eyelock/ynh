@@ -229,6 +229,7 @@ func TestStartRunRelay_Claude(t *testing.T) {
 	})
 
 	t.Run("older ynr without the option: relay starts without it, one note", func(t *testing.T) {
+		setup(t) // isolate the environment; its stub is replaced by the older one
 		stub := installStubYnr(t, "old")
 		t.Setenv("YNR_SPOOL", filepath.Join(t.TempDir(), "spool"))
 		var stderr bytes.Buffer
@@ -400,6 +401,12 @@ func TestStartRunRelay_RealRelayStampsSessionID(t *testing.T) {
 	if _, err := exec.LookPath("ynh"); err != nil {
 		t.Skip("ynh is not on PATH, so ynr cannot read its registry")
 	}
+	// Isolate from the machine's own ynh config and standing relay endpoint,
+	// which would otherwise point the run at a relay that starts nothing.
+	t.Setenv("YNH_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("YNH_TELEMETRY_RELAY", "")
+	t.Setenv("YNH_TELEMETRY_RELAY_ENDPOINT", "")
 	for _, kv := range agent.RunRelayEnv("claude", "") {
 		t.Setenv(kv[0], "")
 	}

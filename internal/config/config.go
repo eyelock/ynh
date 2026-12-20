@@ -1,10 +1,14 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/eyelock/ynh/internal/modeltier"
 )
 
 // Version is the release version, injected by goreleaser via ldflags.
@@ -23,7 +27,7 @@ var Version = "dev"
 //
 // Consumers (for example) read this via `ynh version --format json` and gate
 // features on it with their own `minimumYNHCapabilities` constant.
-const CapabilitiesVersion = "0.11.0"
+const CapabilitiesVersion = "0.14.0"
 
 // features names the capabilities a consumer can gate on without parsing a
 // version, reported by `ynh version --format json` and `ynd version --format
@@ -36,6 +40,7 @@ var features = []string{
 	"agent-run-fetches-includes",        // a run fetches its git includes at setup (ynf #130)
 	"agent-run-harness-path",            // `ynh agent run --harness` takes a path (#564)
 	"delegate-graph-flattens",           // delegates_to is flattened: each reachable harness is one agent, the root never its own delegate (#547)
+	"image-format-json",                 // `ynh image <name> --format json`: the image build result as JSON (ynh #1025)
 	"include-cycles-resolve",            // an include cycle resolves, noted in `ynh info` include_notes, and one source at two versions fails (#547)
 	"run-labels",                        // `ynh run` and `ynh agent run` take run labels: config.json, the manifest, YNH_LABELS, --label; `ynh ls --label` (ynw-17g.16)
 	"trust-counts-composed-mcp-servers", // `ynh trust` mcp_servers lists servers from includes (source) and delegates (delegate) (#573, ynw-9cc.9)
@@ -125,6 +130,12 @@ type Config struct {
 	Registries     []RegistrySource      `json:"registries,omitempty"`
 	Sources        []Source              `json:"sources,omitempty"`
 	Backends       map[string]BackendDef `json:"backends,omitempty"`
+	// ModelTiers is the user's layer of the model tier table: vendor, then
+	// tier (fast, balanced or deep), then the vendor model. It wins, cell by
+	// cell, over the harness's model_tiers and the vendor adapter's built-in
+	// row, because the user pays for the models and knows which their account
+	// reaches (docs/delegates-reference.md).
+	ModelTiers map[string]map[string]string `json:"model_tiers,omitempty"`
 	// TelemetryRelay turns on the telemetry relay for every `ynh agent run`
 	// and every `ynh run` (docs/telemetry.md); a Claude Code, Copilot or Codex `ynh run` starts one,
 	// interactive sessions included. --telemetry-relay and YNH_TELEMETRY_RELAY come
@@ -181,6 +192,25 @@ func CacheDir() string {
 	return filepath.Join(HomeDir(), "cache")
 }
 
+// MCPEnvDir is the folder holding the secrets file of the run directory
+// runDir: <cache>/mcp-env/<hash of runDir's path>. The file lives outside
+// runDir because runDir may be a sealed snapshot, so whatever removes a
+// runDir must also call RemoveMCPEnv.
+func MCPEnvDir(runDir string) string {
+	abs := runDir
+	if a, err := filepath.Abs(runDir); err == nil {
+		abs = a
+	}
+	sum := sha256.Sum256([]byte(abs))
+	return filepath.Join(CacheDir(), "mcp-env", hex.EncodeToString(sum[:8]))
+}
+
+// RemoveMCPEnv deletes runDir's secrets folder. A missing folder is not an
+// error.
+func RemoveMCPEnv(runDir string) error {
+	return os.RemoveAll(MCPEnvDir(runDir))
+}
+
 func BinDir() string {
 	return filepath.Join(HomeDir(), "bin")
 }
@@ -233,6 +263,9 @@ func Load() (*Config, error) {
 
 	if err := json.Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
+	}
+	if err := modeltier.Check(cfg.ModelTiers, "config model_tiers"); err != nil {
+		return nil, err
 	}
 
 	return cfg, nil

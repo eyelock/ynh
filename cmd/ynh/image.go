@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -35,10 +36,16 @@ type imageTemplateData struct {
 	// orchestrator reads both with `docker inspect`, without running anything.
 	HarnessVersion string
 	HarnessSHA     string
-	// TrustDigest is the trust digest the image carries (also in its
-	// trust.json), "" when the image bakes no trust record. An orchestrator
-	// reads it with `docker inspect`, as it does the SHA.
+	// TrustDigest is the trust digest of the harness the image carries, for
+	// every image: the digest of a harness that executes nothing is still a
+	// digest, so an expectation can always be set (ynh #1025, D2). An
+	// orchestrator reads it with `docker inspect`, as it does the SHA.
 	TrustDigest string
+	// TrustVia and Source are the baked acceptance's way and where the
+	// harness came from, "" when there is none. Informational: the gate never
+	// reads the labels.
+	TrustVia string
+	Source   string
 	// Entrypoint is "run" (interactive vendor session) or "agent" (the
 	// autonomous loop). A factory image that can only start an interactive
 	// session cannot do batch work.
@@ -88,9 +95,9 @@ LABEL dev.ynh.harness="{{.Name}}" \
       dev.ynh.harness.default-vendor="{{.DefaultVendor}}" \
       dev.ynh.harness.version="{{.HarnessVersion}}" \
       dev.ynh.harness.sha="{{.HarnessSHA}}" \
-{{- if .TrustDigest}}
       dev.ynh.harness.trust-digest="{{.TrustDigest}}" \
-{{- end}}
+      dev.ynh.harness.trust-via="{{.TrustVia}}" \
+      dev.ynh.harness.source="{{.Source}}" \
       dev.ynh.entrypoint="{{.Entrypoint}}" \
       dev.ynh.assembled-by="{{.YnhVersion}}"
 `))
@@ -260,13 +267,16 @@ type imageArgs struct {
 	// trust is --trust: with --from, accept what the source executes and bake
 	// the acceptance (via: image), refusing a source that is not pinned.
 	trust bool
+	// format is --format: text (default) or json, which prints the built
+	// image's tag and trust digest on stdout for a CI job to capture.
+	format string
 	// sha is the commit resolved from --from, filled in during the build
 	// rather than parsed from a flag.
 	sha string
 }
 
 // imageUsage is the usage line shown for a missing name or an unknown flag.
-const imageUsage = "usage: ynh image <name> [--tag <tag>] [--base <image>] [--from <source>] [--path <subdir>] [--ref <commit|tag|branch>] [--entrypoint run|agent] [--trust] [--dry-run]"
+const imageUsage = "usage: ynh image <name> [--tag <tag>] [--base <image>] [--from <source>] [--path <subdir>] [--ref <commit|tag|branch>] [--entrypoint run|agent] [--trust] [--format text|json] [--dry-run]"
 
 // parseImageArgs parses flags for the image command.
 func parseImageArgs(args []string) (imageArgs, error) {
@@ -304,6 +314,17 @@ func parseImageArgs(args []string) (imageArgs, error) {
 			ia.dryRun = true
 		case "--trust":
 			ia.trust = true
+		case "--format":
+			if i+1 >= len(args) {
+				return ia, fmt.Errorf("--format requires a value")
+			}
+			i++
+			switch args[i] {
+			case "text", "json":
+				ia.format = args[i]
+			default:
+				return ia, fmt.Errorf("invalid --format value %q (want text or json)", args[i])
+			}
 		case "--from":
 			if i+1 >= len(args) {
 				return ia, fmt.Errorf("--from requires a value")
@@ -337,6 +358,9 @@ func parseImageArgs(args []string) (imageArgs, error) {
 
 	if ia.ref != "" && ia.from == "" {
 		return ia, fmt.Errorf("--ref is for an image built with --from")
+	}
+	if ia.format == "json" && ia.dryRun {
+		return ia, fmt.Errorf("--format json reports a built image; --dry-run builds none and prints the Dockerfile")
 	}
 	if ia.trust && ia.from == "" {
 		return ia, fmt.Errorf("--trust is for an image built with --from; an installed harness is accepted with 'ynh trust accept %s' before it is built", ia.name)
@@ -511,6 +535,7 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 			// The same verb every other way of accepting prints. It goes to
 			// stderr: with --dry-run stdout is the Dockerfile.
 			_, _ = fmt.Fprintf(stderr, "Accepted local/%s (%s): %d command(s), %s\n", p.Name, viaImage, rec.Commands, rec.Digest)
+			printUnlocks(stderr, manualApprovalOf(p))
 		}
 	}
 
@@ -525,6 +550,14 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 	harnessDst := filepath.Join(tmpDir, "harness")
 	if err := assembler.CopyTree(harnessSrcDir, harnessDst); err != nil {
 		return fmt.Errorf("copying harness source: %w", err)
+	}
+
+	// An installed harness is baked with the install source it was accepted
+	// from (ynh #1109): its record names that source, and the image's copy
+	// carries no installed.json of its own, so the gate would read it as
+	// installed from (none) and refuse a run the operator accepted.
+	if trustID != "" {
+		fromProv = installedProvenance(trustID, p)
 	}
 
 	if err := bakeFromProvenance(harnessDst, fromProv, bakedTrust); err != nil {
@@ -579,7 +612,7 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("assembling %s layout: %w", adapter.Name(), err)
 		}
 
-		if _, err := assembler.AssembleDelegates(vendorDir, adapter, p.DelegatesTo, p.Dir, assembler.DelegateOptions{Config: cfg, RootName: p.Name, RootTransport: p.Transport}); err != nil {
+		if _, err := assembler.AssembleDelegates(vendorDir, adapter, p.DelegatesTo, p.Dir, assembler.DelegateOptions{Config: cfg, RootName: p.Name, RootTransport: p.Transport, RootModelTiers: p.ModelTiers()}); err != nil {
 			return fmt.Errorf("assembling %s delegates: %w", adapter.Name(), err)
 		}
 	}
@@ -605,12 +638,21 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 
 	// Bake the accepted trust record, so the gate the image's entrypoint goes
 	// through finds what the operator accepted at build time.
-	trustDigest := ""
+	trustDigest, trustVia, trustSource := imageTrustDigest(p), "", ""
+	if pr := p.InstalledFrom; pr != nil {
+		trustSource = pr.Source
+	}
+	if fromProv != nil {
+		trustSource = fromProv.Source
+	}
 	if bakedTrust != nil {
 		if err := writeImageTrust(homeDir, p.Name, *bakedTrust, bakedTree.Records()); err != nil {
 			return err
 		}
-		trustDigest = bakedTrust.Digest
+		trustDigest, trustVia = bakedTrust.Digest, bakedTrust.Via
+		if bakedTrust.Source != "" {
+			trustSource = bakedTrust.Source
+		}
 	}
 
 	// Determine default vendor
@@ -629,6 +671,8 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 		HarnessSHA:     harnessSHA(p, ia),
 		Entrypoint:     ia.entrypoint,
 		TrustDigest:    trustDigest,
+		TrustVia:       trustVia,
+		Source:         trustSource,
 	}
 
 	dockerfile, err := generateDockerfile(data)
@@ -672,12 +716,20 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 	_, _ = fmt.Fprintf(stderr, "Building harness image %s...\n", ia.tag)
 	cmd := exec.Command("docker", "build", "-t", ia.tag, tmpDir)
 	cmd.Stdout = stdout
+	if ia.format == "json" {
+		// stdout carries the one JSON document.
+		cmd.Stdout = stderr
+	}
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("docker build failed: %w", err)
 	}
 
 	_, _ = fmt.Fprintf(stderr, "\nHarness image built: %s\n", ia.tag)
+	_, _ = fmt.Fprintf(stderr, "Trust digest: %s\n", trustDigest)
+	if ia.format == "json" {
+		return writeImageJSON(stdout, ia.tag, p.Name, trustDigest)
+	}
 	_, _ = fmt.Fprintf(stderr, "Run: docker run --rm -v $(pwd):/workspace -e ANTHROPIC_API_KEY %s -- \"your prompt\"\n", ia.tag)
 	return nil
 }
@@ -701,13 +753,16 @@ func harnessSHA(p *harness.Harness, ia imageArgs) string {
 	return ""
 }
 
-// bakeFromProvenance keeps a remote --from source inside the image (ynh
-// #1040). The image's harness/ folder is a clone with no installed.json of its
+// bakeFromProvenance keeps a harness's install source inside the image. Two
+// callers: a remote --from source (ynh #1040) and an installed harness's own
+// record (ynh #1109). The image's harness/ folder has no installed.json of its
 // own, so without this the image's ynh reports the harness as (local) and its
 // baked trust record has no source or commit to name. prov is nil for a local
-// folder, which has no source worth keeping: its path means nothing inside an
-// image. The record is given the same source, ref and commit, which is what
-// the image's gate compares it against, so it still reads accepted.
+// --from folder, which has no source worth keeping: its path means nothing
+// inside an image. An installed folder harness is the exception: its host path
+// is baked as the source because the acceptance is keyed to it, and the image's
+// gate compares the record against it. The record is given the same source,
+// ref and commit, so it still reads accepted.
 func bakeFromProvenance(harnessDst string, prov *plugin.InstalledJSON, rec *trustRecord) error {
 	if prov == nil {
 		return nil
@@ -719,4 +774,66 @@ func bakeFromProvenance(harnessDst string, prov *plugin.InstalledJSON, rec *trus
 		rec.Source, rec.Ref, rec.SHA = prov.Source, prov.Ref, prov.SHA
 	}
 	return nil
+}
+
+// installedProvenance is the installed.json of an installed harness, for the
+// image to carry. It is the install record itself (pointer- or tree-form), so
+// the resolved include and delegate SHAs recorded at install survive; only when
+// no record can be loaded is it rebuilt from what the harness's load read,
+// which has no resolved SHAs. nil for a harness with no recorded install.
+func installedProvenance(id string, p *harness.Harness) *plugin.InstalledJSON {
+	if rec, err := harness.LoadInstalledRecord(id, p); err == nil && rec != nil {
+		return rec
+	}
+	pr := p.InstalledFrom
+	if pr == nil {
+		return nil
+	}
+	ins := &plugin.InstalledJSON{
+		SourceType:   pr.SourceType,
+		Source:       pr.Source,
+		Ref:          pr.Ref,
+		SHA:          pr.SHA,
+		Path:         pr.Path,
+		Namespace:    pr.Namespace,
+		RegistryName: pr.RegistryName,
+		InstalledAt:  pr.InstalledAt,
+		Format:       pr.Format,
+	}
+	if ff := pr.ForkedFrom; ff != nil {
+		ins.ForkedFrom = &plugin.ForkedFromJSON{
+			SourceType:   ff.SourceType,
+			Source:       ff.Source,
+			Ref:          ff.Ref,
+			SHA:          ff.SHA,
+			Path:         ff.Path,
+			RegistryName: ff.RegistryName,
+			Version:      ff.Version,
+		}
+	}
+	return ins
+}
+
+// imageTrustDigest is the digest of what the harness executes, for the label
+// every image carries. It is the digest the image's own ynh computes at start
+// from the same harness, so an expectation set from it matches.
+func imageTrustDigest(p *harness.Harness) string {
+	return trustStatusFor("local/"+p.Name, p, trustStore{Version: 1, Harnesses: map[string]trustRecord{}}, nil).Digest
+}
+
+// imageJSON is `ynh image --format json`: what a CI job captures to pin the
+// image's trust digest at run time (YNH_EXPECT_TRUST_DIGEST).
+type imageJSON struct {
+	Image       string `json:"image"`
+	Harness     string `json:"harness"`
+	TrustDigest string `json:"trust_digest"`
+}
+
+func writeImageJSON(w io.Writer, tag, name, digest string) error {
+	data, err := json.MarshalIndent(imageJSON{Image: tag, Harness: name, TrustDigest: digest}, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(w, string(data))
+	return err
 }

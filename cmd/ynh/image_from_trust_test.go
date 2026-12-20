@@ -40,7 +40,7 @@ func TestImageFromTrust_PrintsAccepted(t *testing.T) {
 	if err := cmdImageTo([]string{"hh", "--from", "file://" + src, "--ref", sha, "--trust", "--dry-run"}, &out, &errb); err != nil {
 		t.Fatalf("image --from --trust: %v", err)
 	}
-	if !strings.HasPrefix(errb.String(), "Accepted local/hh (image): ") || !strings.Contains(errb.String(), "command(s), sha256:") {
+	if !strings.HasPrefix(errb.String(), "Accepted local/hh (image): ") || !strings.Contains(errb.String(), "command(s), sha256:") || !strings.Contains(errb.String(), "What this acceptance unlocks, by vendor") {
 		t.Errorf("stderr lacks the Accepted line:\n%s", errb.String())
 	}
 	if strings.Contains(out.String(), "Accepted ") {

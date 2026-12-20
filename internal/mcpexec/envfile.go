@@ -3,7 +3,8 @@
 // Claude Code does not expand ${VAR} in the servers of a subagent given with
 // --agents, so ynh would have to put the expanded values in that argument,
 // where any local process can read them with ps. Instead ynh writes the
-// values to a file in the run directory (EnvFileName), leaves ${VAR} literal
+// values to a file (EnvFileName) in the run directory, or, for Codex, in
+// ynh's cache under mcp-env (the run directory is a sealed snapshot), leaves ${VAR} literal
 // in the server definition, and starts the server through `ynh mcp-exec`,
 // which reads the file and expands the references in its own process.
 package mcpexec
@@ -20,7 +21,9 @@ import (
 
 // EnvFileName is the name of the per-delegate secrets file. It matches the
 // common .env.* ignore patterns, and ynh only ever writes it under a run
-// directory.
+// directory or, for Codex, under <ynh home>/cache/mcp-env/<hash>/. The Codex
+// copy is removed when its run directory is (the agent loop's temporary config
+// dir, a pruned snapshot).
 const EnvFileName = ".env.ynh"
 
 var varName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)

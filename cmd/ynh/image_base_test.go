@@ -33,6 +33,8 @@ func TestBaseVersionWarning(t *testing.T) {
 		{"v prefix matches", `{"dev.ynh.version":"0.7.0"}`, "v0.7.0", false},
 		{"newer base is silent", `{"dev.ynh.version":"0.9.0"}`, "0.8.0", false},
 		{"dev build against a release warns", `{"dev.ynh.version":"0.7.0"}`, "dev-feat-x-abc1234-dirty", true},
+		{"dev build on a locally built base of the same code is silent", `{"dev.ynh.version":"0.18.0-may-check"}`, "dev-HEAD-311b82e0", false},
+		{"dev build on a pre-release base is silent", `{"dev.ynh.version":"0.18.0-rc.1"}`, "dev-HEAD-311b82e0", false},
 		{"plain dev build warns", `{"dev.ynh.version":"0.7.0"}`, "dev", true},
 		{"pre-release builder is newer than older release", `{"dev.ynh.version":"0.7.0"}`, "0.8.0-rc.1", true},
 		{"release base is newer than its pre-release", `{"dev.ynh.version":"0.8.0"}`, "0.8.0-rc.1", false},

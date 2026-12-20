@@ -206,6 +206,7 @@ func checkInstallRefTrust(isLocal bool, ref string) error {
 func newAcceptance(h *harness.Harness, set trustSet, via, now string) trustRecord {
 	rec := trustRecord{
 		Digest:     executablesDigest(set),
+		Content:    set.Content,
 		Commands:   set.count(),
 		Scheme:     trustScheme,
 		Via:        via,
@@ -221,6 +222,7 @@ func newAcceptance(h *harness.Harness, set trustSet, via, now string) trustRecor
 func printAccepted(w io.Writer, id string, p *harness.Harness, set trustSet, rec trustRecord) {
 	_, _ = fmt.Fprintf(w, "Accepted %s (%s): %d command(s), %s, opens at %s when run unattended\n", id, rec.Via, rec.Commands, rec.Digest, p.AutoApproveOf())
 	_, _ = fmt.Fprint(w, listExecutables(set.Sensors, set.Hooks, set.MCPServers))
+	printUnlocks(w, manualApprovalOf(p))
 }
 
 // acceptInstalled records the acceptance of the harness just installed under
@@ -279,6 +281,7 @@ func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
 	for _, r := range remote {
 		extra[includeRecordPrefix+r.Key] = trustRecord{
 			Digest:     executablesDigest(r.Set),
+			Content:    r.Set.Content,
 			Commands:   r.Set.count(),
 			Scheme:     trustScheme,
 			Via:        viaRunTrust,
@@ -286,6 +289,7 @@ func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
 		}
 		_, _ = fmt.Fprintf(stdout, "Accepted %s (%s): %d command(s)\n", r.Key, viaRunTrust, r.Set.count())
 		_, _ = fmt.Fprint(stdout, listExecutables(r.Set.Sensors, r.Set.Hooks, r.Set.MCPServers))
+		printNoUnlocks(stdout)
 	}
 	if len(extra) == 0 && len(a2aEntries(p)) == 0 {
 		return nil

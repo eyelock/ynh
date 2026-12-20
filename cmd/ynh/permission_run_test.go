@@ -101,7 +101,7 @@ func TestResolveRunPermission_ProjectModeAndRoot(t *testing.T) {
 	}
 	// The project's mode is passed explicitly, so a user-level setting cannot
 	// widen the run, and it is what Claude's opened-mode check expects.
-	if !slices.Equal(rp.Args, []string{"--permission-mode", "plan", "--disallowedTools", "Bash"}) || rp.OpenedMode != "plan" {
+	if !slices.Equal(rp.Args, []string{"--permission-mode", "plan", "--disallowedTools", "Bash(**)"}) || rp.OpenedMode != "plan" {
 		t.Errorf("args %q opened %q", rp.Args, rp.OpenedMode)
 	}
 	if !strings.Contains(strings.Join(rp.Lines, "\n"), "settings.json") {
@@ -302,13 +302,16 @@ func TestRun_OneShotClaudeCarriesTheOpenedModeCheck(t *testing.T) {
 			t.Fatalf("delegate=%v: %v", delegate, err)
 		}
 		joined := strings.Join(got, " ")
-		if !strings.Contains(joined, "--permission-mode acceptEdits --disallowedTools Bash") || !strings.Contains(joined, "permission-check --expect") {
+		if !strings.Contains(joined, "--permission-mode acceptEdits --disallowedTools Bash(**)") || !strings.Contains(joined, "permission-check --expect") {
 			t.Errorf("delegate=%v: args = %q", delegate, got)
 		}
 	}
 }
 
 func TestCmdPermissionCheck(t *testing.T) {
+	// Never write to the stop file of a ynh session this test runs inside (ynw-nfctw).
+	stop := filepath.Join(t.TempDir(), "stop")
+	t.Setenv(permission.StopEnv, stop)
 	run := func(expect, event, input string) (stdout, stderr string, err error) {
 		var out, errb strings.Builder
 		err = cmdPermissionCheck([]string{"--expect", expect, "--event", event}, strings.NewReader(input), &out, &errb)
