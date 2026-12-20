@@ -253,9 +253,6 @@ func describeInclude(source string, inc harness.Include) string {
 	return source + " (" + strings.Join(parts, ", ") + ")"
 }
 
-// IsNotCached reports whether err is a git include missing from the cache.
-func IsNotCached(err error) bool { return errors.Is(err, errNotCached) }
-
 // ErrSensorCollision marks a sensor declared by two includes.
 var ErrSensorCollision = errors.New("sensor collision")
 

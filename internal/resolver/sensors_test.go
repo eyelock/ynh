@@ -615,3 +615,23 @@ func TestCollisionNamesPathAndProfile(t *testing.T) {
 		}
 	}
 }
+
+// The same path of one source at two refs is two publishers: it collides, and
+// the error names each ref, the path and the profile.
+func TestCollisionSamePathTwoRefsNamesRefs(t *testing.T) {
+	root := t.TempDir()
+	writeHarness(t, filepath.Join(root, "a", "x"), "a", map[string]any{"lint": commandSensor("blocking")})
+	h := &harness.Harness{Name: "c", Dir: root, Includes: []harness.Include{
+		{GitSource: harness.GitSource{Local: "a", Path: "x", Ref: "v1"}},
+		{GitSource: harness.GitSource{Local: "a", Path: "x", Ref: "v2"}, Profile: "retro"},
+	}}
+	_, err := MergeIncludedSensors(h, nil)
+	if err == nil {
+		t.Fatal("expected a refusal")
+	}
+	for _, want := range []string{"path x", "ref v1", "ref v2", "top level", "profile retro"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+}
