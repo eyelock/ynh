@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -161,6 +162,10 @@ var graceCheckEvery = 500 * time.Millisecond
 // Supervise is the session process: it runs the delegate's ynh run as its
 // child, moves the record from started to running, and records how the run
 // ended.
+// FolderGoneMsg is the reason a run's record carries when its supervisor ended it
+// because the run's folder was removed.
+const FolderGoneMsg = "canceled: the run's folder was removed"
+
 func Supervise(path string, launch Launcher) error {
 	// A cancel signals the delegate's group, not this process; a stray signal
 	// to this one is a cancel too.
@@ -237,12 +242,27 @@ func Supervise(path string, launch Launcher) error {
 	graceTick := time.NewTicker(graceCheckEvery)
 	defer graceTick.Stop()
 	var werr error
+	cancelled := false
+	folderGone := false
 loop:
 	for {
 		select {
 		case werr = <-waited:
 			break loop
 		case <-graceTick.C:
+			// The folder the run works in is gone (a test's temporary folder, a deleted
+			// worktree): nothing is left to run for, so stop rather than live on.
+			if _, err := os.Stat(rec.Folder); errors.Is(err, fs.ErrNotExist) && !cancelled {
+				cancelled = true
+				_, _ = Update(path, func(r *Record) {
+					if !r.Status.Final() {
+						r.Status = StatusCancelled
+						r.Error = FolderGoneMsg
+					}
+				})
+				folderGone = true
+				go stopGroup(pgid)
+			}
 			if r, err := Load(path); err == nil && !r.Status.Final() && graceOver(r) {
 				_, _ = killAfterGrace(path)
 			}
@@ -270,6 +290,9 @@ loop:
 		r.ExitCode = code
 		r.Error = sigMsg
 		if r.Status.Final() { // a cancel got there first and stays
+			if folderGone && r.Status == StatusCancelled {
+				r.Error = FolderGoneMsg // the signal text of the group stop would hide why
+			}
 			return
 		}
 		if r.StopRequestedAt != nil { // it ended itself after the stop message

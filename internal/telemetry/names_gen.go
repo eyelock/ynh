@@ -42,6 +42,8 @@ const (
 	AttrHarnessCommit attribute.Key = "ynh.harness.commit"
 	// A new random id for each ynh run launch. It joins the launch's record to the vendor's own, through OTEL_RESOURCE_ATTRIBUTES.
 	AttrSessionID attribute.Key = "ynh.session.id"
+	// The ynh.session.id the launch inherited in OTEL_RESOURCE_ATTRIBUTES, so the launch of an enclosing ynh run (a delegate's or a nested run's parent). Absent when nothing was inherited: ynh never guesses it.
+	AttrSessionParentID attribute.Key = "ynh.session.parent_id"
 	// How the launch ended. It also sets the span's status, ok for exited and an error otherwise.
 	AttrSessionOutcome attribute.Key = "ynh.session.outcome"
 	// The signal that ended the vendor CLI, when one did.

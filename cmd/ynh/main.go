@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/vendor"
 )
 
@@ -36,6 +37,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error: %s\n", helpForUnknown(os.Args[1]))
 		os.Exit(1)
 	}
+
+	// One command is one run: a harness's own repo is refreshed in the include
+	// cache once, however many times its includes are resolved on the way
+	// (the trust gate, the sensor walks, the launch itself; ynh #1241).
+	resolver.RefreshOwnReposOnce()
 
 	// Auto-migration gate: every command except a few that must remain
 	// callable on a legacy home (migrate itself, version, help, paths)

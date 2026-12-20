@@ -27,7 +27,7 @@ var Version = "dev"
 //
 // Consumers (for example) read this via `ynh version --format json` and gate
 // features on it with their own `minimumYNHCapabilities` constant.
-const CapabilitiesVersion = "0.13.0"
+const CapabilitiesVersion = "0.14.0"
 
 // features names the capabilities a consumer can gate on without parsing a
 // version, reported by `ynh version --format json` and `ynd version --format
@@ -40,6 +40,7 @@ var features = []string{
 	"agent-run-fetches-includes",        // a run fetches its git includes at setup (ynf #130)
 	"agent-run-harness-path",            // `ynh agent run --harness` takes a path (#564)
 	"delegate-graph-flattens",           // delegates_to is flattened: each reachable harness is one agent, the root never its own delegate (#547)
+	"image-format-json",                 // `ynh image <name> --format json`: the image build result as JSON (ynh #1025)
 	"include-cycles-resolve",            // an include cycle resolves, noted in `ynh info` include_notes, and one source at two versions fails (#547)
 	"run-labels",                        // `ynh run` and `ynh agent run` take run labels: config.json, the manifest, YNH_LABELS, --label; `ynh ls --label` (ynw-17g.16)
 	"trust-counts-composed-mcp-servers", // `ynh trust` mcp_servers lists servers from includes (source) and delegates (delegate) (#573, ynw-9cc.9)

@@ -1,0 +1,57 @@
+== .codex/agents/helper.toml (755)
+name = "helper"
+description = "helps"
+developer_instructions = """
+Help.
+"""
+
+== .codex/hooks.json (644)
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "hooks/start.sh"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo started"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+== .codex/skills/greet/SKILL.md (755)
+---
+name: greet
+description: Greets
+---
+Say hello.
+
+== .mcp.json (600)
+{
+  "mcpServers": {
+    "docs": {
+      "command": "docs-mcp",
+      "env": {
+        "ASM_TOKEN": "asm-s3cret"
+      }
+    }
+  }
+}
+
+== .ynh-env-passthrough.json (644)
+["ASM_TOKEN"]
+== AGENTS.md (644)
+Be careful.

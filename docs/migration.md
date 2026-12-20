@@ -218,6 +218,13 @@ the legacy entries stay and the name check covers them. Note that a registry
 index builds no content: the vendor indexes point at each entry's source,
 where the build config copied each entry into `plugins/`.
 
+A registry index also writes `plugins` entries only: its `harnesses` entries stay in
+the index for `ynh search` and `ynh install` and reach no vendor index, and a
+build of an index with no plugins is refused, writing nothing. So a build config
+that published harnesses into the vendor indexes no longer does so once migrated
+(`ynd migrate` still folds them into `harnesses`); list one as a `plugins` entry
+if it should still appear there.
+
 ## Backward compatibility timeline
 
 - **0.2.x**: `.harness.json` and `registry.json` were converted transparently,

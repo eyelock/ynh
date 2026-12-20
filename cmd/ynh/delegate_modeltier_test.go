@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/delegation"
@@ -73,7 +75,15 @@ func TestDelegateRunStartStartsTheVendorOnTheMappedModel(t *testing.T) {
 			t.Cleanup(func() {
 				if es, _ := filepath.Glob(filepath.Join(delegation.Dir(), "*", "*", "*.json")); len(es) > 0 {
 					for _, p := range es {
-						_, _ = delegation.Cancel(p)
+						rec, _ := delegation.Cancel(p)
+						// Cancelling only signals the run; wait for its
+						// supervisor to exit so it is not still writing into
+						// the temp dirs when they are removed.
+						if rec != nil && rec.Pid > 1 {
+							for i := 0; i < 200 && syscall.Kill(rec.Pid, 0) == nil; i++ {
+								time.Sleep(50 * time.Millisecond)
+							}
+						}
 					}
 				}
 			})

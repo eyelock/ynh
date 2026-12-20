@@ -107,6 +107,10 @@ nothing needs no accepting.
 
 ## Reaching a delegate
 
+Every run, a delegate's included, sets `YNH_SESSION_ID` to its own session id, the id `ynh ps` lists for it, and
+never leaves the id of the run that started it in place. A tool that reads it from a delegate's shell, or from a
+nested `ynh run`, gets that run's id; to tell whether a session is live, look the id up in `ynh ps`.
+
 `ynh run` opens the endpoints and closes them when the run ends; a delegation already running is a
 detached session and goes on. An endpoint's address and token reach the parent through its environment
 and the MCP server's entry, never through a command. The variables and the task states are in the
@@ -229,6 +233,8 @@ Cancelling a delegate used to kill it: work in progress was lost. `delegate_canc
 
 1. **A stop message.** ynh records a stop request on the delegation. The delegate learns of it two ways: an `after_tool` and a `before_prompt` hook of ynh's own (`ynh stop-hook`, added to every delegate's session beside the harness's own) print the message to the model at its next tool result or prompt, in the form the vendor passes to the model, and a pending `ask_parent` call returns with state `stop`. The message says: finish the current step, do not start another, write down where you got to, end now.
 2. **A grace period, then a kill.** The delegate has five minutes (`grace` on the call, `--grace` on `ynh stop`, or `YNH_STOP_GRACE` in seconds). If it has not ended by then, ynh kills its process group, as cancel always did. The deadline is held by the delegate's own supervisor process (`ynh delegate-run`, the one that started the run and lives as long as it), which checks it every half second and kills the group when it passes. It does not depend on the parent: the kill is made at the deadline even when the parent's MCP server has gone because the parent session ended inside the grace period. A status or result read, or the parent's MCP server timer, makes the same kill if it gets there first.
+
+The supervisor makes one more check on the same half-second tick: if the folder the run works in no longer exists (a deleted worktree, say), nothing is left to run for, so it marks the run `canceled`, stops its process group and exits. No stop message or grace period is involved. The record's `error` then reads `canceled: the run's folder was removed`, which tells this ending apart from a `delegate_cancel`.
 
 A stop is not a message over A2A: A2A has no channel into a run that is already going, so the `a2a task cancel` (or `tasks/cancel`) call is the trigger and the message travels on the delegation record, read by the delegate's hooks and `ask_parent` tool. The cancel request is held for the grace period, so the `a2a` CLI's own 30 second request timeout can end the call before the stop does; the stop goes on, and `a2a task get` shows its end.
 

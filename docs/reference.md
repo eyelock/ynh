@@ -10,11 +10,13 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | `YNH_VENDOR` | _(none)_ | `ynh run`, `ynd preview/export/create/compress/inspect/marketplace` | `-v` flag |
 | `YNH_PROFILE` | _(none)_ | `ynh run`, `ynh agent run` (only with `--harness`, not on `--resume`), `ynd export/preview/diff` | `--profile` flag |
 | `YNH_FOCUS` | _(none)_ | `ynh run`, `ynd export/preview/diff` | `--focus` flag |
+| `YNH_EXPECT_TRUST_DIGEST` | _(none)_ | `ynh run` of an image (`docker run -e`) | the trust digest the run must match, or it refuses; not passed on to a delegate (see [Trust](trust.md#ynh-image)) |
 | `YNH_HARNESS` | _(none)_ | `ynd preview/export/diff/validate/lint/fmt` | `--harness` flag / positional arg |
 | `YNH_YES` | _(none)_ | `ynd compress/inspect` | `-y` flag |
 | `CI` | _(none)_ | `ynd compress/inspect` | (lowest priority skip-confirm) |
 | `YND_BACKUP_DIR` | `~/.ynd/backups` | `ynd compress` | — |
 | `YNR_SPOOL` | _(none)_ | `ynh agent run` | telemetry spool folder ([Telemetry](telemetry.md)) |
+| `YNH_SESSION_ID` | _(none)_ | `ynh run` (set by ynh, per run) | the run's own session id, the one `ynh ps` lists for it, set on every run (interactive or one-shot, installed or not, any vendor); a delegate or a nested run gets its own, never the id of the run that started it. The `--session` flag of `ynh inbox-mcp` reads it |
 | `YNH_DELEGATES` | _(none)_ | `ynh run` (set by ynh, not read) | — |
 | `YNH_DELEGATE_MAX_WAIT` | 30 | `ynh run` (read when it writes the delegates' MCP server's entry, which passes it to `ynh delegate-mcp` as `--max-wait`) | — |
 | `YNH_PARENT_ASK_MAX_WAIT` | 45 | `ynh run` of a delegate's session (read when it writes the `ynh-parent` MCP server's entry, which passes it to `ynh parent-mcp` as `--max-wait`) | — |
@@ -28,7 +30,7 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | `XDG_STATE_HOME` | `~/.local/state` | `ynh agent run` | telemetry goes to `$XDG_STATE_HOME/ynr/spool/local` when it exists |
 | `TRACEPARENT`, `TRACESTATE` | _(none)_ | `ynh agent run` | the trace a run joins |
 | `OTEL_EXPORTER_OTLP_*` | _(none)_ | `ynh agent run` | an OTLP endpoint, which wins over the spool; exported over OTLP/HTTP, see [Exporting to an OTLP endpoint](telemetry.md#exporting-to-an-otlp-endpoint) |
-| `OTEL_RESOURCE_ATTRIBUTES` | _(none)_ | `ynh agent run` | extra telemetry resource attributes |
+| `OTEL_RESOURCE_ATTRIBUTES` | _(none)_ | `ynh run`, `ynh agent run` | extra telemetry resource attributes; `ynh run` also reads an inherited `ynh.session.id` from it, which it records as `ynh.session.parent_id` |
 | `YNH_WORKSPACE_ROOTS` | _(none)_ | `ynh run`, `ynh agent run` | colon-separated allow-list of folders a harness may be granted; replaces `workspace_roots` in `config.json` for the run ([Workspace Folders](workspace.md)) |
 | `YNH_TELEMETRY_RELAY` | _(off)_ | `ynh run`, `ynh agent run` | `--telemetry-relay` flag; turns the [telemetry relay](telemetry.md#vendor-telemetry-through-the-relay) on or off |
 | `YNH_TELEMETRY_RELAY_ENDPOINT` | _(off)_ | `ynh run` | `--telemetry-relay-endpoint` flag; a standing relay's loopback `http://host:port`: the vendor's own telemetry goes there and no relay starts ([A standing relay](telemetry.md#a-standing-relay)) |
@@ -57,7 +59,7 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 
 ## ynh Commands
 
-**Git URL forms.** `ynh install`, `ynh include add`, `ynh delegate add` and `ynh delegate update` take a Git URL through one shared check. Accepted: `https://host/owner/repo` (the scheme in any case), an SSH form (`git@host:owner/repo.git` or `ssh://host/owner/repo.git`) and the `host/owner/repo` shorthand. `http://`, `git://` and any other scheme (such as `ftp://`) are refused before anything is fetched or stored, with one message naming these forms. Local paths keep each command's own handling: `install` and `include add` accept them, `delegate add` and `delegate update` refuse them (delegates are remote).
+**Git URL forms.** Every route that fetches a Git URL meets one shared check, inside the fetch itself: `ynh install`, `ynh include add`, `ynh profile include add`, `ynh delegate add` and `ynh delegate update`, and also a URL read from a harness manifest (an include or delegate fetched by `ynh install`, `ynh update` or a `ynh run` that has to fetch it) or from a registry entry. Accepted: `https://host/owner/repo` (the scheme in any case), an SSH form (`git@host:owner/repo.git` or `ssh://host/owner/repo.git`) and the `host/owner/repo` shorthand. `http://`, `git://` and any other scheme (such as `ftp://`) are refused before anything is fetched or stored, with one message naming these forms. Local paths keep each command's own handling: `install` and `include add` accept them, `delegate add` and `delegate update` refuse them (delegates are remote). A harness installed before this check, whose manifest names an `http://` or `git://` include or delegate, is refused with the same message by `ynh update`, and by `ynh run` only when the run has to fetch it (an include not yet in the cache). `ynh run` reads an include or delegate that is already cached without the check, so an installed harness keeps running until `ynh update` refuses it. Change that URL in the manifest to an accepted form (usually `https://`) and run the command again.
 
 | Command | Key Flags |
 |---------|-----------|
@@ -116,7 +118,7 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 | `ynh backend add <name> <vendor>` | `--base-url` (required), `--auth-token`, `--type`, `--env KEY=VALUE` (repeatable) |
 | `ynh backend list` | `--format <text\|json>` |
 | `ynh backend remove <name> [<vendor>]` | |
-| `ynh image <name>` (refuses a harness that is not accepted and bakes the accepted record; see [Trust](trust.md#ynh-image)) | `--tag`, `--base`, `--from`, `--ref`, `--path`, `--trust`, `--entrypoint <run\|agent>`, `--dry-run` |
+| `ynh image <name>` (refuses a harness that is not accepted and bakes the accepted record; see [Trust](trust.md#ynh-image)) | `--tag`, `--base`, `--from`, `--ref`, `--path`, `--trust`, `--entrypoint <run\|agent>`, `--dry-run`, `--format text\|json` |
 | `ynh paths` | `--format <text\|json>` |
 | `ynh telemetry registry` | `--format <text\|json>`. See [Telemetry: The registry](telemetry.md#the-registry) |
 | `ynh status` | |

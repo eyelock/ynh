@@ -265,3 +265,97 @@ func TestResolveFromCache_IncludeRefresh(t *testing.T) {
 		})
 	}
 }
+
+// fetchCounter replaces gitCmdFunc with one that counts the fetches of the
+// include cache and runs everything else as git does.
+func fetchCounter(t *testing.T) *int {
+	t.Helper()
+	prev := gitCmdFunc
+	n := 0
+	gitCmdFunc = func(args ...string) error {
+		for _, a := range args {
+			if a == "fetch" {
+				n++
+				break
+			}
+		}
+		return prev(args...)
+	}
+	t.Cleanup(func() { gitCmdFunc = prev })
+	return &n
+}
+
+// One run resolves the same includes several times (the trust gate, the
+// sensor walks, the launch), and the harness's own repo is refreshed, not
+// read from the cache, each time. Under RefreshOwnReposOnce it is fetched
+// once for the run, by every resolution path (ynh #1241).
+func TestRefreshOwnReposOnce_FetchesEachOwnRepoCacheOnce(t *testing.T) {
+	isolate(t)
+	repo := newRepo(t, "harnesses/a/plugin.json", "skills/x/SKILL.md")
+	gs := harness.GitSource{Git: "../..", Path: "skills"}
+	dir := filepath.Join(repo, "harnesses", "a")
+	// A warm cache: the first resolution would clone, and a clone is no fetch.
+	if _, _, err := ResolveSourceForRun(gs, dir); err != nil {
+		t.Fatalf("warming the cache: %v", err)
+	}
+	t.Cleanup(stopRefreshingOwnReposOnce)
+	RefreshOwnReposOnce()
+	fetches := fetchCounter(t)
+
+	for i := 0; i < 3; i++ {
+		if _, _, err := ResolveSourceForRun(gs, dir); err != nil {
+			t.Fatalf("ResolveSourceForRun #%d: %v", i, err)
+		}
+	}
+	p := &harness.Harness{Dir: dir, Includes: []harness.Include{{GitSource: gs}}}
+	for i := 0; i < 3; i++ {
+		if _, err := ResolveIncludesLocal(p, harness.Selection{}); err != nil {
+			t.Fatalf("ResolveIncludesLocal #%d: %v", i, err)
+		}
+		if _, _, err := includeBase(p, p.Includes[0]); err != nil {
+			t.Fatalf("includeBase #%d: %v", i, err)
+		}
+		if _, err := ResolveDelegateLocal(gs, dir); err != nil {
+			t.Fatalf("ResolveDelegateLocal #%d: %v", i, err)
+		}
+	}
+	if *fetches != 1 {
+		t.Errorf("the own repo's cache was fetched %d times in one run, want 1", *fetches)
+	}
+}
+
+// A refresh that fails is not remembered: the next resolution tries again.
+func TestRefreshOwnReposOnce_FailedRefreshIsTriedAgain(t *testing.T) {
+	isolate(t)
+	t.Cleanup(stopRefreshingOwnReposOnce)
+	RefreshOwnReposOnce()
+	url := missingRepo(t)
+	for i := 0; i < 2; i++ {
+		if _, err := RefreshOwnRepo(url, ""); err == nil {
+			t.Fatalf("refresh of a missing repository #%d succeeded", i)
+		}
+	}
+	ownRepoRefresh.mu.Lock()
+	defer ownRepoRefresh.mu.Unlock()
+	if len(ownRepoRefresh.done) != 0 {
+		t.Errorf("a failed refresh was remembered: %v", ownRepoRefresh.done)
+	}
+}
+
+// Without RefreshOwnReposOnce every resolution refreshes, so a caller that
+// resolves, commits and resolves again still sees the commit.
+func TestRefreshOwnRepo_RefreshesEveryTimeByDefault(t *testing.T) {
+	isolate(t)
+	repo := newRepo(t, "harnesses/a/plugin.json")
+	fetches := fetchCounter(t)
+	gs := harness.GitSource{Git: ".", Path: "harnesses/a"}
+	for i := 0; i < 3; i++ {
+		if _, _, err := ResolveSourceForRun(gs, repo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The first resolve clones; the next two fetch.
+	if *fetches != 2 {
+		t.Errorf("fetches = %d, want 2", *fetches)
+	}
+}

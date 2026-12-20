@@ -935,6 +935,13 @@ func EnsureRepo(gitURL string, ref string) (RepoResult, error) {
 // already hold or wait on it. A nil check is plain EnsureRepo. The result is
 // returned with the check's error, wrapped in a *CheckError.
 func EnsureRepoChecked(gitURL string, ref string, check func(RepoResult) error) (RepoResult, error) {
+	// The one scheme check inside the fetch path (ynh #1185): every route that
+	// clones, including profile include add and URLs read from harness
+	// manifests and registry entries, refuses http:// and git:// here, before
+	// the cache is touched.
+	if err := CheckGitURLScheme(gitURL); err != nil {
+		return RepoResult{}, err
+	}
 	cacheDir := config.CacheDir()
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		return RepoResult{}, err

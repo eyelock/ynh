@@ -35,14 +35,9 @@ func (b *OpenCodeBackend) Start(ctx context.Context, opts StartOptions) (WorkerS
 	if err != nil {
 		return nil, err
 	}
-	// The same preparation a launch does: the 2.x gate, and the composed
-	// .opencode/AGENTS.md that carries the instructions and rules. Once per
-	// session, not per turn: nothing it reads changes between turns.
-	if err := vendor.PrepareOpenCode(opts.ConfigPath, bin); err != nil {
-		return nil, err
-	}
-	// A granted folder is a rule in each agent file; OpenCode has no flag.
-	if err := vendor.GrantOpenCodeWorkspace(opts.ConfigPath, opts.Workspace); err != nil {
+	// The 2.x gate. The composed .opencode/AGENTS.md and the workspace grant
+	// were written into the run folder by assembler.Build, once per run.
+	if err := vendor.PrepareOpenCode("", bin); err != nil {
 		return nil, err
 	}
 	sess := &openCodeSession{

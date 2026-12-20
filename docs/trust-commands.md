@@ -15,7 +15,7 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 | Command | What it does |
 |---|---|
 | `ynh trust`, `ynh trust ls` | One line per installed harness: `HARNESS`, `STATE`, `VIA`, `COMMANDS`, `SOURCE` |
-| `ynh trust show <id>` | Everything the harness runs, the scripts behind it, the [permission level](permission-levels.md) it opens at when run unattended, each `a2a` delegate with its own state and level, its digest, and, when accepted, the accepted digest, date and route |
+| `ynh trust show <id>` | Everything the harness runs, the scripts behind it, the [permission level](permission-levels.md) it opens at when run unattended, each `a2a` delegate with its own state and level, its digest, and, when accepted, the accepted digest, date and route; then a content block, one line for each source of instructions, skills, agents, rules and commands (the harness, each include, each native delegate) saying `accepted`, `changed` or `unreviewed`, which never changes the harness's own state |
 | `ynh trust show <folder>` | The commands the folder's remote includes bring, as a run of that folder would execute them, or that it has none |
 | `ynh trust accept <id>` | Records the harness's current digest as accepted, and accepts each of its `a2a` delegates under the delegate's own id, at the commit it is installed at, installing one that is not installed. A remote include that brings commands, or a native delegate entry from another repository, with no full 40-character SHA ref is accepted at the commit it is at now, which is recorded (`floating` in the record) and printed; nothing is refused for floating |
 | `ynh trust accept <folder>` | Records the remote includes of a folder, for runs of that folder |
@@ -32,6 +32,17 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 
 ```
 Accepted local/greeter (accept): 2 command(s), sha256:<64 hex>
+```
+
+After the `Accepted` line, `ynh trust accept`, `ynh install --trust`, `ynh update --trust`, `ynh include --trust` and `ynh image --from --trust` each print what the acceptance unlocks on every vendor, read from the same table the launch uses (`grantsFor`). `ynh trust accept <id> --format json` carries it as `unlocks`, one `{"vendor", "unlocks"}` entry per vendor. For a harness that sets `mcp_manual_approval` the MCP row is left out for Claude Code and Codex. `ynh run <folder> --trust` and `ynh trust accept <folder>` accept only remote includes and say that a folder run unlocks none of it.
+
+```
+  What this acceptance unlocks, by vendor (a one-shot run; see docs/trust.md#what-follows-trust):
+    Claude Code:  Own MCP tools on a one-shot run; `ynh agent run --auto-approve`; Workspace folders
+    Codex:        Own MCP tools on a one-shot run; `ynh agent run --auto-approve`; Workspace folders; Codex hooks and project trust
+    Copilot:      Own MCP tools on a one-shot run; One-shot run approves every tool; `ynh agent run --auto-approve`; Workspace folders
+    Cursor:       `ynh agent run --auto-approve`; Workspace folders; Cursor `--trust`, on the workers of `ynh agent run` only (a person's own `ynh run` never passes it)
+    OpenCode:     `ynh agent run --auto-approve`; Workspace folders
 ```
 
 `ynh trust accept <id>` of a parent with one `a2a` delegate, not yet installed:
@@ -71,6 +82,15 @@ A2A delegates, the whole tree, each its own harness with its own record. 'ynh tr
     hook on_session_start: echo Reviewer session started.
 ```
 
+`ynh trust show <id>` ends with the content block: the state of what the harness tells the model, one line for each source. A content change reads `changed` here and never moves the harness's state; a content file that cannot be read reads `unreadable`, with the file named, and does not make the harness unavailable:
+
+```
+Content (instructions, skills, agents, rules and commands), by source: changed
+
+  accepted  harness
+  changed   include https://github.com/<org>/skills
+```
+
 The first level line reads `(declared by the harness)` when the harness sets `auto_approve`. A
 harness at `all` gets one more line, `As root, ...`, in `trust show` and `trust accept` alike
 ([ynh #1066](https://github.com/eyelock/ynh/pull/1066); see
@@ -98,7 +118,7 @@ local/reviewer  accepted  install --trust  2         https://github.com/<org>/re
 
 `--format json` prints an array of objects, one per harness, with `harness`, `source`, `source_type`,
 `ref`, `sha`, `digest`, `executables`, `hooks`, `mcp_servers`, `state`, `accepted_digest`,
-`accepted_at`, `accepted_via` and `undeclared_env`. `ynh trust show <id> --format json` prints one such
+`accepted_at`, `accepted_via`, `undeclared_env` and `content` (`state`, `sources`, each with `source`, `state`, `digest` and, when changed, `accepted_digest`, and a `note` when the record predates content digests or the content could not be read). `ynh trust show <id> --format json` prints one such
 object, with `auto_approve`, `auto_approve_from`, `delegate_levels` and `a2a_delegates` (each with
 `delegate`, `id`, `state`, `auto_approve` and `auto_approve_from`) as well. The full shape is in [Structured CLI output](cli-structured.md) and `ynh schema trust`.
 

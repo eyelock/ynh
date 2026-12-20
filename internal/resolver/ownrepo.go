@@ -6,7 +6,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 
+	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
 )
 
@@ -58,7 +60,7 @@ func (e *missingPathError) Error() string {
 // run stays off the network. A path missing from a cached clone that was not just
 // fetched gets a hint that the cache may be out of date.
 func ResolveSourceForRun(gs harness.GitSource, harnessDir string) (string, *RepoResult, error) {
-	return resolveForRunWith(gs, harnessDir, CacheOnlyRepo, EnsureRepo)
+	return resolveForRunWith(gs, harnessDir, CacheOnlyRepo, RefreshOwnRepo)
 }
 
 func resolveForRunWith(gs harness.GitSource, harnessDir string, cached, fetch repoFunc) (string, *RepoResult, error) {
@@ -80,4 +82,57 @@ func resolveForRunWith(gs harness.GitSource, harnessDir string, cached, fetch re
 		return "", nil, fmt.Errorf("%w (the cached copy may be out of date; run `ynh update <harness>` to refresh it)", err)
 	}
 	return basePath, res, err
+}
+
+// ownRepoRefresh remembers which own-repo cache entries this process has
+// already refreshed. It is off unless a command turns it on
+// (RefreshOwnReposOnce), so a caller that resolves, changes the repo and
+// resolves again still sees the change.
+var ownRepoRefresh struct {
+	mu   sync.Mutex
+	on   bool
+	done map[string]RepoResult
+}
+
+// RefreshOwnReposOnce makes the process refresh each own-repo cache entry
+// (IsOwnRepoSource) at most once, however many times its includes, delegates
+// and sensors are resolved. One `ynh run` resolves the same includes several
+// times (the trust gate, the sensor walks, the run itself), and each pass
+// fetched the same cache again: a dozen fetches for one seat launch, minutes
+// when the machine is busy (ynh #1241). A command calls it once, at its start.
+func RefreshOwnReposOnce() {
+	ownRepoRefresh.mu.Lock()
+	defer ownRepoRefresh.mu.Unlock()
+	ownRepoRefresh.on = true
+	ownRepoRefresh.done = map[string]RepoResult{}
+}
+
+// stopRefreshingOwnReposOnce turns RefreshOwnReposOnce off and forgets what it
+// remembered. For tests.
+func stopRefreshingOwnReposOnce() {
+	ownRepoRefresh.mu.Lock()
+	defer ownRepoRefresh.mu.Unlock()
+	ownRepoRefresh.on = false
+	ownRepoRefresh.done = nil
+}
+
+// RefreshOwnRepo is EnsureRepo for the harness's own repo's cache entry: under
+// RefreshOwnReposOnce a second call for the same entry returns the first
+// call's result without fetching. A failed refresh is not remembered, so the
+// next call tries again.
+func RefreshOwnRepo(gitURL, ref string) (RepoResult, error) {
+	ownRepoRefresh.mu.Lock()
+	defer ownRepoRefresh.mu.Unlock()
+	if !ownRepoRefresh.on {
+		return EnsureRepo(gitURL, ref)
+	}
+	key := config.CacheDir() + "\x00" + gitURL + "\x00" + ref
+	if res, ok := ownRepoRefresh.done[key]; ok {
+		return res, nil
+	}
+	res, err := EnsureRepo(gitURL, ref)
+	if err == nil {
+		ownRepoRefresh.done[key] = res
+	}
+	return res, err
 }

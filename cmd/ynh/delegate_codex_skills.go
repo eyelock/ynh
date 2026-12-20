@@ -21,7 +21,7 @@ const codexVendor = "codex"
 // the names it lists). Includes are read from the cache, never fetched.
 func delegateSkillNames(h *harness.Harness) ([]string, error) {
 	var names []string
-	if arts, err := harness.ScanArtifactsDir(h.Dir); err == nil {
+	if arts, err := harness.ScanArtifacts(h.Dir); err == nil {
 		names = append(names, arts.Skills...)
 	}
 	if len(h.Includes) == 0 {
@@ -32,7 +32,7 @@ func delegateSkillNames(h *harness.Harness) ([]string, error) {
 		return nil, fmt.Errorf("includes: %w", err)
 	}
 	for _, r := range resolved {
-		arts, _ := harness.ScanArtifactsDir(r.Content.BasePath)
+		arts, _ := harness.ScanArtifacts(r.Content.BasePath)
 		picked := map[string]bool{}
 		for _, p := range r.Content.Paths {
 			picked[p] = true

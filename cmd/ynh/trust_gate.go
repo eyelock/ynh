@@ -340,7 +340,18 @@ func remoteIncludesFor(p *harness.Harness, verb, fix string) ([]remoteInclude, e
 		}
 		set := trustSet{Sensors: own.Sensors, Hooks: own.Hooks, MCPServers: own.MCPServers, Settings: own.Settings}
 		if set.count() == 0 {
+			// An include that brings no commands gets no record, so a
+			// skills-only include has no content tier (decided for K1).
 			continue
+		}
+		// The include's content is digested within the folder's picks for it,
+		// as harnessContent does for an installed harness's include, so a
+		// change outside the picks leaves it unchanged.
+		// A file that cannot be read stays out of the refusal (ynw-s5jwj,
+		// docs/trust-commands.md): the include keeps its command record with
+		// no content digest, which reads as changed.
+		if d, err := digestContent(contentSrc{name: "include " + r.Chain, base: r.Content.BasePath, picks: r.Content.Paths, noInstructions: r.Content.NoInstructions}); err == nil {
+			set.Content = []contentDigest{{Source: "include " + r.Chain, Digest: d}}
 		}
 		out = append(out, remoteInclude{Key: r.RemoteKey, Set: set, Commit: r.Commit})
 	}
@@ -404,6 +415,7 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 	for _, r := range remote {
 		store.Harnesses[includeRecordPrefix+r.Key] = trustRecord{
 			Digest:     executablesDigest(r.Set),
+			Content:    r.Set.Content,
 			Commands:   r.Set.count(),
 			Scheme:     trustScheme,
 			Via:        viaAccept,
@@ -423,6 +435,9 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 	_, err = fmt.Fprintf(stdout, "Accepted %d remote include(s) of %s: %d command(s)\n", len(keys), p.Dir, commands)
 	if err == nil {
 		err = printFloating(stdout, floating)
+	}
+	if err == nil {
+		printNoUnlocks(stdout)
 	}
 	return err
 }
