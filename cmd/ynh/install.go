@@ -3,9 +3,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -60,8 +62,9 @@ func cmdInstall(args []string) error {
 	// Determine source type using disambiguation rules:
 	// 1. Starts with . or /, or is an existing relative path such as
 	//    harnesses/x (isLocalPath stats it) → local path
-	// 2. Starts with git@ → Git SSH URL
-	// 3. Starts with https:// or http:// → Git HTTPS URL
+	// 2. Starts with git@ or ssh:// → Git SSH URL
+	// 3. Starts with https:// or file:// → Git URL (http://, git:// and other
+	//    schemes are refused by resolver.CheckGitURLScheme)
 	// 4. Contains @ (not matching 2/3) → registry lookup name@registry-name
 	// 5. Contains / → Git URL shorthand when host-qualified; a host-less
 	//    shorthand that isn't on disk is reported as a missing local path
@@ -137,7 +140,20 @@ func cmdInstall(args []string) error {
 		// entry that pinned a ref, honor it so the on-disk checkout matches
 		// what the marketplace declared. If a sha is also declared, verify
 		// it against the fetched HEAD.
-		result, err := resolver.EnsureRepo(cloneURL, resolved.ref)
+		// A bare repository (no harness name, no --path) whose root is not a
+		// harness is never synthesized from; list what it holds instead. The
+		// check runs while the cache lock is held, and a clone this install
+		// made is removed there, so a refusal never deletes what a concurrent
+		// install of the same URL is using.
+		var check func(resolver.RepoResult) error
+		if resolved.sourceType == "git" && pathFlag == "" && resolved.nameHint == "" {
+			check = func(r resolver.RepoResult) error { return refuseBareRepoRoot(source, r.Path) }
+		}
+		result, err := resolver.EnsureRepoChecked(cloneURL, resolved.ref, check)
+		var ce *resolver.CheckError
+		if errors.As(err, &ce) {
+			return ce.Err
+		}
 		if err != nil {
 			return fmt.Errorf("resolving %s: %w", cloneURL, err)
 		}
@@ -218,6 +234,7 @@ func cmdInstall(args []string) error {
 	if err != nil {
 		return err
 	}
+	warn.Print(os.Stderr, harness.BothLayoutsWarnings(srcDir)...)
 	// A derived harness reports what its package's loader had to skip or
 	// ignore, once, here, rather than on every later load.
 	for _, d := range p.Diagnostics {
@@ -373,7 +390,11 @@ func cmdInstall(args []string) error {
 	if len(p.Includes) > 0 || len(p.DelegatesTo) > 0 {
 		fmt.Printf("Fetching %d include(s) and %d delegate(s)...\n", len(p.Includes), len(p.DelegatesTo))
 	}
-	for _, inc := range p.Includes {
+	// Profile includes are fetched too, so the sensor check below can read
+	// them: an include left out of the cache would be skipped and its
+	// collision found only at `ynh run --profile`.
+	fetched := map[string]bool{}
+	fetchInclude := func(inc harness.Include) error {
 		// Local-path includes are resolved on-demand from the harness dir
 		// at run time, so there is nothing to pre-fetch. One outside the
 		// harness is still a source the allow-list governs.
@@ -382,8 +403,15 @@ func cmdInstall(args []string) error {
 				return err
 			}
 			fmt.Printf("  Local  %s\n", inc.Local)
-			continue
+			return nil
 		}
+		// The same git, path and ref reached twice (top level and a profile)
+		// is fetched once.
+		key := inc.Git + "\x00" + inc.Ref + "\x00" + inc.Path
+		if fetched[key] {
+			return nil
+		}
+		fetched[key] = true
 		// Every git source is governed, a local path included, so install
 		// refuses exactly what ynh run would refuse.
 		if err := cfg.CheckSource(inc.Git, p.Dir); err != nil {
@@ -403,6 +431,39 @@ func cmdInstall(args []string) error {
 			SHA:  res.SHA,
 		})
 		fmt.Printf("  Fetched %s\n", resolver.ShortGitURL(gitURL))
+		return nil
+	}
+	for _, inc := range p.Includes {
+		if err := fetchInclude(inc); err != nil {
+			return err
+		}
+	}
+	profileNames := make([]string, 0, len(p.Profiles))
+	for n := range p.Profiles {
+		profileNames = append(profileNames, n)
+	}
+	sort.Strings(profileNames)
+	for _, n := range profileNames {
+		for _, inc := range p.Profiles[n].Includes {
+			if err := fetchInclude(harness.Include{GitSource: harness.GitSource{
+				Git: inc.Git, Local: inc.Local, Ref: inc.Ref, Path: inc.Path,
+			}}); err != nil {
+				return fmt.Errorf("profile %s: %w", n, err)
+			}
+		}
+	}
+	if err := checkIncludeSensors(p); err != nil {
+		// A tree-form install was copied above: take it back, so a refused
+		// install leaves nothing half-installed (no launcher or pointer is
+		// written before this point).
+		if !isLocal {
+			if absSrc, e1 := filepath.Abs(srcDir); e1 == nil {
+				if absInst, e2 := filepath.Abs(installDir); e2 == nil && absSrc != absInst {
+					_ = os.RemoveAll(installDir)
+				}
+			}
+		}
+		return err
 	}
 	for _, del := range p.DelegatesTo {
 		if err := cfg.CheckSource(del.Git, p.Dir); err != nil {
@@ -641,5 +702,38 @@ exec ynh run %q "$@"
 		return err
 	}
 
+	return nil
+}
+
+// checkIncludeSensors refuses at install what would make the harness
+// unavailable at run: a sensor declared by two includes, at the top level or
+// in any profile, including one that reaches the same git and path at another
+// ref. Every include, profile ones too, is fetched before this runs, so each
+// is read; one still missing from the cache is skipped, as it cannot be read.
+func checkIncludeSensors(p *harness.Harness) error {
+	check := func(label string, h *harness.Harness) error {
+		c := *h
+		if _, err := resolver.WithIncludedSensors(&c); err != nil && errors.Is(err, resolver.ErrSensorCollision) {
+			return fmt.Errorf("%s: %w", label, err)
+		}
+		return nil
+	}
+	if err := check("the harness", p); err != nil {
+		return err
+	}
+	names := make([]string, 0, len(p.Profiles))
+	for n := range p.Profiles {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		rp, err := harness.ResolveProfile(p, n)
+		if err != nil {
+			continue
+		}
+		if err := check("profile "+n, rp); err != nil {
+			return err
+		}
+	}
 	return nil
 }

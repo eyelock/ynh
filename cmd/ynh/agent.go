@@ -249,7 +249,14 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 		}
 	}
 
-	sel, selErr := harness.ParseSelection(profileValues, opts.Focus)
+	// YNH_PROFILE is a fallback only for a run that names its harness and is
+	// not a resume: with no harness there is nothing to apply a profile to,
+	// and a resumed run keeps the profile its checkpoint recorded.
+	resolve := harness.ResolveFlagSelection
+	if opts.HarnessName != "" && opts.Resume == "" {
+		resolve = harness.ResolveSelection
+	}
+	sel, selErr := resolve(profileValues, opts.Focus)
 	if selErr != nil {
 		return cliError(stderr, structured, errCodeInvalidInput, selErr.Error())
 	}
@@ -260,10 +267,6 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	if opts.Focus != "" && opts.Task != "" {
 		return cliError(stderr, structured, errCodeInvalidInput,
 			"cannot use --focus and --task together (focus includes a prompt)")
-	}
-	if opts.Focus != "" && len(profileValues) > 0 {
-		return cliError(stderr, structured, errCodeInvalidInput,
-			"cannot use --focus and --profile together (focus includes a profile)")
 	}
 
 	// On --resume the task is restored from the checkpoint, so it need not be
@@ -330,7 +333,7 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	// not the checkpoint's on --resume.
 	opts.Admit = func(h *harness.Harness, id, backend string) agent.Admission {
 		adm = decideTrust(id, h, purpose, stderr)
-		return agentAdmission(adm, backend, h.MCPManualApproval)
+		return agentAdmission(adm, backend, h.MCPManualApproval, opts.AutoApprove)
 	}
 
 	opts.HookTrust = func(h *harness.Harness, id, backend, configDir string) bool {

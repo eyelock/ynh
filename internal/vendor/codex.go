@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -42,11 +44,28 @@ type Codex struct {
 	// its harness from the run directory through inline -c overrides
 	// (CodexInlineArgs), writing nothing into the folder (ynh #1110).
 	WorkDir string
+	// Marker, when set, is the line a person's own run in the project puts in
+	// the session's developer instructions (CodexHarnessMarker), so a later
+	// --resume can tell this harness's sessions from any other Codex session
+	// started in the same folder (ynh #1116).
+	Marker string
 }
 
 func (c *Codex) Name() string        { return "codex" }
 func (c *Codex) DisplayName() string { return "OpenAI Codex" }
 func (c *Codex) CLIName() string     { return codexCLI }
+
+// ModelTiers is the built-in row of the model tier table (see Adapter.ModelTiers).
+// Each cell is held to the vendor's own description in `codex debug models`
+// (codex-cli 0.177.1): gpt-6-luna is "Fast and affordable model for easier
+// tasks" and gpt-5.6-terra is "Legacy balanced model for agentic coding".
+// No model there is described as a deep one (gpt-reserve is "Fast and
+// affordable agentic coding model"), so deep is left unset: a deep tier word
+// is refused on Codex with a reason until the harness's model_tiers or the
+// user's config sets codex.deep.
+func (c *Codex) ModelTiers() map[string]string {
+	return map[string]string{modeltier.Fast: "gpt-6-luna", modeltier.Balanced: "gpt-5.6-terra"}
+}
 
 func (c *Codex) ConfigDir() string {
 	return ".codex"
@@ -78,8 +97,10 @@ func (c *Codex) Clean(entries []SymlinkEntry) error {
 	return cleanSymlinks(entries)
 }
 
-// Every launch runs Codex in configPath, ynh's run directory, and registers
-// the harness's agents and delegates written there (CodexAgentArgs).
+// A launch runs Codex in configPath, ynh's run directory, unless it is given a
+// folder to work in (a delegate's parent folder, or the project for a person's
+// own run of a harness with no skills), and either way registers the harness's
+// agents and delegates written there (CodexAgentArgs).
 
 func (c *Codex) LaunchInteractive(configPath string, extraArgs []string) error {
 	return launchCodex(configPath, c.WorkDir, codexInteractiveArgs(configPath, extraArgs, os.Stderr))

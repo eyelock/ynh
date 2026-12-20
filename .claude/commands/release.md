@@ -53,7 +53,7 @@ you are about to do the thing that caused #54.
 3. Confirm explicitly before proceeding:
 
    > Release **vX.Y.Z**? This tags `main` and triggers goreleaser to publish
-   > binaries, Docker images, and the Homebrew formula. Proceed? [y/N]
+   > binaries and Docker images, then commits the Homebrew formula to the tap. Proceed? [y/N]
 
 Wait for a clear yes. Do not proceed on silence or ambiguity.
 

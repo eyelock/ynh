@@ -60,13 +60,23 @@ func baseYnhVersion(image string) string {
 // "dev-feat-x-abc1234-dirty") counts as newer than every release, so building
 // from a branch on a released base warns. A base version that is not a
 // release is unknown and stays silent.
+//
+// The exception is a dev builder against a base whose version carries a
+// suffix ("0.18.0-may-check", "0.18.0-rc.1"): such a base is a local or
+// pre-release build, often of the very code the builder is, and a dev build
+// has no release number to order it against. Warning there is a false alarm,
+// so it stays silent.
 func baseVersionWarning(base, builder string) (warn.Warning, bool) {
 	baseVer := baseYnhVersion(base)
 	b, ok := parseRelease(baseVer)
 	if !ok {
 		return warn.Warning{}, false
 	}
-	if y, ok := parseRelease(builder); ok && compareRelease(b, y) >= 0 {
+	y, builderIsRelease := parseRelease(builder)
+	if builderIsRelease && compareRelease(b, y) >= 0 {
+		return warn.Warning{}, false
+	}
+	if !builderIsRelease && b.pre != "" {
 		return warn.Warning{}, false
 	}
 	return warn.Warning{
@@ -74,6 +84,31 @@ func baseVersionWarning(base, builder string) (warn.Warning, bool) {
 			"The image will run ynh %s, which may not read this harness: older releases do not read "+
 			"manifests in .agents/harness/.", base, baseVer, builder, baseVer),
 		Fix: "pass --base <image> to build on a newer ynh image",
+	}, true
+}
+
+// trustGateRelease is the first ynh release whose run gate checks a baked
+// trust record. A base image older than this starts a baked harness with no
+// check at all.
+var trustGateRelease = release{core: [3]int{0, 18, 0}}
+
+// baseTrustGateWarning explains that a base image's ynh predates the trust
+// gate, so it runs the harness baked into the image with no check and no
+// warning, or returns false when the base is new enough or its version cannot
+// be told (a base that is not a local image, or whose version is not a
+// release). It warns rather than refuses: the base is the builder's choice,
+// and what the image bakes is what the builder just accepted.
+func baseTrustGateWarning(base string) (warn.Warning, bool) {
+	baseVer := baseYnhVersion(base)
+	b, ok := parseRelease(baseVer)
+	// A pre-release of 0.18.0 counts as the gate's release: compare the core only.
+	if !ok || compareRelease(release{core: b.core}, trustGateRelease) >= 0 {
+		return warn.Warning{}, false
+	}
+	return warn.Warning{
+		Message: fmt.Sprintf("base image %s carries ynh %s, which predates the trust gate (ynh 0.18.0). "+
+			"The image will run the baked harness's hooks, MCP servers and sensors with no trust check and no warning.", base, baseVer),
+		Fix: "pass --base <image> to build on an image whose ynh is 0.18.0 or newer",
 	}, true
 }
 

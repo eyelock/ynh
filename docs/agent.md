@@ -30,7 +30,7 @@ ynh agent run --resume <session-dir> [flags]
 | `--focus <name>` | Use a declared focus for the task and its profile. `namespace:name` takes a focus of an included harness |
 | `--profile <name>` | Apply a profile overlay, including its [sensor overrides](sensors.md#profiles-change-severity-not-observation); the gate between turns gets the same profile (also via a `--focus` bound to one). Repeatable: one unqualified value for the harness and one `namespace:name` per included harness (see [Profiles of included harnesses](profiles.md#profiles-and-focuses-of-included-harnesses)) |
 | `--backend <name>` | Backend to drive: `claude`, `codex`, `cursor` or `opencode` (default: `claude`; on `--resume`, the session's own) |
-| `--model <name>` | Model override passed to the backend |
+| `--model <name>` | Model override passed to the backend: a backend model, or a model tier word (`fast`, `balanced`, `deep`) resolved to the backend's model, or refused with a reason when the backend has none ([Model tiers](delegates-reference.md#model-tiers)) |
 | `--effort <low\|medium\|high>` | Reasoning effort, mapped to the backend's own setting; overrides the harness's `agent.effort`. See [Effort](#effort) |
 | `--convergence-sensor <name>` | Sensor added to the convergence verifiers, consulted once all blocking sensors pass |
 | `--sensor-overlay <json>` | Per-run sensor overrides |
@@ -105,7 +105,8 @@ warm because the run fetched first.
 ## What the agent can see
 
 The worker receives only the environment variables the harness declares in
-`env_passthrough`, plus the process minimum (`PATH`, `HOME`, `USER`, `SHELL`,
+`env_passthrough`, together with those every included harness declares (an
+include widens the worker's environment), plus the process minimum (`PATH`, `HOME`, `USER`, `SHELL`,
 `TMPDIR`, `TZ`, `LANG`, `TERM`, `LC_*`) — not the operator's environment.
 
 This applies to tools the worker runs as well as to the worker. A tool
@@ -215,8 +216,8 @@ On `claude`, a delegate server's `${VAR}` references are resolved from the
 delegate's own `env_passthrough`, against the environment `ynh agent run` was
 started in, and their values go to a `.env.ynh` file in the loop's temporary
 config directory, which is removed when the run ends. The worker's own
-environment is built from the root harness's `env_passthrough` only, as above,
-and does not need the delegate's variables: the launcher that starts the server
+environment is built from the composed `env_passthrough` list, the root's and
+every include's, as above, and does not need the delegate's variables: the launcher that starts the server
 reads the file. A reference that is undeclared or unset stops the run before
 any worker starts, with an error naming the delegate, the server and the field.
 [MCP Servers of Delegates](mcp.md#mcp-servers-of-delegates) explains how the
@@ -768,7 +769,7 @@ Two fields keep what a run asked for apart from what ran:
 | Field | What it holds |
 |---|---|
 | `model` | The model the worker reported it ran on, in the backend's own words. An alias is resolved: `--model sonnet` on Claude Code reports `claude-sonnet-5-5`. Absent when the backend reported none. |
-| `model_requested` | What `--model` asked for, as given. Absent when no model was pinned and the backend chose its default. |
+| `model_requested` | What `--model` asked for, as given: a model tier word (`fast`, `balanced` or `deep`) stays the word, though the backend is started on the model it maps to, which `model` reports when the backend says. Absent when no model was pinned and the backend chose its default. |
 
 `model` is never filled in from `model_requested`. A run on the backend's
 default has only `model`; a backend that reports nothing has only

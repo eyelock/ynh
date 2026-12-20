@@ -35,14 +35,9 @@ func (b *OpenCodeBackend) Start(ctx context.Context, opts StartOptions) (WorkerS
 	if err != nil {
 		return nil, err
 	}
-	// The same preparation a launch does: the 2.x gate, and the composed
-	// .opencode/AGENTS.md that carries the instructions and rules. Once per
-	// session, not per turn: nothing it reads changes between turns.
-	if err := vendor.PrepareOpenCode(opts.ConfigPath, bin); err != nil {
-		return nil, err
-	}
-	// A granted folder is a rule in each agent file; OpenCode has no flag.
-	if err := vendor.GrantOpenCodeWorkspace(opts.ConfigPath, opts.Workspace); err != nil {
+	// The 2.x gate. The composed .opencode/AGENTS.md and the workspace grant
+	// were written into the run folder by assembler.Build, once per run.
+	if err := vendor.PrepareOpenCode("", bin); err != nil {
 		return nil, err
 	}
 	sess := &openCodeSession{
@@ -293,7 +288,7 @@ func parseOpenCodeOutput(r io.Reader) (openCodeRun, error) {
 
 // openCodeEnv is the environment of one OpenCode turn: the worker's, the
 // harness's config dir, MCP isolation's OPENCODE_CONFIG_CONTENT, and the
-// permission block merged into that one variable (never beside it, where the
+// permission block and then the tools.deny block merged into that one variable (never beside it, where the
 // last duplicate would win and turn the isolated servers back on).
 func openCodeEnv(opts StartOptions, isolationEnv []string) ([]string, error) {
 	env := workerEnvFor(opts.Env)
@@ -301,5 +296,10 @@ func openCodeEnv(opts StartOptions, isolationEnv []string) ([]string, error) {
 		env = append(env, "OPENCODE_CONFIG_DIR="+dir)
 	}
 	env = append(env, isolationEnv...)
-	return permission.MergeEnv(env, permissionEnv(vendorOpenCode, opts))
+	env, err := permission.MergeEnv(env, permissionEnv(vendorOpenCode, opts))
+	if err != nil {
+		return nil, err
+	}
+	// The deny goes last, as in ynh run, so a permission level never widens it.
+	return permission.MergeEnv(env, opts.ToolDenyEnv)
 }

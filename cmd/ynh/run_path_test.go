@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eyelock/ynh/internal/namespace"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/runsnap"
 )
@@ -17,6 +18,15 @@ import (
 // fallbacks cmdRun reads.
 func isolateRun(t *testing.T) {
 	t.Helper()
+	// A test run inside a ynh session inherits that session's YNH_* variables
+	// (delegation handle and record, auto-approve cap and source, ...), which
+	// change what cmdRun does. Unset every one; t.Setenv restores them after.
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "YNH_") {
+			t.Setenv(k, "")
+			_ = os.Unsetenv(k)
+		}
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("YNH_HOME", filepath.Join(home, ".ynh"))
@@ -24,6 +34,10 @@ func isolateRun(t *testing.T) {
 	t.Setenv("YNH_PROFILE", "")
 	t.Setenv("YNH_VENDOR", "")
 	t.Setenv("YNH_HARNESS_FILE", "")
+	// The loop above clears an inherited stop file. This registers a restore for
+	// the variable even when none was set, so the os.Setenv cmdRun makes for its
+	// own stop file does not leak into later tests (ynw-nfctw).
+	t.Setenv(permission.StopEnv, "")
 }
 
 // writeSkillHarness drops a current-format harness with one skill at dir.
@@ -229,7 +243,7 @@ func TestCmdRun_HarnessFileCurrentFormat(t *testing.T) {
 	}
 }
 
-// Without a terminal, `ynh run -v cursor` refuses to install symlinks: it
+// Without a terminal, `ynh run -v codex` (a harness with skills, which stays in its snapshot) refuses to install symlinks: it
 // returns the consent error, links nothing and records nothing.
 func TestCmdRun_NoTerminalRefusesSymlinkInstall(t *testing.T) {
 	isolateRun(t)
@@ -237,17 +251,18 @@ func TestCmdRun_NoTerminalRefusesSymlinkInstall(t *testing.T) {
 	harnessDir := filepath.Join(work, "my-dev")
 	writeSkillHarness(t, harnessDir, "my-dev")
 	t.Chdir(work)
+	t.Setenv("CODEX_HOME", t.TempDir())
 
 	orig := stdinIsTerminal
 	stdinIsTerminal = func() bool { return false }
 	defer func() { stdinIsTerminal = orig }()
 
-	err := cmdRun([]string{harnessDir, "-v", "cursor"})
+	err := cmdRun([]string{harnessDir, "-v", "codex"})
 	if err == nil || !strings.Contains(err.Error(), "no terminal") || !strings.Contains(err.Error(), "--install") {
 		t.Fatalf("err = %v, want the consent refusal naming --install", err)
 	}
-	if _, statErr := os.Lstat(filepath.Join(work, ".cursor")); !os.IsNotExist(statErr) {
-		t.Errorf("a .cursor/ was created despite the refusal: %v", statErr)
+	if _, statErr := os.Lstat(filepath.Join(work, ".codex")); !os.IsNotExist(statErr) {
+		t.Errorf("a .codex/ was created despite the refusal: %v", statErr)
 	}
 	if _, statErr := os.Stat(filepath.Join(os.Getenv("YNH_HOME"), "symlinks.json")); !os.IsNotExist(statErr) {
 		t.Errorf("symlinks.json was written despite the refusal: %v", statErr)
@@ -263,16 +278,17 @@ func TestCmdRun_ConsentFixLineRunsAsPrinted(t *testing.T) {
 	harnessDir := filepath.Join(work, "my-dev")
 	writeSkillHarness(t, harnessDir, "my-dev")
 	t.Chdir(work)
+	t.Setenv("CODEX_HOME", t.TempDir())
 
 	orig := stdinIsTerminal
 	stdinIsTerminal = func() bool { return false }
 	defer func() { stdinIsTerminal = orig }()
 
-	err := cmdRun([]string{harnessDir, "-v", "cursor"})
+	err := cmdRun([]string{harnessDir, "-v", "codex"})
 	if err == nil {
 		t.Fatal("want the consent refusal")
 	}
-	m := regexp.MustCompile("`ynh run (\\S+) -v cursor --install`").FindStringSubmatch(err.Error())
+	m := regexp.MustCompile("`ynh run (\\S+) -v codex --install`").FindStringSubmatch(err.Error())
 	if m == nil {
 		t.Fatalf("no printed command in %q", err)
 	}
@@ -283,7 +299,7 @@ func TestCmdRun_ConsentFixLineRunsAsPrinted(t *testing.T) {
 	if ref == "my-dev" {
 		t.Fatalf("printed ref is the bare harness name %q", ref)
 	}
-	if err := cmdRun([]string{ref, "-v", "cursor", "--install"}); err != nil {
+	if err := cmdRun([]string{ref, "-v", "codex", "--install"}); err != nil {
 		t.Fatalf("the printed command does not work: %v", err)
 	}
 }
@@ -469,5 +485,67 @@ func TestCmdRun_OpenCodeWorkspaceGrantDoesNotOutliveItsRun(t *testing.T) {
 	// The first snapshot is untouched.
 	if !strings.Contains(agentIn(granted), "external_directory") {
 		t.Errorf("the granted snapshot lost its rule")
+	}
+}
+
+// A snapshot's name is the hash of its tree: after a launch that writes
+// nothing into it, hashing it again gives its name (ynh #1116), so Seal's
+// re-check never mistakes a clean snapshot for a written-into one. Each vendor
+// has its own launch path, so each is run through the launch stub.
+func TestCmdRun_SnapshotTreeHashEqualsItsName(t *testing.T) {
+	for _, vendorName := range []string{"claude", "codex", "opencode", "cursor", "copilot"} {
+		t.Run(vendorName, func(t *testing.T) {
+			isolateRun(t)
+			work := t.TempDir()
+			harnessDir := filepath.Join(work, "my-dev")
+			writeSkillHarness(t, harnessDir, "my-dev")
+			t.Chdir(work)
+
+			var stderr strings.Builder
+			old := runsnap.Stderr
+			runsnap.Stderr = &stderr
+			t.Cleanup(func() { runsnap.Stderr = old })
+
+			// A vendor that plants project symlinks asks first; --install
+			// gives that consent and returns before any launch.
+			if vendorName == "cursor" || vendorName == "codex" {
+				if err := cmdRun([]string{harnessDir, "-v", vendorName, "--install"}); err != nil {
+					t.Fatalf("--install: %v", err)
+				}
+			}
+
+			launches := 0
+			stubLaunch(t, func(string, runArgs) error { launches++; return nil })
+			for i := 0; i < 2; i++ {
+				if err := cmdRun([]string{harnessDir, "-v", vendorName}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if launches != 2 {
+				t.Fatalf("launch ran %d times, want 2", launches)
+			}
+			root := filepath.Join(os.Getenv("YNH_HOME"), "run", runsnap.SnapshotsDirName)
+			names, _ := os.ReadDir(root)
+			checked := 0
+			for _, n := range names {
+				hs, _ := os.ReadDir(filepath.Join(root, n.Name()))
+				for _, h := range hs {
+					got, err := runsnap.HashTree(filepath.Join(root, n.Name(), h.Name()))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got != h.Name() {
+						t.Errorf("snapshot %s hashes to %s", h.Name(), got)
+					}
+					checked++
+				}
+			}
+			if checked == 0 {
+				t.Fatal("no snapshot found")
+			}
+			if strings.Contains(stderr.String(), "had been written into") {
+				t.Fatalf("a clean snapshot was reported discarded: %q", stderr.String())
+			}
+		})
 	}
 }

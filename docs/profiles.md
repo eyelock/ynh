@@ -85,6 +85,8 @@ Profile-level includes use the same shape as top-level includes — either `git`
 
 Artifact-collision behaviour: profile includes are appended after base includes, so a later artifact with the same name takes precedence over an earlier one. This lets a profile shadow a base artifact with an alternative implementation while keeping the rest of the base intact.
 
+Including the same plugin again in a profile, at the same git, path and ref as a base include, is one source: its sensors are read once. The same git and path at a different ref is a different source, and a sensor both declare is refused, by `ynh install` and by `ynh run --profile`, naming each include's path, ref and profile. See [Sensors from an include](sensors.md#the-same-include-twice-is-one-source). `ynh install` fetches profile includes as well as top-level ones.
+
 ## Profile Selection
 
 Profiles are selected through a flag or environment variable:

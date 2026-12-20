@@ -52,6 +52,7 @@ func imageTrustRecord(id string, p *harness.Harness) (*trustRecord, error) {
 	}
 	rec := trustRecord{
 		Digest:     st.Digest,
+		Content:    harnessExecutables(p).Content,
 		Commands:   adm.Record.Commands,
 		Scheme:     trustScheme,
 		Via:        viaImage,
@@ -174,10 +175,15 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 		return nil, nil, err
 	}
 	if bad := unpinnedForAcceptance(p, remote); len(bad) > 0 {
-		return nil, nil, refuseUnpinned("this image", "--trust", bad)
+		closing := imageIncludeUnpinnedClosing
+		if !isLocal {
+			closing = imageIncludeUnpinnedGitClosing
+		}
+		return nil, nil, refuseUnpinnedWith("this image", "--trust", bad, closing)
 	}
 	rec := trustRecord{
 		Digest:     st.Digest,
+		Content:    harnessExecutables(p).Content,
 		Commands:   harnessExecutables(p).count(),
 		Scheme:     trustScheme,
 		Via:        viaImage,
@@ -232,7 +238,7 @@ func bakeNoCommandsRecord(p *harness.Harness, st trustStatus, ia imageArgs) (*tr
 	if err != nil {
 		return nil, nil, err
 	}
-	rec := trustRecord{Digest: st.Digest, Scheme: trustScheme, Via: viaImage, AcceptedAt: time.Now().UTC().Format(time.RFC3339)}
+	rec := trustRecord{Digest: st.Digest, Content: harnessExecutables(p).Content, Scheme: trustScheme, Via: viaImage, AcceptedAt: time.Now().UTC().Format(time.RFC3339)}
 	return &rec, tree, nil
 }
 

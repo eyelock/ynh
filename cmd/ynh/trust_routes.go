@@ -132,6 +132,17 @@ func refuseUnpinnedWith(what, flag string, reasons []string, closing string) err
 		flag, what, strings.Join(reasons, "\n  "), closing)
 }
 
+// imageSourceUnpinnedClosing and imageIncludeUnpinnedClosing end the refusal
+// of an image --from --trust build that floats. The build has nothing
+// installed, so 'ynh trust accept' is no way out: the fix is the pin itself.
+const (
+	imageSourceUnpinnedClosing  = "Fix: build again with --ref <40-character commit SHA>"
+	imageIncludeUnpinnedClosing = "Fix: pin each of these to a 40-character commit SHA in the harness's manifest, then build again"
+	// A Git source is built at its --ref commit, so building again with the
+	// same --ref reads the same floating includes: the pins need a new commit.
+	imageIncludeUnpinnedGitClosing = "Fix: pin each of these to a 40-character commit SHA in the harness's manifest, commit that, then build again with --ref <the new commit's 40-character SHA>"
+)
+
 // ownRefClosing ends the refusal of `ynh trust accept` for a harness whose
 // install recorded no full commit SHA. The shared line sends the operator back
 // to 'ynh trust accept', which is the command that just refused; it needs a
@@ -195,6 +206,7 @@ func checkInstallRefTrust(isLocal bool, ref string) error {
 func newAcceptance(h *harness.Harness, set trustSet, via, now string) trustRecord {
 	rec := trustRecord{
 		Digest:     executablesDigest(set),
+		Content:    set.Content,
 		Commands:   set.count(),
 		Scheme:     trustScheme,
 		Via:        via,
@@ -210,6 +222,7 @@ func newAcceptance(h *harness.Harness, set trustSet, via, now string) trustRecor
 func printAccepted(w io.Writer, id string, p *harness.Harness, set trustSet, rec trustRecord) {
 	_, _ = fmt.Fprintf(w, "Accepted %s (%s): %d command(s), %s, opens at %s when run unattended\n", id, rec.Via, rec.Commands, rec.Digest, p.AutoApproveOf())
 	_, _ = fmt.Fprint(w, listExecutables(set.Sensors, set.Hooks, set.MCPServers))
+	printUnlocks(w, manualApprovalOf(p))
 }
 
 // acceptInstalled records the acceptance of the harness just installed under
@@ -268,6 +281,7 @@ func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
 	for _, r := range remote {
 		extra[includeRecordPrefix+r.Key] = trustRecord{
 			Digest:     executablesDigest(r.Set),
+			Content:    r.Set.Content,
 			Commands:   r.Set.count(),
 			Scheme:     trustScheme,
 			Via:        viaRunTrust,
@@ -275,6 +289,7 @@ func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
 		}
 		_, _ = fmt.Fprintf(stdout, "Accepted %s (%s): %d command(s)\n", r.Key, viaRunTrust, r.Set.count())
 		_, _ = fmt.Fprint(stdout, listExecutables(r.Set.Sensors, r.Set.Hooks, r.Set.MCPServers))
+		printNoUnlocks(stdout)
 	}
 	if len(extra) == 0 && len(a2aEntries(p)) == 0 {
 		return nil

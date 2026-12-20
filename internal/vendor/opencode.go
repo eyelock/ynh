@@ -79,6 +79,10 @@ func (o *OpenCode) Name() string        { return "opencode" }
 func (o *OpenCode) DisplayName() string { return "OpenCode" }
 func (o *OpenCode) CLIName() string     { return opencodeCLI }
 
+// ModelTiers: OpenCode has no built-in row yet (see Adapter.ModelTiers), so a
+// model tier word is refused on it unless the harness or the config sets the cell.
+func (o *OpenCode) ModelTiers() map[string]string { return nil }
+
 func (o *OpenCode) ConfigDir() string { return ".opencode" }
 
 func (o *OpenCode) ArtifactDirs() map[string]string { return DefaultArtifactDirs() }
@@ -1236,10 +1240,12 @@ func checkOpencodeVersion(bin string) error {
 // harness assembled at configPath: bin is OpenCode 2.x, and
 // <configPath>/.opencode/AGENTS.md is composed from the instructions, rules,
 // runtime text and the output of the on_session_start hooks, which run here
-// (runOpencodeSessionStart; composeOpencodeAgents). Every way of starting OpenCode, the
-// adapter's launches and the `ynh agent run` worker, goes through it; a worker
-// that skipped it ran without the harness's instructions and rules and against
-// whatever version was installed. An empty configPath only checks the version.
+// (runOpencodeSessionStart; composeOpencodeAgents). That composition is
+// PrepareLaunch, which assembler.Build calls for `ynh run` and `ynh agent run`
+// alike; the adapter's own launches call PrepareOpenCode with a configPath. The
+// `ynh agent run` worker (internal/agent/opencode.go) calls it with an empty
+// configPath, because Build has already composed the files: an empty configPath
+// only checks the version.
 func PrepareOpenCode(configPath, bin string) error {
 	if err := checkOpencodeVersion(bin); err != nil {
 		return err

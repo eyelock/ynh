@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
+	"strings"
 
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
@@ -29,6 +30,8 @@ type IncludedSensor struct {
 	Name   string
 	Sensor plugin.Sensor
 	Source string
+	// Detail is Source plus the include's path, ref and profile, for errors.
+	Detail string
 	// Dir is the directory the manifest was read from.
 	Dir string
 }
@@ -67,9 +70,11 @@ func WithIncludedSensors(h *harness.Harness) (*harness.Harness, error) {
 func MergeIncludedSensors(p *harness.Harness, overrides map[string]plugin.SensorOverride) (map[string]plugin.Sensor, error) {
 	merged := map[string]plugin.Sensor{}
 	origin := map[string]string{}
+	detail := map[string]string{}
 	for name, s := range p.Sensors {
 		merged[name] = s
 		origin[name] = "this harness"
+		detail[name] = "this harness"
 	}
 
 	incoming, err := collectIncludedSensors(p)
@@ -92,8 +97,8 @@ func MergeIncludedSensors(p *harness.Harness, overrides map[string]plugin.Sensor
 			// "first wins") a reader could apply without knowing the
 			// resolution order.
 			return nil, fmt.Errorf(
-				"sensor %q is declared by both %s and %s: rename one, or drop the include",
-				in.Name, origin[in.Name], in.Source)
+				"%w: sensor %q is declared by both %s and %s: rename one, or drop the include",
+				ErrSensorCollision, in.Name, detail[in.Name], in.Detail)
 		}
 		// The sensor resolves its command and fixture against the harness
 		// that published it, not the consumer.
@@ -101,6 +106,7 @@ func MergeIncludedSensors(p *harness.Harness, overrides map[string]plugin.Sensor
 		in.Sensor.Origin = in.Source
 		merged[in.Name] = in.Sensor
 		origin[in.Name] = in.Source
+		detail[in.Name] = in.Detail
 	}
 
 	for name, ov := range overrides {
@@ -190,6 +196,10 @@ func applyProfileSensorOverrides(merged map[string]plugin.Sensor, profile string
 // collectIncludedSensors reads the sensors declared by each include.
 func collectIncludedSensors(p *harness.Harness) ([]IncludedSensor, error) {
 	var out []IncludedSensor
+	// The same plugin included twice (the top level and a profile, say) at the
+	// same git+path+ref is one publisher, not two: its sensors are read once.
+	// Different refs are different publishers and still collide by name.
+	seen := map[string]bool{}
 	for _, inc := range p.Includes {
 		// Checked before the include is resolved: an include whose sensors
 		// are ignored anyway must not fail a gate for not being cached.
@@ -203,6 +213,12 @@ func collectIncludedSensors(p *harness.Harness) ([]IncludedSensor, error) {
 		if base == "" {
 			continue
 		}
+		key := inc.Git + "\x00" + inc.Local + "\x00" + inc.Path + "\x00" + inc.Ref
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		detailed := describeInclude(source, inc)
 		// includeBase has already applied inc.Path.
 		dir := base
 		hj, err := plugin.LoadPluginJSON(dir)
@@ -213,11 +229,32 @@ func collectIncludedSensors(p *harness.Harness) ([]IncludedSensor, error) {
 			continue
 		}
 		for name, s := range hj.Sensors {
-			out = append(out, IncludedSensor{Name: name, Sensor: s, Source: source, Dir: dir})
+			out = append(out, IncludedSensor{Name: name, Sensor: s, Source: source, Detail: detailed, Dir: dir})
 		}
 	}
 	return out, nil
 }
+
+// describeInclude adds the path, ref and profile of an include to its source
+// name, so a collision says which of two includes of one URL it means.
+func describeInclude(source string, inc harness.Include) string {
+	var parts []string
+	if inc.Path != "" {
+		parts = append(parts, "path "+inc.Path)
+	}
+	if inc.Ref != "" {
+		parts = append(parts, "ref "+inc.Ref)
+	}
+	if inc.Profile != "" {
+		parts = append(parts, "profile "+inc.Profile)
+	} else {
+		parts = append(parts, "top level")
+	}
+	return source + " (" + strings.Join(parts, ", ") + ")"
+}
+
+// ErrSensorCollision marks a sensor declared by two includes.
+var ErrSensorCollision = errors.New("sensor collision")
 
 // errNotCached is what lookupOnlyRepo reports for a cache miss.
 var errNotCached = errors.New("not in the include cache")
@@ -248,7 +285,7 @@ func includeBase(p *harness.Harness, inc harness.Include) (base, source string, 
 	}
 	fetch := repoFunc(lookupOnlyRepo)
 	if IsOwnRepoSource(inc.GitSource, p.Dir) {
-		fetch = EnsureRepo
+		fetch = RefreshOwnRepo
 	}
 	b, _, err := resolveGitSourceWith(inc.GitSource, p.Dir, fetch)
 	if err != nil {
@@ -278,7 +315,7 @@ func ResolveSelectedLocal(p *harness.Harness, sel harness.Selection) ([]ResolveR
 	return resolveSelected(p, nil, func(gs harness.GitSource, dir string) (string, *RepoResult, error) {
 		fetch := repoFunc(lookupOnlyRepo)
 		if IsOwnRepoSource(gs, dir) {
-			fetch = EnsureRepo
+			fetch = RefreshOwnRepo
 		}
 		return resolveGitSourceWith(gs, dir, fetch)
 	}, sel)
@@ -323,7 +360,7 @@ func WarmPinnedIncludes(p *harness.Harness, cfg *config.Config) error {
 // and any other is cloned only when it is pinned to a full SHA.
 func warmFetch(gs harness.GitSource, dir string) repoFunc {
 	if IsOwnRepoSource(gs, dir) {
-		return EnsureRepo
+		return RefreshOwnRepo
 	}
 	return func(gitURL, ref string) (RepoResult, error) {
 		if res, ok := LookupCache(gitURL, ref); ok {
@@ -368,7 +405,7 @@ func WarmPinnedDelegates(p *harness.Harness, cfg *config.Config) error {
 func ResolveDelegateLocal(gs harness.GitSource, harnessDir string) (string, error) {
 	fetch := repoFunc(lookupOnlyRepo)
 	if IsOwnRepoSource(gs, harnessDir) {
-		fetch = EnsureRepo
+		fetch = RefreshOwnRepo
 	}
 	base, _, err := resolveGitSourceWith(gs, harnessDir, fetch)
 	return base, err

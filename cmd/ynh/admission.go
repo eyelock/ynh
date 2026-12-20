@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"io"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/eyelock/ynh/internal/agent"
@@ -49,6 +51,45 @@ type Admission struct {
 	Refusal error
 	// Record is the trust record the harness's id matched, nil when none did.
 	Record *trustRecord
+	// ContentChanged names the sources whose content differs from the record
+	// (ynh #1026, C1): the harness runs, but narrowed to level none with no
+	// MCP pre-approval. Empty when the content matches, when nothing is
+	// accepted, and for a folder run, which has no record to compare.
+	ContentChanged []string
+	// ContentNote is why a record that lists no sources reads as changed (C3).
+	ContentNote string
+}
+
+// contentNarrowed reports whether this launch loses its grants to a content
+// change.
+func (a Admission) contentNarrowed() bool {
+	return a.minted && a.Refusal == nil && len(a.ContentChanged) > 0
+}
+
+// contentLine is the one line a launch prints when a content change narrowed
+// it: what changed, and what it runs without. requested is a --auto-approve
+// (or per-call) level wider than none, which is narrowed, not refused, and
+// the line says so. "" when nothing was narrowed.
+func (a Admission) contentLine(oneShot bool, requested string) string {
+	if !a.contentNarrowed() {
+		return ""
+	}
+	when := ""
+	if a.Record != nil && a.Record.AcceptedAt != "" {
+		when = " on " + a.Record.AcceptedAt
+	}
+	what := "its content changed since you accepted it" + when + " (" + strings.Join(a.ContentChanged, ", ") + ")"
+	if a.ContentNote != "" {
+		what = "its content is not covered by what you accepted" + when + " (accepted before content digests existed)"
+	}
+	runs := "so it runs without auto-approval"
+	if oneShot {
+		runs = "so it opens at none, with no MCP pre-approval"
+		if requested != "" && requested != "none" {
+			runs += " (--auto-approve " + requested + " is narrowed to none)"
+		}
+	}
+	return fmt.Sprintf("%s: %s, %s. ynh trust accept %s restores it.", a.ID, what, runs, a.ID)
 }
 
 // err is the Admission's refusal, and a refusal too when nobody decided:
@@ -94,8 +135,52 @@ func decideTrustIn(store trustStore, id string, p *harness.Harness, purpose trus
 		adm.Refusal = rewordRefusal(err, purpose, id)
 		return adm
 	}
+	if purpose == purposeRun || purpose == purposeResume {
+		if err := expectedDigestRefusal(adm.Status.Digest, id); err != nil {
+			adm.Refusal = err
+			return adm
+		}
+	}
 	adm.Trusted = true
+	// Admission never refuses a run for a content change (D5): it narrows what
+	// the run is granted (C1). Only the launch may refuse, on Cursor, which
+	// cannot hold none. Only a record that exists can be compared with.
+	if c := adm.Status.Content; c != nil && adm.Record != nil && c.State == contentChanged {
+		adm.ContentChanged = c.changedSources()
+		if len(adm.ContentChanged) == 0 {
+			adm.ContentChanged = []string{"no content digests recorded"}
+		}
+		adm.ContentNote = c.Note
+	}
 	return adm
+}
+
+// expectTrustDigestEnv is the operator's demand on the image it runs (ynh
+// #1025, D1): `docker run -e YNH_EXPECT_TRUST_DIGEST=sha256:<64 hex>`.
+const expectTrustDigestEnv = "YNH_EXPECT_TRUST_DIGEST"
+
+var fullTrustDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// expectedDigestRefusal checks the trust digest this start computes against
+// the one the operator expects, when they set one. It is checked in addition
+// to the baked record, never instead of it, and only for the harness a run
+// starts (a delegate's own digest is not the one the operator pinned). A value
+// that is not a full sha256 digest, or one that differs, is a refusal: an
+// expectation the operator set is a demand, not a grant. Unset changes nothing.
+func expectedDigestRefusal(actual, id string) error {
+	want, set := os.LookupEnv(expectTrustDigestEnv)
+	if !set || want == "" {
+		return nil
+	}
+	if !fullTrustDigest.MatchString(want) {
+		return untrustedf("refusing to run %s: %s is %q, which is not a full trust digest (sha256: and 64 lowercase hex digits).\n"+
+			"  Fix: pass the digest 'ynh image' printed or 'ynh trust show --image <ref>' lists, in full", id, expectTrustDigestEnv, want)
+	}
+	if want != actual {
+		return untrustedf("refusing to run %s: its trust digest is not the one you expect.\n  expected: %s\n  actual:   %s\n"+
+			"  Fix: review what it executes with 'ynh trust show %s', then expect the digest you accept, or unset %s", id, want, actual, id, expectTrustDigestEnv)
+	}
+	return nil
 }
 
 // purposeVerb is what a refusal says the launch was: "run <name>" or "build an
@@ -134,7 +219,8 @@ type grants struct {
 	Workspace bool
 	// CodexHooks: Codex trusts the run directory and the hooks written there.
 	CodexHooks bool
-	// CursorTrust: cursor-agent is passed --trust.
+	// CursorTrust: cursor-agent is passed --trust on an `ynh agent run` worker
+	// (never on a person's own `ynh run`).
 	CursorTrust bool
 }
 
@@ -149,7 +235,7 @@ func grantsFor(adm Admission, vendorName string, oneShot, manualApproval bool) g
 		return grants{}
 	}
 	return grants{
-		MCPApprove:     oneShot && !manualApproval && (vendorName == "claude" || vendorName == "codex" || vendorName == "copilot"),
+		MCPApprove:     oneShot && !manualApproval && !adm.contentNarrowed() && (vendorName == "claude" || vendorName == "codex" || vendorName == "copilot"),
 		CopilotOneShot: oneShot && vendorName == "copilot",
 		AutoApprove:    true,
 		Workspace:      true,
@@ -169,12 +255,12 @@ var grantRows = []struct {
 	{"`ynh agent run --auto-approve`", func(g grants) bool { return g.AutoApprove }},
 	{"Workspace folders", func(g grants) bool { return g.Workspace }},
 	{"Codex hooks and project trust", func(g grants) bool { return g.CodexHooks }},
-	{"Cursor `--trust`", func(g grants) bool { return g.CursorTrust }},
+	{"Cursor `--trust`, on the workers of `ynh agent run` only (a person's own `ynh run` never passes it)", func(g grants) bool { return g.CursorTrust }},
 }
 
 // agentAdmission is what `ynh agent run` hands the loop: the refusal, or the
 // grants of a one-shot run on the backend the loop resolved.
-func agentAdmission(adm Admission, backend string, manualApproval bool) agent.Admission {
+func agentAdmission(adm Admission, backend string, manualApproval bool, requested string) agent.Admission {
 	if err := adm.err(); err != nil {
 		return agent.Admission{Refusal: err}
 	}
@@ -183,5 +269,5 @@ func agentAdmission(adm Admission, backend string, manualApproval bool) agent.Ad
 		return agent.Admission{Refusal: err}
 	}
 	g := grantsFor(adm, backend, true, manualApproval)
-	return agent.Admission{MCPApprove: g.MCPApprove, AutoApprove: g.AutoApprove}
+	return agent.Admission{MCPApprove: g.MCPApprove, AutoApprove: g.AutoApprove, ContentLine: adm.contentLine(true, requested), ContentNarrowed: adm.contentNarrowed()}
 }

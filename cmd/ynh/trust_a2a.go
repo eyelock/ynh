@@ -377,7 +377,7 @@ type a2aDelegateReport struct {
 	Workspace   []string     `json:"workspace,omitempty"`
 	Problem     string       `json:"problem,omitempty"`
 	// Refusal is why a delegation to it is refused before it starts: it runs
-	// on Codex and carries skills (ynh #1097). Absent when it is not.
+	// on Codex and carries skills (ynh #1097), or on Cursor (ynh #1110). Absent when it is not.
 	Refusal string `json:"refusal,omitempty"`
 }
 
@@ -393,7 +393,7 @@ func a2aDelegateReports(p *harness.Harness, store trustStore) []a2aDelegateRepor
 			r.Executables, r.Hooks, r.MCPServers, r.Workspace = n.Set.Sensors, n.Set.Hooks, n.Set.MCPServers, n.Set.Workspace
 			r.AutoApprove, r.From = string(n.Level), string(n.From)
 			if v, err := delegateVendor(n.H); err == nil {
-				r.Refusal = codexSkillsRefusal(n.H, v)
+				r.Refusal = delegateRefusal(n.H, v)
 			}
 		}
 		if n.Installed {

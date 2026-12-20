@@ -1,4 +1,4 @@
-<!-- Reference. Checked against a build of ynh v0.18.0 (develop), 2026-11-27. -->
+<!-- Reference. Checked against a build of ynh v0.18.0 (develop), 2026-11-27. The sensor-overlay item checked 2026-12-12 on a build of develop at d6b5a3b4: ynh check --sensor-overlay on an accepted harness ran the overlay's command and left it accepted; the sensors run and agent run routes are read from cmd/ynh/sensors.go (mergeSensorOverlay) and internal/agent/loop.go, not run. -->
 
 # Trust Reference
 
@@ -21,12 +21,15 @@ The trust pages, in reading order:
 
 ## What the digest covers
 
-The digest covers everything `ynh trust show` prints, as resolved for a run, for the harness and each of its profiles:
+The digest covers everything `ynh trust show` prints (the settings and the default vendor included, in their own section), as resolved for a run, for the harness and each of its profiles:
 
 - sensor `command` and `version_command` strings, including sensors an include contributes;
 - hook commands with their event and matcher, including hooks of an included harness that consented with `"hooks": true`;
 - MCP servers: command, arguments, URL, `cwd` and the values of `env` entries and headers (hashed, never printed), including those a native delegate carries on its own and those of every harness the includes reach;
-- the `workspace` folders, the `launch_focus` prompt, the `delegates_to` entries and the focus prompts they select.
+- the `workspace` folders, the `launch_focus` prompt, the `delegates_to` entries and the focus prompts they select;
+- **the settings that widen what runs, or what runs without asking** (since scheme 4): `env_passthrough` (the names, sorted, so their order is not a change, and for a harness with includes the names a run composes: its own and every included harness's) and `mcp_manual_approval`, each at the top level and in every profile that changes it (a profile that turns `mcp_manual_approval` off under a harness that turns it on is a change), and the harness's own `default_vendor`.
+
+The rule behind that last item is the rule for what belongs in the digest: every manifest field that widens what runs, or what runs without asking. A field the manifest gains later that meets the rule goes in with the next scheme.
 
 It also covers **the scripts those commands run**, so changing a script's body, with its command text untouched, is noticed.
 
@@ -69,11 +72,19 @@ Only regular files inside the harness are read:
 
 ### What the digest leaves out
 
+- **The vendor a run is given.** `default_vendor` is the harness's own content and is covered. The `-v <vendor>` of one run, or `YNH_VENDOR`, is your choice for that run and is not.
+- **Instructions, skills, agents, rules and commands.** They are context the vendor reads, not something ynh runs or grants, so changing one does not change the digest. A harness's `launch_focus` and the focus a `delegates_to` entry selects are covered, because ynh itself sends those prompts as the user's message.
 - **Project code.** A script in the project (`bash scripts/wake.sh`, a sensor's `./lint.sh`) is the project's, like `make check`. `ynh trust show` says it is not covered.
 - **A file on this host.** A script at an absolute path outside the harness (`/usr/local/bin/format-check.sh`), or one named from the home directory (`~/bin/check.sh`, `$HOME/bin/check.sh` or `${HOME}/bin/check.sh`), is whatever is installed on the machine, not part of the project. `ynh trust show` says it is not covered, and labels it differently from project code.
 - **Anything a covered script reaches outside its own folder.** A script that sources `../lib/common.sh`, or runs another script elsewhere, is covered for its own folder only.
 - **Tools found on `PATH`.** A command such as `gofmt`, `golangci-lint` or `go` has its command string covered, not the binary.
 - **What a skipped link points at**, as above. A skipped script is not silently accepted: it blocks the run (see [Links and other files](#links-and-other-files)).
+- **The harness's instructions, skills, agents, rules and commands.** The digest covers what the harness *executes*, not what it tells the model. Changing the instructions or adding a skill, an agent, a rule or a command does not change the digest and does not make an accepted harness read `changed`. The focus prompts a harness selects (`launch_focus` and the focuses `delegates_to` entries name) are covered; the rest of its prose is not.
+- **`env_passthrough`.** The list of host environment variables a harness may read is not in the digest, so widening it is not noticed. (The values of an MCP server's `env` entries are covered; which host variables reach it is not.)
+- **Collision resistance beyond 64 bits.** The digest is SHA-256 cut to its first 16 hex digits (`sha256:` and 64 bits). It is a change detector, not a signature: it is enough to notice an honest edit, and not a guard against someone who crafts a colliding one.
+- **A sensor overlay given on the command line.** `ynh check --sensor-overlay <json>`, `ynh sensors run --sensor-overlay-json <json>` and `ynh agent run --sensor-overlay <json>` may replace a sensor's `source.command` for one run, after the gate has passed. The overlay's command runs unchecked, and the harness stays `accepted`: it is the caller's own command line, not the harness's content, and whoever can pass it could run the same command in a shell. The gate is there to keep a harness's unreviewed commands from running, not yours ([ynh #1007](https://github.com/eyelock/ynh/issues/1007)).
+
+> **Watch out**: never pass an overlay built from content you have not reviewed (a harness field, a lane file): its command runs with no trust check.
 
 The digest is a review aid, not a sandbox: it tells you when what you reviewed has moved, and the list above is what it cannot tell you.
 
@@ -93,7 +104,11 @@ The JSON has the same facts in a `script` object on each executable, hook and MC
 
 ### When the scheme changes
 
-A record carries the digest scheme it was made under. A harness accepted under an older scheme reads `changed` once even if nothing in it moved, and `ynh trust show` says why: the old acceptance never saw what the new scheme adds. An acceptance that covered only command text (ynh v0.17 and earlier) sees the note about scripts; one that covered only sensors sees the note about hooks and MCP servers. Old records are never accepted on your behalf: review, then `ynh trust accept` again.
+A record carries the digest scheme it was made under. A harness accepted under an older scheme reads `changed` once even if nothing in it moved, and `ynh trust show` says why: the old acceptance never saw what the new scheme adds. A harness accepted under scheme 3 sees the note about `env_passthrough`, `mcp_manual_approval`, `default_vendor` and the full-length digest; under scheme 2 (command text only), the note about scripts; under the first scheme (sensors only), the note about hooks and MCP servers. Old records are never accepted on your behalf and nothing is carried forward: review, then `ynh trust accept` again.
+
+Scheme 4 also stores the whole SHA-256, `sha256:` and 64 hexadecimal characters, in `trust.json`, the JSON, the image label `dev.ynh.harness.trust-digest` and [`trust.schema.json`](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/trust.schema.json); schemes 1 to 3 kept the first 16. Comparison is always on the full value.
+
+What each event does to a record, with the scheme 4 settings, is in [What invalidates trust](what-invalidates-trust.md).
 
 ## What a record is keyed by
 
@@ -127,7 +142,7 @@ The `It requests workspace folders:` list appears only when the harness requests
 
 For a `changed` harness the first line says when you accepted it. Longer lists stop after eight entries and point at `ynh trust show`, which lists them all. Under `--format json`, `ynh check`, `ynh baseline --explain` and `ynh sensors run` (which only emits JSON) write the error envelope with code `untrusted`, and `ynh agent run` carries `error_code: "untrusted"` in its result, also with exit code 1 (capabilities `0.11.0`; see [Structured output](cli-structured.md)). A harness whose workspace folders are not allow-listed has them granted by accepting it.
 
-What counts as something to review is the commands (sensors, hooks, MCP servers), the workspace folders and the focuses of delegates. A harness that only requests workspace folders is refused until you accept it, like any other: its refusal has no `It executes:` list, only the `It requests workspace folders:` list and the `Review them:` and `Then accept:` lines, and accepting grants the folders. Only a harness with none of these (`no-commands`) runs without acceptance, and only interactively: a one-shot run, which has nobody to approve, opens at the harness's `auto_approve` level (`all` when it declares none) and so needs the harness accepted. `ynh trust show` lists that level, and `ynh trust accept` says it.
+What counts as something to review is the commands (sensors, hooks, MCP servers), the workspace folders, the focuses of delegates and, since scheme 4, the settings that widen what runs: `env_passthrough`, `mcp_manual_approval` and `default_vendor`. A harness that only requests workspace folders is refused until you accept it, like any other: its refusal has no `It executes:` list, only the `It requests workspace folders:` list and the `Review them:` and `Then accept:` lines, and accepting grants the folders. A harness that sets only `env_passthrough`, `mcp_manual_approval` or `default_vendor` and runs no commands is therefore not `no-commands`: it is refused until you accept it, once, and `default_vendor` alone counts. Only a harness with none of these (`no-commands`) runs without acceptance, and only interactively: a one-shot run, which has nobody to approve, opens at the harness's `auto_approve` level (`all` when it declares none) and so needs the harness accepted. `ynh trust show` lists that level, and `ynh trust accept` says it.
 
 Three refusals are not "you have not accepted this":
 
@@ -142,10 +157,11 @@ If the trust record itself cannot be read, the run is refused too.
 Every way of accepting prints the same verb, `Accepted`, then what was accepted and, in brackets, the route (`accept`, `install --trust`, `run --trust`, `update --trust`, `include --trust`, `image`). `ynh image <name> --from <source> --trust` prints it on stderr, as `Accepted local/<name> (image): <n> command(s), <digest>`, so a `--dry-run` Dockerfile on stdout stays clean; a build that accepts nothing prints nothing:
 
 ```
+# the digests below are examples: yours is the full 64 hexadecimal characters of your harness
 $ ynh trust accept local/acme
-Accepted local/acme (accept): 2 command(s), sha256:95539ec8b7d7abe6
+Accepted local/acme (accept): 2 command(s), sha256:<64 hex>
 $ ynh install ./acme --trust
-Accepted local/acme (install --trust): 2 command(s), sha256:95539ec8b7d7abe6
+Accepted local/acme (install --trust): 2 command(s), sha256:<64 hex>
 It executes:
   hook before_tool: ./hooks/guard.sh
   sensor lint (command): gofmt -l .
@@ -164,9 +180,9 @@ Fetch them by running it with --trust, once each remote include and native deleg
 
 A refusal names each executable by its own kind: `hook <event>`, `MCP server <name>` or `sensor <name> (<field>)`. The note about an acceptance made under an older digest scheme names only the kinds the harness declares, so a harness with only an MCP server reads `the scripts that MCP servers run`, not `sensors`.
 
-Delegates keep their own gate: an A2A delegate that declares commands is refused until you accept it, and workspace grants, Codex's hook trust and Cursor's `--trust` follow the record. See [Sensors: what a command sensor can reach](sensors.md#what-a-command-sensor-can-reach), [Hooks](hooks.md#codex-hook-trust) and [Workspace Folders](workspace.md).
+Delegates keep their own gate: an A2A delegate that declares commands is refused until you accept it, and workspace grants, Codex's hook trust and the `--trust` an `ynh agent run` worker passes to Cursor follow the record. See [Sensors: what a command sensor can reach](sensors.md#what-a-command-sensor-can-reach), [Hooks](hooks.md#codex-hook-trust) and [Workspace Folders](workspace.md).
 
-What the gate does not do: it does not sandbox. It decides whether a run starts, on what you reviewed; it does not limit what an accepted command can reach.
+What the gate does not do: it does not sandbox. It decides whether a run starts, on what you reviewed; it does not limit what an accepted command can reach. An accepted harness's hooks and MCP servers run as you, with your user's permissions: the same files, network and credentials a command you typed in a shell could reach.
 
 ## Folder runs
 
@@ -214,7 +230,7 @@ Pin it to a 40-character commit SHA: reinstall at one, for example 'ynh install 
 
 Notes on the routes:
 
-- `ynh run --trust` is ynh's own flag. It is not passed on to Cursor.
+- `ynh run --trust` is ynh's own flag. It is not passed on to Cursor, and a person's own `ynh run` on Cursor never passes `--trust`: Cursor asks for Workspace Trust itself.
 - An **installed harness never takes `--trust` at run time**: it is refused, with the commands that do accept it (`ynh trust accept <harness>`, or `ynh install --trust`). A run-time `--trust` that you type from habit would otherwise accept whatever the harness had become.
 - `include add --trust`, `include update --trust` and `include remove --trust` build the harness as it would be after the change, in memory, and judge that before writing anything. What an include brings is only known once it is fetched, so `include add` and `include update` fetch it first. If something is unpinned, or the includes cannot be read in full, the call is refused with the reason and nothing is written: the harness's manifest and its trust record are exactly as they were, and nothing is printed as done.
   The refusal names a way out that works on a harness left unchanged: pin each remote include to a full SHA and run it again with `--trust`, or make the change without `--trust` and then run `ynh trust accept <harness>`, which accepts an include that floats at the commit installed now. For an include that cannot be read in full it says to make the change without `--trust`, run `ynh update <harness>` to fetch the includes, and then `ynh trust accept <harness>`; `ynh update` has nothing to fetch before the change is made.
@@ -252,11 +268,13 @@ For a trusted harness, on a one-shot run (an interactive run approves nothing in
 | `ynh agent run --auto-approve` | granted | granted | granted | granted | granted |
 | Workspace folders | granted | granted | granted | granted | granted |
 | Codex hooks and project trust | - | granted | - | - | - |
-| Cursor `--trust` | - | - | - | granted | - |
+| Cursor `--trust`, on the workers of `ynh agent run` only (a person's own `ynh run` never passes it) | - | - | - | granted | - |
 
 The same rule covers the workers of `ynh agent run` on every backend, decided for the backend that runs (a resumed session's, not the flag's). `granted` is given to a trusted harness; `asks` means the vendor has no way for ynh to approve in advance, so it asks as it always did; `-` means the grant is not one that vendor has. Claude Code's grant is `--allowedTools=mcp__plugin_<harness>_<server>` for each server the harness declares, on a run you start directly as well as on a delegate's. Copilot's one-shot mode approves every tool, so its own MCP tools are covered by that grant, and a Copilot one-shot run of a harness that is not trusted is refused before launch (exit 1). A harness that sets `mcp_manual_approval`, at the top level or in the profile that runs, gets no MCP approval from ynh on Claude Code or Codex, the two vendors where ynh approves a harness's own MCP tools by name: the vendor asks. It withholds nothing on Copilot: a trusted harness's one-shot run still passes `--allow-all-tools`, which covers its own MCP tools whether or not the setting is on, so on Copilot only a harness that is not trusted is stopped. Cursor and OpenCode ask either way. A run from a folder, or an installed harness you have not accepted, gets none of this: the vendor asks, `--auto-approve` is refused (exit 1, error code `untrusted`), and when there are MCP servers to approve ynh says so once on stderr.
 
 An installed harness you have not accepted is refused by the gate before any of this is reached, so in practice the case that gets none is the folder run. A run with no `--harness` runs no harness commands, so `--auto-approve` there is your own grant. Every vendor's row is in [What an accepted harness gets, by vendor](trust-by-vendor.md). See also [MCP Servers](mcp.md), [Agent Loop](agent.md) and [Vendors](vendors.md).
+
+Every command that accepts a harness (`trust accept`, `install --trust`, `update --trust`, `include --trust`, `image --from --trust`) prints this table's rows for each vendor right after its `Accepted` line, and `trust accept --format json` carries them as `unlocks`; see [Output](trust-commands.md#output). A folder run's `--trust` prints that it unlocks none of them.
 
 A one-shot Copilot run of a folder harness, and `--auto-approve` on one, as ynh prints them:
 
@@ -297,6 +315,8 @@ Then accept:  ynh trust accept local/acme
 
 An accepted harness is built, and the image **bakes the accepted record**: the trust record, with `via` set to `image`, is written as `trust.json` in the image's home, keyed `local/<name>`, the id the image's entrypoint runs the harness under, so the run inside the image passes its own gate. The image carries the label `dev.ynh.harness.trust-digest` with the digest. A harness that executes nothing is no exception: the image runs one-shot, and a one-shot run needs the harness accepted (it opens at the harness's `auto_approve` level), so building its image without an acceptance is refused, naming `ynh trust accept <id>`. Accepted on the host, it bakes the record like any other.
 
+An image runs the ynh of its base, and the gate that checks the baked record arrived in ynh 0.18.0. When the base image is already pulled and its `dev.ynh.version` label names an older release, every build that bakes a record, an installed harness's or a `--from` one, prints a warning to stderr, in a dry run too, saying the image will run the harness with no trust check; pass `--base <image>` to build on a newer ynh image. It is a warning, not a refusal: the base is your choice, and the build still bakes what you accepted. A base that is not pulled, or whose version is not a release, is not checked, so the check never pulls or runs anything.
+
 ### `ynh image --from`
 
 `ynh image <name> --from <source>` builds from a Git URL or a local path rather than an installed harness, so nothing has accepted it yet. A harness with hooks, MCP servers, sensors or workspace folders is refused at build time, with exit 1, the `untrusted` error code and a `Fix:` line naming `--trust`; a harness with nothing to accept is refused too, naming `--trust`, because the image runs one-shot and needs an acceptance baked in.
@@ -307,7 +327,9 @@ An accepted harness is built, and the image **bakes the accepted record**: the t
 ynh image acme --from github.com/org/acme --ref 0123456789abcdef0123456789abcdef01234567 --trust
 ```
 
-`--trust` is only valid with `--from`; an installed harness is accepted with `ynh trust accept`. `--ref` is likewise `--from` only, and not valid for a local folder. A baked record is the host's acceptance carried to where the harness runs; it is not a fresh review.
+A refusal for a floating source or include ends with a `Fix:` line that names the pin: `--ref <40-character commit SHA>` for the source, or the include's own ref in the manifest. For a local folder, pin the include and build again. For a Git source the manifest is the one at the `--ref` commit, so building again with the same `--ref` reads the same floating includes: commit the pins, then build with `--ref` at the new commit's SHA. It never points at `ynh trust accept`, because a `--from` build has nothing installed to accept.
+
+`--trust` is only valid with `--from`; an installed harness is accepted with `ynh trust accept`. `--ref` is likewise `--from` only, and not valid for a local folder. A baked record is the host's acceptance carried to where the harness runs; it is not a fresh review. That is the policy: **the image carries the build host's acceptance, and the host that runs the image is never asked**, whatever vendor the image runs.
 
 ### Inspecting an image
 
@@ -318,7 +340,7 @@ ynh trust show --image acme/reviewer:1.0           # the labels, nothing starts
 ynh trust show --image acme/reviewer:1.0 --full    # and what the image executes
 ```
 
-`ynh trust show --image <ref>` reads the image's labels with `docker image inspect`: the harness, its trust digest, how it was accepted (`trust-via`), its source and its commit. It never pulls the image (it must be present) and starts no container. A label the image does not carry, such as one on an image built before the label existed, reads `not set`. With `--format json` the output has [its own schema](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/trust-show-image.schema.json), and a missing label is `null`.
+`ynh trust show --image <ref>` reads the image's labels with `docker image inspect`: the harness, its trust digest, its content digest (one digest over the per-source content digests the build host recorded), how it was accepted (`trust-via`), its source and its commit. It never pulls the image (it must be present) and starts no container. A label the image does not carry, such as one on an image built before the label existed, reads `not set`. With `--format json` the output has [its own schema](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/trust-show-image.schema.json), and a missing label is `null`.
 
 `--full` also runs the image's own `ynh trust show local/<name>` in a container started with `--network none`, no mounts and the entrypoint replaced, and prints what the image executes: its commands, hooks and MCP servers, with the record it carries (how it was accepted and when) and the level it opens at; an image built by a ynh that bakes the a2a delegate tree ([ynh #1058](https://github.com/eyelock/ynh/issues/1058)) lists each delegate's record and level too, and one built before that lists the parent's alone. It needs ynh and Docker on the inspecting host.
 

@@ -135,3 +135,25 @@ func TestNativeSubagentOnAVendorThatCannotCarryThemWarns(t *testing.T) {
 		t.Errorf("no model or effort named, so nothing to warn about: %q", warnings)
 	}
 }
+
+// A model tier word on an entry or as the delegate's default_model becomes the
+// session vendor's model in the subagent's definition; the word itself never
+// reaches the file.
+func TestNativeSubagentResolvesModelTier(t *testing.T) {
+	agent, _, _ := nativeAgent(t, "claude", nil, "fast", "", false)
+	if !strings.Contains(agent, `model: "haiku"`) || strings.Contains(agent, "fast") {
+		t.Errorf("claude: want the tier resolved to haiku:\n%s", agent)
+	}
+	agent, _, _ = nativeAgent(t, "claude", map[string]any{"default_model": "deep"}, "", "", false)
+	if !strings.Contains(agent, `model: "opus"`) {
+		t.Errorf("claude default_model: want opus:\n%s", agent)
+	}
+	agent, _, _ = nativeAgent(t, "codex", nil, "balanced", "", false)
+	if !strings.Contains(agent, `model = "gpt-5.6-terra"`) || strings.Contains(agent, "balanced") {
+		t.Errorf("codex: want the tier resolved to gpt-5.6-terra:\n%s", agent)
+	}
+	agent, _, _ = nativeAgent(t, "claude", nil, "sonnet", "", false)
+	if !strings.Contains(agent, `model: "sonnet"`) {
+		t.Errorf("a direct value passes unchanged:\n%s", agent)
+	}
+}

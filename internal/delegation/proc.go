@@ -108,6 +108,9 @@ func Reconcile(path string) (*Record, error) {
 		// follows the live session it was queued at (settleLive).
 		return settleLive(path, rec)
 	}
+	if !rec.Status.Final() && graceOver(rec) {
+		return killAfterGrace(path)
+	}
 	if rec.Status.Final() || supervisorAlive(rec) {
 		return rec, nil
 	}
