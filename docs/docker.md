@@ -341,6 +341,7 @@ anything:
 | `dev.ynh.harness.sha` | **Commit the harness came from.** Empty when there is none to name |
 | `dev.ynh.harness.default-vendor` | Vendor baked as the default |
 | `dev.ynh.harness.trust-digest` | Trust digest of the harness the image carries, on every image (the digest of a harness that executes nothing is still a digest). Pass it as `docker run -e YNH_EXPECT_TRUST_DIGEST=<digest>` and the image refuses to start, exit 1 with code `untrusted`, when the digest it computes differs, or when the value is not a full `sha256:` digest. `ynh image` prints it after "Harness image built", and `--format json` carries it as `trust_digest` |
+| `dev.ynh.harness.content-digest` | One digest over the per-source content digests the build host recorded (instructions, skills, agents, rules, commands). It moves when any source's content does. Informational: `ynh trust show --image` reports it, and the gate never reads it |
 | `dev.ynh.harness.trust-via` | How the build host accepted the harness (`image`), empty when no acceptance was baked. Informational: the gate never reads it |
 | `dev.ynh.harness.source` | Where the harness came from, empty for a local one. Informational |
 | `dev.ynh.entrypoint` | `run` or `agent` — see below |

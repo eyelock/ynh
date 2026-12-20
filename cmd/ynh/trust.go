@@ -1151,7 +1151,8 @@ type trustStatus struct {
 	Moved string `json:"moved,omitempty"`
 	// Content is whether what the harness tells the model (instructions,
 	// skills, agents, rules, commands) matches the record, source by source.
-	// It does not change State: a content change never refuses a run.
+	// It does not change State: a content change does not refuse
+	// admission (on Cursor the launch refuses it, as it cannot hold none).
 	Content *contentReport `json:"content,omitempty"`
 	// acceptedScheme is the digest scheme of the record, for the note that
 	// explains why a legacy record reads as changed.

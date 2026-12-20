@@ -90,6 +90,10 @@ func TestCmdImage_AcceptedHarnessLabelsTheDigest(t *testing.T) {
 	if !strings.Contains(stdout.String(), want) {
 		t.Errorf("Dockerfile lacks %s:\n%s", want, stdout.String())
 	}
+	wantContent := `dev.ynh.harness.content-digest="` + contentSetDigest(store.Harnesses[id].Content) + `"`
+	if len(store.Harnesses[id].Content) == 0 || !strings.Contains(stdout.String(), wantContent) {
+		t.Errorf("Dockerfile lacks %s:\n%s", wantContent, stdout.String())
+	}
 	if !strings.Contains(stdout.String(), "trust.json") {
 		t.Errorf("Dockerfile does not mention the baked trust record:\n%s", stdout.String())
 	}
@@ -257,6 +261,12 @@ func TestCmdImage_InstalledHarnessBakesItsInstallSource(t *testing.T) {
 				t.Fatal(err)
 			}
 			st := trustStatusFor("local/hooked", inImage, store, nil)
+			// The content digests the build host baked match what the image's own
+			// ynh computes from its copy (ynh #1026, D6): a mismatch would narrow
+			// every run of the image to none.
+			if st.Content == nil || st.Content.State != contentAccepted {
+				t.Errorf("in the image: content = %+v, want accepted", st.Content)
+			}
 			if st.State != trustAccepted || st.Moved != "" {
 				t.Errorf("in the image: state = %q, moved = %q, want accepted", st.State, st.Moved)
 			}

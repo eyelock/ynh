@@ -27,7 +27,7 @@ func TestResolveRunPermission_GoldenPerVendor(t *testing.T) {
 		for _, l := range []permission.Level{permission.None, permission.Edits, permission.All} {
 			t.Run(v+"/"+string(l), func(t *testing.T) {
 				p := &harness.Harness{Name: "h", AutoApprove: string(l)}
-				rp, err := resolveRunPermission(p, v, "", t.TempDir(), false, noEnv, 1000)
+				rp, err := resolveRunPermission(p, v, "", t.TempDir(), false, noEnv, 1000, false)
 				want, werr := permission.For(v, l)
 				if werr != nil {
 					if err == nil || !strings.Contains(err.Error(), "cannot hold") {
@@ -47,7 +47,7 @@ func TestResolveRunPermission_GoldenPerVendor(t *testing.T) {
 }
 
 func TestResolveRunPermission_UndeclaredOpensAtAll(t *testing.T) {
-	rp, err := resolveRunPermission(&harness.Harness{Name: "h"}, "claude", "", t.TempDir(), false, noEnv, 1000)
+	rp, err := resolveRunPermission(&harness.Harness{Name: "h"}, "claude", "", t.TempDir(), false, noEnv, 1000, false)
 	if err != nil || rp.Level != permission.All || rp.From != permission.SourceDefault {
 		t.Fatalf("%+v %v", rp, err)
 	}
@@ -59,29 +59,29 @@ func TestResolveRunPermission_UndeclaredOpensAtAll(t *testing.T) {
 func TestResolveRunPermission_Narrowing(t *testing.T) {
 	p := &harness.Harness{Name: "h", AutoApprove: "edits"}
 	// The flag narrows, with its own source.
-	rp, err := resolveRunPermission(p, "claude", "none", t.TempDir(), false, noEnv, 1000)
+	rp, err := resolveRunPermission(p, "claude", "none", t.TempDir(), false, noEnv, 1000, false)
 	if err != nil || rp.Level != permission.None || rp.From != permission.SourceFlag {
 		t.Fatalf("%+v %v", rp, err)
 	}
 	// A wider flag is refused.
-	if _, err := resolveRunPermission(p, "claude", "all", t.TempDir(), false, noEnv, 1000); err == nil || !strings.Contains(err.Error(), "wider than the ceiling") {
+	if _, err := resolveRunPermission(p, "claude", "all", t.TempDir(), false, noEnv, 1000, false); err == nil || !strings.Contains(err.Error(), "wider than the ceiling") {
 		t.Errorf("wider flag must be refused: %v", err)
 	}
 	// An unknown word is refused.
-	if _, err := resolveRunPermission(p, "claude", "most", t.TempDir(), false, noEnv, 1000); err == nil {
+	if _, err := resolveRunPermission(p, "claude", "most", t.TempDir(), false, noEnv, 1000, false); err == nil {
 		t.Error("unknown level must be refused")
 	}
 	// The caller's cap narrows (D6), and says so.
-	rp, err = resolveRunPermission(&harness.Harness{Name: "h"}, "codex", "", t.TempDir(), true, envOf(map[string]string{permission.CapEnv: "none"}), 1000)
+	rp, err = resolveRunPermission(&harness.Harness{Name: "h"}, "codex", "", t.TempDir(), true, envOf(map[string]string{permission.CapEnv: "none"}), 1000, false)
 	if err != nil || rp.Level != permission.None || rp.From != permission.SourceCallerCap {
 		t.Fatalf("%+v %v", rp, err)
 	}
 	// A delegate's own declaration is delegate_default; a request source comes from the entry or call.
-	rp, _ = resolveRunPermission(p, "claude", "", t.TempDir(), true, noEnv, 1000)
+	rp, _ = resolveRunPermission(p, "claude", "", t.TempDir(), true, noEnv, 1000, false)
 	if rp.From != permission.SourceDelegateDefault {
 		t.Errorf("from = %s", rp.From)
 	}
-	rp, _ = resolveRunPermission(p, "claude", "none", t.TempDir(), true, envOf(map[string]string{permission.SourceEnv: "entry"}), 1000)
+	rp, _ = resolveRunPermission(p, "claude", "none", t.TempDir(), true, envOf(map[string]string{permission.SourceEnv: "entry"}), 1000, false)
 	if rp.From != "entry" {
 		t.Errorf("from = %s", rp.From)
 	}
@@ -95,7 +95,7 @@ func TestResolveRunPermission_ProjectModeAndRoot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte(`{"permissions":{"defaultMode":"plan"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rp, err := resolveRunPermission(&harness.Harness{Name: "h"}, "claude", "", dir, false, noEnv, 1000)
+	rp, err := resolveRunPermission(&harness.Harness{Name: "h"}, "claude", "", dir, false, noEnv, 1000, false)
 	if err != nil || rp.Level != permission.None || rp.From != permission.SourceProject {
 		t.Fatalf("%+v %v", rp, err)
 	}
@@ -107,10 +107,10 @@ func TestResolveRunPermission_ProjectModeAndRoot(t *testing.T) {
 	if !strings.Contains(strings.Join(rp.Lines, "\n"), "settings.json") {
 		t.Errorf("no project line: %q", rp.Lines)
 	}
-	if _, err := resolveRunPermission(&harness.Harness{Name: "h"}, "claude", "", t.TempDir(), false, noEnv, 0); err == nil || !strings.Contains(err.Error(), "as root") {
+	if _, err := resolveRunPermission(&harness.Harness{Name: "h"}, "claude", "", t.TempDir(), false, noEnv, 0, false); err == nil || !strings.Contains(err.Error(), "as root") {
 		t.Errorf("root at all must be refused: %v", err)
 	}
-	if _, err := resolveRunPermission(&harness.Harness{Name: "h"}, "claude", "edits", t.TempDir(), false, noEnv, 0); err != nil {
+	if _, err := resolveRunPermission(&harness.Harness{Name: "h"}, "claude", "edits", t.TempDir(), false, noEnv, 0, false); err != nil {
 		t.Errorf("root at edits is allowed: %v", err)
 	}
 }
@@ -121,7 +121,7 @@ func TestResolveRunPermission_ProjectModeAndRoot(t *testing.T) {
 func TestApplyEnv_KeepsTheCallersNestedPermissionKeys(t *testing.T) {
 	t.Setenv("OPENCODE_CONFIG_CONTENT", `{"theme":"dark","permission":{"webfetch":"deny","bash":{"rm *":"deny"}}}`)
 	t.Setenv(permission.CapEnv, "")
-	rp, err := resolveRunPermission(&harness.Harness{Name: "h", AutoApprove: "edits"}, "opencode", "", t.TempDir(), false, os.Getenv, 1000)
+	rp, err := resolveRunPermission(&harness.Harness{Name: "h", AutoApprove: "edits"}, "opencode", "", t.TempDir(), false, os.Getenv, 1000, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestResolveRunPermission_CodexProjectModeIsExplicit(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".codex", "config.toml"), []byte("approval_policy = \"on-request\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rp, err := resolveRunPermission(&harness.Harness{Name: "h"}, "codex", "", dir, false, noEnv, 1000)
+	rp, err := resolveRunPermission(&harness.Harness{Name: "h"}, "codex", "", dir, false, noEnv, 1000, false)
 	if err != nil || !slices.Contains(rp.Args, "--sandbox") || slices.Contains(rp.Args, "--dangerously-bypass-approvals-and-sandbox") {
 		t.Fatalf("%+v %v", rp, err)
 	}

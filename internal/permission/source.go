@@ -30,7 +30,10 @@ const (
 	// person approves each action there, so no level is recorded for it. It is
 	// only the source of a delegation's record, never of a run's level.
 	SourceInteractive Source = "interactive"
+	// SourceContent is the level narrowed to none because what the harness
+	// tells the model changed since it was accepted (ynh #1026).
+	SourceContent Source = "content"
 )
 
 // Sources lists every Source, in the order the schemas list them.
-var Sources = []Source{SourceCall, SourceEntry, SourceFlag, SourceHarness, SourceDelegateDefault, SourceCallerCap, SourceProject, SourceDefault, SourceInteractive}
+var Sources = []Source{SourceCall, SourceEntry, SourceFlag, SourceHarness, SourceDelegateDefault, SourceCallerCap, SourceProject, SourceDefault, SourceInteractive, SourceContent}

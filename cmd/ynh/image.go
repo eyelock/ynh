@@ -41,6 +41,9 @@ type imageTemplateData struct {
 	// digest, so an expectation can always be set (ynh #1025, D2). An
 	// orchestrator reads it with `docker inspect`, as it does the SHA.
 	TrustDigest string
+	// ContentDigest is one digest over the per-source content digests the
+	// baked record carries (ynh #1026, D6), "" when none is baked.
+	ContentDigest string
 	// TrustVia and Source are the baked acceptance's way and where the
 	// harness came from, "" when there is none. Informational: the gate never
 	// reads the labels.
@@ -96,6 +99,7 @@ LABEL dev.ynh.harness="{{.Name}}" \
       dev.ynh.harness.version="{{.HarnessVersion}}" \
       dev.ynh.harness.sha="{{.HarnessSHA}}" \
       dev.ynh.harness.trust-digest="{{.TrustDigest}}" \
+      dev.ynh.harness.content-digest="{{.ContentDigest}}" \
       dev.ynh.harness.trust-via="{{.TrustVia}}" \
       dev.ynh.harness.source="{{.Source}}" \
       dev.ynh.entrypoint="{{.Entrypoint}}" \
@@ -639,6 +643,7 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 	// Bake the accepted trust record, so the gate the image's entrypoint goes
 	// through finds what the operator accepted at build time.
 	trustDigest, trustVia, trustSource := imageTrustDigest(p), "", ""
+	contentDigest := ""
 	if pr := p.InstalledFrom; pr != nil {
 		trustSource = pr.Source
 	}
@@ -650,6 +655,7 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		trustDigest, trustVia = bakedTrust.Digest, bakedTrust.Via
+		contentDigest = contentSetDigest(bakedTrust.Content)
 		if bakedTrust.Source != "" {
 			trustSource = bakedTrust.Source
 		}
@@ -671,6 +677,7 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 		HarnessSHA:     harnessSHA(p, ia),
 		Entrypoint:     ia.entrypoint,
 		TrustDigest:    trustDigest,
+		ContentDigest:  contentDigest,
 		TrustVia:       trustVia,
 		Source:         trustSource,
 	}

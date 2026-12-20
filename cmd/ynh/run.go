@@ -269,6 +269,9 @@ func cmdRun(args []string) (runErr error) {
 	// harness is refused before anything launches.
 	oneShot := prompt != "" && !ra.Interactive
 	grant := grantsFor(adm, adapter.Name(), oneShot, p.MCPManualApproval)
+	if line := adm.contentLine(oneShot, ra.AutoApprove); line != "" && action == "" {
+		fmt.Fprintln(os.Stderr, line)
+	}
 	if action == "" && oneShot {
 		if err := oneShotAcceptanceRefusal(adm); err != nil {
 			return err
@@ -290,7 +293,7 @@ func cmdRun(args []string) (runErr error) {
 		if wdErr != nil {
 			return wdErr
 		}
-		rp, perr := resolveRunPermission(loaded, adapter.Name(), ra.AutoApprove, wd, os.Getenv(delegationHandleEnv) != "", os.Getenv, os.Geteuid())
+		rp, perr := resolveRunPermission(loaded, adapter.Name(), ra.AutoApprove, wd, os.Getenv(delegationHandleEnv) != "", os.Getenv, os.Geteuid(), adm.contentNarrowed())
 		if perr != nil {
 			return perr
 		}
@@ -771,7 +774,7 @@ func cmdRun(args []string) (runErr error) {
 			if !grant.MCPApprove {
 				// Say so only when there is something to approve.
 				if len(vendor.CodexMCP(runDir).Servers) > 0 {
-					fmt.Fprintf(os.Stderr, "ynh: MCP tools are not pre-approved for %s: a harness is pre-approved only when installed and accepted (ynh trust accept)\n", p.Name)
+					fmt.Fprintf(os.Stderr, "ynh: MCP tools are not pre-approved for %s: a harness is pre-approved only when installed and accepted, and unchanged since (ynh trust accept)\n", p.Name)
 				}
 			} else {
 				vendorArgs = append(a.ApproveMCPTools(runDir, vendorArgs, os.Stderr), vendorArgs...)
