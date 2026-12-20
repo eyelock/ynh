@@ -30,7 +30,7 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | `XDG_STATE_HOME` | `~/.local/state` | `ynh agent run` | telemetry goes to `$XDG_STATE_HOME/ynr/spool/local` when it exists |
 | `TRACEPARENT`, `TRACESTATE` | _(none)_ | `ynh agent run` | the trace a run joins |
 | `OTEL_EXPORTER_OTLP_*` | _(none)_ | `ynh agent run` | an OTLP endpoint, which wins over the spool; exported over OTLP/HTTP, see [Exporting to an OTLP endpoint](telemetry.md#exporting-to-an-otlp-endpoint) |
-| `OTEL_RESOURCE_ATTRIBUTES` | _(none)_ | `ynh run`, `ynh agent run` | extra telemetry resource attributes; `ynh run` also reads an inherited `ynh.session.id` from it, which it records as `ynh.session.parent_id` |
+| `OTEL_RESOURCE_ATTRIBUTES` | _(none)_ | `ynh run`, `ynh agent run` | extra telemetry resource attributes; `ynh run` also reads an inherited `ynh.session.id` from it, which it records as `ynh.session.parent_id` and replaces with its own on ynh's resource; `ynh agent run` leaves an inherited one as it is |
 | `YNH_WORKSPACE_ROOTS` | _(none)_ | `ynh run`, `ynh agent run` | colon-separated allow-list of folders a harness may be granted; replaces `workspace_roots` in `config.json` for the run ([Workspace Folders](workspace.md)) |
 | `YNH_TELEMETRY_RELAY` | _(off)_ | `ynh run`, `ynh agent run` | `--telemetry-relay` flag; turns the [telemetry relay](telemetry.md#vendor-telemetry-through-the-relay) on or off |
 | `YNH_TELEMETRY_RELAY_ENDPOINT` | _(off)_ | `ynh run` | `--telemetry-relay-endpoint` flag; a standing relay's loopback `http://host:port`: the vendor's own telemetry goes there and no relay starts ([A standing relay](telemetry.md#a-standing-relay)) |

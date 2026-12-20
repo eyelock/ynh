@@ -131,6 +131,12 @@ type Options struct {
 	// Each becomes the resource attribute ynh.label.<key>, on every record
 	// ynh writes, so ynr can group by them (ynr ADR-006 rule 10).
 	Labels map[string]string
+	// NotLaunch marks a caller that is not a ynh run launch (ynh agent run).
+	// Only a launch puts its own ynh.session.id on the resource; a caller
+	// that is not one leaves the resource with whatever it inherited in
+	// OTEL_RESOURCE_ATTRIBUTES (or none), so its records still join to the
+	// launch they ran under.
+	NotLaunch bool
 }
 
 // Telemetry holds the providers for one process. It is safe for concurrent
@@ -337,9 +343,11 @@ func (t *Telemetry) activate(dir string, sender *spool.HTTPSender) {
 		semconv.ServiceName("ynh"),
 		semconv.ServiceVersion(t.version),
 		semconv.ServiceInstanceID(instanceID),
+	}
+	if !t.opts.NotLaunch {
 		// The launch's own id, not the parent's that the environment may
 		// carry: attributes given here win over resource.WithFromEnv.
-		AttrSessionID.String(t.sessionID),
+		attrs = append(attrs, AttrSessionID.String(t.sessionID))
 	}
 	// The labels are ynh's too. Only these were validated. The SDK merges
 	// the process environment into every provider's resource, so every

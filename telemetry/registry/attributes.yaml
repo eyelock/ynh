@@ -117,7 +117,7 @@ groups:
       - id: ynh.session.id
         type: string
         stability: development
-        brief: "A new random id for each ynh run launch. It joins the launch's record to the vendor's own, through OTEL_RESOURCE_ATTRIBUTES."
+        brief: "A new random id for each ynh run launch. It is on the launch's span and events and on its own resource (replacing any id inherited from an enclosing launch), and it joins the launch's records to the vendor's own, through OTEL_RESOURCE_ATTRIBUTES. An agent run is not a launch: its resource keeps the id it inherited, if any."
         examples: ["5f1c0e9a7b3d4a68b2c9e04d1a7f3b52"]
       - id: ynh.session.parent_id
         type: string
