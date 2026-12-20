@@ -16,7 +16,9 @@ import (
 
 // SnapshotSessions is an optional capability of the vendors that start in the
 // harness's snapshot and keep their own session store, keyed by the directory
-// a session started in: Codex and Cursor.
+// a session started in: Cursor, and Codex for a harness that carries skills. A
+// Codex run of a harness with no skills starts in the project and is resumed by
+// marker instead (ResolveProjectSession).
 //
 // A snapshot is a new folder whenever the harness changes, so "the last
 // session in this directory" means nothing to them. Instead ynh finds the
@@ -86,27 +88,21 @@ type codexSessionMeta struct {
 	} `json:"payload"`
 }
 
-// ResolveLastSession returns the newest Codex session that started in root or
-// inside it. root is the harness's snapshots folder, not a project directory
-// (see SnapshotSessions). "Newest" is the rollout file's modification time.
-func (c *Codex) ResolveLastSession(root string, notBefore time.Time) (string, error) {
+// codexRollouts lists the Codex rollout files, newest first. notBefore, when
+// set, drops older ones. A missing sessions folder is ErrNoResumableSession.
+func codexRollouts(notBefore time.Time) ([]codexRollout, error) {
 	home, err := codexHomeDir()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	sessions := filepath.Join(home, "sessions")
 	if _, err := os.Stat(sessions); err != nil {
 		if os.IsNotExist(err) {
-			return "", ErrNoResumableSession
+			return nil, ErrNoResumableSession
 		}
-		return "", fmt.Errorf("reading Codex sessions: %w", err)
+		return nil, fmt.Errorf("reading Codex sessions: %w", err)
 	}
-
-	type rollout struct {
-		path string
-		mod  time.Time
-	}
-	var files []rollout
+	var files []codexRollout
 	walkErr := filepath.WalkDir(sessions, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // one unreadable entry is not worth failing for
@@ -121,13 +117,29 @@ func (c *Codex) ResolveLastSession(root string, notBefore time.Time) (string, er
 		if !notBefore.IsZero() && info.ModTime().Before(notBefore) {
 			return nil
 		}
-		files = append(files, rollout{p, info.ModTime()})
+		files = append(files, codexRollout{p, info.ModTime()})
 		return nil
 	})
 	if walkErr != nil {
-		return "", fmt.Errorf("reading Codex sessions: %w", walkErr)
+		return nil, fmt.Errorf("reading Codex sessions: %w", walkErr)
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].mod.After(files[j].mod) })
+	return files, nil
+}
+
+type codexRollout struct {
+	path string
+	mod  time.Time
+}
+
+// ResolveLastSession returns the newest Codex session that started in root or
+// inside it. root is the harness's snapshots folder, not a project directory
+// (see SnapshotSessions). "Newest" is the rollout file's modification time.
+func (c *Codex) ResolveLastSession(root string, notBefore time.Time) (string, error) {
+	files, err := codexRollouts(notBefore)
+	if err != nil {
+		return "", err
+	}
 
 	readable := false
 	for _, f := range files {
@@ -223,4 +235,71 @@ func (c *Cursor) ResolveLastSession(root string, notBefore time.Time) (string, e
 		}
 	}
 	return newestCandidate(candidates, notBefore)
+}
+
+// markerScanLines bounds how far into a rollout the marker is looked for: the
+// developer instructions are recorded in its opening lines.
+const markerScanLines = 40
+
+// resolveCodexSessionByMarker returns the newest Codex session that started in
+// folder itself (not a folder below it) and whose developer instructions carry
+// marker. Both are required, so a session started in the same folder without
+// ynh, or by another harness, is never picked. No match is
+// ErrNoResumableSession.
+func resolveCodexSessionByMarker(folder, marker string) (string, error) {
+	if marker == "" {
+		return "", ErrNoResumableSession
+	}
+	files, err := codexRollouts(time.Time{})
+	if err != nil {
+		return "", err
+	}
+	want := dirCandidates(folder)
+	readable := false
+	for _, f := range files {
+		meta, ok := readCodexSessionMeta(f.path)
+		if !ok {
+			continue
+		}
+		readable = true
+		if meta.Payload.ID == "" {
+			continue
+		}
+		same := false
+		for _, c := range dirCandidates(meta.Payload.Cwd) {
+			for _, w := range want {
+				if c == w {
+					same = true
+				}
+			}
+		}
+		if same && rolloutHasMarker(f.path, marker) {
+			return meta.Payload.ID, nil
+		}
+	}
+	if len(files) > 0 && !readable {
+		return "", errors.New("no Codex session file has a readable session_meta line (the format may have changed)")
+	}
+	return "", ErrNoResumableSession
+}
+
+// rolloutHasMarker reports whether marker is in a developer-role line near the
+// start of the rollout.
+func rolloutHasMarker(path, marker string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	r := bufio.NewReaderSize(io.LimitReader(f, maxFirstLine), 64<<10)
+	for i := 0; i < markerScanLines; i++ {
+		line, err := r.ReadString('\n')
+		if strings.Contains(line, `"role":"developer"`) && strings.Contains(line, marker) {
+			return true
+		}
+		if err != nil {
+			return false
+		}
+	}
+	return false
 }

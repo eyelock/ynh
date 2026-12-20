@@ -34,7 +34,14 @@ func NewSessionID() string {
 // launch as requested and go on the event and the span.
 func (t *Telemetry) StartSession(attrs ...attribute.KeyValue) *Session {
 	id := NewSessionID()
-	all := append([]attribute.KeyValue{AttrSessionID.String(id)}, attrs...)
+	all := []attribute.KeyValue{AttrSessionID.String(id)}
+	// An id inherited in OTEL_RESOURCE_ATTRIBUTES is the enclosing ynh
+	// launch's: it is recorded as the parent before Env replaces it with this
+	// launch's own. With none inherited the attribute is absent.
+	if parent := inheritedSessionID(os.Getenv(resourceEnv)); parent != "" {
+		all = append(all, AttrSessionParentID.String(parent))
+	}
+	all = append(all, attrs...)
 	return &Session{Run: t.start(sessionKind, all), id: id}
 }
 
@@ -90,6 +97,32 @@ func (s *Session) ApplyEnv() bool {
 		_ = os.Unsetenv("TRACESTATE")
 	}
 	return true
+}
+
+// inheritedSessionID is the ynh.session.id an OTEL_RESOURCE_ATTRIBUTES value
+// carries, percent-decoded, or "" when it has none. Only an enclosing ynh
+// launch puts one there.
+func inheritedSessionID(raw string) string {
+	var found string
+	for _, pair := range strings.Split(raw, ",") {
+		key, val, ok := strings.Cut(pair, "=")
+		if !ok {
+			continue
+		}
+		key = strings.TrimSpace(key)
+		if k, err := url.PathUnescape(key); err == nil {
+			key = k
+		}
+		if key != string(AttrSessionID) {
+			continue
+		}
+		val = strings.TrimSpace(val)
+		if v, err := url.PathUnescape(val); err == nil {
+			val = v
+		}
+		found = val
+	}
+	return found
 }
 
 // withSessionID appends ynh.session.id=<id> to an OTEL_RESOURCE_ATTRIBUTES

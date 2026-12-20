@@ -1052,3 +1052,56 @@ func treeDigest(t *testing.T, root string) string {
 	}
 	return b.String()
 }
+
+func TestOnceStandalone(t *testing.T) {
+	cases := []struct {
+		name     string
+		in, want []string
+	}{
+		{"twice (none/edits one-shot)", []string{"run", "--standalone", "--standalone", "--", "hi"}, []string{"run", "--standalone", "--", "hi"}},
+		{"interactive twice", []string{"--standalone", "--standalone", "-m", "p/m"}, []string{"--standalone", "-m", "p/m"}},
+		{"once", []string{"run", "--standalone", "--", "hi"}, []string{"run", "--standalone", "--", "hi"}},
+		{"prompt left alone", []string{"run", "--standalone", "--", "--standalone"}, []string{"run", "--standalone", "--", "--standalone"}},
+	}
+	for _, c := range cases {
+		if got := onceStandalone(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// Every launch path, with the none/edits mapping's extra --standalone, passes
+// the flag once (ynh #1108).
+func TestOpencodeLaunchPassesStandaloneOnce(t *testing.T) {
+	old := opencodeVersionProbe
+	oldExec := opencodeExec
+	t.Cleanup(func() { opencodeVersionProbe = old; opencodeExec = oldExec })
+	opencodeVersionProbe = func(string) (string, error) { return "v2.5.1", nil }
+	var got []string
+	opencodeExec = func(_ string, argv []string, _ []string) error { got = argv; return nil }
+	t.Setenv("PATH", t.TempDir()+string(os.PathListSeparator)+os.Getenv("PATH"))
+	bin := filepath.Join(strings.SplitN(os.Getenv("PATH"), string(os.PathListSeparator), 2)[0], opencodeCLI)
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	o := &OpenCode{}
+	for name, run := range map[string]func() error{
+		"one-shot":    func() error { return o.LaunchNonInteractive(t.TempDir(), "hi", []string{"--standalone"}) },
+		"interactive": func() error { return o.LaunchInteractive(t.TempDir(), []string{"--standalone"}) },
+		"initial":     func() error { return o.LaunchWithInitialPrompt(t.TempDir(), "hi", []string{"--standalone"}) },
+	} {
+		got = nil
+		if err := run(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		n := 0
+		for _, a := range got {
+			if a == "--standalone" {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: --standalone passed %d times: %v", name, n, got)
+		}
+	}
+}

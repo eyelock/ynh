@@ -79,6 +79,10 @@ func (o *OpenCode) Name() string        { return "opencode" }
 func (o *OpenCode) DisplayName() string { return "OpenCode" }
 func (o *OpenCode) CLIName() string     { return opencodeCLI }
 
+// ModelTiers: OpenCode has no built-in row yet (see Adapter.ModelTiers), so a
+// model tier word is refused on it unless the harness or the config sets the cell.
+func (o *OpenCode) ModelTiers() map[string]string { return nil }
+
 func (o *OpenCode) ConfigDir() string { return ".opencode" }
 
 func (o *OpenCode) ArtifactDirs() map[string]string { return DefaultArtifactDirs() }
@@ -1236,10 +1240,12 @@ func checkOpencodeVersion(bin string) error {
 // harness assembled at configPath: bin is OpenCode 2.x, and
 // <configPath>/.opencode/AGENTS.md is composed from the instructions, rules,
 // runtime text and the output of the on_session_start hooks, which run here
-// (runOpencodeSessionStart; composeOpencodeAgents). Every way of starting OpenCode, the
-// adapter's launches and the `ynh agent run` worker, goes through it; a worker
-// that skipped it ran without the harness's instructions and rules and against
-// whatever version was installed. An empty configPath only checks the version.
+// (runOpencodeSessionStart; composeOpencodeAgents). That composition is
+// PrepareLaunch, which assembler.Build calls for `ynh run` and `ynh agent run`
+// alike; the adapter's own launches call PrepareOpenCode with a configPath. The
+// `ynh agent run` worker (internal/agent/opencode.go) calls it with an empty
+// configPath, because Build has already composed the files: an empty configPath
+// only checks the version.
 func PrepareOpenCode(configPath, bin string) error {
 	if err := checkOpencodeVersion(bin); err != nil {
 		return err
@@ -1288,7 +1294,30 @@ func launchOpencodeArgs(configPath string, args []string) error {
 		return err
 	}
 	dir := filepath.Join(configPath, ".opencode")
-	return opencodeExec(bin, append([]string{opencodeCLI}, args...), opencodeEnviron(os.Environ(), dir))
+	return opencodeExec(bin, append([]string{opencodeCLI}, onceStandalone(args)...), opencodeEnviron(os.Environ(), dir))
+}
+
+// onceStandalone keeps the first --standalone and drops any repeat before the
+// "--" that ends the flags: opencode 2.5.1 refuses the flag twice ("2
+// occurrences", exit 1), and both the launch and the permission mapping at
+// none and edits add it (ynh #1108). What follows "--" is the prompt and is
+// left alone.
+func onceStandalone(args []string) []string {
+	out := make([]string, 0, len(args))
+	seen, flags := false, true
+	for _, a := range args {
+		if flags && a == "--" {
+			flags = false
+		}
+		if flags && a == "--standalone" {
+			if seen {
+				continue
+			}
+			seen = true
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 // OpenCode 2 has no flag that grants a folder beside the project (v2.2.3

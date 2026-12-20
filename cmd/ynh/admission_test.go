@@ -3,6 +3,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -263,4 +264,55 @@ func TestAgentAdmissionFollowsResolvedBackend(t *testing.T) {
 			}
 		})
 	}
+}
+
+// ynh #1025, D1: an operator's YNH_EXPECT_TRUST_DIGEST is a demand checked
+// beside the baked record, before any vendor or sensor starts.
+func TestExpectTrustDigest(t *testing.T) {
+	isolateRun(t)
+	id := installTrustedTestHarness(t, os.Getenv("YNH_HOME"), "pinned", mcpCodexHarness)
+	p := loadInstalled(t, id)
+	actual := trustStatusFor(id, p, trustStore{Version: 1}, nil).Digest
+	if !fullTrustDigest.MatchString(actual) {
+		t.Fatalf("test digest %q is not a full digest", actual)
+	}
+
+	t.Run("unset runs as before", func(t *testing.T) {
+		if err := gateErr(id, p, io.Discard); err != nil {
+			t.Fatalf("refused with no expectation: %v", err)
+		}
+	})
+	t.Run("matching value starts", func(t *testing.T) {
+		t.Setenv(expectTrustDigestEnv, actual)
+		if err := gateErr(id, p, io.Discard); err != nil {
+			t.Fatalf("refused a matching digest: %v", err)
+		}
+	})
+	for name, val := range map[string]string{
+		"a different digest": "sha256:" + strings.Repeat("0", 64),
+		"a short digest":     actual[:len("sha256:")+12],
+		"no prefix":          strings.TrimPrefix(actual, "sha256:"),
+		"upper case":         strings.ToUpper(actual),
+		"junk":               "not-a-digest",
+	} {
+		t.Run(name+" refuses", func(t *testing.T) {
+			t.Setenv(expectTrustDigestEnv, val)
+			err := gateErr(id, p, io.Discard)
+			if err == nil {
+				t.Fatalf("%q was admitted", val)
+			}
+			if !isUntrusted(err) {
+				t.Errorf("refusal is not an untrusted error (exit 1, code untrusted): %T %v", err, err)
+			}
+			if name == "a different digest" && (!strings.Contains(err.Error(), val) || !strings.Contains(err.Error(), actual)) {
+				t.Errorf("a mismatch prints expected and actual: %v", err)
+			}
+		})
+	}
+	t.Run("a delegate's own digest is not the one pinned", func(t *testing.T) {
+		t.Setenv(expectTrustDigestEnv, "sha256:"+strings.Repeat("0", 64))
+		if err := decideTrust(id, p, purposeDelegate, io.Discard).err(); err != nil {
+			t.Fatalf("a delegate was refused for the parent's pin: %v", err)
+		}
+	})
 }

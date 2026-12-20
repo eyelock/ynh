@@ -11,6 +11,26 @@ import (
 	"testing"
 )
 
+// TestDelegate_AddRefusesLocalSource pins that `ynh delegate add` takes only a
+// remote Git URL: a file:// URL and a local path are refused, and nothing is
+// written to the manifest.
+func TestDelegate_AddRefusesLocalSource(t *testing.T) {
+	s := newSandbox(t)
+	repo := newFixtureRepo(t)
+	sourceDir := filepath.Join(repo.Clone, "e2e-fixtures", "minimal")
+	s.mustRunYnh(t, "install", sourceDir)
+
+	for _, src := range []string{repo.URL, repo.Bare} {
+		stdout, stderr, err := s.runYnh(t, "delegate", "add", "local/minimal", src)
+		if err == nil || !strings.Contains(stdout+stderr, "delegates are remote") {
+			t.Errorf("delegate add %q: expected the remote-only refusal, got err=%v\n%s%s", src, err, stdout, stderr)
+		}
+	}
+	if mf := readManifest(t, sourceDir); len(mf.DelegatesTo) != 0 {
+		t.Errorf("expected no delegates written, got %d", len(mf.DelegatesTo))
+	}
+}
+
 // pluginManifest mirrors the on-disk .agents/harness/plugin.json shape we
 // need to read after editor mutations. Subset of internal/plugin.PluginJSON.
 type pluginManifest struct {
@@ -30,21 +50,23 @@ type manifestSourceJSON struct {
 }
 
 // TestDelegate_AddRemove pins `ynh delegate remove` on a delegate entry
-// seeded by hand (`delegate add` refuses a local URL, ynh #886): ynh info
-// reads the seeded entry from the source manifest, and remove deletes exactly
-// that entry from it.
+// added through `delegate add` from a localhost HTTP fixture: ynh info reads
+// the entry from the source manifest, and remove deletes exactly that entry.
 func TestDelegate_AddRemove(t *testing.T) {
 	s := newSandbox(t)
 	repo := newFixtureRepo(t)
 	sourceDir := filepath.Join(repo.Clone, "e2e-fixtures", "minimal")
 	s.mustRunYnh(t, "install", sourceDir)
 
-	delegateURL := repo.URL
-	seedDelegate(t, sourceDir, repo.URL, "e2e-fixtures/fork-source", repo.SHA)
+	delegateURL := repo.serve(t)
+	s.mustRunYnh(t, "delegate", "add", "local/minimal", delegateURL,
+		"--path", "e2e-fixtures/fork-source",
+		"--ref", repo.SHA,
+	)
 
 	infoOut, _ := s.mustRunYnh(t, "info", "local/minimal", "--format", "json")
 	if !strings.Contains(infoOut, delegateURL) {
-		t.Fatalf("ynh info did not read the seeded delegate from the source manifest.\ndelegateURL=%q\noutput:\n%s", delegateURL, infoOut)
+		t.Fatalf("ynh info did not read the added delegate from the source manifest.\ndelegateURL=%q\noutput:\n%s", delegateURL, infoOut)
 	}
 
 	s.mustRunYnh(t, "delegate", "remove", "local/minimal", delegateURL, "--path", "e2e-fixtures/fork-source")
@@ -121,7 +143,7 @@ func TestInclude_Update(t *testing.T) {
 // and ynh fetched that commit, so the assembled delegate agent carries the
 // content the newer commit introduced.
 //
-// The delegate is served from a local repository, so the test exercises
+// The delegate is served from a localhost HTTP fixture, so the test exercises
 // ynh's update logic rather than whether GitHub is reachable (#531).
 func TestDelegate_Update(t *testing.T) {
 	s := newSandbox(t)
@@ -129,7 +151,11 @@ func TestDelegate_Update(t *testing.T) {
 	sourceDir := filepath.Join(repo.Clone, "e2e-fixtures", "minimal")
 	s.mustRunYnh(t, "install", sourceDir)
 
-	seedDelegate(t, sourceDir, repo.URL, "e2e-fixtures/fork-source", repo.SHA)
+	delegateURL := repo.serve(t)
+	s.mustRunYnh(t, "delegate", "add", "local/minimal", delegateURL,
+		"--path", "e2e-fixtures/fork-source",
+		"--ref", repo.SHA,
+	)
 
 	// A delegate is a native subagent, and so gets an agent file, only when
 	// its transport is native; the default is a2a, its own ynh session.
@@ -139,7 +165,7 @@ func TestDelegate_Update(t *testing.T) {
 	next := repo.commit(t, "fork-source/.agents/harness/plugin.json",
 		harnessManifest("fork-source", updated, ""))
 
-	s.mustRunYnh(t, "delegate", "update", "local/minimal", repo.URL,
+	s.mustRunYnh(t, "delegate", "update", "local/minimal", delegateURL,
 		"--from-path", "e2e-fixtures/fork-source",
 		"--ref", next,
 	)
@@ -217,11 +243,10 @@ func TestInclude_LocalInstall_WritesToSource(t *testing.T) {
 
 // TestDelegate_LocalInstall_WritesToSource is the delegate counterpart to
 // TestInclude_LocalInstall_WritesToSource, for the half a delegate still
-// reaches from the CLI. The entry is seeded by hand (`delegate add` refuses a
-// local URL, ynh #886), so what is pinned is the read path and `delegate
-// remove`'s write path: ynh info reads the seeded entry from the user's source
-// tree, no copy dir is made, remove edits the source manifest, and info then
-// stops surfacing the entry.
+// reaches from the CLI. The entry is added through `delegate add` from a
+// localhost HTTP fixture: ynh info reads it from the user's source tree, no
+// copy dir is made, remove edits the source manifest, and info then stops
+// surfacing the entry.
 func TestDelegate_LocalInstall_WritesToSource(t *testing.T) {
 	s := newSandbox(t)
 	repo := newFixtureRepo(t)
@@ -230,12 +255,15 @@ func TestDelegate_LocalInstall_WritesToSource(t *testing.T) {
 
 	s.mustRunYnh(t, "install", sourceDir)
 
-	delegateURL := repo.URL
-	seedDelegate(t, sourceDir, repo.URL, "e2e-fixtures/fork-source", repo.SHA)
+	delegateURL := repo.serve(t)
+	s.mustRunYnh(t, "delegate", "add", "local/minimal", delegateURL,
+		"--path", "e2e-fixtures/fork-source",
+		"--ref", repo.SHA,
+	)
 
 	infoOut, _ := s.mustRunYnh(t, "info", "local/minimal", "--format", "json")
 	if !strings.Contains(infoOut, delegateURL) {
-		t.Errorf("ynh info did not surface the seeded delegate — read path no longer follows the source manifest.\ndelegateURL=%q\noutput:\n%s", delegateURL, infoOut)
+		t.Errorf("ynh info did not surface the added delegate — read path no longer follows the source manifest.\ndelegateURL=%q\noutput:\n%s", delegateURL, infoOut)
 	}
 
 	if _, err := os.Stat(copyDir); !os.IsNotExist(err) {
@@ -289,32 +317,6 @@ func TestLocalInstall_PluginEditVisibleToInfo(t *testing.T) {
 	infoOut, _ := s.mustRunYnh(t, "info", "local/minimal", "--format", "json")
 	if !strings.Contains(infoOut, "hand-edit-focus") {
 		t.Errorf("hand-edit to source plugin.json not visible to ynh info — schema-3 read path is broken.\noutput:\n%s", infoOut)
-	}
-}
-
-// seedDelegate writes a delegate entry into the harness's plugin.json by hand,
-// as docs/how-to/add-a-delegate Route 1 says. `ynh delegate add` refuses a
-// local path or file:// URL (delegates are remote, ynh #886), and these tests
-// serve their delegate from a local repository, so the entry is written
-// directly; add's own refusal is covered by TestCmdDelegateAdd_RefusesLocalPath.
-func seedDelegate(t *testing.T, harnessDir, git, path, ref string) {
-	t.Helper()
-	file := manifestFile(harnessDir, "plugin.json")
-	body, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatalf("reading plugin.json: %v", err)
-	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(body, &raw); err != nil {
-		t.Fatalf("parsing plugin.json: %v\n%s", err, body)
-	}
-	raw["delegates_to"], _ = json.Marshal([]manifestSourceJSON{{Git: git, Path: path, Ref: ref}})
-	out, err := json.MarshalIndent(raw, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, append(out, '\n'), 0o644); err != nil {
-		t.Fatal(err)
 	}
 }
 

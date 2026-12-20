@@ -18,7 +18,7 @@ import (
 const hookedHarness = `{"name":"hooked","version":"0.1.0","default_vendor":"claude",` +
 	`"hooks":{"on_stop":[{"command":"echo done"}]}}`
 
-const plainHarness = `{"name":"plain","version":"0.1.0","default_vendor":"claude"}`
+const plainHarness = `{"name":"plain","version":"0.1.0"}`
 
 func loadInstalled(t *testing.T, id string) *harness.Harness {
 	t.Helper()

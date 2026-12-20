@@ -3,9 +3,12 @@ package registry
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/eyelock/ynh/internal/config"
 
 	"github.com/eyelock/ynh/internal/migration"
 )
@@ -366,5 +369,32 @@ func TestPluginEntriesAreNeitherListedNorInstallable(t *testing.T) {
 	}
 	if got := LookupExact(regs, "reviewer", ""); len(got) != 1 {
 		t.Errorf("install lost the harness: %+v", got)
+	}
+}
+
+// A registry entry's URL is fetched through the resolver, which refuses
+// http:// and git:// before fetching (ynh #1185).
+func TestFetch_RefusesUnsafeScheme(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	for _, u := range []string{"http://example.com/o/r", "git://example.com/o/r"} {
+		_, err := Fetch(config.RegistrySource{URL: u})
+		if err == nil || !strings.Contains(err.Error(), "is not accepted") {
+			t.Errorf("Fetch(%q) = %v, want the scheme refusal", u, err)
+		}
+	}
+}
+
+func TestFetch_AcceptsFileURL(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	dir := createTestRegistry(t, "r", nil)
+	for _, args := range [][]string{{"init"}, {"config", "user.email", "t@t.com"}, {"config", "user.name", "T"}, {"add", "."}, {"commit", "-m", "init"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if _, err := Fetch(config.RegistrySource{URL: "file://" + dir}); err != nil {
+		t.Errorf("Fetch(file://) refused: %v", err)
 	}
 }

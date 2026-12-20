@@ -25,7 +25,10 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 	lognoop "go.opentelemetry.io/otel/log/noop"
+	"go.opentelemetry.io/otel/metric"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.41.0"
@@ -154,6 +157,8 @@ type Telemetry struct {
 	logger       otellog.Logger
 	tp           *sdktrace.TracerProvider
 	lp           *sdklog.LoggerProvider
+	mp           *sdkmetric.MeterProvider
+	inst         instruments
 	writer       *spool.Writer
 	sender       *spool.HTTPSender
 	run          *Run
@@ -189,6 +194,7 @@ func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
 		operatorOTLP: dest == DestinationOTLP,
 		tracer:       tracenoop.NewTracerProvider().Tracer(ScopeName),
 		logger:       lognoop.NewLoggerProvider().Logger(ScopeName),
+		inst:         newInstruments(metricnoop.NewMeterProvider().Meter(ScopeName)),
 	}
 	switch dest {
 	case DestinationOTLP:
@@ -343,12 +349,14 @@ func (t *Telemetry) activate(dir string, sender *spool.HTTPSender) {
 		t.errors.Add(1)
 	}
 	var (
-		writer  *spool.Writer
-		traceEx *spool.TraceExporter
-		logEx   *spool.LogExporter
+		writer   *spool.Writer
+		traceEx  *spool.TraceExporter
+		logEx    *spool.LogExporter
+		metricEx *spool.MetricExporter
 	)
 	if sender != nil {
 		traceEx, logEx = spool.NewHTTPTraceExporter(sender), spool.NewHTTPLogExporter(sender)
+		metricEx = spool.NewHTTPMetricExporter(sender)
 	} else {
 		writer = spool.NewWriter(spool.Options{
 			Dir:          dir,
@@ -359,6 +367,7 @@ func (t *Telemetry) activate(dir string, sender *spool.HTTPSender) {
 			SyncTimeout:  FlushTimeout,
 		})
 		traceEx, logEx = spool.NewTraceExporter(writer), spool.NewLogExporter(writer)
+		metricEx = spool.NewMetricExporter(writer)
 	}
 
 	t.mu.Lock()
@@ -389,6 +398,13 @@ func (t *Telemetry) activate(dir string, sender *spool.HTTPSender) {
 			sdklog.WithExportInterval(time.Second),
 			sdklog.WithExportTimeout(FlushTimeout))),
 	)
+	t.mp = sdkmetric.NewMeterProvider(
+		sdkmetric.WithResource(res),
+		sdkmetric.WithReader(sdkmetric.NewPeriodicReader(metricEx,
+			sdkmetric.WithInterval(10*time.Second),
+			sdkmetric.WithTimeout(FlushTimeout))),
+	)
+	t.inst = newInstruments(t.mp.Meter(ScopeName, metric.WithInstrumentationVersion(t.version)))
 	t.tracer = t.tp.Tracer(ScopeName, trace.WithInstrumentationVersion(t.version))
 	t.logger = t.lp.Logger(ScopeName, otellog.WithInstrumentationVersion(t.version))
 	run := t.run
@@ -435,6 +451,7 @@ func (t *Telemetry) Active() bool {
 type state struct {
 	tracer   trace.Tracer
 	logger   otellog.Logger
+	inst     instruments
 	spoolDir string
 	active   bool
 }
@@ -442,7 +459,7 @@ type state struct {
 func (t *Telemetry) state() state {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return state{tracer: t.tracer, logger: t.logger, spoolDir: t.spoolDir, active: t.tp != nil}
+	return state{tracer: t.tracer, logger: t.logger, inst: t.inst, spoolDir: t.spoolDir, active: t.tp != nil}
 }
 
 // Errors counts what went wrong in telemetry: SDK errors plus the spool's
@@ -481,7 +498,7 @@ func (t *Telemetry) Dropped() int64 {
 // FlushTimeout.
 func (t *Telemetry) Flush() {
 	t.mu.Lock()
-	tp, lp, w := t.tp, t.lp, t.writer
+	tp, lp, mp, w := t.tp, t.lp, t.mp, t.writer
 	t.mu.Unlock()
 	if tp == nil {
 		return
@@ -489,6 +506,7 @@ func (t *Telemetry) Flush() {
 	t.bounded(func(ctx context.Context) {
 		_ = tp.ForceFlush(ctx)
 		_ = lp.ForceFlush(ctx)
+		_ = mp.ForceFlush(ctx)
 		if w != nil {
 			w.Sync()
 		}
@@ -506,7 +524,7 @@ func (t *Telemetry) Shutdown() {
 			close(t.stop)
 		}
 	}
-	tp, lp, w := t.tp, t.lp, t.writer
+	tp, lp, mp, w := t.tp, t.lp, t.mp, t.writer
 	t.mu.Unlock()
 	if tp == nil {
 		return
@@ -514,6 +532,7 @@ func (t *Telemetry) Shutdown() {
 	t.bounded(func(ctx context.Context) {
 		_ = tp.Shutdown(ctx)
 		_ = lp.Shutdown(ctx)
+		_ = mp.Shutdown(ctx)
 		if w != nil {
 			w.Close()
 		}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/eyelock/ynh/internal/harness"
 )
@@ -17,20 +16,7 @@ import (
 // harness. --focus and --profile exclude each other, as a focus carries its
 // own profile.
 func resolveSelection(srcDir string, profiles []string, focusName string) (harness.Selection, error) {
-	together := fmt.Errorf("cannot use --focus and --profile together (focus includes a profile)")
-	if focusName != "" && len(profiles) > 0 {
-		return harness.Selection{}, together
-	}
-	if len(profiles) == 0 {
-		if env := os.Getenv("YNH_PROFILE"); env != "" {
-			profiles = []string{env}
-		}
-	}
-	if focusName != "" && len(profiles) > 0 {
-		return harness.Selection{}, together
-	}
-
-	sel, err := harness.ParseSelection(profiles, focusName)
+	sel, err := harness.ResolveSelection(profiles, focusName)
 	if err != nil {
 		return harness.Selection{}, err
 	}
@@ -43,10 +29,10 @@ func resolveSelection(srcDir string, profiles []string, focusName string) (harne
 	if loadErr != nil {
 		return harness.Selection{}, fmt.Errorf("loading harness for focus resolution: %w", loadErr)
 	}
-	focus, ok := h.Focuses[focusName]
-	if !ok {
-		return harness.Selection{}, fmt.Errorf("focus %q not defined in harness", focusName)
+	profile, _, err := harness.ResolveFocus(h, sel, focusName)
+	if err != nil {
+		return harness.Selection{}, err
 	}
-	sel.Profile = focus.Profile
+	sel.Profile = profile
 	return sel, nil
 }

@@ -3,6 +3,7 @@ package presence
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -172,5 +173,69 @@ func TestSideFilesGoWithTheSession(t *testing.T) {
 	}
 	if _, err := os.Stat(Dir() + "/dead.announced"); err == nil {
 		t.Error("dead.announced outlived its removed record")
+	}
+}
+
+func TestIdleMarker(t *testing.T) {
+	home(t)
+	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if IsIdle("a") {
+		t.Fatal("idle before anything was reported")
+	}
+	SetIdle("a", true)
+	if !IsIdle("a") {
+		t.Error("not idle after SetIdle(true)")
+	}
+	SetIdle("a", false)
+	if IsIdle("a") {
+		t.Error("idle after SetIdle(false)")
+	}
+}
+
+func TestIdleMarker_IgnoresUnsafeIDs(t *testing.T) {
+	home(t)
+	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"", "../x", `a\b`, "a/b"} {
+		SetIdle(id, true)
+		if IsIdle(id) {
+			t.Errorf("id %q is idle", id)
+		}
+	}
+	if es, _ := os.ReadDir(Dir()); len(es) != 0 {
+		t.Errorf("files written for unsafe ids: %v", es)
+	}
+	if es, _ := os.ReadDir(filepath.Dir(Dir())); len(es) != 1 {
+		t.Errorf("something written outside the presence folder: %v", es)
+	}
+}
+
+func TestIdleMarker_NoRecordDirWritesNothing(t *testing.T) {
+	home(t)
+	SetIdle("a", true)
+	if IsIdle("a") {
+		t.Error("idle with no presence folder")
+	}
+	if _, err := os.Stat(Dir()); err == nil {
+		t.Error("SetIdle created the presence folder")
+	}
+}
+
+func TestIdleMarker_RemovedWithTheSession(t *testing.T) {
+	home(t)
+	s, err := Start(Record{SessionID: "a", Harness: "h", Vendor: "claude", Mode: ModeInteractive})
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetIdle("a", true)
+	if !IsIdle("a") {
+		t.Fatal("not idle")
+	}
+	s.End()
+	if IsIdle("a") {
+		t.Error(".idle side file survived the end of the session")
 	}
 }

@@ -71,7 +71,7 @@ func TestInstallTrust_AtAFullSHA(t *testing.T) {
 	if err != nil {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
-	for _, want := range []string{"Accepted local/hh (install --trust)", "hook on_stop: echo done"} {
+	for _, want := range []string{"Accepted local/hh (install --trust)", "hook on_stop: echo done", "What this acceptance unlocks, by vendor", "Copilot:", "OpenCode:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}

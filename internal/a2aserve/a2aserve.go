@@ -14,8 +14,10 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"net"
 	"net/http"
@@ -24,6 +26,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/eyelock/ynh/internal/modeltier"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
@@ -69,6 +73,11 @@ type Options struct {
 	Model, Effort               string
 	DefaultModel, DefaultEffort string
 	Vendor                      string
+	// ResolveModel turns the model the call, the entry or the delegate's
+	// default chose into the vendor's: a model tier word (fast, balanced,
+	// deep) becomes the vendor model, anything else passes unchanged. An error
+	// refuses the task with its reason. Nil leaves every model as chosen.
+	ResolveModel func(model string) (modeltier.Resolution, error)
 	// Refusal, when set, is why a task is refused before anything starts or is
 	// written: a delegate that cannot run in its parent's folder (ynh #1097).
 	Refusal string
@@ -95,6 +104,10 @@ type Options struct {
 // "queue" and "headless" (Options.OnLive).
 const MetaOnLive = "ynh.on_live"
 
+// MetaBead is the message metadata key that names the work item (a bead) a
+// task is for; it is kept on the delegation record and shown by `ynh ps`.
+const MetaBead = "ynh.bead"
+
 // MetaAutoApprove is the message metadata key that narrows, for one task, the
 // level the delegate opens at (never wider than the endpoint's: such a task
 // is refused). MetaAutoApproveFrom reports where a task's level came from.
@@ -112,6 +125,13 @@ const (
 	// MetaRouteReason is why a task went headless although a live session of
 	// the delegate was open.
 	MetaRouteReason = "ynh.route_reason"
+)
+
+// Metadata keys of a failed task's message: why it failed, when ynh knows
+// (usage_limit), and, for a usage limit, when the vendor said it lifts.
+const (
+	MetaReason   = "ynh.reason"
+	MetaResetsAt = "ynh.resets_at"
 )
 
 // RouteMeta is the task metadata for rec's route, session and folder.
@@ -350,7 +370,7 @@ func (x *executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCompleted, nil), nil)
 				return
 			case delegation.StatusFailed:
-				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateFailed, agentMessage(ec, FailureText(rec))), nil)
+				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateFailed, failureMessage(ec, rec)), nil)
 				return
 
 			case delegation.StatusCancelled:
@@ -394,6 +414,8 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 	if v, ok := ec.Message.Metadata[MetaOnLive].(string); ok && v != "" {
 		onLive = v
 	}
+	bead, _ := ec.Message.Metadata[MetaBead].(string)
+	bead = strings.TrimSpace(bead)
 	if onLive != "" && onLive != "queue" && onLive != "headless" {
 		return nil, "", fmt.Errorf("on_live takes queue or headless, not %q", onLive)
 	}
@@ -422,8 +444,15 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 			// entry and the delegate's defaults resolve to, kept on the record.
 			model := delegation.Resolve("", x.o.Model, x.o.DefaultModel)
 			effort := delegation.Resolve("", x.o.Effort, x.o.DefaultEffort)
+			if x.o.ResolveModel != nil {
+				resolved, err := x.o.ResolveModel(model.Value)
+				if err != nil {
+					return nil, "", fmt.Errorf("delegation failed: %w", err)
+				}
+				model.Value, model.Tier, model.TableFrom = resolved.Model, resolved.Tier, resolved.TableFrom
+			}
 			return delegation.Queue(delegation.QueueOptions{
-				Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message),
+				Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message), Bead: bead,
 				Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
 				AutoApprove: level, AutoApproveFrom: from,
 				FallbackModel: model, FallbackEffort: effort, Vendor: x.o.Vendor,
@@ -431,8 +460,9 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 			})
 		}
 	}
-	// A Codex delegate that carries skills cannot start a session of its own
-	// (ynh #1097); nothing has been started or written yet.
+	// A Codex delegate that carries skills (ynh #1097) and a Cursor delegate
+	// (ynh #1110) cannot start a session of their own; nothing has been
+	// started or written yet.
 	if x.o.Refusal != "" {
 		return nil, "", errors.New(x.o.Refusal)
 	}
@@ -445,20 +475,29 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 	callModel, callEffort := callChoice(ec.Message)
 	model := delegation.Resolve(callModel, x.o.Model, x.o.DefaultModel)
 	effort := delegation.Resolve(callEffort, x.o.Effort, x.o.DefaultEffort)
+	if x.o.ResolveModel != nil {
+		resolved, err := x.o.ResolveModel(model.Value)
+		if err != nil {
+			return nil, "", fmt.Errorf("delegation failed: %w", err)
+		}
+		model.Value, model.Tier, model.TableFrom = resolved.Model, resolved.Tier, resolved.TableFrom
+	}
 	return delegation.Start(delegation.StartOptions{
-		Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message),
-		Model: model.Value, ModelFrom: model.From, Effort: effort.Value, EffortFrom: effort.From, Vendor: x.o.Vendor,
+		Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message), Bead: bead,
+		Model: model.Value, ModelFrom: model.From, ModelTier: model.Tier, ModelTableFrom: model.TableFrom, Effort: effort.Value, EffortFrom: effort.From, Vendor: x.o.Vendor,
 		Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
 		RouteReason: reason,
 		AutoApprove: level, AutoApproveFrom: from,
 	})
 }
 
-// Cancel stops the delegation's process group and ends the task.
-func (x *executor) Cancel(_ context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
+// Cancel stops the delegation in two steps: the delegate is told to finish its
+// step and hand back, and is killed only if it has not ended when the grace
+// period (delegation.StopGrace) is over. The task ends canceled.
+func (x *executor) Cancel(ctx context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
 	return func(yield func(a2a.Event, error) bool) {
 		if p := x.path(ec.TaskID); p != "" {
-			if _, err := delegation.Cancel(p); err != nil {
+			if _, err := delegation.Stop(ctx, p, 0, -1); err != nil {
 				yield(nil, err)
 				return
 			}
@@ -531,6 +570,9 @@ func AnswerQuestion(path, id, text string) (bool, error) {
 // run's log, so a delegate that wrote nothing to its output still says why.
 func FailureText(rec *delegation.Record) string {
 	var parts []string
+	if rec.Reason != "" {
+		parts = append(parts, ReasonText(rec))
+	}
 	if rec.Error != "" {
 		parts = append(parts, rec.Error)
 	}
@@ -544,6 +586,29 @@ func FailureText(rec *delegation.Record) string {
 		return "the delegate failed and left no output"
 	}
 	return strings.Join(parts, "\n")
+}
+
+// ReasonText is the reason line of a failure with a known reason:
+// "reason: usage_limit, resets_at: 2026-12-13T20:20:00Z".
+func ReasonText(rec *delegation.Record) string {
+	t := "reason: " + rec.Reason
+	if rec.ResetsAt != "" {
+		t += ", resets_at: " + rec.ResetsAt
+	}
+	return t
+}
+
+// failureMessage is the agent message of a failed task: FailureText, with the
+// reason and resets_at in its metadata (MetaReason, MetaResetsAt) beside it.
+func failureMessage(ec a2a.TaskInfoProvider, rec *delegation.Record) *a2a.Message {
+	m := agentMessage(ec, FailureText(rec))
+	if rec.Reason != "" {
+		m.Metadata = map[string]any{MetaReason: rec.Reason}
+		if rec.ResetsAt != "" {
+			m.Metadata[MetaResetsAt] = rec.ResetsAt
+		}
+	}
+	return m
 }
 
 // LogTail is the last n lines of the file at path, or "" when it cannot be read.
@@ -608,4 +673,35 @@ func Env(eps []*Endpoint) ([]string, error) {
 		env = append(env, "A2ACLI_AGENT_CARD="+sorted[0].CardURL, "A2ACLI_AUTH=Bearer "+sorted[0].Token)
 	}
 	return env, nil
+}
+
+// ProbeTimeout bounds one Probe, so an endpoint that does not answer can never
+// hold up `ynh ps` for longer than this.
+const ProbeTimeout = 500 * time.Millisecond
+
+// Probe reports whether the endpoint at card (its base URL) answers: its agent
+// card is served and names the delegate. The card needs no token. It gives up
+// after ProbeTimeout.
+func Probe(card, name string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), ProbeTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(card, "/")+a2asrv.WellKnownAgentCardPath, nil)
+	if err != nil {
+		return false
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	var c struct {
+		Name string `json:"name"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&c) != nil {
+		return false
+	}
+	return c.Name == name
 }

@@ -106,6 +106,9 @@ func cmdMarketplaceBuild(args []string, stderr io.Writer) error {
 		return fmt.Errorf("unknown --format %q (vendor, agent-plugin)", format)
 	}
 
+	// The build config is read for one release, with a warning (ynh #395, M3).
+	_, _ = fmt.Fprintf(stderr, "warning: %s: %s\n", configFile, marketplace.BuildConfigDeprecation)
+
 	// Load marketplace config
 	cfg, err := marketplace.LoadConfig(configFile)
 	if err != nil {
