@@ -115,8 +115,8 @@ ynh has three ids whose names collide. Each has one meaning here.
 3.2. `ynh.run.session_id` is the vendor's own session id, taken from the run result, and is
 exactly that. The name stays so that stored data stays readable. `[V-RUN-1]`
 
-3.3. `YNH_SESSION_ID` is the presence and inbox id (per run once
-[ynh #1222](https://github.com/eyelock/ynh/issues/1222) lands). It is not telemetry: it
+3.3. `YNH_SESSION_ID` is the presence and inbox id (set to its own id by every
+run, since [ynh #1256](https://github.com/eyelock/ynh/pull/1256)). It is not telemetry: it
 MUST NOT be emitted as a telemetry attribute and MUST NOT be used as a join key.
 `[V-ID-3]`
 
@@ -137,8 +137,8 @@ environment to its MCP servers; a live check per vendor by the verifier]`
 
 3.4.4. `ynh.session.parent_id` is what ynr needs for ynr
 [#196](https://github.com/eyelock/ynr/issues/196) (roll a delegate's spend up to its
-parent). It is added to the registry by ynh
-[#1248](https://github.com/eyelock/ynh/issues/1248).
+parent). It is in the registry, on the `ynh.session` span and its started and finished
+events, added by [ynh #1248](https://github.com/eyelock/ynh/issues/1248).
 
 ## 4. Labels on a delegate
 
@@ -199,7 +199,7 @@ only when, the per-launch relay is the destination.
 
 5.3.1. Label keys MUST match `^[a-z][a-z0-9_.-]{0,31}$`, values `^[A-Za-z0-9._/#-]{1,64}$`,
 and there MUST be at most 16 labels. A value that starts with `/` or `~`, or holds the home
-folder MUST refuse the run. ynh refuses before anything is written, never exports a sanitised
+folder, MUST refuse the run. ynh refuses before anything is written, never exports a sanitised
 value, and names the key, never the value, in the message. `[V-LABEL-3]`
 
 5.3.2. When a destination exists, ynh MUST remove `ynh.label.*` from the process's
