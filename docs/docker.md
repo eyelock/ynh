@@ -75,6 +75,10 @@ pulled is not checked, so the check never pulls or runs anything.
 
 **Trust.** `ynh image` refuses a harness you have not accepted, and an accepted harness's image carries its trust record, so its run passes the gate inside the image. The record is the acceptance of the host that built the image; the machine that runs the image is never asked, and an image is only as trustworthy as the host that built it (`ynh trust show --image <ref>` lets the running host look first: [Trust Reference](trust.md#inspecting-an-image)). See [Build an image that passes the trust gate](how-to/build-an-image-that-passes-the-trust-gate.md).
 
+A base whose ynh is older than 0.18.0 predates the [trust gate](trust.md#ynh-image):
+it runs the baked harness with no trust check. A build that bakes an acceptance
+record warns about that too, with the same `--base` fix.
+
 ### What goes into the image
 
 The harness source is copied into the build context the way git sees it: tracked
