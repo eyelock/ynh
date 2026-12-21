@@ -661,9 +661,13 @@ The record lives in $YNH_HOME/trust.json, deliberately outside the harness
 directory: a harness carrying its own trust record would be authorising
 itself.`,
 
-	"baseline": `ynh baseline <harness> [flags]
+	"baseline": `ynh baseline <harness-id|path> [flags]
 
 Report what a harness's ratchet currently forgives.
+
+Takes an installed id ("local/demo") or a path to a harness directory
+(".", "./my-harness", an absolute path), as ynh check does. A path needs no
+prior install.
 
 Flags:
   --explain            Re-run the sensors to resolve fingerprints into findings
