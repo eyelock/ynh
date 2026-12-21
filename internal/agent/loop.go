@@ -1925,14 +1925,13 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 	}
 	// Build removes dir on any error.
 	res, err := assembler.Build(assembler.BuildOptions{
-		Dir:              dir,
-		Adapter:          adapter,
-		Harness:          h,
-		Resolved:         resolved,
-		Content:          content,
-		Config:           cfg,
-		NoPluginManifest: true,
-		WorkspaceGrant:   grant,
+		Dir:            dir,
+		Adapter:        adapter,
+		Harness:        h,
+		Resolved:       resolved,
+		Content:        content,
+		Config:         cfg,
+		WorkspaceGrant: grant,
 
 		RuntimeInstructions: runtimeInstructions,
 	})
