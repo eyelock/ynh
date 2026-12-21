@@ -35,6 +35,7 @@ import (
 
 	"github.com/eyelock/ynh/internal/a2aserve"
 	"github.com/eyelock/ynh/internal/delegation"
+	"github.com/eyelock/ynh/internal/mcpwire"
 	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/pslist"
 )
@@ -196,7 +197,10 @@ func (s *Server) send(r rpc) {
 	_ = s.out.Encode(r)
 }
 
-func (s *Server) reply(id json.RawMessage, result any) { s.send(rpc{ID: id, Result: result}) }
+// reply answers req, in the shape the revision it was made in requires.
+func (s *Server) reply(req rpc, result map[string]any) {
+	s.send(rpc{ID: req.ID, Result: mcpwire.Shape(req.Method, req.Params, result)})
+}
 func (s *Server) fail(id json.RawMessage, code int, msg string) {
 	s.send(rpc{ID: id, Error: &rpcError{Code: code, Message: msg}})
 }
@@ -219,21 +223,21 @@ func (s *Server) handle(ctx context.Context, req rpc) {
 		s.mu.Lock()
 		s.initCap = p.Capabilities
 		s.mu.Unlock()
-		s.reply(req.ID, map[string]any{
+		s.reply(req, map[string]any{
 			"protocolVersion": p.ProtocolVersion,
 			"capabilities":    s.capabilities(),
 			"serverInfo":      map[string]any{"name": "ynh-delegates", "version": s.cfg.Version},
 		})
 	case "server/discover":
-		s.reply(req.ID, map[string]any{
-			"supportedVersions": []string{"2026-07-28"},
+		s.reply(req, map[string]any{
+			"supportedVersions": []string{mcpwire.ProtocolVersion},
 			"capabilities":      s.capabilities(),
 			"serverInfo":        map[string]any{"name": "ynh-delegates", "version": s.cfg.Version},
 		})
 	case "ping":
-		s.reply(req.ID, map[string]any{})
+		s.reply(req, map[string]any{})
 	case "tools/list":
-		s.reply(req.ID, map[string]any{"tools": s.tools()})
+		s.reply(req, map[string]any{"tools": s.tools()})
 	case "tools/call":
 		s.callTool(ctx, req)
 	case "tasks/get", "tasks/update", "tasks/cancel":
@@ -550,7 +554,7 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 	var a toolArgs
 	if len(p.Arguments) > 0 {
 		if err := json.Unmarshal(p.Arguments, &a); err != nil {
-			s.reply(req.ID, toolError("invalid arguments: "+err.Error()))
+			s.reply(req, toolError("invalid arguments: "+err.Error()))
 			return
 		}
 	}
@@ -571,37 +575,37 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 	case "delegate_list":
 		recs, err := delegation.List(s.cfg.Parent, s.cfg.Folder)
 		if err != nil {
-			s.reply(req.ID, toolError(err.Error()))
+			s.reply(req, toolError(err.Error()))
 			return
 		}
 		out := ListResult{Delegations: []Result{}}
 		for _, r := range recs {
 			out.Delegations = append(out.Delegations, s.resultOf(r))
 		}
-		s.reply(req.ID, toolResult(out, false))
+		s.reply(req, toolResult(out, false))
 	case "ynh_ps":
 		res, err := pslist.List(a.All)
 		if err != nil {
-			s.reply(req.ID, toolError(err.Error()))
+			s.reply(req, toolError(err.Error()))
 			return
 		}
-		s.reply(req.ID, toolResult(res, false))
+		s.reply(req, toolResult(res, false))
 	case "delegate_status", "delegate_result":
 		path, err := s.find(a.TaskID)
 		if err != nil {
-			s.reply(req.ID, toolError(err.Error()))
+			s.reply(req, toolError(err.Error()))
 			return
 		}
 		r, err := s.waitAsking(ctx, a.TaskID, path, wait, s.clientCaps(req.Params))
 		if err != nil {
-			s.reply(req.ID, toolError(err.Error()))
+			s.reply(req, toolError(err.Error()))
 			return
 		}
-		s.reply(req.ID, toolResult(r, false))
+		s.reply(req, toolResult(r, false))
 	case "delegate_cancel":
 		path, err := s.find(a.TaskID)
 		if err != nil {
-			s.reply(req.ID, toolError(err.Error()))
+			s.reply(req, toolError(err.Error()))
 			return
 		}
 		var grace time.Duration
@@ -614,19 +618,19 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 		}
 		rec, err := s.stop(ctx, path, grace, wait)
 		if err != nil {
-			s.reply(req.ID, toolError(err.Error()))
+			s.reply(req, toolError(err.Error()))
 			return
 		}
-		s.reply(req.ID, toolResult(s.resultOf(rec), false))
+		s.reply(req, toolResult(s.resultOf(rec), false))
 	case "delegate_reply":
 		r, err := s.replyTo(ctx, a.TaskID, a.Message, wait, s.clientCaps(req.Params))
 		if err != nil {
-			s.reply(req.ID, toolError(err.Error()))
+			s.reply(req, toolError(err.Error()))
 			return
 		}
-		s.reply(req.ID, toolResult(r, false))
+		s.reply(req, toolResult(r, false))
 	default:
-		s.reply(req.ID, toolError("unknown tool "+p.Name))
+		s.reply(req, toolError("unknown tool "+p.Name))
 	}
 }
 
@@ -805,44 +809,44 @@ func textOf(m *a2a.Message) string {
 
 func (s *Server) startTool(ctx context.Context, req rpc, d Delegate, a toolArgs, wait time.Duration) {
 	if strings.TrimSpace(a.Task) == "" {
-		s.reply(req.ID, toolError("task is required: say what the delegate is to do"))
+		s.reply(req, toolError("task is required: say what the delegate is to do"))
 		return
 	}
 	if err := delegation.CheckModel(a.Model); err != nil {
-		s.reply(req.ID, toolError("model: "+err.Error()))
+		s.reply(req, toolError("model: "+err.Error()))
 		return
 	}
 	if err := delegation.CheckEffort(a.Effort); err != nil {
-		s.reply(req.ID, toolError("effort: "+err.Error()))
+		s.reply(req, toolError("effort: "+err.Error()))
 		return
 	}
 	path, failed, err := s.start(ctx, d, a.Task, a.Model, a.Effort, a.OnLive, a.AutoApprove, a.Bead)
 	if err != nil {
-		s.reply(req.ID, toolError(err.Error()))
+		s.reply(req, toolError(err.Error()))
 		return
 	}
 	if path == "" {
-		s.reply(req.ID, toolResult(failed, false))
+		s.reply(req, toolResult(failed, false))
 		return
 	}
 	caps := s.clientCaps(req.Params)
 	if s.cfg.Questions == QuestionsClient && offersTasks(caps) {
 		rec, err := delegation.Load(path)
 		if err != nil {
-			s.reply(req.ID, toolError(err.Error()))
+			s.reply(req, toolError(err.Error()))
 			return
 		}
 		v := taskView(rec, "delegate started")
 		v["resultType"] = "task"
-		s.reply(req.ID, v)
+		s.reply(req, v)
 		return
 	}
 	r, err := s.waitAsking(ctx, handleOfPath(path), path, wait, caps)
 	if err != nil {
-		s.reply(req.ID, toolError(err.Error()))
+		s.reply(req, toolError(err.Error()))
 		return
 	}
-	s.reply(req.ID, toolResult(r, false))
+	s.reply(req, toolResult(r, false))
 }
 
 // replyTo answers the delegation's open question with a message on its task:
@@ -947,7 +951,7 @@ func (s *Server) taskMethod(ctx context.Context, req rpc) {
 			s.fail(req.ID, -32602, err.Error())
 			return
 		}
-		s.reply(req.ID, map[string]any{})
+		s.reply(req, map[string]any{})
 	case "tasks/cancel":
 		rec, err := s.stop(ctx, path, 0, s.cfg.MaxWait)
 		if err != nil {
@@ -956,7 +960,7 @@ func (s *Server) taskMethod(ctx context.Context, req rpc) {
 		}
 		v := taskView(rec, "")
 		v["resultType"] = "complete"
-		s.reply(req.ID, v)
+		s.reply(req, v)
 	default:
 		rec, err := delegation.Reconcile(path)
 		if err != nil {
@@ -977,7 +981,7 @@ func (s *Server) taskMethod(ctx context.Context, req rpc) {
 		case "completed", "failed":
 			v["result"] = toolResult(r, false)
 		}
-		s.reply(req.ID, v)
+		s.reply(req, v)
 	}
 }
 

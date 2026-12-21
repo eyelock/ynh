@@ -982,3 +982,32 @@ func TestABeadOnTheCallReachesTheDelegationRecord(t *testing.T) {
 		t.Errorf("record bead = %q, want ynw-42", rec.Bead)
 	}
 }
+
+// Codex speaks 2026-07-28: no initialize, the version in every request's _meta.
+// It loads no tools from a reply that lacks the revision's fields (ynh #1292).
+func TestRepliesTakeTheShapeOfTheRevisionAsked(t *testing.T) {
+	s := newSession(t, setup(t), "", nil)
+	meta := map[string]any{"io.modelcontextprotocol/protocolVersion": "2026-07-28"}
+	result := func(method string, params map[string]any) map[string]any {
+		r := s.rpc(method, params)
+		if r.Error != nil {
+			t.Fatalf("%s: %v", method, r.Error)
+		}
+		var m map[string]any
+		_ = json.Unmarshal(r.Result, &m)
+		return m
+	}
+	for _, method := range []string{"server/discover", "tools/list"} {
+		m := result(method, map[string]any{"_meta": meta})
+		if m["resultType"] != "complete" || m["ttlMs"] != float64(0) || m["cacheScope"] != "private" {
+			t.Errorf("%s = %v", method, m)
+		}
+	}
+	m := result("tools/call", map[string]any{"name": "delegate_list", "_meta": meta})
+	if m["resultType"] != "complete" || m["isError"] != false {
+		t.Errorf("tools/call = %v", m)
+	}
+	if m := result("tools/list", map[string]any{}); m["resultType"] != nil || m["ttlMs"] != nil {
+		t.Errorf("tools/list for an earlier revision = %v", m)
+	}
+}

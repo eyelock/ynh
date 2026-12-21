@@ -155,6 +155,8 @@ The mailbox is a delegation record in state `queued` (A2A `submitted`) under `$Y
 | `inbox_done` | Report the result and complete the task. |
 | `inbox_decline` | Refuse it with a reason: state `rejected`, and the sender may resend it headless. |
 
+Codex (0.177.1) speaks MCP 2026-07-28 to these servers and loads no tools from a reply that lacks that revision's `resultType`, `ttlMs` and `cacheScope`; `ynh-delegates`, `ynh-inbox` and `ynh-parent` send them to a client that names that revision ([ynh #1292](https://github.com/eyelock/ynh/issues/1292)).
+
 `ynh run` allows these tools at launch, so there is no approval prompt: Claude Code `--allowedTools=mcp__plugin_<harness>_ynh-inbox`, Codex `-c mcp_servers.ynh-inbox.default_tools_approval_mode="approve"`, Copilot CLI `--allow-tool=ynh-inbox`. A harness that sets `mcp_manual_approval` takes no tasks (its sessions have `accepts_tasks: false`), and neither does OpenCode, whose generated plugin drops hook output, nor Cursor, which has not been run this way, nor a Codex session of a harness that is not accepted (Codex runs a harness's hooks only once it is accepted). A delegation to a harness whose live session takes no task starts a headless session, as before, and its result carries `route_reason`, the reason the session recorded (`no_tasks_reason` in `ynh ps --json`).
 
 #### Telling the session a task is waiting
