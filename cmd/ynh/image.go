@@ -400,7 +400,8 @@ func cmdImage(args []string) error {
 func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 	ia, err := parseImageArgs(args)
 	if err != nil {
-		return err
+		// An argument error under --format json is the error envelope.
+		return cliError(stderr, detectJSONFormat(args), errCodeInvalidInput, err.Error())
 	}
 
 	if err := config.EnsureDirs(); err != nil {
