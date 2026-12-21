@@ -209,9 +209,17 @@ const codexSessionFlagsSource = "/<session-flags>/config.toml"
 // that anchored text, so an accepted harness's hook runs the harness's copy and
 // never a file of the same name in the project.
 func CodexSessionHookArgs(runDir string) []string {
+	return CodexSessionHookArgsWith(runDir, nil)
+}
+
+// CodexSessionHookArgsWith is CodexSessionHookArgs with extraState, more
+// hooks.state entries (CodexHomeHookState), in the same single override: a
+// second hooks.state override would replace the first. With no hook of its
+// own the harness adds nothing but extraState.
+func CodexSessionHookArgsWith(runDir string, extraState []string) []string {
 	hooks, dir, _ := readCodexHooks(runDir)
 	if len(hooks) == 0 {
-		return nil
+		return CodexHomeHookStateArgs(extraState)
 	}
 	for i := range hooks {
 		hooks[i].Command = anchorToRunDir(dir, hooks[i].Command)
@@ -250,5 +258,6 @@ func CodexSessionHookArgs(runDir string) []string {
 		args = append(args, "-c", "hooks."+hooks[i].Event+"=["+strings.Join(groups, ",")+"]")
 		i = j
 	}
+	state = append(state, extraState...)
 	return append(args, "-c", "hooks.state={"+strings.Join(state, ",")+"}")
 }

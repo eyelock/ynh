@@ -82,7 +82,7 @@ type Options struct {
 	// refuses the task with its reason. Nil leaves every model as chosen.
 	ResolveModel func(model string) (modeltier.Resolution, error)
 	// Refusal, when set, is why a task is refused before anything starts or is
-	// written: a delegate that cannot run in its parent's folder (ynh #1097).
+	// written: a delegate that cannot run in its parent's folder (Cursor, ynh #1110).
 	Refusal string
 	// Folder is the working folder the delegate runs in: the parent's.
 	Folder string
@@ -463,9 +463,8 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 			})
 		}
 	}
-	// A Codex delegate that carries skills (ynh #1097) and a Cursor delegate
-	// (ynh #1110) cannot start a session of their own; nothing has been
-	// started or written yet.
+	// A Cursor delegate (ynh #1110) cannot start a session of its own; nothing
+	// has been started or written yet.
 	if x.o.Refusal != "" {
 		return nil, "", errors.New(x.o.Refusal)
 	}

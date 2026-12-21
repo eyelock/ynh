@@ -13,10 +13,13 @@ import (
 func TestCursorDelegateRefusalOnlyForCursor(t *testing.T) {
 	h := &harness.Harness{Name: "reviewer"}
 	why := cursorDelegateRefusal(h, "cursor")
-	for _, want := range []string{"Cursor", "parent's folder", "snapshot", "another vendor", "#1098", "Nothing was started or written"} {
+	for _, want := range []string{"Cursor", "parent's folder", "snapshot", "another vendor", "Nothing was started or written"} {
 		if !strings.Contains(why, want) {
 			t.Errorf("refusal %q does not say %q", why, want)
 		}
+	}
+	if strings.Contains(why, "#1098") || strings.Contains(why, "v0.19.0") {
+		t.Errorf("refusal promises a version or cites #1098: %s", why)
 	}
 	for _, v := range []string{"claude", "codex", "copilot", "opencode"} {
 		if got := cursorDelegateRefusal(h, v); got != "" {
@@ -31,7 +34,7 @@ func TestDelegateRunStartRefusesACursorDelegateAndWritesNothing(t *testing.T) {
 	folder := t.TempDir()
 	var out bytes.Buffer
 	err := cmdDelegateRunTo([]string{"start", "--parent", "local/parent", "--entry", "0", "--task", "go", "--folder", folder}, &out)
-	if err == nil || !strings.Contains(err.Error(), "runs on Cursor") || !strings.Contains(err.Error(), "#1098") {
+	if err == nil || !strings.Contains(err.Error(), "runs on Cursor") {
 		t.Fatalf("want the Cursor refusal, got %v", err)
 	}
 	if es, _ := os.ReadDir(folder); len(es) != 0 {
