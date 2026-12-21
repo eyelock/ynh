@@ -123,4 +123,4 @@ ynh logs <address> [--follow]
 
 ## Not covered
 
-Delegates' A2A endpoints are not yet queried as a second source, and reuse of a live delegate by name is not built ([ynh #895](https://github.com/eyelock/ynh/issues/895)). Presence is per machine and per `YNH_HOME`.
+Reuse of a live delegate by name is not built ([ynh #895](https://github.com/eyelock/ynh/issues/895)). Presence is per machine and per `YNH_HOME`.
