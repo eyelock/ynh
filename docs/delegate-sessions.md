@@ -145,7 +145,7 @@ checks and the Codex sandbox cost are in the [reference](delegates-reference.md#
 - **None does:** a headless session starts as before, `route: headless`.
 - **Choose per call:** `on_live` on `delegate_to_<name>` is `queue` (the default) or `headless`, for work that must not land in a person's window. The a2a CLI sends it as the message metadata `ynh.on_live`.
 
-The mailbox is a delegation record in state `queued` (A2A `submitted`) under `$YNH_HOME/inbox/<harness>/`. Nothing listens in the session: the live session takes the task through the **`ynh-inbox`** MCP server that `ynh run` adds to an interactive session on Claude Code, Codex and Copilot CLI:
+The mailbox is a delegation record in state `queued` (A2A `submitted`) under `$YNH_HOME/inbox/<harness>/`. Nothing listens in the session: the live session takes the task through the **`ynh-inbox`** MCP server that `ynh run` adds to an interactive session on Claude Code, Codex and Copilot CLI: Codex (0.177.1) speaks MCP 2026-07-28 to these servers and loads no tools from a reply that lacks that revision's `resultType`, `ttlMs` and `cacheScope`; `ynh-delegates`, `ynh-inbox` and `ynh-parent` send them to a client that names that revision ([ynh #1292](https://github.com/eyelock/ynh/issues/1292)).
 
 | Tool | What it does |
 |---|---|

@@ -149,6 +149,24 @@ func TestTheServerExposesOneToolAndRoundTrips(t *testing.T) {
 	if strings.Count(l, `"name":"`) != 1 || !strings.Contains(l, `"name":"ask_parent"`) || !strings.Contains(l, "outputSchema") {
 		t.Errorf("tools/list = %s", l)
 	}
+	// A 2026-07-28 client (Codex) loads no tools from a reply that lacks the
+	// revision's fields (ynh #1292).
+	meta := map[string]any{"io.modelcontextprotocol/protocolVersion": "2026-07-28"}
+	for i, method := range []string{"server/discover", "tools/list"} {
+		var m map[string]any
+		_ = json.Unmarshal(rpc(10+i, method, map[string]any{"_meta": meta}), &m)
+		if m["resultType"] != "complete" || m["ttlMs"] != float64(0) || m["cacheScope"] != "private" {
+			t.Errorf("%s = %v", method, m)
+		}
+	}
+	var call map[string]any
+	_ = json.Unmarshal(rpc(12, "tools/call", map[string]any{"name": "other", "_meta": meta}), &call)
+	if call["resultType"] != "complete" {
+		t.Errorf("tools/call for 2026-07-28 = %v", call)
+	}
+	if strings.Contains(l, "resultType") || strings.Contains(l, "ttlMs") {
+		t.Errorf("tools/list for an earlier revision = %s", l)
+	}
 	var res struct {
 		StructuredContent Outcome `json:"structuredContent"`
 		IsError           bool    `json:"isError"`
