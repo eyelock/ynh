@@ -108,13 +108,22 @@ func cmdPs(args []string) error { return cmdPsTo(args, os.Stdout, os.Stderr) }
 func cmdPsTo(args []string, stdout, stderr io.Writer) error {
 	structured := detectJSONFormat(args)
 	format, all := "text", false
+	var name, owner string
 	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--json":
+		switch {
+		case args[i] == "--json":
 			format = "json"
-		case "--all":
+		case args[i] == "--all":
 			all = true
-		case "--format":
+		case args[i] == "--owner":
+			if i+1 >= len(args) {
+				return cliError(stderr, structured, errCodeInvalidInput, "--owner requires a session")
+			}
+			i++
+			owner = args[i]
+		case strings.HasPrefix(args[i], "--owner="):
+			owner = strings.TrimPrefix(args[i], "--owner=")
+		case args[i] == "--format":
 			if i+1 >= len(args) {
 				return cliError(stderr, structured, errCodeInvalidInput, "--format requires a value")
 			}
@@ -124,15 +133,51 @@ func cmdPsTo(args []string, stdout, stderr io.Writer) error {
 			if strings.HasPrefix(args[i], "-") {
 				return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("unknown flag: %s", args[i]))
 			}
-			return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("unexpected argument: %s", args[i]))
+			if name != "" {
+				return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("unexpected argument: %s", args[i]))
+			}
+			name = args[i]
 		}
+	}
+	if name != "" && (owner != "" || all) {
+		return cliError(stderr, structured, errCodeInvalidInput, "usage: ynh ps [--all] [--owner <session>] | ynh ps <session> (a named session is shown whatever its status, so no --all or --owner)")
 	}
 	if format != "text" && format != "json" {
 		return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("invalid --format value %q (want text or json)", format))
 	}
-	res, err := pslist.List(all)
+	var ownerID string
+	if owner != "" {
+		own, err := presence.Find(owner)
+		if err != nil {
+			return cliError(stderr, structured, errCodeInvalidInput, err.Error())
+		}
+		ownerID = own.SessionID
+	}
+	res, err := pslist.List(all || name != "")
 	if err != nil {
 		return err
+	}
+	switch {
+	case name != "":
+		id := strings.TrimPrefix(name, "ynh:")
+		kept := []pslist.Session{}
+		for _, s := range res.Sessions {
+			if s.SessionID == id || s.Address == name {
+				kept = append(kept, s)
+			}
+		}
+		if len(kept) == 0 {
+			return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("no session %q (see `ynh ps --all`)", name))
+		}
+		res.Sessions = kept
+	case ownerID != "":
+		kept := []pslist.Session{}
+		for _, s := range res.Sessions {
+			if s.OwnerSession == ownerID {
+				kept = append(kept, s)
+			}
+		}
+		res.Sessions = kept
 	}
 	if format == "json" {
 		enc := json.NewEncoder(stdout)
@@ -140,6 +185,10 @@ func cmdPsTo(args []string, stdout, stderr io.Writer) error {
 		return enc.Encode(res)
 	}
 	if len(res.Sessions) == 0 {
+		if ownerID != "" {
+			_, _ = fmt.Fprintf(stdout, "%s owns no live session.\n", presence.Address(ownerID))
+			return nil
+		}
 		_, _ = fmt.Fprintln(stdout, "No live sessions.")
 		return nil
 	}
