@@ -219,7 +219,7 @@ belongs to, with its age, and `delegate_list` shows `asked_at` and `waiting_seco
 
 ### Naming the session that owns a delegate
 
-When a delegation starts or is queued, ynh records the id of the session that asked for it (that run's `YNH_SESSION_ID`) as `owner_session` on the delegation record. `ynh ps` shows it as `owner_session` and `parent`, a question goes to that session, and `ynh stop --owner` stops what it started, so two sessions of one harness in one folder are never confused. Only a record made before the owner was recorded has none, and for it ynh still guesses the newest live session of the parent harness in the same folder.
+When a delegation starts or is queued, ynh records the id of the session that asked for it (that run's `YNH_SESSION_ID`) as `owner_session` on the delegation record. `ynh ps` shows it as `owner_session` and `parent`, a question goes to that session, `ynh ps --owner <session>` lists what it started, and `ynh stop --owner` stops it, so two sessions of one harness in one folder are never confused. Only a record made before the owner was recorded has none, and for it ynh still guesses the newest live session of the parent harness in the same folder.
 
 ### Naming the bead a task is for
 
@@ -269,7 +269,9 @@ rule holds whichever vendor the parent runs on.
   delegations started and not yet final when there are more of those. Set `YNH_DELEGATION_MAX_LIVE`
   to a whole number above 0 to change it. A session whose process is gone is settled first and does
   not count. The refusal's Fix line names `ynh ps`, `ynh stop` and `ynh reap`
-  ([Stopping sessions](presence.md#stopping-sessions)).
+  ([Stopping sessions](presence.md#stopping-sessions)). The cap limits delegations only: a delegation past it
+  is refused with a Fix line, and a plain `ynh run` is never refused. The cap counts every live session,
+  interactive ones included, but only a delegation past it is refused.
 
 A refusal is the delegate tool's result to the parent (the failed task over A2A, so the parent's
 model reads it and can change course), never a crash, and no session or record is started. It names

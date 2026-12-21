@@ -313,7 +313,7 @@ func TestSetup_OTLPUnsupported(t *testing.T) {
 			t.Errorf("%v: active=%v destination=%q, want inactive otlp", env, tel.Active(), tel.Destination())
 		}
 		if n := strings.Count(stderr.String(), "\n"); n != 1 || !strings.Contains(stderr.String(), "OTEL_EXPORTER_OTLP_") {
-			t.Errorf("%v: stderr = %q, want one note naming the setting", env, stderr.String())
+			t.Errorf("%v: stderr = %q, want one warning naming the setting", env, stderr.String())
 		}
 		if strings.Contains(stderr.String(), "s3cret") {
 			t.Errorf("%v: the note prints a header value: %q", env, stderr.String())
@@ -349,8 +349,8 @@ func TestSetup_OTLPProtocolFallsBackToTheSpool(t *testing.T) {
 			t.Errorf("%v: active=%v destination=%q, want active spool", env, tel.Active(), tel.Destination())
 		}
 		out := stderr.String()
-		if n := strings.Count(out, "\n"); n != 1 || !strings.Contains(out, "OTEL_EXPORTER_OTLP_") || !strings.Contains(out, "spool") {
-			t.Errorf("%v: stderr = %q, want one note naming the setting and the spool", env, out)
+		if n := strings.Count(out, "\n"); n != 2 || !strings.HasPrefix(out, "warning: ") || !strings.Contains(out, "OTEL_EXPORTER_OTLP_") || !strings.Contains(out, "spool") {
+			t.Errorf("%v: stderr = %q, want one warning naming the setting and the spool", env, out)
 		}
 		if strings.Contains(out, "s3cret") {
 			t.Errorf("%v: the note prints a header value: %q", env, out)
@@ -375,8 +375,8 @@ func TestSetup_OTLPProtocolWithNoSpoolRecordsNothing(t *testing.T) {
 	if tel.Active() {
 		t.Error("with no spool the run must record nothing")
 	}
-	if n := strings.Count(stderr.String(), "\n"); n != 1 || !strings.Contains(stderr.String(), "nothing was recorded") {
-		t.Errorf("stderr = %q, want one note saying nothing was recorded", stderr.String())
+	if n := strings.Count(stderr.String(), "\n"); n != 2 || !strings.HasPrefix(stderr.String(), "warning: ") || !strings.Contains(stderr.String(), "nothing was recorded") {
+		t.Errorf("stderr = %q, want one warning saying nothing was recorded", stderr.String())
 	}
 }
 

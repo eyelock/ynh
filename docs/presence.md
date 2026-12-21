@@ -9,16 +9,18 @@ Each `ynh run` writes one record while its session lives. `ynh ps` reads the rec
 ## `ynh ps`
 
 ```
-ynh ps [--all] [--format text|json | --json]
+ynh ps [--all] [--owner <session>] [--format text|json | --json] [<session>]
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--all` | Include ended and dead sessions (history). Without it, only live, orphaned, unreachable and idle sessions are listed. |
+| `--owner <session>` | List only the sessions that session started: its delegates (a record's `owner_session`), the recorded ones are what `ynh stop --owner` stops. It also lists delegates known only from an A2A endpoint (`source` `endpoint`, idle or busy): they have no record, so `ynh stop --owner` does not stop them. The session is named by its `session_id` or `address`; one `ynh` does not know is an error (in the standard error envelope under `--format json`); a known session that started none gives an empty list (`{"sessions": []}`, or `<address> owns no live session.` in text, or `<address> owns no session.` with `--all`). Combines with `--all`. |
+| `<session>` | List only that session, by `session_id` or `address` (`ynh:<id>`), whatever its status (a finished one too, so no `--all`). An unknown session is an error, in the envelope under `--format json`. It takes no `--all` or `--owner`. |
 | `--format text\|json` | Output format, text by default. |
 | `--json` | Same as `--format json`. |
 
-JSON output is `{"sessions": [...]}`, oldest first; an empty listing is `{"sessions": []}`. Each session has the fields of the record below plus `status`.
+JSON output is `{"sessions": [...]}`, oldest first; an empty listing is `{"sessions": []}`. Each session has the fields of the record below plus `status`. `--owner` and `<session>` only choose which rows are listed; the rows and the schema are unchanged.
 
 The text listing has a `BEAD` and a `PARENT` column. `parent` is the address of the session that woke this one (a delegate's `owner_session`), and `bead` the bead a delegate session was started for (the `bead` argument of the delegate call, see [Delegate sessions](delegate-sessions.md#naming-the-bead-a-task-is-for)); each is `-` in the table and absent in JSON where there is none. A live interactive session that took a queued task shows that task's bead.
 
@@ -110,7 +112,7 @@ ynh reap [--history] [--dry-run]
 A session is named by its `session_id` or its `address` (`ynh:<id>`), as `ynh ps` shows them. [ynh #895](https://github.com/eyelock/ynh/issues/895).
 
 - `ynh stop <session>` stops one live session. A delegate's session is stopped in the two steps of [Stopping a delegate](delegate-sessions.md#stopping-a-delegate): it is told to finish its step and hand back, and killed only if it has not ended when the grace period (`--grace`, default five minutes, or `YNH_STOP_GRACE`) is over; the line printed says `finished on request` or `killed after the grace period`. Any other session (an interactive one, a one-shot run) has no channel for a message, so the rest of this item applies as it always did. The record is checked against the process table first, so a pid that now belongs to another process is never signalled. ynh asks the vendor process to terminate (the wrapper, its parent, then ends the record cleanly), but only while the process at the recorded pid still started when the record says; otherwise it signals the wrapper, whose identity was just checked, and kills it if it has not gone within five seconds. A session that is not live is refused, with a Fix line.
-- `ynh stop --owner <session>` stops every live session that session started: its delegates (a record's `owner_session`).
+- `ynh stop --owner <session>` stops every live session that session started: its delegates (a record's `owner_session`). `ynh ps --owner <session>` lists them first, and also any endpoint-only delegates (`source` `endpoint`), which have no record and are not stopped.
 - `ynh reap` stops every `orphaned` session: a delegate keeps running when its owner exits, `ynh ps` lists it as orphaned, and reap clears it. `--history` also deletes the records of ended and dead sessions, which `ynh ps --all` otherwise keeps; `--dry-run` says what would be done and does nothing. A live session is never removed.
 
 ## Reading a delegate's output
@@ -123,4 +125,4 @@ ynh logs <address> [--follow]
 
 ## Not covered
 
-Delegates' A2A endpoints are not yet queried as a second source, and reuse of a live delegate by name is not built ([ynh #895](https://github.com/eyelock/ynh/issues/895)). Presence is per machine and per `YNH_HOME`.
+Reuse of a live delegate by name is not built ([ynh #895](https://github.com/eyelock/ynh/issues/895)). Presence is per machine and per `YNH_HOME`.

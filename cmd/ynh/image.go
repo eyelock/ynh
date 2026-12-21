@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -400,9 +401,28 @@ func cmdImage(args []string) error {
 func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 	ia, err := parseImageArgs(args)
 	if err != nil {
+		// An argument error under --format json is the error envelope.
+		return cliError(stderr, detectJSONFormat(args), errCodeInvalidInput, err.Error())
+	}
+	err = buildImage(ia, stdout, stderr)
+	if err == nil || ia.format != "json" {
 		return err
 	}
+	// Under --format json every error after the arguments are parsed is the
+	// JSON error envelope (docs/cli-structured.md). The original error stays
+	// in the chain, so errors.Is/As still see it; main.go prints nothing more.
+	code := errCodeIOError
+	switch {
+	case errors.Is(err, harness.ErrNotFound):
+		code = errCodeNotFound
+	case isUntrusted(err):
+		code = errCodeUntrusted
+	}
+	return errors.Join(cliError(stderr, true, code, err.Error()), err)
+}
 
+// buildImage is cmdImageTo after the arguments are parsed.
+func buildImage(ia imageArgs, stdout, stderr io.Writer) error {
 	if err := config.EnsureDirs(); err != nil {
 		return err
 	}

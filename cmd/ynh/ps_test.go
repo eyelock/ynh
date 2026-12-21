@@ -324,3 +324,90 @@ func TestDelegatePresenceCarriesTheRecordsBeadAndLog(t *testing.T) {
 	}
 	t.Fatal("delegate presence record not found")
 }
+
+func psIDs(t *testing.T, args ...string) []string {
+	t.Helper()
+	var out, errb bytes.Buffer
+	if err := cmdPsTo(append(args, "--json"), &out, &errb); err != nil {
+		t.Fatalf("%v (%s)", err, errb.String())
+	}
+	var res pslist.Result
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("%v: %s", err, out.String())
+	}
+	ids := []string{}
+	for _, s := range res.Sessions {
+		ids = append(ids, s.SessionID)
+	}
+	return ids
+}
+
+func TestPsOwnerListsOnlyTheSessionsItStarted(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	sleeper(t, "desk", "local--desk", presence.ModeInteractive, "")
+	sleeper(t, "d1", "local--x", presence.ModeDelegate, "desk")
+	sleeper(t, "d2", "local--y", presence.ModeDelegate, "desk")
+	sleeper(t, "other", "local--z", presence.ModeDelegate, "elsewhere")
+	for _, name := range []string{"desk", "ynh:desk"} {
+		got := psIDs(t, "--owner", name)
+		if len(got) != 2 || got[0] == got[1] || strings.Contains(strings.Join(got, ","), "other") {
+			t.Errorf("--owner %s = %v", name, got)
+		}
+	}
+	if got := psIDs(t, "--owner=desk"); len(got) != 2 {
+		t.Errorf("--owner=desk = %v", got)
+	}
+	// No match is an empty list, in JSON and text.
+	if got := psIDs(t, "--owner", "d1"); len(got) != 0 {
+		t.Errorf("--owner d1 = %v", got)
+	}
+	var out, errb bytes.Buffer
+	if err := cmdPsTo([]string{"--owner", "d1"}, &out, &errb); err != nil || !strings.Contains(out.String(), "owns no live session") {
+		t.Errorf("%v %q", err, out.String())
+	}
+}
+
+func TestPsOwnerAllEmptyTextDoesNotSayLive(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	sleeper(t, "d1", "local--x", presence.ModeDelegate, "desk")
+	var out, errb bytes.Buffer
+	if err := cmdPsTo([]string{"--all", "--owner", "d1"}, &out, &errb); err != nil || !strings.Contains(out.String(), "owns no session.") || strings.Contains(out.String(), "live") {
+		t.Errorf("%v %q", err, out.String())
+	}
+}
+
+func TestPsOwnerUnknownSessionIsAnEnvelopeError(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	var out, errb bytes.Buffer
+	if err := cmdPsTo([]string{"--owner", "nope", "--format", "json"}, &out, &errb); err == nil {
+		t.Fatal("unknown owner should fail")
+	}
+	if !strings.Contains(errb.String(), `"code"`) || !strings.Contains(errb.String(), "nope") {
+		t.Errorf("want the standard error envelope, got %q", errb.String())
+	}
+}
+
+func TestPsSessionShowsOneSession(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	sleeper(t, "desk", "local--desk", presence.ModeInteractive, "")
+	sleeper(t, "d1", "local--x", presence.ModeDelegate, "desk")
+	for _, name := range []string{"d1", "ynh:d1"} {
+		if got := psIDs(t, name); len(got) != 1 || got[0] != "d1" {
+			t.Errorf("ps %s = %v", name, got)
+		}
+	}
+	var out, errb bytes.Buffer
+	if err := cmdPsTo([]string{"d1"}, &out, &errb); err != nil || !strings.Contains(out.String(), "ynh:d1") || strings.Count(out.String(), "\n") != 2 {
+		t.Errorf("%v %q", err, out.String())
+	}
+	errb.Reset()
+	if err := cmdPsTo([]string{"missing", "--format", "json"}, &out, &errb); err == nil || !strings.Contains(errb.String(), `"code"`) {
+		t.Errorf("unknown session: %v %q", err, errb.String())
+	}
+	if err := cmdPsTo([]string{"d1", "desk"}, &out, &errb); err == nil {
+		t.Error("two sessions should fail")
+	}
+	if err := cmdPsTo([]string{"d1", "--owner", "desk"}, &out, &errb); err == nil {
+		t.Error("session with --owner should fail")
+	}
+}

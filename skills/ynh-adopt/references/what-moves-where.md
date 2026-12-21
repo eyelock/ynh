@@ -103,7 +103,7 @@ The `.claude/` layout is the common case, but the same logic holds:
 | From | Notes |
 |---|---|
 | **Cursor** | `.cursor/rules/*.mdc` → `rules/`. ynh writes `.mdc` back out with frontmatter, so nothing is lost round-tripping. `.cursorrules` is deprecated upstream; fold it into `AGENTS.md`. |
-| **Codex** | Already reads `AGENTS.md` natively, so instructions usually need no change. Skills in `.agents/skills/` move to `skills/`. |
+| **Codex** | Already reads `AGENTS.md` natively, so instructions usually need no change. Skills in `.agents/skills/` need not move: `.agents/` is a supported layout, so moving them to `skills/` is optional. Keep each tree in one layout, though: ynh refuses a tree with artifacts in both. |
 | **Copilot** | `.github/copilot-instructions.md` → `AGENTS.md`. Custom agents are `.agent.md` files under `.github/agents/`; the frontmatter is compatible, the extension is not — rename to `<name>.md` under `agents/`. |
 | **OpenCode** | Reads `AGENTS.md` only (its `instructions` key is ignored), so instructions move there as for Codex. Skills in `.opencode/skills/`, agents in `.opencode/agents/` and commands in `.opencode/commands/` move to the top-level `skills/`, `agents/` and `commands/`. OpenCode has no rules; ynh composes them into `.opencode/AGENTS.md` at launch. |
 
