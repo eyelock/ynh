@@ -234,6 +234,10 @@ my-harness/
 └── rules/concise.md           <- embedded
 ```
 
+Or, in the [`.agents/` layout](harnesses.md#directory-structure), under `.agents/` beside the
+manifest: `.agents/skills/review/SKILL.md` and `.agents/rules/concise.md`. ynh reads them the same
+way, and a `pick` still names them `skills/review` and `rules/concise.md`.
+
 ### 2. External Git repos
 
 Referenced in `.agents/harness/plugin.json`:

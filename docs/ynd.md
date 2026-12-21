@@ -179,6 +179,21 @@ something you can read rather than take on trust:
 Each part the harness does not have reads `none`. An `INVALID` harness prints its issues
 first and then the same list.
 
+A harness in the [`.agents/` layout](harnesses.md#directory-structure) gets one more row,
+`artifacts    .agents/`, before `skills`, and its issues name the folder they were found in:
+
+```text
+my-project: INVALID
+  - .agents/skills/review/SKILL.md missing 'name' field
+  checked:
+    ...
+    artifacts    .agents/
+    skills       review
+    ...
+```
+
+A harness in the root layout prints no `artifacts` row.
+
 ```bash
 ynd validate                   # current directory (harnesses + root marketplace.json)
 ynd validate path/to/harness   # specific harness

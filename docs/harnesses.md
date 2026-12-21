@@ -6,8 +6,10 @@ A harness is defined by a `.agents/harness/plugin.json` manifest and artifact di
 
 `.agents/` is the cross-vendor configuration directory that Codex and the
 [Agent Skills](skills-standard.md) standard already use, so the harness
-manifest sits beside `.agents/skills/` and `.agents/plugins/` rather than
-claiming another dot-directory at the project root.
+manifest lives in `.agents/harness/` rather than claiming another
+dot-directory at the project root. The harness's skills, agents, rules and
+commands sit either at the harness root, the default, or under `.agents/`
+beside the manifest: see [Directory Structure](#directory-structure).
 
 > **Still on `.ynh-plugin/`?** That was the manifest directory before it
 > moved under `.agents/`. ynh no longer reads it from a tree you own: it
@@ -33,6 +35,57 @@ david/
 └── commands/                 # optional - embedded commands
     └── check.md
 ```
+
+That is the **root layout**, the default: `ynd create harness` writes it, and it is the shape of a
+Claude Code, Codex or Agent Plugins package, which all keep `skills/` at the root
+([ynh #1201](https://github.com/eyelock/ynh/issues/1201)).
+
+The same folders can sit under `.agents/` instead, beside the manifest. This is the **`.agents/`
+layout**, for a harness that lives inside a project as the project's own guide layer, where the
+project root belongs to the project's code:
+
+```
+my-project/
+├── .agents/
+│   ├── harness/plugin.json
+│   ├── skills/
+│   │   └── review/
+│   │       └── SKILL.md
+│   ├── agents/
+│   │   └── code-reviewer.md
+│   ├── rules/
+│   │   └── always-test.md
+│   └── commands/
+│       └── check.md
+├── AGENTS.md
+└── src/                      # the project's own code
+```
+
+ynh reads the four folders from one place for each tree: from `.agents/` when any of
+`.agents/skills/`, `.agents/agents/`, `.agents/rules/` or `.agents/commands/` holds an artifact
+and the root folders hold none, and from the root otherwise. Both layouts read the same: `ynh install`, `ynh info`, `ynd validate`, `ynd preview` and
+`ynd export` were run on the `.agents/` layout above on 2026-12-21 (ynh develop 178b6b40) and found
+its skill and agent, and the other readers go through the same function
+(`harness.ArtifactRoot`, `internal/harness/artifactroot.go`). The output a vendor is given does not
+change: `ynd preview -v claude` still writes `.claude/skills/`, and `ynd export` still puts
+`skills/` at the plugin root. A [`pick`](#includes-optional) names an artifact
+the same way in either layout (`skills/review`), so a harness that moves its folders needs no change
+in the harnesses that include it.
+
+A tree's artifacts are in one layout or the other, never both. A tree with artifacts at the root
+and under `.agents/` (say `skills/review/` and `.agents/skills/lint/`) is refused, as ynh refuses
+`.ynh-plugin/` beside `.agents/harness/`: it will not guess which of the two is meant
+([ynh #1235](https://github.com/eyelock/ynh/pull/1235)). `ynd validate` marks the tree `INVALID`,
+with the refusal as an issue and on its `artifacts` row, and `ynd preview` and `ynh install` stop with
+the same error (run on ynh develop 178b6b40, 2026-12-21), naming the tree's folder and the artifact folders found in each place:
+
+```text
+Error: my-harness holds artifacts in both the root folders (skills/) and .agents/ (skills/): ynh reads one layout, not both; move them all into one of the two
+```
+
+Move every artifact folder into one of the two layouts, then run `ynd validate` again. `ynd migrate`
+does not move a tree from one layout to the other: move the folders yourself. An empty folder does not
+count: only a folder that holds an artifact decides the layout.
 
 ## Harness Manifest (`.agents/harness/plugin.json`)
 
@@ -152,7 +205,7 @@ the two must be set.
 | `local` | one of git/local | Local filesystem path. Absolute, or relative to the harness root. |
 | `ref` | no | Git tag, branch, or a full 40-character commit SHA (Git sources only). A short SHA is refused at install; only a full SHA pins. See [What Pinning Means Here](factory-pattern.md#what-pinning-means-here) |
 | `path` | no | Subdirectory within the resolved source. Must be a relative path with no `..` traversal. |
-| `pick` | no | Specific artifact paths to include, in `type/name` form (`skills/<name>`, `agents/<name>.md`, `rules/<name>.md`, `commands/<name>.md`), or a top-level skill folder by its name alone (see [Skills at the top level of a repository](#skills-at-the-top-level-of-a-repository)). If omitted, includes all. |
+| `pick` | no | Specific artifact paths to include, in `type/name` form (`skills/<name>`, `agents/<name>.md`, `rules/<name>.md`, `commands/<name>.md`), or a top-level skill folder by its name alone (see [Skills at the top level of a repository](#skills-at-the-top-level-of-a-repository)). If omitted, includes all. A `type/name` pick is relative to the include's artifact folders, wherever they are: `skills/<name>` finds `.agents/skills/<name>` in an include that uses the [`.agents/` layout](#directory-structure). A pick written `.agents/skills/<name>` is refused, naming the form to write. |
 | `instructions` | no | Boolean, default `true`. `false` leaves the include's `instructions.md` / `AGENTS.md` out of the composed instructions; its skills, agents, rules and commands still come through. See [Artifacts](artifacts.md#project-instructions). |
 | `sensors` | no | Boolean, default `true`. `false` drops the sensors the include declares; its skills, agents, rules and commands still come through. See [sensors](sensors.md#taking-an-include-without-its-sensors). |
 | `hooks` | no | `true` to let the included harness's hooks run in the session. Absent or `false` keeps them off, and only absent warns (`false` is your choice); a harness reached through another needs it at every link, on every route (see [When routes disagree](#when-routes-disagree)). See [Hooks from Included Harnesses](hooks.md#hooks-from-included-harnesses). |

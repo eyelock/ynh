@@ -3,8 +3,10 @@
 ## Manifest directory: `.ynh-plugin/` → `.agents/harness/`
 
 The harness manifest directory moved from `.ynh-plugin/` to
-`.agents/harness/`, beside the `.agents/skills/` and `.agents/plugins/`
-directories other tools already read. Everything that lived in
+`.agents/harness/`, inside the `.agents/` directory that Codex and the Agent
+Skills standard already read. The move is the manifest's only: a harness's
+skills, agents, rules and commands can stay at its root, the default, or sit
+under `.agents/` ([Directory Structure](harnesses.md#directory-structure)). Everything that lived in
 `.ynh-plugin/` lives in `.agents/harness/` now: `plugin.json`,
 `installed.json` and a registry's `marketplace.json`.
 
