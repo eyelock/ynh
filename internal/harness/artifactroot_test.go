@@ -32,7 +32,6 @@ func TestArtifactRoot(t *testing.T) {
 		{"agents folders", []string{".agents/skills/x/SKILL.md", ".agents/agents/y.md"}, ".agents", LayoutAgents},
 		{"agents rules only", []string{".agents/rules/r.md"}, ".agents", LayoutAgents},
 		{"empty agents folders", []string{".agents/skills/.keep", ".agents/agents/.keep"}, "", LayoutRoot},
-		{"both: root keeps winning until the refusal lands", []string{"skills/x/SKILL.md", ".agents/skills/z/SKILL.md"}, "", LayoutRoot},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,5 +73,35 @@ func TestValidatePicks_FollowsArtifactRoot(t *testing.T) {
 	err := ValidatePicks(base, []string{".agents/skills/x"})
 	if err == nil || !strings.Contains(err.Error(), `write "skills/x"`) {
 		t.Errorf("physical pick: err = %v", err)
+	}
+}
+
+func TestArtifactRoot_BothLayoutsRefused(t *testing.T) {
+	base := t.TempDir()
+	writeTree(t, base, "skills/a/SKILL.md", ".agents/skills/b/SKILL.md", ".agents/rules/r.md")
+	_, _, err := ArtifactRoot(base)
+	if err == nil {
+		t.Fatal("want a refusal for artifacts in both places")
+	}
+	for _, want := range []string{base, "root folders (skills/)", ".agents/ (skills/, rules/)"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q missing %q", err, want)
+		}
+	}
+}
+
+func TestLoadDir_BothLayoutsRefused(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	base := t.TempDir()
+	writeTree(t, base, ".agents/harness/plugin.json", "skills/a/SKILL.md", ".agents/skills/b/SKILL.md")
+	if err := os.WriteFile(filepath.Join(base, ".agents/harness/plugin.json"), []byte(`{"name":"h","version":"0.1.0"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := LoadDir(base)
+	if err == nil || !strings.Contains(err.Error(), "both the root folders") {
+		t.Fatalf("LoadDir err = %v", err)
+	}
+	if err := ValidatePicks(base, []string{"skills/a"}); err == nil {
+		t.Error("ValidatePicks should refuse too")
 	}
 }

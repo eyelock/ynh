@@ -234,7 +234,6 @@ func cmdInstall(args []string) error {
 	if err != nil {
 		return err
 	}
-	warn.Print(os.Stderr, harness.BothLayoutsWarnings(srcDir)...)
 	// A derived harness reports what its package's loader had to skip or
 	// ignore, once, here, rather than on every later load.
 	for _, d := range p.Diagnostics {
