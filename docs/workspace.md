@@ -57,12 +57,15 @@ A remote harness is somebody else's text. It can still be used, but it cannot as
 
 ## What you see at launch
 
-Every launch prints one line per folder on stderr, in the style of the hook warnings:
+Every launch prints one line per folder on stderr. A granted folder is a note and prints where it happens, before `Launching <vendor>...`. A folder that is not granted is a warning: `ynh run` holds it and prints it numbered, together with the run's other setup warnings, after `Launching <vendor>...` and just before the vendor starts (see [How `ynh run` prints these warnings](hooks.md#how-ynh-run-prints-these-warnings)):
 
 ```
   workspace: granted /work/repos/ynh (inside the YNH_WORKSPACE_ROOTS allow-list)
-warning: workspace: "../../elsewhere" not granted: /elsewhere is outside the YNH_WORKSPACE_ROOTS allow-list (/work/repos)
+Launching claude...
+warning 1 of 1: workspace: "../../elsewhere" not granted: /elsewhere is outside the YNH_WORKSPACE_ROOTS allow-list (/work/repos)
 ```
+
+Other commands that resolve the folders (`ynh agent run`, for one) print a warning on its own, as `warning: workspace: ...`.
 
 `ynh trust show <harness>` lists the requested folders in their own section, with the strings as written and where they resolve to, and says whether the allow-list covers each one. It lists them even when the allow-list would grant them without trust. `--format json` carries the same in an optional `workspace` field.
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/eyelock/ynh/internal/gate"
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/warn"
 )
 
 // RunResult is the machine-readable outcome of one agent run.
@@ -94,6 +95,12 @@ type RunResult struct {
 	// ImageDigest pins the run to a toolchain. Absent means it was not
 	// recorded, not that the run was uncontainerised — see imageDigest.
 	ImageDigest string `json:"image_digest,omitempty"`
+
+	// Warnings is every warning the run printed on stderr, in order, as
+	// {message, fix}; fix is "" when no command or edit clears it. Always
+	// present under --format json, [] when there were none. It is a different
+	// thing from ynh doctor's integer "warnings" count.
+	Warnings []warn.Warning `json:"warnings"`
 
 	// budget and planIterations are read by finalise. They are held rather
 	// than copied at each of the loop's twenty-odd exit points, because one of

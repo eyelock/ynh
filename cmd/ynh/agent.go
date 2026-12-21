@@ -13,6 +13,7 @@ import (
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/telemetry"
+	"github.com/eyelock/ynh/internal/warn"
 )
 
 func cmdAgent(args []string) error {
@@ -301,6 +302,13 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	// inherited from the launch it ran under, if any.
 	telemetryOpts.NotLaunch = true
 
+	// With --format json the result repeats every warning the run printed, so
+	// a consumer reading stdout does not have to scrape stderr for them.
+	// Recording starts before telemetry, whose notices are warnings too.
+	if resultFormat == "json" {
+		defer warn.Record()()
+	}
+
 	// Telemetry starts only once the arguments are good: an argument error is
 	// not a run. With no destination this is a no-op and changes nothing.
 	tel := telemetry.Setup(config.Version, telemetryOpts, stderr)
@@ -351,6 +359,9 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	}
 
 	result, err := agent.RunLoop(opts)
+	if resultFormat == "json" {
+		result.Warnings = warn.Recorded()
+	}
 	// The vendor has exited: let the relay drain what it sent, then stop it.
 	rt.relay.stop()
 	run.Finish(runOutcome(result.ExitCode), result.ExitCode == agent.ExitConverged, runEndAttributes(result)...)

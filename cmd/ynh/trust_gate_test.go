@@ -598,3 +598,56 @@ func TestTrustGate_WorkspaceOnlyRefusalListsFolders(t *testing.T) {
 		t.Errorf("refusal claims it executes something:\n%s", msg)
 	}
 }
+
+// The result of ynh agent run --format json always carries a warnings list,
+// [] when the run printed none (ynh #807).
+func TestAgentRunResultCarriesAWarningsList(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YNH_HOME", home)
+	t.Setenv("YNH_AGENT_SESSION", "")
+	vendorShims(t, "a refused run must not start a worker")
+	id := installListTestHarness(t, home, "hooked", hookedHarness)
+
+	_, raw, _ := runAgentRefused(t, "--task", "t", "--no-plan", "--harness", id)
+	var res struct {
+		Warnings []struct {
+			Message string `json:"message"`
+			Fix     string `json:"fix"`
+		} `json:"warnings"`
+	}
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Warnings == nil || !strings.Contains(raw, `"warnings": [`) {
+		t.Errorf("result has no warnings list:\n%s", raw)
+	}
+}
+
+// A warning the run printed on stderr reaches the result's warnings list,
+// including a telemetry notice printed before the run starts.
+func TestAgentRunResultListsTheWarningsTheRunPrinted(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YNH_HOME", home)
+	t.Setenv("YNH_AGENT_SESSION", "")
+	t.Setenv("YNH_TELEMETRY_RELAY", "bogus")
+	vendorShims(t, "a refused run must not start a worker")
+	id := installListTestHarness(t, home, "hooked", hookedHarness)
+
+	var stdout, stderr bytes.Buffer
+	_ = cmdAgentRun([]string{"--format", "json", "--worktree", t.TempDir(), "--task", "t", "--no-plan", "--harness", id}, &stdout, &stderr, strings.NewReader(""))
+	var res struct {
+		Warnings []struct {
+			Message string `json:"message"`
+			Fix     string `json:"fix"`
+		} `json:"warnings"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &res); err != nil {
+		t.Fatalf("no result: %v\n%s", err, stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "warning: YNH_TELEMETRY_RELAY=") {
+		t.Fatalf("the run printed no relay warning:\n%s", stderr.String())
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0].Message, "YNH_TELEMETRY_RELAY=") || res.Warnings[0].Fix == "" {
+		t.Errorf("the printed warning is not in the result's warnings: %+v", res.Warnings)
+	}
+}
