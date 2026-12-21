@@ -56,7 +56,7 @@ What a harness delivers when you launch it with `ynh run` (or its launcher), int
 | Own `ynh.session` record from `ynh run` | Y | Y | Y | Y | Y |
 <!-- TODO(live): the three permission-level rows stay U until each cell is shown live through ynh on what ships; then set each Y, or X with L17. Cursor none is X only if it ships refused. -->
 | Vendor telemetry through the relay (`--telemetry-relay`) | Y [L13](#l13-ynh-run-does-not-wire-every-vendor-s-own-telemetry) | Y [L19](#l19-vendor-telemetry-through-the-relay) | Y | X [L19](#l19-vendor-telemetry-through-the-relay) | X [L19](#l19-vendor-telemetry-through-the-relay) |
-| Permission level `none` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
+| Permission level `none` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | P [L49](#l49-codex-at-none-runs-read-only-commands) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | Permission level `edits` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | Tool deny (`tools.deny`, for example `Agent`) | Y | P [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | P [L45](#l45-copilot-cannot-deny-a-subagent-tool) | X [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | U [L46](#l46-opencode-tool-deny-not-shown-live) |
 | Per-server MCP tool filter (`mcp_servers.<name>.tools`) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) |
@@ -549,3 +549,12 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Tracking:** none.
 - **Workaround:** use `deny` on Claude Code where a tool must be absent, or on Copilot CLI where a call to it must be refused (Copilot still lists the tool); elsewhere do not rely on the filter.
 - **Detail:** [Tool deny](tool-deny.md#narrowing-one-mcp-server).
+
+### L49: Codex at none runs read-only commands
+
+- **What:** at the permission level `none`, a one-shot run or delegate on Codex refuses file edits and commands that write, but a command that only reads (such as `ls -a`) runs and its output reaches the model, with no refusal line. On every other vendor `none` refuses all commands.
+- **Owner:** ynh: `none` maps to Codex's `--sandbox read-only`, which allows commands that only read. Whether Codex has a setting that refuses every command is not yet known; finding one, or else refusing Codex at `none`, is ynh's follow-up.
+- **Evidence:** live, 2026-12-15, codex-cli 0.177.1: `ynh run local/<harness> -v codex --auto-approve none` asked to run `ls -a` returned the listing, and `touch` was refused ([ynh #1233](https://github.com/eyelock/ynh/issues/1233), found in the review of [ynh #1231](https://github.com/eyelock/ynh/pull/1231)). The mapping is pinned by `TestFor_Golden` (`internal/permission/permission_test.go`). Documented as it is for v0.19.0 by decision on 2026-12-21. `ynh agent run --backend codex --auto-approve none` uses the same mapping and was not run live.
+- **Tracking:** [ynh #1284](https://github.com/eyelock/ynh/issues/1284), v0.20.0.
+- **Workaround:** where a session must run no command at all, run it at `none` on Claude Code, Copilot CLI or OpenCode.
+- **Detail:** [Permission levels: Codex at `none`](permission-levels.md#codex-at-none).

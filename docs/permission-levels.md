@@ -1,4 +1,4 @@
-<!-- Reference. Written 2026-11-28 against a build of ynh develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus this pull request, in scratch YNH_HOMEs with a stand-in vendor CLI on PATH; the per-vendor cells from internal/permission/vendor.go, settled by the P0 spike (ynh #1059). Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. -->
+<!-- Reference. 'Codex at none' added 2026-12-21 against develop 178b6b40 and ynh #1233's live record (codex-cli 0.177.1, 2026-12-15). Written 2026-11-28 against a build of ynh develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus this pull request, in scratch YNH_HOMEs with a stand-in vendor CLI on PATH; the per-vendor cells from internal/permission/vendor.go, settled by the P0 spike (ynh #1059). Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. -->
 
 # Permission Levels
 
@@ -8,7 +8,7 @@ is one of three words, the same for `ynh run`, delegates and `ynh agent run`
 
 | Level | Approves |
 |---|---|
-| `none` | nothing: no file edits and no commands |
+| `none` | nothing: no file edits and no commands (on Codex, a command that only reads still runs: see [Codex at `none`](#codex-at-none)) |
 | `edits` | file edits; commands are refused |
 | `all` | everything the session asks to do |
 
@@ -99,11 +99,13 @@ Error: parent: delegates_to[0] (github.com/eyelock/assistants//x): auto_approve 
 A level is held exactly with each vendor's own restricting setting, so a user's config cannot widen
 it. A level a vendor cannot hold exactly is refused at start, never widened.
 
+> **Known issue:** Codex at `none` is the one cell that does not hold its level exactly: a command that only reads (such as `ls -a`) runs. See [Codex at `none`](#codex-at-none), [L49](vendor-parity.md#l49-codex-at-none-runs-read-only-commands) and [ynh #1233](https://github.com/eyelock/ynh/issues/1233).
+
 A content change is the one case that narrows a run to `none` whatever the vendor. On Cursor, which cannot hold `none`, the run is refused instead of started, with an error that names the content change (it does not mention `--auto-approve`, which you did not pass): `ynh trust accept` after reading the change clears it. This is the single exception to the rule that a content-only change never refuses a run (design D5); it fails closed because Cursor has no level below `all` to open at (ynh #1026).
 
 | Level | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
-| `none` | `--permission-mode default --disallowedTools 'Bash(**)'` | `--sandbox read-only -c approval_policy={granular={...}}` (below) | `--no-ask-user --deny-tool shell --deny-tool write` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"ask","bash":"ask"}}` |
+| `none` | `--permission-mode default --disallowedTools 'Bash(**)'` | `--sandbox read-only -c approval_policy={granular={...}}` (below); read-only commands run ([Codex at `none`](#codex-at-none)) | `--no-ask-user --deny-tool shell --deny-tool write` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"ask","bash":"ask"}}` |
 | `edits` | `--permission-mode acceptEdits --disallowedTools 'Bash(**)'` | refused | `--no-ask-user --allow-tool write --deny-tool shell` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"allow","bash":"ask"}}` |
 | `all` | `--permission-mode bypassPermissions` | `--dangerously-bypass-approvals-and-sandbox` | `--no-ask-user --allow-all-tools` | `--force` | `--auto` |
 
@@ -122,6 +124,32 @@ codex cannot hold auto-approve edits exactly: it has no mode that approves file 
 ```
 
 On Codex use `none` or `all`; on Cursor use `all`; or run the harness on another vendor.
+
+### Codex at `none`
+
+On Codex, `none` means no file writes and no command that writes; a command that only reads runs.
+Codex's read-only sandbox (`--sandbox read-only`) allows it, so Codex never asks, and ynh's approval
+policy, which refuses every ask, is never reached.
+
+| On Codex at `none` | What happens |
+|---|---|
+| A file edit (`file_change`) | refused, with a [refusal line](#a-refusal-on-each-vendor) |
+| A command that writes, such as `touch new.txt` | refused by the sandbox, with a refusal line |
+| A command that only reads, such as `ls -a` | runs, and its output reaches the model; no refusal line |
+
+Every other vendor at `none` refuses all three. So when a delegate or one-shot run must not run any
+command at all, run it at `none` on Claude Code, Copilot CLI or OpenCode, not on Codex.
+
+The mapping is pinned by `TestFor_Golden` in `internal/permission/permission_test.go`
+(`--sandbox read-only` with the approval policy below). Shown live on codex-cli 0.177.1, 2026-12-15:
+`ynh run local/<harness> -v codex --auto-approve none -- "<task>"` asked to run `ls -a` returned the
+listing, and asked to run `touch` was refused ([ynh #1233](https://github.com/eyelock/ynh/issues/1233)).
+`ynh agent run --backend codex --auto-approve none` uses the same mapping and was not run live.
+
+This is documented as it is for v0.19.0 (decided 2026-12-21 on
+[ynh #1233](https://github.com/eyelock/ynh/issues/1233)). Finding a Codex setting that refuses every
+command at `none`, or else refusing Codex at `none`, is
+[ynh #1284](https://github.com/eyelock/ynh/issues/1284), on the v0.20.0 milestone.
 
 ### A refusal on each vendor
 
