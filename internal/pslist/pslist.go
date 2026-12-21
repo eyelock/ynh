@@ -55,10 +55,20 @@ type Result struct {
 	Sessions []Session `json:"sessions"`
 }
 
-// HarnessMatches reports whether a recorded harness name is the parent id, or
-// its last path segment.
+// folderSafe turns a harness id into its folder-safe form: the presence entry
+// names a parent such as local/name as local--name.
+func folderSafe(id string) string {
+	return strings.ReplaceAll(id, "/", "--")
+}
+
+// HarnessMatches reports whether a recorded harness name is the parent id, its
+// last path segment, or the parent id in its folder-safe form (local--name for
+// local/name).
 func HarnessMatches(recorded, parent string) bool {
-	return recorded != "" && (recorded == parent || strings.HasSuffix(parent, "/"+recorded))
+	if recorded == "" {
+		return false
+	}
+	return recorded == parent || strings.HasSuffix(parent, "/"+recorded) || folderSafe(recorded) == folderSafe(parent)
 }
 
 // List is what `ynh ps` and the ynh_ps MCP tool return. A delegate's
