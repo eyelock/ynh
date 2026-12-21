@@ -297,6 +297,9 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	opts.Labels = runLabels
 	telemetryOpts := telemetryOptions
 	telemetryOpts.Labels = runLabels
+	// An agent run is not a launch: its resource keeps the ynh.session.id it
+	// inherited from the launch it ran under, if any.
+	telemetryOpts.NotLaunch = true
 
 	// Telemetry starts only once the arguments are good: an argument error is
 	// not a run. With no destination this is a no-op and changes nothing.

@@ -42,7 +42,7 @@ const (
 	AttrHarnessCommit attribute.Key = "ynh.harness.commit"
 	// The key of the work item a seat claimed, released or closed, such as a bead id. Read by ynr; emitted by whatever tool holds the run's ynh.session.id.
 	AttrItemKey attribute.Key = "ynh.item.key"
-	// A new random id for each ynh run launch. It joins the launch's record to the vendor's own, through OTEL_RESOURCE_ATTRIBUTES.
+	// A new random id for each ynh run launch. It is on the launch's span and events and on its own resource (replacing any id inherited from an enclosing launch), and it joins the launch's records to the vendor's own, through OTEL_RESOURCE_ATTRIBUTES. An agent run is not a launch: its resource keeps the id it inherited, if any.
 	AttrSessionID attribute.Key = "ynh.session.id"
 	// The ynh.session.id the launch inherited in OTEL_RESOURCE_ATTRIBUTES, so the launch of an enclosing ynh run (a delegate's or a nested run's parent). Absent when nothing was inherited: ynh never guesses it.
 	AttrSessionParentID attribute.Key = "ynh.session.parent_id"
