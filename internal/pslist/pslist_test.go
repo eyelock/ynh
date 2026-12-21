@@ -105,3 +105,21 @@ func TestLiveSessionShowsTheBeadOfTheQueuedTaskItTook(t *testing.T) {
 		t.Errorf("eno-2 bead = %q, want none (its task is final)", got["eno-2"])
 	}
 }
+
+func TestHarnessMatchesFolderSafe(t *testing.T) {
+	cases := []struct {
+		recorded, parent string
+		want             bool
+	}{
+		{"local--marr", "local/marr", true},
+		{"local/marr", "local--marr", true},
+		{"marr", "local/marr", true},
+		{"local--marr", "local/other", false},
+		{"", "local/marr", false},
+	}
+	for _, c := range cases {
+		if got := HarnessMatches(c.recorded, c.parent); got != c.want {
+			t.Errorf("HarnessMatches(%q, %q) = %v, want %v", c.recorded, c.parent, got, c.want)
+		}
+	}
+}
