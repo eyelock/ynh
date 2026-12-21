@@ -266,8 +266,8 @@ rule holds whichever vendor the parent runs on.
   to a whole number above 0 to change it. A session whose process is gone is settled first and does
   not count. The refusal's Fix line names `ynh ps`, `ynh stop` and `ynh reap`
   ([Stopping sessions](presence.md#stopping-sessions)). The cap limits delegations only: a delegation past it
-  is refused with a Fix line, and a plain `ynh run` is never refused, though it counts every live session,
-  interactive ones included.
+  is refused with a Fix line, and a plain `ynh run` is never refused. The cap counts every live session,
+  interactive ones included, but only a delegation past it is refused.
 
 A refusal is the delegate tool's result to the parent (the failed task over A2A, so the parent's
 model reads it and can change course), never a crash, and no session or record is started. It names
