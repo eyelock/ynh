@@ -367,6 +367,15 @@ func TestPsOwnerListsOnlyTheSessionsItStarted(t *testing.T) {
 	}
 }
 
+func TestPsOwnerAllEmptyTextDoesNotSayLive(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	sleeper(t, "d1", "local--x", presence.ModeDelegate, "desk")
+	var out, errb bytes.Buffer
+	if err := cmdPsTo([]string{"--all", "--owner", "d1"}, &out, &errb); err != nil || !strings.Contains(out.String(), "owns no session.") || strings.Contains(out.String(), "live") {
+		t.Errorf("%v %q", err, out.String())
+	}
+}
+
 func TestPsOwnerUnknownSessionIsAnEnvelopeError(t *testing.T) {
 	t.Setenv("YNH_HOME", t.TempDir())
 	var out, errb bytes.Buffer

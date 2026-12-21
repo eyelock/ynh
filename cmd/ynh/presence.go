@@ -186,7 +186,11 @@ func cmdPsTo(args []string, stdout, stderr io.Writer) error {
 	}
 	if len(res.Sessions) == 0 {
 		if ownerID != "" {
-			_, _ = fmt.Fprintf(stdout, "%s owns no live session.\n", presence.Address(ownerID))
+			if all {
+				_, _ = fmt.Fprintf(stdout, "%s owns no session.\n", presence.Address(ownerID))
+			} else {
+				_, _ = fmt.Fprintf(stdout, "%s owns no live session.\n", presence.Address(ownerID))
+			}
 			return nil
 		}
 		_, _ = fmt.Fprintln(stdout, "No live sessions.")

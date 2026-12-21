@@ -381,8 +381,10 @@ process, is dead and is not listed without --all.
 
 With <session> (its id or address, as ynh ps shows it) only that session is
 listed, whatever its status; an unknown session is an error. --owner <session>
-lists only the sessions that session started (its delegates), the ones
-ynh stop --owner would stop; none is an empty list, not an error.
+lists only the sessions that session started (its delegates), including
+delegates known only from an A2A endpoint (source endpoint), which have no
+record and which ynh stop --owner does not stop; none is an empty list, not
+an error.
 
 Flags:
   --all                Include ended and dead sessions (history)
