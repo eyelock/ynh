@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -113,9 +115,6 @@ func cmdRun(args []string) (runErr error) {
 	// trust record covers this form, so the workspace grant must be judged
 	// against it.
 	loaded := p
-	if harnessDir != "" {
-		warn.Print(os.Stderr, harness.BothLayoutsWarnings(harnessDir)...)
-	}
 
 	// The trust gate: an installed harness whose commands are not accepted is
 	// refused before anything launches, and a folder run says it is not
@@ -475,6 +474,9 @@ func cmdRun(args []string) (runErr error) {
 	// image.
 	unlockRun := func() {}
 	var declaredMCP []string // the MCP servers the harness declares, once composed
+	// The composed servers (root's and every include's, nulls applied), kept
+	// for their per-server tools filters; nil for a baked image.
+	var composedMCP map[string]plugin.MCPServer
 	instructionsApplied := false
 	// The workspace folders granted for this launch, decided once. OpenCode
 	// reads the grant from rules in its agent files, so on a host assembly
@@ -662,6 +664,7 @@ func cmdRun(args []string) (runErr error) {
 			return err
 		}
 		declaredMCP = built.DeclaredMCP
+		composedMCP = built.ComposedMCP
 		vendorArgs = append(vendorArgs, built.InstructionsArgs...)
 		instructionsApplied = built.InstructionsApplied
 
@@ -829,7 +832,30 @@ func cmdRun(args []string) (runErr error) {
 		// tools.deny: the tools the harness says its session must not have,
 		// in each vendor's own form (docs/tool-deny.md). A tool the vendor
 		// cannot deny stays available, so each is named on stderr.
-		denial, denyErr := vendor.ToolDenyArgs(adapter.Name(), p.ToolsDeny)
+		// A per-server tools.deny joins it as mcp__server__tool; a per-server
+		// tools.allow is only Copilot's, so elsewhere it is named, not dropped.
+		// The servers are the composed ones the run launches, an included
+		// harness's among them; a baked image carries its own, composed at
+		// build time, so its root's declaration is all there is to read.
+		filtered := composedMCP
+		if filtered == nil {
+			filtered = p.MCPServers
+		}
+		// Claude Code names a harness's server tools mcp__plugin_<harness>_<server>__<tool>,
+		// so a rule in the plain form would match none of them (seen live).
+		var toolName func(server, tool string) string
+		if adapter.Name() == "claude" {
+			toolName = func(server, tool string) string { return vendor.ClaudePluginMCPTool(p.Name, server, tool) }
+		}
+		toolDeny := append(slices.Clone(p.ToolsDeny), plugin.MCPToolDenies(filtered, toolName)...)
+		if adapter.Name() != "copilot" {
+			for _, name := range slices.Sorted(maps.Keys(filtered)) {
+				if f := filtered[name].Tools; f != nil && len(f.Allow) > 0 {
+					fmt.Fprintf(os.Stderr, "ynh: mcp_servers.%s tools.allow is not enforced on %s: only Copilot CLI has a per-server tool allow list; use tools.deny\n", name, adapter.Name())
+				}
+			}
+		}
+		denial, denyErr := vendor.ToolDenyArgs(adapter.Name(), toolDeny)
 		if denyErr != nil {
 			return denyErr
 		}

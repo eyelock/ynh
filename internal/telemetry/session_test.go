@@ -1,6 +1,9 @@
 package telemetry
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -112,5 +115,124 @@ func TestSession_TopLevelHasNoParentID(t *testing.T) {
 	defer s.Finish(SessionOutcomeExited, true)
 	if got, ok := startAttr(s, "ynh.session.parent_id"); ok {
 		t.Errorf("top-level launch has parent_id %q", got)
+	}
+}
+
+// A child launch inherits its parent's ynh.session.id in the environment. Its
+// own records must carry its own id on the resource as well as on the span,
+// and the parent's id only as ynh.session.parent_id.
+func TestSession_ResourceCarriesOwnID(t *testing.T) {
+	clearTelemetryEnv(t)
+	dir := filepath.Join(t.TempDir(), "spool")
+	t.Setenv("YNR_SPOOL", dir)
+	t.Setenv(resourceEnv, "a=b,ynh.session.id=parentparentparent")
+	tel := Setup("1.0.0", Options{}, nil)
+	s := tel.StartSession()
+	own := s.ID()
+	s.Finish(SessionOutcomeExited, true)
+	tel.Shutdown()
+	if own == "parentparentparent" {
+		t.Fatal("child reused the parent's id")
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("no spool files: %v", err)
+	}
+	seen := 0
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+			var req struct {
+				ResourceSpans []struct{ Resource resourceDoc }
+				ResourceLogs  []struct{ Resource resourceDoc }
+			}
+			if err := json.Unmarshal([]byte(line), &req); err != nil {
+				t.Fatal(err)
+			}
+			var resources []resourceDoc
+			for _, r := range req.ResourceSpans {
+				resources = append(resources, r.Resource)
+			}
+			for _, r := range req.ResourceLogs {
+				resources = append(resources, r.Resource)
+			}
+			for _, r := range resources {
+				seen++
+				got := r.attrs()
+				if got["ynh.session.id"] != own {
+					t.Errorf("resource ynh.session.id = %q, want the launch's own %q", got["ynh.session.id"], own)
+				}
+				if got["a"] != "b" {
+					t.Errorf("resource lost the operator's attribute a: %v", got)
+				}
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no resource found in the spool")
+	}
+}
+
+// An agent run is not a launch. Under a launch it inherits that launch's
+// ynh.session.id; its resource must keep it, not swap in a random id no
+// session span has.
+func TestRun_NotLaunchKeepsInheritedSessionID(t *testing.T) {
+	for _, tc := range []struct {
+		name, env, want string
+	}{
+		{"under a launch", "a=b,ynh.session.id=launchlaunch", "launchlaunch"},
+		{"top level", "a=b", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearTelemetryEnv(t)
+			dir := filepath.Join(t.TempDir(), "spool")
+			t.Setenv("YNR_SPOOL", dir)
+			t.Setenv(resourceEnv, tc.env)
+			tel := Setup("1.0.0", Options{NotLaunch: true}, nil)
+			r := tel.StartRun()
+			r.Finish(RunOutcomeConverged, true)
+			tel.Shutdown()
+
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) == 0 {
+				t.Fatalf("no spool files: %v", err)
+			}
+			seen := 0
+			for _, e := range entries {
+				data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+					var req struct {
+						ResourceSpans []struct{ Resource resourceDoc }
+						ResourceLogs  []struct{ Resource resourceDoc }
+					}
+					if err := json.Unmarshal([]byte(line), &req); err != nil {
+						t.Fatal(err)
+					}
+					var rs []resourceDoc
+					for _, x := range req.ResourceSpans {
+						rs = append(rs, x.Resource)
+					}
+					for _, x := range req.ResourceLogs {
+						rs = append(rs, x.Resource)
+					}
+					for _, x := range rs {
+						seen++
+						if got := x.attrs()["ynh.session.id"]; got != tc.want {
+							t.Errorf("resource ynh.session.id = %q, want %q", got, tc.want)
+						}
+					}
+				}
+			}
+			if seen == 0 {
+				t.Fatal("no resource found in the spool")
+			}
+		})
 	}
 }

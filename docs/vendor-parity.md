@@ -59,6 +59,7 @@ What a harness delivers when you launch it with `ynh run` (or its launcher), int
 | Permission level `none` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | Permission level `edits` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | Tool deny (`tools.deny`, for example `Agent`) | Y | P [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | P [L45](#l45-copilot-cannot-deny-a-subagent-tool) | X [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | U [L46](#l46-opencode-tool-deny-not-shown-live) |
+| Per-server MCP tool filter (`mcp_servers.<name>.tools`) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) |
 | Permission level `all` (one-shot runs and delegates; the default) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 
 ## ynh agent run
@@ -539,3 +540,12 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Tracking:** none.
 - **Workaround:** none needed: `ask_parent` and the kill at the end of the grace period do not depend on the hooks, so a delegate on any vendor is stopped at the deadline at the latest ([Stopping a delegate](delegate-sessions.md#stopping-a-delegate)).
 - **Detail:** [Stopping a delegate](delegate-sessions.md#stopping-a-delegate).
+
+### L48: per-server MCP tool allow and deny are not on every vendor
+
+- **What:** a per-server `tools` block (`mcp_servers.<name>.tools`) is enforced as follows. `deny`: Claude Code (`--disallowedTools=mcp__plugin_<harness>_<server>__<tool>`, the form Claude Code gives a harness's server tools; the plain `mcp__<server>__<tool>` matched nothing live) and Copilot CLI (`--deny-tool <server>(<tool>)`, which refuses the denied tool's call while still listing the tool); on Codex, Cursor and OpenCode, `ynh run` names each tool on stderr as not enforced, because none has a way to name an MCP tool. `allow`: Copilot CLI only (the server's `tools` field in its MCP document); every other vendor gets one stderr line per server saying it is not enforced. `ynh agent run` applies neither: it names each on stderr as not enforced.
+- **Owner:** the vendors: no MCP tool name in Codex's `--disable`, in Cursor, or in OpenCode's `permission` keys (`ToolDenyArgs` has no key for an `mcp__server__tool` name). Claude Code has no per-server allow list.
+- **Evidence:** the launch-argument tests (`TestRun_ToolsDenyReachesVendor`, `TestRun_IncludedServerToolsDenyReachesVendor`) show what each launch carries; the live check is under "Narrowing one MCP server" in [Tool deny](tool-deny.md#narrowing-one-mcp-server).
+- **Tracking:** none.
+- **Workaround:** use `deny` on Claude Code where a tool must be absent, or on Copilot CLI where a call to it must be refused (Copilot still lists the tool); elsewhere do not rely on the filter.
+- **Detail:** [Tool deny](tool-deny.md#narrowing-one-mcp-server).

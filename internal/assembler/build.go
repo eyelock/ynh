@@ -88,6 +88,10 @@ type BuildResult struct {
 	DeclaredMCP []string
 	// MCPSources is where each composed MCP server came from.
 	MCPSources []harness.MCPProvenance
+	// ComposedMCP is the composed MCP servers (the root's and every included
+	// harness's, nulls applied), before ynh adds its own; their per-server
+	// tools filters are read from it.
+	ComposedMCP map[string]plugin.MCPServer
 	// DelegateMCP is the MCP servers the delegates were assembled with.
 	DelegateMCP []DelegateMCP
 	// SecretFiles are the generated MCP files, relative to Dir, that hold
@@ -165,6 +169,7 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 	res.DelegateMCP = delegateMCP
 	res.EnvPassthrough = harness.ComposedEnvPassthrough(p, resolver.IncludedHarnesses(o.Resolved))
 	res.DeclaredMCP = slices.Sorted(maps.Keys(servers))
+	res.ComposedMCP = maps.Clone(servers)
 
 	for _, x := range o.ExtraServers {
 		if x.Entry == nil {

@@ -689,6 +689,8 @@ Flags:
                               word (fast, balanced, deep) resolved to the
                               backend's model, or refused with a reason when it
                               has none
+  --instructions <text>       Per-run context added to the worker's instructions
+                              (claude, codex, opencode; not cursor).
   --effort low|medium|high    Reasoning effort, mapped to the backend's own
                               setting (claude, codex; refused on cursor and
                               opencode).
