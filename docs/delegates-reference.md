@@ -318,6 +318,10 @@ A harness with no skills gets none and runs as before.
 A session that crashes leaves only links and Codex's own `skills/.system`; the next Codex session ynh starts
 removes the homes whose process has gone.
 
+The session home is in the environment of that Codex process only, never ynh's own, so a delegate started from
+the session does not inherit it. The process also gets `YNH_CODEX_USER_HOME`, your real Codex home: a `ynh run`
+from the agent's shell reads it, and starts Codex on your home or on a session home of its own, not this one.
+
 Two delegates of different harnesses in one folder each see only their own harness's skills plus yours. A
 person's own `ynh run` of a Codex harness with skills still starts in its snapshot (see
 [Vendor Notes](vendors.md#vendor-notes)).
@@ -430,8 +434,7 @@ delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, 
 | `delegate_reply` (`task_id`, `message`, optional `wait`) | A message on the same task: the answer to a question. A reply when no question is open (already answered, withdrawn, or the task finished) is a tool error; a withdrawn question counts, where the reply used to be dropped without an error. |
 
 **A refused delegation.** When the delegate's session is refused before it starts (a loop, the depth limit,
-a bad `YNH_DELEGATION_MAX_DEPTH`, a Codex delegate that carries skills
-([ynh #1097](https://github.com/eyelock/ynh/issues/1097)), or a Cursor delegate
+a bad `YNH_DELEGATION_MAX_DEPTH`, a Cursor delegate
 ([ynh #1110](https://github.com/eyelock/ynh/issues/1110))), `delegate_to_<name>` is not a tool error. It returns state `failed`, the
 reason and its fix in `message`, and no `log_tail`. Its `task_id` is the A2A task id the endpoint made (a
 UUID such as `01a21da2-ff4a-7309-b2fb-9c806391c1f0`), not a `dlg-` handle, because no delegation was

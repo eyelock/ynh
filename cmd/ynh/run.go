@@ -746,8 +746,14 @@ func cmdRun(args []string) (runErr error) {
 				fmt.Fprintf(os.Stderr, "ynh: the skill %q of %s replaces your own Codex skill of the same name in this session\n", name, p.Name)
 			}
 			codexHookState = vendor.CodexHomeHookState(userHome, home.Dir)
-			if err := os.Setenv("CODEX_HOME", home.Dir); err != nil {
-				return err
+			// The session home goes to the Codex process only (never os.Setenv:
+			// a delegate or a nested run would copy it).
+			if cx, ok := adapter.(*vendor.Codex); ok {
+				c := *cx
+				c.SessionHome, c.UserHome = home.Dir, userHome
+				adapter = &c
+			} else {
+				return fmt.Errorf("internal: Codex session home on a %s adapter", adapter.Name())
 			}
 		}
 		// For vendors that need symlinks, check if they're installed in cwd.

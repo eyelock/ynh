@@ -61,8 +61,17 @@ func (c *Codex) SessionsKeyedBySnapshot() bool { return true }
 // harness's snapshots folder (see SnapshotSessions).
 func (c *Cursor) SessionsKeyedBySnapshot() bool { return true }
 
+// UserCodexHomeEnv names the user's real Codex home inside a Codex session
+// that runs on a session home, whose CODEX_HOME is not the user's.
+const UserCodexHomeEnv = "YNH_CODEX_USER_HOME"
+
 // codexHomeDir is where Codex keeps its state: $CODEX_HOME, else ~/.codex.
 func codexHomeDir() (string, error) {
+	// A Codex started with a session home carries the user's real home here, so
+	// what it runs (a nested ynh run) never takes the session home for it.
+	if d := os.Getenv(UserCodexHomeEnv); d != "" {
+		return d, nil
+	}
 	if d := os.Getenv("CODEX_HOME"); d != "" {
 		return d, nil
 	}

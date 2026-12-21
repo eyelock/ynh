@@ -377,7 +377,7 @@ type a2aDelegateReport struct {
 	Workspace   []string     `json:"workspace,omitempty"`
 	Problem     string       `json:"problem,omitempty"`
 	// Refusal is why a delegation to it is refused before it starts: it runs
-	// on Codex and carries skills (ynh #1097), or on Cursor (ynh #1110). Absent when it is not.
+	// on Cursor (ynh #1110). Absent when it is not.
 	Refusal string `json:"refusal,omitempty"`
 }
 

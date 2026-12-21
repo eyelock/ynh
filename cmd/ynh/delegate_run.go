@@ -128,7 +128,7 @@ func delegateRunStart(args []string, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("delegate %s: %w", resolved.ID, err)
 	}
-	// A delegate that cannot run (Codex with skills, ynh #1097; Cursor, ynh #1110): refused
+	// A delegate that cannot run (Cursor, ynh #1110): refused
 	// here, before a record or a session, with nothing written.
 	if why := delegateRefusal(resolved.Harness, vendorName); why != "" {
 		return errors.New(why)
