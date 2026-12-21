@@ -538,3 +538,71 @@ func TestWriteImageJSON(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+// envelopeCode decodes the JSON error envelope an image error left on stderr
+// and returns its code, failing the test if stderr is anything else.
+func envelopeCode(t *testing.T, stderr *bytes.Buffer) string {
+	t.Helper()
+	var env struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stderr.Bytes(), &env); err != nil {
+		t.Fatalf("stderr is not a JSON error envelope: %v\n%s", err, stderr.String())
+	}
+	if env.Error.Message == "" {
+		t.Errorf("envelope has no message: %s", stderr.String())
+	}
+	return env.Error.Code
+}
+
+// Under --format json an error after argument parsing is the JSON error
+// envelope (ynh #1275), one per path: harness not found, a failed build and a
+// failed trust step.
+func TestCmdImage_JSONErrorEnvelope_HarnessNotFound(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var stdout, stderr bytes.Buffer
+	err := cmdImageTo([]string{"local/nope", "--format", "json"}, &stdout, &stderr)
+	if !errors.Is(err, errStructuredReported) || !errors.Is(err, harness.ErrNotFound) {
+		t.Fatalf("err = %v, want errStructuredReported wrapping ErrNotFound", err)
+	}
+	if got := envelopeCode(t, &stderr); got != errCodeNotFound {
+		t.Errorf("code = %q, want %q", got, errCodeNotFound)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
+	}
+}
+
+func TestCmdImage_JSONErrorEnvelope_FailedBuild(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	acceptForTest(t, installTestHarness(t, "envbuild"))
+	t.Setenv("PATH", t.TempDir()) // no docker: the build step fails
+	var stdout, stderr bytes.Buffer
+	err := cmdImageTo([]string{"local/envbuild", "--format", "json"}, &stdout, &stderr)
+	if !errors.Is(err, errStructuredReported) {
+		t.Fatalf("err = %v, want errStructuredReported", err)
+	}
+	if got := envelopeCode(t, &stderr); got != errCodeIOError {
+		t.Errorf("code = %q, want %q", got, errCodeIOError)
+	}
+	if !strings.Contains(stderr.String(), "docker not found") {
+		t.Errorf("envelope lacks the cause: %s", stderr.String())
+	}
+}
+
+func TestCmdImage_JSONErrorEnvelope_TrustRefusal(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YNH_HOME", home)
+	id, _ := installHookedWithScript(t, home)
+	var stdout, stderr bytes.Buffer
+	err := cmdImageTo([]string{id, "--format", "json"}, &stdout, &stderr)
+	if !errors.Is(err, errStructuredReported) || !isUntrusted(err) {
+		t.Fatalf("err = %v, want errStructuredReported wrapping an untrusted refusal", err)
+	}
+	if got := envelopeCode(t, &stderr); got != errCodeUntrusted {
+		t.Errorf("code = %q, want %q", got, errCodeUntrusted)
+	}
+}
