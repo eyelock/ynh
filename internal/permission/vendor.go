@@ -84,6 +84,10 @@ func For(vendor string, level Level) (Mapping, error) {
 	case Codex:
 		switch level {
 		case None:
+			// none on Codex is no writes, not no commands: the read-only
+			// sandbox runs commands that only read, such as ls, without asking
+			// (ynh #1233; docs/permission-levels.md). Codex has no setting that
+			// refuses every command.
 			// The granular policy asks about everything the sandbox would
 			// refuse, and a one-shot run rejects every ask, so Codex offers a
 			// command, starts it and reports it failed with no exit code. With

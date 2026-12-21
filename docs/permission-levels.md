@@ -8,7 +8,7 @@ is one of three words, the same for `ynh run`, delegates and `ynh agent run`
 
 | Level | Approves |
 |---|---|
-| `none` | nothing: no file edits and no commands |
+| `none` | nothing: no file edits and no commands. On Codex, no writes: a command that only reads, such as `ls -a`, may still run ([why](#codex-none-is-no-writes)) |
 | `edits` | file edits; commands are refused |
 | `all` | everything the session asks to do |
 
@@ -103,7 +103,7 @@ A content change is the one case that narrows a run to `none` whatever the vendo
 
 | Level | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
-| `none` | `--permission-mode default --disallowedTools 'Bash(**)'` | `--sandbox read-only -c approval_policy={granular={...}}` (below) | `--no-ask-user --deny-tool shell --deny-tool write` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"ask","bash":"ask"}}` |
+| `none` | `--permission-mode default --disallowedTools 'Bash(**)'` | `--sandbox read-only -c approval_policy={granular={...}}` (below): no writes; read-only commands may run ([below](#codex-none-is-no-writes)) | `--no-ask-user --deny-tool shell --deny-tool write` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"ask","bash":"ask"}}` |
 | `edits` | `--permission-mode acceptEdits --disallowedTools 'Bash(**)'` | refused | `--no-ask-user --allow-tool write --deny-tool shell` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"allow","bash":"ask"}}` |
 | `all` | `--permission-mode bypassPermissions` | `--dangerously-bypass-approvals-and-sandbox` | `--no-ask-user --allow-all-tools` | `--force` | `--auto` |
 
@@ -122,6 +122,16 @@ codex cannot hold auto-approve edits exactly: it has no mode that approves file 
 ```
 
 On Codex use `none` or `all`; on Cursor use `all`; or run the harness on another vendor.
+
+### Codex `none` is no writes
+
+Codex has no setting that refuses every command, so `none` on Codex holds a weaker line than on the other
+vendors that hold it: **no writes; read-only commands may run**. `none` maps to `--sandbox read-only`, and
+Codex's read-only sandbox lets a command that only reads (`ls -a`, `cat`) run and return its output without
+asking. A write (`touch`, an edit) is refused. This is the one cell where `none` does not mean "no commands".
+If a harness needs no command to run at all on Codex, this level does not give that: run it on Claude Code,
+Copilot CLI or OpenCode. A Codex setting that refuses every command is a follow-up
+([ynh #1284](https://github.com/eyelock/ynh/issues/1284)).
 
 ### A refusal on each vendor
 

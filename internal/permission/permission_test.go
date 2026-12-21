@@ -395,3 +395,21 @@ func TestCheckRoot_PinsTheTwoVariables(t *testing.T) {
 		})
 	}
 }
+
+// Codex none is no writes, not no commands (ynh #1233): the mapping is the
+// read-only sandbox and nothing wider, and never the full-access bypass.
+func TestFor_CodexNoneIsReadOnlySandbox(t *testing.T) {
+	m, err := For(Codex, None)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Join(m.Args, " ")
+	if !strings.Contains(args, "--sandbox read-only") {
+		t.Errorf("codex none must pass --sandbox read-only, got %q", args)
+	}
+	for _, wide := range []string{"workspace-write", "danger-full-access", "--dangerously-bypass-approvals-and-sandbox", "--yolo"} {
+		if strings.Contains(args, wide) {
+			t.Errorf("codex none must not pass %q, got %q", wide, args)
+		}
+	}
+}
