@@ -77,3 +77,55 @@ func TestCmdRun_AdapterLaunchWarningsAreNumberedWithTheSetupOnes(t *testing.T) {
 		t.Errorf("a warning printed after the vendor started:\n%s", got)
 	}
 }
+
+// The telemetry setup notices are warnings too: ynh run raises them during
+// setup (startLaunchRecord), so they are held and numbered after "Launching",
+// not printed as they are raised.
+func TestCmdRun_TelemetryNoticeIsNumberedAfterLaunching(t *testing.T) {
+	isolateRun(t)
+	t.Setenv(permission.CapEnv, "")
+	t.Setenv(permission.SourceEnv, "")
+	t.Chdir(t.TempDir())
+	shims := t.TempDir()
+	if err := os.WriteFile(filepath.Join(shims, "claude"), []byte("#!/bin/sh\necho '<<vendor starts>>' >&2\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shims+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// An OTLP destination whose protocol ynh cannot speak: it writes to the spool
+	// and says so.
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
+	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc")
+	t.Setenv("YNR_SPOOL", t.TempDir())
+
+	harnessDir := filepath.Join(t.TempDir(), "h")
+	writeSkillHarness(t, harnessDir, "h")
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldErr := os.Stderr
+	os.Stderr = w
+	t.Cleanup(func() { os.Stderr = oldErr })
+
+	runErr := cmdRun([]string{harnessDir, "-v", "claude", "--trust", "--", "do the thing"})
+	os.Stderr = oldErr
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	if runErr != nil {
+		t.Fatalf("cmdRun: %v\n%s", runErr, out)
+	}
+	got := string(out)
+
+	launching := strings.Index(got, "Launching")
+	notice := strings.Index(got, "warning 1 of 1: OTEL_EXPORTER_OTLP_PROTOCOL is not http/json")
+	if launching < 0 || notice < 0 {
+		t.Fatalf("want the telemetry notice numbered `warning 1 of 1`:\n%s", got)
+	}
+	if notice < launching {
+		t.Errorf("the telemetry notice printed before Launching:\n%s", got)
+	}
+	if !strings.Contains(got, "  Fix: set OTEL_EXPORTER_OTLP_PROTOCOL to http/json or http/protobuf") {
+		t.Errorf("the notice has no Fix line:\n%s", got)
+	}
+}
