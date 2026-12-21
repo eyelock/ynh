@@ -1874,9 +1874,10 @@ func fetchIncludes(h *harness.Harness) error {
 // one function `ynh run` uses for a delegate session, ynh #987), and Cursor
 // reads no instructions from the run directory in a project.
 //
-// Every other step `ynh agent run` has never had is off: the A2A skills and
-// servers, the project's AGENTS.md for Codex and the vendor's plugin manifest.
-// The folder is the run's own, never sealed or locked.
+// Two steps of `ynh run` are off: the A2A skills and servers, which `ynh agent
+// run` has never had, and composing the project's AGENTS.md for Codex, because
+// the Codex worker starts in the worktree and reads that file itself. The
+// folder is the run's own, never sealed or locked.
 func assembleHarness(h *harness.Harness, backendName string, sel harness.Selection, workspace []string, instructions string, stderr io.Writer) (string, *plugin.Focus, []string, []string, error) {
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil {
