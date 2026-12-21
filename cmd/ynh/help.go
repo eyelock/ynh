@@ -368,7 +368,7 @@ Show symlink installations across projects.
 Flags:
   --format text|json   Output format (default text)`,
 
-	"ps": `ynh ps [flags]
+	"ps": `ynh ps [flags] [<session>]
 
 List the sessions ynh has launched that are live or orphaned (a delegate whose
 owner session is gone), and the delegates their A2A endpoints answer for: a
@@ -379,8 +379,16 @@ unreachable. Each row has the harness, vendor, launch mode
 address. A session whose process is gone, or whose pid now belongs to another
 process, is dead and is not listed without --all.
 
+With <session> (its id or address, as ynh ps shows it) only that session is
+listed, whatever its status; an unknown session is an error. --owner <session>
+lists only the sessions that session started (its delegates), including
+delegates known only from an A2A endpoint (source endpoint), which have no
+record and which ynh stop --owner does not stop; none is an empty list, not
+an error.
+
 Flags:
   --all                Include ended and dead sessions (history)
+  --owner <session>    Only the sessions <session> started (its delegates)
   --format text|json   Output format (default text)
   --json               Same as --format json`,
 
