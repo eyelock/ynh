@@ -70,6 +70,13 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 			}
 			opts.Task = task
 
+		case "--instructions":
+			i++
+			if i >= len(args) {
+				return cliError(stderr, structured, errCodeInvalidInput, "--instructions requires a value")
+			}
+			opts.Instructions = args[i]
+
 		case "--backend":
 			i++
 			if i >= len(args) {

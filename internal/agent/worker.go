@@ -104,6 +104,14 @@ type StartOptions struct {
 	// HarnessName is the harness the run loaded, which names its MCP tools to
 	// Claude Code (mcp__plugin_<harness>_<server>). Empty when none was loaded.
 	HarnessName string
+	// Instructions is the run's --instructions text, for a backend that
+	// passes it inline: codex's worker runs in the worktree and so never reads
+	// the instructions ynh composed into ConfigPath.
+	Instructions string
+	// InstructionsArgs are the vendor arguments the runtime instructions asked
+	// of assembler.Build (claude's --append-system-prompt); other backends
+	// carry the text in the assembled tree or in Instructions.
+	InstructionsArgs []string
 	// ConfigPath is the assembled harness directory (contains .claude/, CLAUDE.md, etc.).
 	ConfigPath string
 	// Sandbox is "srt" or "none".

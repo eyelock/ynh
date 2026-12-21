@@ -56,7 +56,7 @@ func TestAssembleHarness_Output(t *testing.T) {
 				},
 			}
 			ws := t.TempDir()
-			dir, _, _, err := assembleHarness(h, backend, harness.Selection{}, []string{ws}, nil)
+			dir, _, _, _, err := assembleHarness(h, backend, harness.Selection{}, []string{ws}, "", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
