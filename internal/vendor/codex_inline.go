@@ -26,6 +26,15 @@ import (
 // extraInstructions, when set, goes after the harness's text in the same
 // override, since a second developer_instructions would replace the first.
 func CodexInlineArgs(runDir string, hooksTrusted bool, extraInstructions string) []string {
+	return CodexInlineArgsWith(runDir, hooksTrusted, extraInstructions, nil)
+}
+
+// CodexInlineArgsWith is CodexInlineArgs for a session that runs with a
+// per-session Codex home: hookState (CodexHomeHookState) keeps the user's
+// trusted hooks firing there and goes in the same hooks.state override as the
+// harness's own hooks. The user's own hooks are carried whether or not the
+// harness is accepted: they were the user's before ynh.
+func CodexInlineArgsWith(runDir string, hooksTrusted bool, extraInstructions string, hookState []string) []string {
 	var args []string
 	text := ""
 	if runDir != "" {
@@ -43,7 +52,9 @@ func CodexInlineArgs(runDir string, hooksTrusted bool, extraInstructions string)
 		args = append(args, extra...)
 	}
 	if hooksTrusted {
-		args = append(args, CodexSessionHookArgs(runDir)...)
+		args = append(args, CodexSessionHookArgsWith(runDir, hookState)...)
+	} else {
+		args = append(args, CodexHomeHookStateArgs(hookState)...)
 	}
 	return args
 }

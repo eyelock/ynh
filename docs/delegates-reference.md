@@ -283,30 +283,44 @@ overrides, the way `ynh agent run --backend codex` does it:
   strength of the delegate harness's acceptance.
 
 Nothing is written into the parent's folder: no project symlinks and no consent step. A person's own `ynh run`
-of a harness with no skills works the same way, in the project, with the same inline overrides; only a harness that
-carries skills still starts in the snapshot ([ynh #1098](https://github.com/eyelock/ynh/issues/1098)).
+of a harness with no skills works the same way, in the project, with the same inline overrides; only a person's
+own run of a harness that carries skills still starts in the snapshot. A delegate that carries skills works the
+same way too, with a session Codex home ([below](#a-codex-delegate-carries-its-skills-v0-19-0)).
 
-## A Codex delegate cannot carry skills (v0.18.2)
+## A Codex delegate carries its skills (v0.19.0)
 
-A delegate session runs in its parent's folder. Codex loads skills only through symlinks in
-`<folder>/.codex/skills`, and `ynh run` plants them only with consent at a terminal; a delegate has no
-terminal, so a Codex delegate whose harness carries skills (its own, or from an include) cannot start. Writing
-the links would also put them in the parent's folder, often a shared checkout. So v0.18.2 refuses it, before
-anything starts and with nothing written into the parent's folder:
+A delegate session runs in its parent's folder, and Codex loads skills only from its own home
+(`$CODEX_HOME/skills`, `~/.codex/skills` by default), `~/.agents/skills` and `<folder>/.codex/skills`. v0.18.2
+refused a Codex delegate whose harness carries skills (its own, or from an include), because the links in the
+folder would have needed consent at a terminal and written into the parent's folder. From v0.19.0
+([ynh #1098](https://github.com/eyelock/ynh/issues/1098)) such a delegate starts and uses its skills, and ynh
+still writes nothing into the parent's folder: the session runs with `CODEX_HOME` set to a session home.
 
-```
-delegate <name> runs on Codex and carries <n> skill(s): a delegate runs in its parent's folder, and Codex loads
-skills only from symlinks in that folder's .codex/skills, which need consent at a terminal and which a delegate,
-having none, cannot get. Nothing was started or written. Run <name> on another vendor (set YNH_VENDOR, or its
-default_vendor), or use a harness without skills as the delegate. ...
-```
+The session home is a new folder under `$YNH_HOME/codex-homes/`, made for the session and removed when it ends.
+A harness with no skills gets none and runs as before.
 
-The refusal comes from `ynh delegate-run start` and from a task sent to the delegate's A2A endpoint. It is said
-earlier too: the launch line of the parent prints `Refused: ...`, and `ynh trust show` lists the delegate with
-`REFUSED as a delegate` (the `refusal` field of the delegate in `a2a_delegates` in JSON). The parent still runs,
-and its other delegates are unaffected. A Codex delegate with no skills delegates as before, and so does a
-delegate with skills on Claude Code, Copilot CLI or OpenCode. Codex skills for a delegate, without writing into the
-parent's folder, are planned for v0.19.0 ([ynh #1098](https://github.com/eyelock/ynh/issues/1098)).
+- Everything in your own Codex home (`$CODEX_HOME` if you set it, else `~/.codex`) is linked into it except
+  `skills/`: `auth.json`, `config.toml`, `hooks.json`, `sessions/`, the databases, `history.jsonl`, `plugins/`,
+  `AGENTS.md`. Codex's own writes (a token refresh, a session, a config change) go through the links to your
+  files, as in a plain run. `auth.lock` and `auth.json.lock` are linked too, so two sessions refreshing a token
+  share one lock, and your `sessions/` is made if it is missing.
+- `skills/` is a real folder holding your own skills and the harness's, each linked: the harness's from its
+  sealed snapshot. On a name clash the harness's skill wins in that session and ynh prints one line naming it.
+  `~/.agents/skills` and the folder's own `.codex/skills` load as they do in any Codex run.
+- Codex keys a trusted hook by the path of its `hooks.json`, so ynh repeats each hook trusted in your
+  `config.toml` under the session home's path, with the same hash, in the one `hooks.state` override it already
+  passes. A hook you had not trusted gets no entry.
+- Nothing else changes: the harness's instructions, agents, MCP servers and hooks are still inline `-c`
+  overrides, the harness's hooks only when it is accepted and current in `ynh trust`, the folder is never marked
+  a trusted project, and the permission level and its sandbox arguments are the same. Skills come only from the
+  accepted harness's snapshot, so Codex may run nothing it could not run before.
+
+A session that crashes leaves only links and Codex's own `skills/.system`; the next Codex session ynh starts
+removes the homes whose process has gone.
+
+Two delegates of different harnesses in one folder each see only their own harness's skills plus yours. A
+person's own `ynh run` of a Codex harness with skills still starts in its snapshot (see
+[Vendor Notes](vendors.md#vendor-notes)).
 
 ## A Cursor delegate is refused (v0.18.2)
 
@@ -316,12 +330,11 @@ in the folder it starts in. A Cursor delegate would therefore run in the snapsho
 could not change the project it was asked to work on, and what it wrote would land in a snapshot that later
 runs reuse. Started in the parent's folder instead, it would run without its harness, and trusting that folder
 would widen the trust gate. So v0.18.2 refuses a Cursor delegate, before anything starts and with nothing
-written, in the same places and the same way as [a Codex delegate with skills](#a-codex-delegate-cannot-carry-skills-v0-18-2):
+written, in the same places and the same way as [a Codex delegate with skills](#a-codex-delegate-carries-its-skills-v0-19-0):
 `ynh delegate-run start` and a task sent to the delegate's A2A endpoint fail with an error that says why, the
 parent's launch line prints `Refused: ...`, and `ynh trust show` lists it as `REFUSED as a delegate`. The
 parent and its other delegates are unaffected, and a person's own `ynh run` on Cursor starts in the project from v0.19.0 (see [Vendor Notes](vendors.md#vendor-notes)). Run the
-delegate on another vendor (set `YNH_VENDOR`, or its `default_vendor`). Cursor delegates are planned for
-v0.19.0 ([ynh #1098](https://github.com/eyelock/ynh/issues/1098)).
+delegate on another vendor (set `YNH_VENDOR`, or its `default_vendor`). Cursor delegates are not available yet.
 
 ## A delegate stopped on a usage limit (v0.20.0)
 

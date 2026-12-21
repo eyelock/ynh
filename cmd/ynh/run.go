@@ -418,11 +418,19 @@ func cmdRun(args []string) (runErr error) {
 	// symlinks planted in the folder; the run says so.
 	codexInFolder := false
 	codexMarker := ""
+	codexSessionHome := false
+	var codexHookState []string
 	if adapter.Name() == codexVendor {
 		delegateRun := delegationNamesHarness(runDirName)
 		switch {
 		case delegateRun:
 			codexInFolder = true
+			// A delegate that carries skills runs with a per-session Codex
+			// home, since Codex loads skills only from its home and the
+			// folder's .codex/skills, and nothing is written into the folder
+			// (ynh #1098). Unknown counts as carrying skills.
+			skills, skillsErr := delegateSkillNames(p)
+			codexSessionHome = skillsErr != nil || len(skills) > 0
 		case ra.Action == "":
 			skills, skillsErr := delegateSkillNames(p)
 			switch {
@@ -724,6 +732,24 @@ func cmdRun(args []string) (runErr error) {
 		}
 		return cmdCleanVendor(adapter, p.Name)
 	default:
+		if codexSessionHome {
+			userHome, err := vendor.CodexUserHome()
+			if err != nil {
+				return err
+			}
+			home, err := vendor.PrepareCodexSessionHome(filepath.Join(config.HomeDir(), "codex-homes"), runDir, userHome)
+			if err != nil {
+				return err
+			}
+			defer home.Remove()
+			for _, name := range home.Clashes {
+				fmt.Fprintf(os.Stderr, "ynh: the skill %q of %s replaces your own Codex skill of the same name in this session\n", name, p.Name)
+			}
+			codexHookState = vendor.CodexHomeHookState(userHome, home.Dir)
+			if err := os.Setenv("CODEX_HOME", home.Dir); err != nil {
+				return err
+			}
+		}
 		// For vendors that need symlinks, check if they're installed in cwd.
 		// Not for a Codex delegate: nothing is planted in its parent's folder.
 		if adapter.NeedsSymlinks() && !codexInFolder && !cursorInProject {
@@ -884,7 +910,7 @@ func cmdRun(args []string) (runErr error) {
 			// folder is never marked a trusted project (that would load its own
 			// .codex/ layer on the strength of this harness's acceptance).
 			hooksTrusted := codexHooksTrusted(loaded, adm, adapter.Name(), runDir, os.Stderr)
-			vendorArgs = append(vendor.CodexInlineArgs(runDir, hooksTrusted, codexInstructionsWithMarker(ra.Instructions, codexMarker)), vendorArgs...)
+			vendorArgs = append(vendor.CodexInlineArgsWith(runDir, hooksTrusted, codexInstructionsWithMarker(ra.Instructions, codexMarker), codexHookState), vendorArgs...)
 		} else {
 			vendorArgs = append(codexHookTrustLaunchArgs(loaded, adm, adapter.Name(), runDir, os.Stderr), vendorArgs...)
 		}

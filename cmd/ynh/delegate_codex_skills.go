@@ -57,28 +57,6 @@ func delegateSkillNames(h *harness.Harness) ([]string, error) {
 	return names, nil
 }
 
-// codexSkillsRefusal is why the delegate h cannot run on vendorName as a
-// delegate, "" when it can. A delegate runs in its parent's folder, and Codex
-// loads skills only from symlinks in <folder>/.codex/skills, which `ynh run`
-// plants only with consent at a terminal, and which a delegate, having no
-// terminal, cannot give (ynh #1097). The real fix is ynh #1098 (v0.19.0).
-// It reads the harness only: nothing is written.
-func codexSkillsRefusal(h *harness.Harness, vendorName string) string {
-	if vendorName != codexVendor {
-		return ""
-	}
-	skills, err := delegateSkillNames(h)
-	if err != nil || len(skills) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("delegate %s runs on Codex and carries %d skill(s): a delegate runs in its parent's folder, "+
-		"and Codex loads skills only from symlinks in that folder's .codex/skills, which need consent at a terminal "+
-		"and which a delegate, having none, cannot get. Nothing was started or written. "+
-		"Run %s on another vendor (set YNH_VENDOR, or its default_vendor), or use a harness without skills as the delegate. "+
-		"Codex delegates with skills are planned for v0.19.0 (ynh #1098)",
-		h.Name, len(skills), h.Name)
-}
-
 // codexSkillsSnapshotLine is the one launch line of a person's own Codex run
 // of a harness that carries skills: it stays in its snapshot, not the project,
 // because Codex loads skills only from symlinks planted in the folder it

@@ -43,7 +43,7 @@ func TestCursorLaunchStartsInWorkDir(t *testing.T) {
 }
 
 func TestCursorProjectLaunchLine(t *testing.T) {
-	want := "ynh: Cursor runs in /work/p without this harness's instructions, rules, skills, agents or MCP servers; Cursor asks for workspace trust itself. Full harness support is planned with ynh #1098."
+	want := "ynh: Cursor runs in /work/p without this harness's instructions, rules, skills, agents or MCP servers; Cursor asks for workspace trust itself. Full harness support for Cursor is not available yet."
 	if got := CursorProjectLaunchLine("/work/p"); got != want {
 		t.Errorf("line = %q, want %q", got, want)
 	}
