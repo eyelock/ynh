@@ -1,5 +1,7 @@
 # Telemetry
 
+The normative contract for everything here is [Spec 8: Telemetry](spec/telemetry.md); this page is the guide.
+
 `ynh agent run` emits OpenTelemetry: one span per run with a child span for
 each sensor check, and an event when the run starts and when it ends. A factory
 can then follow a run from the step that started it, through the run, into the
@@ -807,5 +809,6 @@ These are still to come:
 
 ## See also
 
+- [Spec 8: Telemetry](spec/telemetry.md): the normative contract, with the vector each statement is tested by
 - [Agent Loop](agent.md): what `ynh agent run` does, and its run result
 - [The Factory Pattern](factory-pattern.md): where a run sits in a factory
