@@ -105,3 +105,37 @@ func TestLiveSessionShowsTheBeadOfTheQueuedTaskItTook(t *testing.T) {
 		t.Errorf("eno-2 bead = %q, want none (its task is final)", got["eno-2"])
 	}
 }
+
+func TestHarnessMatchesFolderSafe(t *testing.T) {
+	cases := []struct {
+		recorded, parent string
+		want             bool
+	}{
+		{"local--marr", "local/marr", true},
+		{"local/marr", "local--marr", true},
+		{"marr", "local/marr", true},
+		{"local--marr", "local/other", false},
+		{"", "local/marr", false},
+	}
+	for _, c := range cases {
+		if got := HarnessMatches(c.recorded, c.parent); got != c.want {
+			t.Errorf("HarnessMatches(%q, %q) = %v, want %v", c.recorded, c.parent, got, c.want)
+		}
+	}
+}
+
+// Two sessions of one harness in one folder: an endpoint's running task counts
+// as the one the record names, never the other session's.
+func TestRunningUsesTheRecordedOwner(t *testing.T) {
+	mk := func(owner string) []*delegation.Record {
+		return []*delegation.Record{{Parent: "local/seat", Delegate: "local/reviewer", Folder: "/w", OwnerSession: owner, Status: delegation.StatusRunning}}
+	}
+	p1 := Session{Entry: presence.Entry{Record: presence.Record{SessionID: "p1", Harness: "local/seat", Cwd: "/w"}}}
+	p2 := Session{Entry: presence.Entry{Record: presence.Record{SessionID: "p2", Harness: "local/seat", Cwd: "/w"}}}
+	if !running(mk("p1"), p1, reviewer) || running(mk("p1"), p2, reviewer) {
+		t.Error("a record naming p1 must count for p1 only")
+	}
+	if !running(mk(""), p1, reviewer) || !running(mk(""), p2, reviewer) {
+		t.Error("an old record, naming no owner, falls back to folder and harness")
+	}
+}

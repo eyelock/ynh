@@ -144,6 +144,12 @@ type Options struct {
 	// Each becomes the resource attribute ynh.label.<key>, on every record
 	// ynh writes, so ynr can group by them (ynr ADR-006 rule 10).
 	Labels map[string]string
+	// NotLaunch marks a caller that is not a ynh run launch (ynh agent run).
+	// Only a launch puts its own ynh.session.id on the resource; a caller
+	// that is not one leaves the resource with whatever it inherited in
+	// OTEL_RESOURCE_ATTRIBUTES (or none), so its records still join to the
+	// launch they ran under.
+	NotLaunch bool
 }
 
 // Telemetry holds the providers for one process. It is safe for concurrent
@@ -153,6 +159,13 @@ type Telemetry struct {
 	opts    Options
 	stderr  io.Writer // for the one note about dropped operator labels; may be nil
 	errors  atomic.Int64
+	// sessionID is this launch's own ynh.session.id and parentID the one it
+	// inherited in OTEL_RESOURCE_ATTRIBUTES (the enclosing launch's), "" when
+	// none. Both are fixed when Setup starts, before any environment change,
+	// so the resource built from that environment names this launch and the
+	// parent stays only the parent link.
+	sessionID string
+	parentID  string
 	// abandoned is set once a flush has run out of time: the destination is
 	// stuck, so later flushes give up at once rather than wait again, and the
 	// process exits within one FlushTimeout in all.
@@ -213,6 +226,8 @@ func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
 		stripOperatorLabels(stderr)
 	}
 	t := &Telemetry{
+		sessionID:    NewSessionID(),
+		parentID:     inheritedSessionID(os.Getenv(resourceEnv)),
 		stderr:       stderr,
 		version:      version,
 		opts:         opts,
@@ -363,6 +378,11 @@ func (t *Telemetry) activate(dir string, sender *spool.HTTPSender) {
 		semconv.ServiceName("ynh"),
 		semconv.ServiceVersion(t.version),
 		semconv.ServiceInstanceID(instanceID),
+	}
+	if !t.opts.NotLaunch {
+		// The launch's own id, not the parent's that the environment may
+		// carry: attributes given here win over resource.WithFromEnv.
+		attrs = append(attrs, AttrSessionID.String(t.sessionID))
 	}
 	// The labels are ynh's too. Only these were validated. The SDK merges
 	// the process environment into every provider's resource, so every

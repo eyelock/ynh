@@ -217,6 +217,10 @@ belongs to, with its age, and `delegate_list` shows `asked_at` and `waiting_seco
 > ([known limit](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
 > Until a person can answer, run the parent interactively if the delegate's questions need one.
 
+### Naming the session that owns a delegate
+
+When a delegation starts or is queued, ynh records the id of the session that asked for it (that run's `YNH_SESSION_ID`) as `owner_session` on the delegation record. `ynh ps` shows it as `owner_session` and `parent`, a question goes to that session, and `ynh stop --owner` stops what it started, so two sessions of one harness in one folder are never confused. Only a record made before the owner was recorded has none, and for it ynh still guesses the newest live session of the parent harness in the same folder.
+
 ### Naming the bead a task is for
 
 A delegate call may carry an optional `bead` argument, the work item the task is for. ynh has no other way to learn it: a delegated task is only a prompt. The argument travels as the A2A message metadata key `ynh.bead`, is kept as `bead` on the delegation record, and is copied to the delegate session's presence record, so `ynh ps` shows it in its `BEAD` column and `bead` field; `parent` is the session that woke the delegate. A call with no `bead` leaves both empty. To watch a delegate, run `ynh logs <address> --follow` ([Reading a delegate's output](presence.md#reading-a-delegate-s-output)).
@@ -265,7 +269,9 @@ rule holds whichever vendor the parent runs on.
   delegations started and not yet final when there are more of those. Set `YNH_DELEGATION_MAX_LIVE`
   to a whole number above 0 to change it. A session whose process is gone is settled first and does
   not count. The refusal's Fix line names `ynh ps`, `ynh stop` and `ynh reap`
-  ([Stopping sessions](presence.md#stopping-sessions)).
+  ([Stopping sessions](presence.md#stopping-sessions)). The cap limits delegations only: a delegation past it
+  is refused with a Fix line, and a plain `ynh run` is never refused. The cap counts every live session,
+  interactive ones included, but only a delegation past it is refused.
 
 A refusal is the delegate tool's result to the parent (the failed task over A2A, so the parent's
 model reads it and can change course), never a crash, and no session or record is started. It names

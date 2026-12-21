@@ -55,10 +55,20 @@ type Result struct {
 	Sessions []Session `json:"sessions"`
 }
 
-// HarnessMatches reports whether a recorded harness name is the parent id, or
-// its last path segment.
+// folderSafe turns a harness id into its folder-safe form: the presence entry
+// names a parent such as local/name as local--name.
+func folderSafe(id string) string {
+	return strings.ReplaceAll(id, "/", "--")
+}
+
+// HarnessMatches reports whether a recorded harness name is the parent id, its
+// last path segment, or the parent id in its folder-safe form (local--name for
+// local/name).
 func HarnessMatches(recorded, parent string) bool {
-	return recorded != "" && (recorded == parent || strings.HasSuffix(parent, "/"+recorded))
+	if recorded == "" {
+		return false
+	}
+	return recorded == parent || strings.HasSuffix(parent, "/"+recorded) || folderSafe(recorded) == folderSafe(parent)
 }
 
 // List is what `ynh ps` and the ynh_ps MCP tool return. A delegate's
@@ -109,7 +119,20 @@ func List(all bool) (Result, error) {
 			continue
 		}
 		owner := -1
+		if rec.OwnerSession != "" {
+			for i, e := range es {
+				if e.SessionID == rec.OwnerSession && e.Status == presence.StatusLive {
+					owner = i
+				}
+			}
+			if owner < 0 {
+				continue
+			}
+		}
 		for i, e := range es {
+			if owner >= 0 {
+				break // the record names its owner: no guess
+			}
 			if e.Status == presence.StatusLive && e.Mode != presence.ModeDelegate && e.Cwd == rec.Folder && HarnessMatches(e.Harness, rec.Parent) {
 				owner = i // oldest first, so the newest wins
 			}
@@ -205,7 +228,17 @@ func merge(res *Result, probe func(card, name string) bool, recs []*delegation.R
 // going in the folder of the session that opened it.
 func running(recs []*delegation.Record, owner Session, ep presence.Endpoint) bool {
 	for _, r := range recs {
-		if !r.Status.Final() && r.Delegate == ep.Delegate && r.Folder == owner.Cwd && HarnessMatches(owner.Harness, r.Parent) {
+		if r.Status.Final() || r.Delegate != ep.Delegate {
+			continue
+		}
+		if r.OwnerSession != "" {
+			if r.OwnerSession == owner.SessionID {
+				return true
+			}
+			continue
+		}
+		// A record made before the owner was recorded: guess from the folder.
+		if r.Folder == owner.Cwd && HarnessMatches(owner.Harness, r.Parent) {
 			return true
 		}
 	}

@@ -118,7 +118,7 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 			refused = append(refused, refusal)
 		}
 		e, err := a2aserve.Open(a2aserve.Options{
-			Name: rd.Harness.Name, Label: label, Parent: parentID, Delegate: rd.ID,
+			Name: rd.Harness.Name, Label: label, Parent: parentID, Delegate: rd.ID, OwnerSession: os.Getenv(inboxSessionEnv),
 			Profile: rd.Profile, Focus: rd.Focus, Folder: folder,
 			Model: d.Model, Effort: d.Effort, Refusal: refusal,
 			DefaultModel: rd.Harness.DefaultModel, DefaultEffort: rd.Harness.DefaultEffort, Vendor: vendorName,

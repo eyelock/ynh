@@ -28,18 +28,23 @@ const AgentsDirName = ".agents"
 // The root is <base>/.agents when one of .agents/{skills,agents,rules,commands}
 // holds an artifact and the root folders hold none, and <base> otherwise.
 //
-// A tree holding artifacts in both places keeps reading the root folders,
-// as it always has, until the both-present refusal lands (ynh #1201); the
-// error result is reserved for that refusal and is nil today.
+// A tree holding artifacts in both places is refused, naming both: ynh will
+// not guess which one is meant (ynh #1201), as it refuses .ynh-plugin/ beside
+// .agents/harness/. Move the artifacts into one of the two layouts.
 //
 // Only the tree's own artifacts follow this root. The output a vendor is
 // given never changes with the source layout.
 func ArtifactRoot(base string) (string, ArtifactLayout, error) {
-	if holdsArtifacts(base) {
+	agents := filepath.Join(base, AgentsDirName)
+	inRoot, inAgents := holdsArtifacts(base), holdsArtifacts(agents)
+	if inRoot && inAgents {
+		return "", LayoutRoot, fmt.Errorf("%s holds artifacts in both the root folders (%s) and %s (%s): ynh reads one layout, not both; move them all into one of the two",
+			base, heldFolders(base), AgentsDirName+"/", heldFolders(agents))
+	}
+	if inRoot {
 		return base, LayoutRoot, nil
 	}
-	agents := filepath.Join(base, AgentsDirName)
-	if holdsArtifacts(agents) {
+	if inAgents {
 		return agents, LayoutAgents, nil
 	}
 	return base, LayoutRoot, nil
@@ -65,6 +70,22 @@ func ScanArtifacts(base string) (*Artifacts, error) {
 		return &Artifacts{}, err
 	}
 	return ScanArtifactsDir(root)
+}
+
+// heldFolders lists the artifact folders under dir that hold something, as
+// "skills/, rules/" with the folder's own name.
+func heldFolders(dir string) string {
+	a, _ := ScanArtifactsDir(dir)
+	var names []string
+	for _, k := range []struct {
+		n     string
+		count int
+	}{{"skills", len(a.Skills)}, {"agents", len(a.Agents)}, {"rules", len(a.Rules)}, {"commands", len(a.Commands)}} {
+		if k.count > 0 {
+			names = append(names, k.n+"/")
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // holdsArtifacts reports whether dir has at least one skill, agent, rule or

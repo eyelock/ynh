@@ -661,9 +661,13 @@ The record lives in $YNH_HOME/trust.json, deliberately outside the harness
 directory: a harness carrying its own trust record would be authorising
 itself.`,
 
-	"baseline": `ynh baseline <harness> [flags]
+	"baseline": `ynh baseline <harness-id|path> [flags]
 
 Report what a harness's ratchet currently forgives.
+
+Takes an installed id ("local/demo") or a path to a harness directory
+(".", "./my-harness", an absolute path), as ynh check does. A path needs no
+prior install.
 
 Flags:
   --explain            Re-run the sensors to resolve fingerprints into findings
@@ -689,6 +693,8 @@ Flags:
                               word (fast, balanced, deep) resolved to the
                               backend's model, or refused with a reason when it
                               has none
+  --instructions <text>       Per-run context added to the worker's instructions
+                              (claude, codex, opencode; not cursor).
   --effort low|medium|high    Reasoning effort, mapped to the backend's own
                               setting (claude, codex; refused on cursor and
                               opencode).
@@ -734,8 +740,17 @@ Flags:
 Build a Docker image with a harness baked in.
 
 Flags:
+  --tag <tag>       The tag to give the built image
+  --base <image>    The ynh base image to build on (default ghcr.io/eyelock/ynh:latest)
   --from <source>   Build from a Git URL or local path instead of an installed harness
+  --path <subdir>   The harness's subdirectory within a --from source
   --ref <ref>       The commit, tag or branch of a remote --from source
+  --entrypoint <run|agent>
+                    What the image starts: "run" (default) or "agent"
+  --dry-run         Print the Dockerfile and build nothing
+  --format text|json
+                    Output format (default text); json reports the built image and
+                    cannot be used with --dry-run
   --trust           With --from, accept what the harness executes and bake the
                     acceptance (via: image). Needs --ref at a full 40-character
                     commit SHA for a remote source and its remote includes.

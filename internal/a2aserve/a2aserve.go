@@ -65,7 +65,10 @@ type Options struct {
 	Label string
 	// Parent and Delegate are the canonical ids (see delegation.StartOptions).
 	Parent, Delegate string
-	Profile, Focus   string
+	// OwnerSession is the id of the run that opened this endpoint (its
+	// YNH_SESSION_ID), recorded on every delegation the endpoint starts or queues.
+	OwnerSession   string
+	Profile, Focus string
 	// Model and Effort are the delegates_to entry's own model and effort,
 	// DefaultModel and DefaultEffort the delegate harness's, and Vendor the
 	// vendor the delegate runs on. A call's own choice (MetaModel, MetaEffort)
@@ -452,7 +455,7 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 				model.Value, model.Tier, model.TableFrom = resolved.Model, resolved.Tier, resolved.TableFrom
 			}
 			return delegation.Queue(delegation.QueueOptions{
-				Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message), Bead: bead,
+				Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message), Bead: bead, OwnerSession: x.o.OwnerSession,
 				Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
 				AutoApprove: level, AutoApproveFrom: from,
 				FallbackModel: model, FallbackEffort: effort, Vendor: x.o.Vendor,
@@ -483,7 +486,7 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 		model.Value, model.Tier, model.TableFrom = resolved.Model, resolved.Tier, resolved.TableFrom
 	}
 	return delegation.Start(delegation.StartOptions{
-		Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message), Bead: bead,
+		Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message), Bead: bead, OwnerSession: x.o.OwnerSession,
 		Model: model.Value, ModelFrom: model.From, ModelTier: model.Tier, ModelTableFrom: model.TableFrom, Effort: effort.Value, EffortFrom: effort.From, Vendor: x.o.Vendor,
 		Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
 		RouteReason: reason,

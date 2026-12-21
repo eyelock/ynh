@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eyelock.github.io/ynh/schema/cli/baseline.schema.json",
   "title": "ynh baseline --format json",
-  "description": "Output of `ynh baseline <harness> --format json`. Reports what a harness's ratchet currently forgives. The baseline stores twelve-character fingerprints rather than findings, so without --explain this describes the shape of the debt; with --explain the sensors are run and the fingerprints resolved into the lines they forgive.",
+  "description": "Output of `ynh baseline <harness-id|path> --format json`. Reports what a harness's ratchet currently forgives. The baseline stores twelve-character fingerprints rather than findings, so without --explain this describes the shape of the debt; with --explain the sensors are run and the fingerprints resolved into the lines they forgive.",
   "x-capabilities": "0.7",
   "type": "object",
   "additionalProperties": false,

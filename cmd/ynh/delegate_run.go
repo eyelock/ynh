@@ -144,7 +144,7 @@ func delegateRunStart(args []string, stdout io.Writer) error {
 	}
 	m.Value, m.Tier, m.TableFrom = mr.Model, mr.Tier, mr.TableFrom
 	rec, path, err := delegation.Start(delegation.StartOptions{
-		Parent: parentID, Delegate: resolved.ID, Task: task,
+		Parent: parentID, Delegate: resolved.ID, Task: task, OwnerSession: os.Getenv(inboxSessionEnv),
 		Model: m.Value, ModelFrom: m.From, ModelTier: m.Tier, ModelTableFrom: m.TableFrom, Effort: e.Value, EffortFrom: e.From, Vendor: vendorName,
 		Profile: resolved.Profile, Focus: resolved.Focus, Folder: folder,
 		AutoApprove: string(step.Level), AutoApproveFrom: string(step.From),

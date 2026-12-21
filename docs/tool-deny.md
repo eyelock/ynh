@@ -30,4 +30,33 @@ Names are Claude Code's spelling: `Agent` (and its older name `Task`), `Bash`, `
 
 A tool a vendor cannot deny is never dropped silently: it stays available and `ynh run` prints one line on stderr naming the tool and the vendor.
 
-`ynh agent run` passes the same deny through the same function (`vendor.ToolDenyArgs`), for each worker backend (Claude Code, Codex, Cursor and OpenCode; there is no Copilot backend), and names a tool the vendor cannot deny on stderr in the same line as `ynh run`. A worker started with a deny is passed the vendor's flag on every turn, and on OpenCode the deny is merged after the `--auto-approve` level, so the level never widens it. A tool the vendor cannot deny stays available to the worker: on Codex every tool but `Bash`, and on Cursor every tool, as the table above shows.
+`ynh agent run` passes the same deny through the same function (`vendor.ToolDenyArgs`), for each worker backend (Claude Code, Codex, Cursor and OpenCode; there is no Copilot backend), and names a tool the vendor cannot deny on stderr in the same line as `ynh run`. A worker started with a deny is passed the vendor's flag on every turn, and on OpenCode the deny is merged after the `--auto-approve` level, so the level never widens it. A tool the vendor cannot deny stays available to the worker: on Codex every tool but `Bash`, and on Cursor every tool, as the table above shows. A per-server `tools` block of a composed server is not applied by `ynh agent run` yet: it prints one stderr line per denied tool, and per server `allow`, saying so.
+
+## Narrowing one MCP server
+
+`tools.deny` names a tool for the whole session. To narrow one MCP server, put a `tools` block on its entry in `mcp_servers` (names are the server's own, with no `mcp__` prefix):
+
+```json
+{
+  "mcp_servers": {
+    "github": {
+      "url": "https://api.githubcopilot.com/mcp/",
+      "tools": { "deny": ["merge_pull_request", "push_files"] }
+    }
+  }
+}
+```
+
+- `deny` is joined to `tools.deny` as `mcp__github__merge_pull_request` (on Claude Code, in that vendor's own name for a harness's server, `mcp__plugin_<harness>_github__merge_pull_request`), so it reaches each vendor in the forms in the table above: Claude Code (`--disallowedTools`) and Copilot CLI (`--deny-tool github(merge_pull_request)`). OpenCode, Codex and Cursor name each tool on stderr as not enforced.
+- `allow` keeps only the named tools. Only Copilot CLI has a field for it (the server's `tools` in its MCP document); on every other vendor `ynh run` prints one stderr line per server saying it is not enforced. To keep a server's read tools elsewhere, list the tools to remove under `deny`.
+- A tool in both lists, or an empty name, is rejected by validation.
+- It needs no `ynh trust accept`, as it only narrows.
+- Neither is applied by `ynh agent run` yet: it names each denied tool, and each server with an `allow`, on stderr as not enforced.
+- The filter on a server an included harness declares counts the same as one on the root's own: both `ynh run` and `ynh agent run` read the composed servers.
+
+Evidence (live, 2026-12-13, through `ynh run --trust` of a folder harness whose one stdio server `probe` has the tools `keep_me` and `deny_me`; the session was asked for the names of its `probe` tools, or to call both):
+
+- Claude Code 2.1.346, `tools.deny: ["deny_me"]`: the session listed `mcp__plugin_probe_probe__keep_me` and not `deny_me`. Before the fix in this change the same run listed both, because the deny was written `mcp__probe__deny_me`, and Claude Code names a harness's server tools `mcp__plugin_<harness>_<server>__<tool>`.
+- Copilot CLI 1.0.117, `tools.deny: ["deny_me"]`: the session still listed `probe-deny_me` beside `probe-keep_me`, and calling it was refused (`Permission to run this tool was denied due to the following rules: probe(deny_me)`) while `keep_me` returned its result. So Copilot denies at call time and does not remove the tool from its list.
+- Copilot CLI 1.0.117, `tools.allow: ["keep_me"]` (the server's `tools` field in its MCP document): the session listed `probe-keep_me` only.
+- Not run live: Codex, Cursor and OpenCode, which have no way to name an MCP tool and print it as not enforced. The tests show the launch arguments (`TestRun_ToolsDenyReachesVendor`, `TestRun_MCPServerToolDenyReachesVendor`, `TestRun_IncludedServerToolsDenyReachesVendor`).

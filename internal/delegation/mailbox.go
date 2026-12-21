@@ -59,10 +59,12 @@ type QueueOptions struct {
 	// effort is mapped onto.
 	FallbackModel, FallbackEffort Setting
 	Vendor                        string
-	Folder                        string
-	Supervisor                    []string
-	Session                       presence.Entry
-	TakeBy                        time.Duration
+	// OwnerSession is the id of the live session that asked for the task.
+	OwnerSession string
+	Folder       string
+	Supervisor   []string
+	Session      presence.Entry
+	TakeBy       time.Duration
 }
 
 // LiveSessionsOf lists the live interactive sessions of the installed harness id
@@ -139,7 +141,7 @@ func Queue(o QueueOptions) (*Record, string, error) {
 	path := RecordPath(o.Parent, folder, handle)
 	rec := &Record{
 		Handle: handle, Parent: o.Parent, Delegate: o.Delegate, Folder: folder,
-		Task: o.Task, Bead: o.Bead, Model: o.Model, Profile: o.Profile, Focus: o.Focus, Chain: anc,
+		Task: o.Task, Bead: o.Bead, OwnerSession: o.OwnerSession, Model: o.Model, Profile: o.Profile, Focus: o.Focus, Chain: anc,
 		AutoApproveFrom:     AutoApproveInteractive,
 		FallbackAutoApprove: o.AutoApprove, FallbackAutoApproveFrom: o.AutoApproveFrom,
 		// A live session runs with its own model and effort: the record says so

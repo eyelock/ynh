@@ -71,6 +71,13 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 			}
 			opts.Task = task
 
+		case "--instructions":
+			i++
+			if i >= len(args) {
+				return cliError(stderr, structured, errCodeInvalidInput, "--instructions requires a value")
+			}
+			opts.Instructions = args[i]
+
 		case "--backend":
 			i++
 			if i >= len(args) {
@@ -291,6 +298,9 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	opts.Labels = runLabels
 	telemetryOpts := telemetryOptions
 	telemetryOpts.Labels = runLabels
+	// An agent run is not a launch: its resource keeps the ynh.session.id it
+	// inherited from the launch it ran under, if any.
+	telemetryOpts.NotLaunch = true
 
 	// With --format json the result repeats every warning the run printed, so
 	// a consumer reading stdout does not have to scrape stderr for them.

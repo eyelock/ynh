@@ -1,5 +1,7 @@
 # Telemetry
 
+The normative contract for everything here is [Spec 8: Telemetry](spec/telemetry.md); this page is the guide.
+
 `ynh agent run` emits OpenTelemetry: one span per run with a child span for
 each sensor check, and an event when the run starts and when it ends. A factory
 can then follow a run from the step that started it, through the run, into the
@@ -273,7 +275,7 @@ ynh refuses still emits all three, with the outcome `refused`.
 
 | Attribute | On | Meaning |
 |---|---|---|
-| `ynh.session.id` | all | a new random id for each launch (32 hex digits) |
+| `ynh.session.id` | all, and the launch's own resource | a new random id for each launch (32 hex digits). The launch's resource carries its own id, replacing one inherited from an enclosing launch (which is kept only as `ynh.session.parent_id`); an `ynh agent run` is not a launch, so its resource keeps the id it inherited, if any |
 | `ynh.session.parent_id` | launches that inherit an id | the `ynh.session.id` the launch inherited in `OTEL_RESOURCE_ATTRIBUTES` (an enclosing ynh launch: a delegate's or a nested run's parent), on the span, `ynh.session.started` and `ynh.session.finished`; absent when none was inherited |
 | `ynh.session.outcome` | span, finished | `exited` (the vendor exited 0), `failed` (it exited non-zero), `signalled` (a signal ended it) or `refused` (ynh did not start it) |
 | `process.exit.code` | span, finished | the code `ynh run` exits with: the vendor's, `128+n` for a signal as a shell reports it, `1` for `refused` |
@@ -807,5 +809,6 @@ These are still to come:
 
 ## See also
 
+- [Spec 8: Telemetry](spec/telemetry.md): the normative contract, with the vector each statement is tested by
 - [Agent Loop](agent.md): what `ynh agent run` does, and its run result
 - [The Factory Pattern](factory-pattern.md): where a run sits in a factory
