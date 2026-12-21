@@ -119,7 +119,20 @@ func List(all bool) (Result, error) {
 			continue
 		}
 		owner := -1
+		if rec.OwnerSession != "" {
+			for i, e := range es {
+				if e.SessionID == rec.OwnerSession && e.Status == presence.StatusLive {
+					owner = i
+				}
+			}
+			if owner < 0 {
+				continue
+			}
+		}
 		for i, e := range es {
+			if owner >= 0 {
+				break // the record names its owner: no guess
+			}
 			if e.Status == presence.StatusLive && e.Mode != presence.ModeDelegate && e.Cwd == rec.Folder && HarnessMatches(e.Harness, rec.Parent) {
 				owner = i // oldest first, so the newest wins
 			}
@@ -215,7 +228,17 @@ func merge(res *Result, probe func(card, name string) bool, recs []*delegation.R
 // going in the folder of the session that opened it.
 func running(recs []*delegation.Record, owner Session, ep presence.Endpoint) bool {
 	for _, r := range recs {
-		if !r.Status.Final() && r.Delegate == ep.Delegate && r.Folder == owner.Cwd && HarnessMatches(owner.Harness, r.Parent) {
+		if r.Status.Final() || r.Delegate != ep.Delegate {
+			continue
+		}
+		if r.OwnerSession != "" {
+			if r.OwnerSession == owner.SessionID {
+				return true
+			}
+			continue
+		}
+		// A record made before the owner was recorded: guess from the folder.
+		if r.Folder == owner.Cwd && HarnessMatches(owner.Harness, r.Parent) {
 			return true
 		}
 	}

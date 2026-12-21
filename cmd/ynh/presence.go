@@ -61,7 +61,8 @@ func presenceEndpoints(o *openedEndpoints) []presence.Endpoint {
 	return out
 }
 
-// ownerSession names the live session that started a delegate: the newest
+// ownerSession names the session that started a delegate: the one the record
+// names, else (a record made before it was recorded) the newest
 // non-delegate session of the parent harness in the folder the delegation
 // record names. Empty when the record or such a session cannot be found.
 func ownerSession(recordPath string) string {
@@ -72,6 +73,10 @@ func ownerSession(recordPath string) string {
 	if err != nil {
 		return ""
 	}
+	if rec.OwnerSession != "" {
+		return rec.OwnerSession
+	}
+	// An old record names no owner: guess it.
 	live, err := presence.List(false)
 	if err != nil {
 		return ""

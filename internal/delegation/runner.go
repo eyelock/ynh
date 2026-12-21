@@ -37,10 +37,13 @@ type StartOptions struct {
 	// entry's selection (at most one).
 	Task string
 	// Bead is the work item the call named, kept on the record.
-	Bead    string
-	Model   string
-	Profile string
-	Focus   string
+	Bead string
+	// OwnerSession is the id of the live session that asked for the task
+	// (its YNH_SESSION_ID), kept on the record.
+	OwnerSession string
+	Model        string
+	Profile      string
+	Focus        string
 	// Effort is an optional reasoning effort (low, medium or high). ModelFrom
 	// and EffortFrom say where Model and Effort came from (Resolve). Vendor is
 	// the delegate's vendor, which the effort is mapped onto: a vendor with no
@@ -102,7 +105,7 @@ func Start(o StartOptions) (*Record, string, error) {
 	path := RecordPath(o.Parent, folder, handle)
 	rec := &Record{
 		Handle: handle, Parent: o.Parent, Delegate: o.Delegate, Folder: folder,
-		Task: o.Task, Bead: o.Bead, Model: o.Model, ModelFrom: o.ModelFrom, ModelTier: o.ModelTier, ModelTableFrom: o.ModelTableFrom, Effort: o.Effort, EffortFrom: o.EffortFrom, Vendor: o.Vendor, Profile: o.Profile, Focus: o.Focus, Chain: anc, Route: RouteHeadless, RouteReason: o.RouteReason,
+		Task: o.Task, Bead: o.Bead, OwnerSession: o.OwnerSession, Model: o.Model, ModelFrom: o.ModelFrom, ModelTier: o.ModelTier, ModelTableFrom: o.ModelTableFrom, Effort: o.Effort, EffortFrom: o.EffortFrom, Vendor: o.Vendor, Profile: o.Profile, Focus: o.Focus, Chain: anc, Route: RouteHeadless, RouteReason: o.RouteReason,
 		AutoApprove: o.AutoApprove, AutoApproveFrom: o.AutoApproveFrom,
 		Log: strings.TrimSuffix(path, ".json") + ".log",
 	}

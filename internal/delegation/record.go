@@ -119,6 +119,10 @@ type Record struct {
 	// Bead is the work item the task was sent for, when the call named one
 	// (the delegate call's bead argument); empty otherwise.
 	Bead string `json:"bead,omitempty"`
+	// OwnerSession is the id of the live session that asked for the task,
+	// recorded when the delegation starts or queues. Absent on a record made
+	// before it was recorded, where the owner is guessed from the folder.
+	OwnerSession string `json:"owner_session,omitempty"`
 	// Model and Effort are what the delegate was started with, and ModelFrom
 	// and EffortFrom where each came from (call, entry, delegate_default; a
 	// vendor_default is no value, so the vendor's own applies; nor is a
