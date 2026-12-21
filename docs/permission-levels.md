@@ -144,7 +144,9 @@ The mapping is pinned by `TestFor_Golden` in `internal/permission/permission_tes
 (`--sandbox read-only` with the approval policy below). Shown live on codex-cli 0.177.1, 2026-12-15:
 `ynh run local/<harness> -v codex --auto-approve none -- "<task>"` asked to run `ls -a` returned the
 listing, and asked to run `touch` was refused ([ynh #1233](https://github.com/eyelock/ynh/issues/1233)).
-`ynh agent run --backend codex --auto-approve none` uses the same mapping and was not run live.
+A Codex delegate at `none`, and `ynh agent run --backend codex --auto-approve none`, use the same
+mapping (`permission.For` in `internal/permission/`) and are expected to behave the same; neither has
+been run live yet, so for a delegate this section is intended, not shown.
 
 This is documented as it is for v0.19.0 (decided 2026-12-21 on
 [ynh #1233](https://github.com/eyelock/ynh/issues/1233)). Finding a Codex setting that refuses every
@@ -160,7 +162,7 @@ then refuse the call, and reads the refusal:
 | Vendor | What ynh passes so the tool is offered and refused | How ynh sees a refusal |
 |---|---|---|
 | Claude Code | `--disallowedTools 'Bash(**)'`: a deny rule that matches every command. `--disallowedTools Bash` would remove the tool | `permission_denied` event |
-| Codex | at `none`, `-c approval_policy={granular={sandbox_approval=true,rules=true,mcp_elicitations=true,request_permissions=true}}` with `--sandbox read-only`: Codex asks about each command, and `codex exec` rejects every ask | a command or file change that ended `failed` with no exit code |
+| Codex | at `none`, `-c approval_policy={granular={sandbox_approval=true,rules=true,mcp_elicitations=true,request_permissions=true}}` with `--sandbox read-only`: Codex asks about each command the read-only sandbox would refuse, and `codex exec` rejects every ask. A command that only reads is never asked about, and runs ([Codex at `none`](#codex-at-none)) | a command or file change that ended `failed` with no exit code |
 | Copilot CLI | `--deny-tool`, which already offers the tool and refuses the call | a tool call that ended with the code `denied` |
 | OpenCode | `"ask"` for `bash` (and `edit` at `none`), where `"deny"` leaves the tool out; `opencode run` rejects every ask | a tool call that ended in the error "This non-interactive run cannot ask the user for permission, so the request was rejected" (or a result that starts `Permission denied: <tool>`) |
 
