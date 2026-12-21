@@ -591,9 +591,7 @@ the parent again, because a parent that names a new delegate reads as changed un
 The same harnesses work with another vendor as the parent, chosen as in [Which vendor?](#which-vendor).
 What else changes:
 
-- **Codex:** ynh approves the delegate tools itself. The first run in a project asks to make two
-  links in it; say yes. Without a terminal to answer on, run
-  `ynh run local/team-lead -v codex --install` once first.
+- **Codex:** ynh approves the delegate tools itself.
 - **Copilot CLI:** without "and wait for its result" at the end of the prompt, the model may stop once
   the review has started.
 - **OpenCode:** no allow rule is needed. Its output is long tool-call tracing, nothing like the replies

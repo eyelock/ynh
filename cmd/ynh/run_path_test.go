@@ -4,11 +4,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/eyelock/ynh/internal/namespace"
 	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/runsnap"
@@ -240,67 +238,6 @@ func TestCmdRun_HarnessFileCurrentFormat(t *testing.T) {
 				t.Errorf("the harness's skill was not reachable from the project: %v", err)
 			}
 		})
-	}
-}
-
-// Without a terminal, `ynh run -v codex` (a harness with skills, which stays in its snapshot) refuses to install symlinks: it
-// returns the consent error, links nothing and records nothing.
-func TestCmdRun_NoTerminalRefusesSymlinkInstall(t *testing.T) {
-	isolateRun(t)
-	work := t.TempDir()
-	harnessDir := filepath.Join(work, "my-dev")
-	writeSkillHarness(t, harnessDir, "my-dev")
-	t.Chdir(work)
-	t.Setenv("CODEX_HOME", t.TempDir())
-
-	orig := stdinIsTerminal
-	stdinIsTerminal = func() bool { return false }
-	defer func() { stdinIsTerminal = orig }()
-
-	err := cmdRun([]string{harnessDir, "-v", "codex"})
-	if err == nil || !strings.Contains(err.Error(), "no terminal") || !strings.Contains(err.Error(), "--install") {
-		t.Fatalf("err = %v, want the consent refusal naming --install", err)
-	}
-	if _, statErr := os.Lstat(filepath.Join(work, ".codex")); !os.IsNotExist(statErr) {
-		t.Errorf("a .codex/ was created despite the refusal: %v", statErr)
-	}
-	if _, statErr := os.Stat(filepath.Join(os.Getenv("YNH_HOME"), "symlinks.json")); !os.IsNotExist(statErr) {
-		t.Errorf("symlinks.json was written despite the refusal: %v", statErr)
-	}
-}
-
-// The Fix line of the consent refusal is a command that works when pasted
-// (ynh #851): the harness reference it prints is one `ynh run` accepts, never
-// a bare name, and running that argument form with --install succeeds.
-func TestCmdRun_ConsentFixLineRunsAsPrinted(t *testing.T) {
-	isolateRun(t)
-	work := t.TempDir()
-	harnessDir := filepath.Join(work, "my-dev")
-	writeSkillHarness(t, harnessDir, "my-dev")
-	t.Chdir(work)
-	t.Setenv("CODEX_HOME", t.TempDir())
-
-	orig := stdinIsTerminal
-	stdinIsTerminal = func() bool { return false }
-	defer func() { stdinIsTerminal = orig }()
-
-	err := cmdRun([]string{harnessDir, "-v", "codex"})
-	if err == nil {
-		t.Fatal("want the consent refusal")
-	}
-	m := regexp.MustCompile("`ynh run (\\S+) -v codex --install`").FindStringSubmatch(err.Error())
-	if m == nil {
-		t.Fatalf("no printed command in %q", err)
-	}
-	ref := m[1]
-	if namespace.Classify(ref) == namespace.RefInvalid {
-		t.Fatalf("printed ref %q is neither an id nor a path, so ynh run refuses it", ref)
-	}
-	if ref == "my-dev" {
-		t.Fatalf("printed ref is the bare harness name %q", ref)
-	}
-	if err := cmdRun([]string{ref, "-v", "codex", "--install"}); err != nil {
-		t.Fatalf("the printed command does not work: %v", err)
 	}
 }
 

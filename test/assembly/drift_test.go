@@ -48,7 +48,6 @@ const (
 	whyStopHk   = "ynh run adds the delegate stop hooks (withStopHooks, run.go:571) to a delegate session, so a stop message reaches the run; agent run and preview do not"
 	whyPlugin   = "ynh run writes the plugin manifest as well as the session one (run.go:691-699); agent run writes only the session one, because it sets BuildOptions.NoPluginManifest (assembleHarness in internal/agent/loop.go)"
 	whySession  = "preview writes the plugin manifest but not the session one the vendor loads (assembler.BuildOptions.SkipSessionPlugin); ynh run writes both"
-	whyProject  = "ynh run composes the project's AGENTS.md into Codex's (ComposeProjectInstructions, run.go:719); agent run and preview do not"
 	whyRuntime  = "ynh run appends --instructions into the tree (ApplyRuntimeInstructions, run.go:738) and agent run does the same through assembler.Build; preview is given no --instructions"
 	whyNoLaunch = "preview assembles delegates without Launch (assembler.BuildOptions.SkipDelegateLaunch): the native delegate's MCP servers are inline in its agent file, and no launch file or env file is written"
 	whyPassthru = "preview writes no Codex env_passthrough names (assembler.BuildOptions.SkipCodexEnvPassthrough); ynh run (run.go:674) and agent run (assembler.Build, internal/assembler/build.go) do"
@@ -98,7 +97,6 @@ var expected = map[string][]drift{
 		both("run-only", ".codex/skills/a2a-cli/LICENSE", whyA2ASkill),
 		both("run-only", ".codex/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".codex/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
-		both("differs", "AGENTS.md", whyProject),
 		[]drift{
 			{"agent", "run-only", ".codex-plugin/plugin.json", whyPlugin},
 			{"preview", "run-only", ".ynh-env-passthrough.json", whyPassthru},
@@ -112,7 +110,6 @@ var expected = map[string][]drift{
 		both("run-only", ".codex/skills/a2a-cli/LICENSE", whyA2ASkill),
 		both("run-only", ".codex/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".codex/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
-		both("differs", "AGENTS.md", whyProject),
 		[]drift{
 			{"agent", "differs", ".ynh-env-passthrough.json", whyRunStart},
 			{"agent", "run-only", ".codex-plugin/plugin.json", whyPlugin},

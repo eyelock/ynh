@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,8 +15,8 @@ import (
 // Codex loads skills only from its own home (CODEX_HOME/skills), the user's
 // ~/.agents/skills and <folder>/.codex/skills, and ynh writes nothing into the
 // folder a session works in. So a Codex session that works in a folder other
-// than its snapshot and carries skills (a delegate in its parent's folder,
-// ynh #1098) runs with CODEX_HOME pointing at a per-session home: a folder of
+// than its snapshot and carries skills (a delegate in its parent's folder, or
+// a person's own run in the project, ynh #1098) runs with CODEX_HOME pointing at a per-session home: a folder of
 // links to everything in the user's own Codex home, except skills/, which is a
 // real folder holding the user's own skills and the harness's. Nothing is
 // written into the project folder or the user's Codex home beyond what Codex
@@ -39,6 +40,11 @@ const codexPidFile = ".ynh-pid"
 // CodexUserHome is the user's Codex home: $CODEX_HOME if the user set it, else
 // ~/.codex.
 func CodexUserHome() (string, error) { return codexHomeDir() }
+
+// codexRolloutDirs are the folders of the user's Codex home that hold session
+// files. Codex records a session's file path under its CODEX_HOME, in its state
+// database, so their links outlive the session home (see Remove).
+var codexRolloutDirs = []string{"sessions", "archived_sessions"}
 
 // PrepareCodexSessionHome makes the session home under homesRoot (ynh's own
 // state, never the project or the snapshot) for a session whose harness's
@@ -65,12 +71,15 @@ func (h *CodexSessionHome) populate(runDir string) error {
 	if err := os.WriteFile(filepath.Join(h.Dir, codexPidFile), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
 		return err
 	}
-	// Codex keeps the sessions of a run in <home>/sessions: make sure the
-	// user's exists, so a session through the link is kept where a plain run
-	// keeps it and --resume finds it. The two lock files are shared the same
-	// way, so two sessions refreshing a token share one lock.
-	if err := os.MkdirAll(filepath.Join(h.UserHome, "sessions"), 0o700); err != nil {
-		return fmt.Errorf("creating %s: %w", filepath.Join(h.UserHome, "sessions"), err)
+	// Codex keeps the sessions of a run in <home>/sessions (and moves archived
+	// ones to archived_sessions): make sure the user's exist, so a session
+	// through the link is kept where a plain run keeps it and --resume finds
+	// it. The two lock files are shared the same way, so two sessions
+	// refreshing a token share one lock.
+	for _, name := range codexRolloutDirs {
+		if err := os.MkdirAll(filepath.Join(h.UserHome, name), 0o700); err != nil {
+			return fmt.Errorf("creating %s: %w", filepath.Join(h.UserHome, name), err)
+		}
 	}
 	for _, lock := range []string{"auth.lock", "auth.json.lock"} {
 		p := filepath.Join(h.UserHome, lock)
@@ -133,18 +142,42 @@ func (h *CodexSessionHome) populate(runDir string) error {
 	return nil
 }
 
-// Remove deletes the session home. It removes links, never what they point
-// at.
+// Remove empties the session home of everything but the links to the user's
+// session folders: Codex's state database records each session's file as
+// <session home>/sessions/..., so without that link `codex resume` (ynh's
+// --resume and the user's own) fails with "no rollout found". It removes links,
+// never what they point at.
 func (h *CodexSessionHome) Remove() {
 	if h == nil || h.Dir == "" {
 		return
 	}
-	_ = os.RemoveAll(h.Dir)
+	releaseCodexSessionHome(h.Dir)
 }
 
-// SweepCodexSessionHomes removes the session homes under homesRoot whose
-// owning process is gone: a crashed session leaves only links and Codex's own
-// skills/.system.
+// releaseCodexSessionHome removes what a session home holds, except the links
+// in codexRolloutDirs; a home with none of them is removed whole. With the pid
+// file gone, a later sweep leaves what stays alone.
+func releaseCodexSessionHome(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	kept := false
+	for _, e := range entries {
+		if e.Type()&os.ModeSymlink != 0 && slices.Contains(codexRolloutDirs, e.Name()) {
+			kept = true
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+	}
+	if !kept {
+		_ = os.Remove(dir)
+	}
+}
+
+// SweepCodexSessionHomes releases, as Remove does, the session homes under
+// homesRoot whose owning process is gone: a crashed session leaves links and
+// Codex's own skills/.system.
 func SweepCodexSessionHomes(homesRoot string) {
 	entries, err := os.ReadDir(homesRoot)
 	if err != nil {
@@ -168,7 +201,7 @@ func SweepCodexSessionHomes(homesRoot string) {
 				continue
 			}
 		}
-		_ = os.RemoveAll(dir)
+		releaseCodexSessionHome(dir)
 	}
 }
 

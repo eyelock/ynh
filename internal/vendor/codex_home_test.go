@@ -59,9 +59,21 @@ func TestCodexSessionHomeLinksUserHomeAndMergesSkills(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(user, "skills", "clash", "SKILL.md")); string(b) != "user" {
 		t.Errorf("the user's skill was changed: %q", b)
 	}
+	// Codex records a session's file under the session home, so that path
+	// must still resolve once the home is released.
+	cxWriteFile(t, filepath.Join(h.Dir, "sessions", "2026", "rollout-1.jsonl"), "r")
 	h.Remove()
-	if _, err := os.Stat(h.Dir); err == nil {
-		t.Error("the session home was not removed")
+	if _, err := os.Stat(filepath.Join(h.Dir, "sessions", "2026", "rollout-1.jsonl")); err != nil {
+		t.Errorf("the recorded session path no longer resolves: %v", err)
+	}
+	left, err := os.ReadDir(h.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range left {
+		if e.Name() != "sessions" && e.Name() != "archived_sessions" {
+			t.Errorf("%s was left in the released session home", e.Name())
+		}
 	}
 	if _, err := os.Stat(filepath.Join(user, "auth.json")); err != nil {
 		t.Errorf("removing the session home removed the user's file: %v", err)

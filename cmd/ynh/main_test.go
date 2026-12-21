@@ -1965,15 +1965,6 @@ func TestCmdRun_EnvProfileMayBeNamespaced(t *testing.T) {
 	}
 }
 
-func TestSymlinkConsentError_NamesTheFlag(t *testing.T) {
-	err := symlinkConsentError("cursor", "local/demo", 5)
-	for _, want := range []string{"no terminal", "nothing was installed", "ynh run local/demo -v cursor --install", "5 symlinks"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q lacks %q", err, want)
-		}
-	}
-}
-
 func TestHarnessRunRef(t *testing.T) {
 	tests := []struct{ name, id, dir, want string }{
 		{"id wins", "local/demo", "/x/demo", "local/demo"},
@@ -2003,30 +1994,6 @@ func TestShellQuote_RoundTripsThroughSh(t *testing.T) {
 		if string(out) != p {
 			t.Errorf("sh read %q back as %q", p, out)
 		}
-	}
-}
-
-func TestStdinIsTerminal_FalseForPipeAndDevNull(t *testing.T) {
-	orig := os.Stdin
-	defer func() { os.Stdin = orig }()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = r.Close() }()
-	defer func() { _ = w.Close() }()
-	os.Stdin = r
-	if stdinIsTerminal() {
-		t.Error("a pipe is not a terminal")
-	}
-	null, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = null.Close() }()
-	os.Stdin = null
-	if stdinIsTerminal() {
-		t.Error("/dev/null is not a terminal")
 	}
 }
 

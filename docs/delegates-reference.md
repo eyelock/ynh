@@ -283,9 +283,8 @@ overrides, the way `ynh agent run --backend codex` does it:
   strength of the delegate harness's acceptance.
 
 Nothing is written into the parent's folder: no project symlinks and no consent step. A person's own `ynh run`
-of a harness with no skills works the same way, in the project, with the same inline overrides; only a person's
-own run of a harness that carries skills still starts in the snapshot. A delegate that carries skills works the
-same way too, with a session Codex home ([below](#a-codex-delegate-carries-its-skills-v0-19-0)).
+works the same way, in the project, with the same inline overrides. A harness that carries skills also gets a
+session Codex home ([below](#a-codex-delegate-carries-its-skills-v0-19-0)).
 
 ## A Codex delegate carries its skills (v0.19.0)
 
@@ -296,14 +295,18 @@ folder would have needed consent at a terminal and written into the parent's fol
 ([ynh #1098](https://github.com/eyelock/ynh/issues/1098)) such a delegate starts and uses its skills, and ynh
 still writes nothing into the parent's folder: the session runs with `CODEX_HOME` set to a session home.
 
-The session home is a new folder under `$YNH_HOME/codex-homes/`, made for the session and removed when it ends.
-A harness with no skills gets none and runs as before.
+A person's own `ynh run` of a harness with skills works the same way, in the project.
+
+The session home is a new folder under `$YNH_HOME/codex-homes/`, made for the session and emptied when it ends.
+Only the links to your `sessions/` and `archived_sessions/` stay: Codex records each session's file as
+`<session home>/sessions/...` in its state database, so without them `codex resume`, yours or ynh's, would
+fail with `no rollout found`. A harness with no skills gets none and runs as before.
 
 - Everything in your own Codex home (`$CODEX_HOME` if you set it, else `~/.codex`) is linked into it except
   `skills/`: `auth.json`, `config.toml`, `hooks.json`, `sessions/`, the databases, `history.jsonl`, `plugins/`,
   `AGENTS.md`. Codex's own writes (a token refresh, a session, a config change) go through the links to your
   files, as in a plain run. `auth.lock` and `auth.json.lock` are linked too, so two sessions refreshing a token
-  share one lock, and your `sessions/` is made if it is missing.
+  share one lock, and your `sessions/` and `archived_sessions/` are made if they are missing.
 - `skills/` is a real folder holding your own skills and the harness's, each linked: the harness's from its
   sealed snapshot. On a name clash the harness's skill wins in that session and ynh prints one line naming it.
   `~/.agents/skills` and the folder's own `.codex/skills` load as they do in any Codex run.
@@ -316,15 +319,13 @@ A harness with no skills gets none and runs as before.
   accepted harness's snapshot, so Codex may run nothing it could not run before.
 
 A session that crashes leaves only links and Codex's own `skills/.system`; the next Codex session ynh starts
-removes the homes whose process has gone.
+empties, in the same way, the homes whose process has gone.
 
 The session home is in the environment of that Codex process only, never ynh's own, so a delegate started from
 the session does not inherit it. The process also gets `YNH_CODEX_USER_HOME`, your real Codex home: a `ynh run`
 from the agent's shell reads it, and starts Codex on your home or on a session home of its own, not this one.
 
-Two delegates of different harnesses in one folder each see only their own harness's skills plus yours. A
-person's own `ynh run` of a Codex harness with skills still starts in its snapshot (see
-[Vendor Notes](vendors.md#vendor-notes)).
+Two delegates of different harnesses in one folder each see only their own harness's skills plus yours.
 
 ## A Cursor delegate is refused (v0.18.2)
 
@@ -625,12 +626,10 @@ the vendor CLI as its child.
 5. The run launches the vendor on the snapshot's real path, never the stable link.
 6. The run deletes each snapshot that is neither current nor locked.
 
-A baked image's pre-assembled run dir is used as it is. Limit: Codex project symlinks point through
-the stable link, so they show the newest snapshot, not the session's. Codex keys state by the folder a session
-starts in, so `--resume` finds the newest session that started in any snapshot of the harness and resumes it by
-id in the newest snapshot. (A Codex run of a harness with no
-skills starts in the project, not a snapshot, so its `--resume` looks for the harness's marker line in sessions
-that started in that folder instead.) A person's own Cursor run never starts in a snapshot: from v0.19.0 it starts
+A baked image's pre-assembled run dir is used as it is. Limit: Codex project symlinks (planted by `--install`) point through
+the stable link, so they show the newest snapshot, not the session's. A person's own Codex run starts in the
+project, not a snapshot, so its `--resume` looks for the harness's marker line in sessions that started in that
+folder ([Vendor Notes](vendors.md#vendor-notes)). A person's own Cursor run never starts in a snapshot: from v0.19.0 it starts
 in the project, never gets `--trust` (Cursor asks for Workspace Trust itself), and `--resume` finds the newest
 chat ynh launched there by a launch log ynh keeps. ([Vendors](vendors.md#vendor-notes),
 [Cursor resume and interactive trust, not shown live](vendor-parity.md#l38-cursor-resume-and-interactive-trust-not-shown-live)).

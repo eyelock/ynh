@@ -66,14 +66,14 @@ ynh picks the vendor in this order:
 
 ## Switch vendors
 
-Run these from a directory of their own. Codex and Cursor read the harness through symlinks in the directory you launch from (see the next section), so launching them from your current directory would leave symlinks there:
+Run these from a directory of their own, so that the symlinks you install below stay there:
 
 ```bash
 mkdir -p /tmp/ynh-tutorial/switch
 cd /tmp/ynh-tutorial/switch
 ```
 
-Give consent to the symlinks first with `--install`. ynh asks only on a terminal and refuses without one (see [the prompt](#symlinks-the-prompt-needs-a-terminal)):
+Codex and Cursor have no plugin loading. `ynh run` writes nothing into your project for either, and `--install` plants symlinks there when you want the harness's files in the project:
 
 ```bash
 my-harness -v codex --install
@@ -105,50 +105,13 @@ rm -rf /tmp/ynh-tutorial/switch
 
 Each `--clean` prints `Cleaned <vendor> symlinks for harness "my-harness" in /tmp/ynh-tutorial/switch`, or `No <vendor> installation found for harness "my-harness" in /tmp/ynh-tutorial/switch` if the symlinks were never installed. `--install` writes them before any vendor CLI starts, so a missing CLI does not stop them being created.
 
-## Symlinks — the prompt needs a terminal
-
-When you run a harness with a symlink vendor (`-v codex` or `-v cursor`) from a terminal, ynh checks if symlinks are already installed in the current project directory. If not, it lists them and **asks** before creating any:
-
-```
-cursor requires symlinks in your project directory.
-The following symlinks will be created in /tmp/ynh-tutorial/project:
-
-  .cursor/skills/ping -> /Users/<you>/.ynh/run/local--my-harness/.cursor/skills/ping
-
-Install 1 symlinks? [Y/n]
-```
-
-Press `Y` — ynh creates the symlinks and then launches the vendor CLI. On subsequent runs from the same directory, ynh sees the symlinks are already in place and launches immediately without prompting.
-
-ynh asks only where someone can answer. When stdin is not a terminal (a pipe, a file, `/dev/null`, a CI job), it refuses rather than answer for you:
-
-```bash
-mkdir -p /tmp/ynh-tutorial/project
-cd /tmp/ynh-tutorial/project
-```
-
-```bash
-my-harness -v cursor < /dev/null
-```
-
-Expected:
-```
-cursor requires symlinks in your project directory.
-The following symlinks will be created in /tmp/ynh-tutorial/project:
-
-  .cursor/skills/ping -> /Users/<you>/.ynh/run/local--my-harness/.cursor/skills/ping
-
-Error: cursor needs 1 symlinks in this project and there is no terminal to ask on; nothing was installed. Give consent explicitly by running `ynh run local/my-harness -v cursor --install` once (it records the install, so later runs go ahead), or run from a terminal
-```
-
-Nothing is created in `/tmp/ynh-tutorial/project`. The next section gives consent with `--install`.
-
 ## Symlinks — explicit install and clean
 
-You can also manage symlinks explicitly without launching a session:
+You manage symlinks explicitly, without launching a session:
 
 ```bash
 # Install symlinks without launching
+mkdir -p /tmp/ynh-tutorial/project
 cd /tmp/ynh-tutorial/project
 my-harness -v cursor --install
 ```
@@ -307,8 +270,7 @@ rm -rf /tmp/ynh-tutorial
 
 - ynh supports five vendors: Claude, Codex, Copilot, Cursor, OpenCode
 - Claude uses `--plugin-dir` (no symlinks needed); OpenCode loads a config directory named by `OPENCODE_CONFIG_DIR`, also with no symlinks
-- Codex and Cursor need symlinks from the project directory to ynh's staging area
-- from a terminal, ynh **prompts** to install symlinks on first run in a project; without a terminal it refuses and names `--install`
+- Codex and Cursor have no plugin loading; `ynh run` writes nothing into your project, and `--install` adds symlinks to ynh's staging area
 - `--install` and `--clean` manage symlinks explicitly without launching
 - `ynh status` shows all symlink installations across projects
 - `ynh prune` cleans orphaned symlink entries, stale launcher scripts and stale run directories
