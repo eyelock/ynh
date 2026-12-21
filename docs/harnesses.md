@@ -62,8 +62,8 @@ my-project/
 ```
 
 ynh reads the four folders from one place for each tree: from `.agents/` when any of
-`.agents/skills/`, `.agents/agents/`, `.agents/rules/` or `.agents/commands/` holds an artifact,
-and from the root otherwise. Both layouts read the same: `ynh install`, `ynh info`, `ynd validate`, `ynd preview` and
+`.agents/skills/`, `.agents/agents/`, `.agents/rules/` or `.agents/commands/` holds an artifact
+and the root folders hold none, and from the root otherwise. Both layouts read the same: `ynh install`, `ynh info`, `ynd validate`, `ynd preview` and
 `ynd export` were run on the `.agents/` layout above on 2026-12-21 (ynh develop 178b6b40) and found
 its skill and agent, and the other readers go through the same function
 (`harness.ArtifactRoot`, `internal/harness/artifactroot.go`). The output a vendor is given does not
@@ -72,8 +72,20 @@ change: `ynd preview -v claude` still writes `.claude/skills/`, and `ynd export`
 the same way in either layout (`skills/review`), so a harness that moves its folders needs no change
 in the harnesses that include it.
 
-Keep a tree's artifacts in one layout. `ynd migrate` does not move a tree from one layout to the
-other: move the folders yourself.
+A tree's artifacts are in one layout or the other, never both. A tree with artifacts at the root
+and under `.agents/` (say `skills/review/` and `.agents/skills/lint/`) is refused, as ynh refuses
+`.ynh-plugin/` beside `.agents/harness/`: it will not guess which of the two is meant
+([ynh #1235](https://github.com/eyelock/ynh/pull/1235)). `ynd validate` marks the tree `INVALID`,
+with the refusal as an issue and on its `artifacts` row, and `ynd preview` and `ynh install` stop with
+the same error (run on ynh develop 178b6b40, 2026-12-21), naming the tree's folder and the artifact folders found in each place:
+
+```text
+Error: my-harness holds artifacts in both the root folders (skills/) and .agents/ (skills/): ynh reads one layout, not both; move them all into one of the two
+```
+
+Move every artifact folder into one of the two layouts, then run `ynd validate` again. `ynd migrate`
+does not move a tree from one layout to the other: move the folders yourself. An empty folder does not
+count: only a folder that holds an artifact decides the layout.
 
 ## Harness Manifest (`.agents/harness/plugin.json`)
 
