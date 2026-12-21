@@ -205,7 +205,7 @@ What makes a nudge safe, from spike [ynh #908](https://github.com/eyelock/ynh/is
 A delegate session gets one extra tool, `ask_parent`, from an MCP server named `ynh-parent`. A question
 travels as an A2A task in state `input-required`. Where it goes depends on the session, by default. An
 interactive parent gets the client's own question prompts (elicitation, and Claude Code's Tasks); a client
-that has none, or declines, falls back to the result. A headless parent gets it in its tool result: the
+that has none, declines or cancels falls back to the result. A headless parent gets it in its tool result: the
 delegate's tool result says which delegate asked, what, and how long the question has waited, and the
 parent's model answers with a reply on the same task. A harness sets
 [`delegate_questions`](harnesses.md#delegate-questions-optional) to `model` or `client` to force one
@@ -215,7 +215,14 @@ belongs to, with its age, and `delegate_list` shows `asked_at` and `waiting_seco
 > **Known issue.** In a headless parent (`claude -p`, `codex exec`, `copilot -p`, `opencode run`) the
 > model answers a delegate's question, not a person
 > ([known limit](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
-> Until a person can answer, run the parent interactively if the delegate's questions need one.
+> If the delegate's questions need a person, run the parent interactively in Claude Code, Copilot CLI or
+> OpenCode, not in Codex. That route is covered by tests; a person answering has not been shown live.
+
+> **Known issue.** In an interactive Codex parent (codex-cli 0.177.1) the person never sees a delegate's
+> question. Codex cancels ynh's request to show it, and ynh's result then tells the parent's model to
+> answer it itself with `delegate_reply`. Setting `delegate_questions` to `client` does not change this
+> ([ynh #1297](https://github.com/eyelock/ynh/issues/1297), planned for v0.20.0;
+> [known limit](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
 
 ### Naming the session that owns a delegate
 
