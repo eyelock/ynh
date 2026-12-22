@@ -67,7 +67,9 @@ func (m HarnessFormatMigrator) Run(dir string) error {
 		return fmt.Errorf("reading .harness.json: %w", err)
 	}
 
-	if hj.InstalledFrom != nil {
+	// A record already there is ynh's and stands.
+	_, statErr := os.Lstat(plugin.InstalledPath(dir))
+	if hj.InstalledFrom != nil && os.IsNotExist(statErr) {
 		ins := &plugin.InstalledJSON{
 			SourceType:   hj.InstalledFrom.SourceType,
 			Source:       hj.InstalledFrom.Source,

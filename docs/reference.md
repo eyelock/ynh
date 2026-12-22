@@ -337,3 +337,5 @@ The `is_pinned` rule is the same on harnesses and includes:
 If the source path recorded in a pointer no longer exists when the fork is loaded, `ynh` prints an actionable error directing the user to either restore the directory or run `ynh uninstall <name>`. There is no auto-relocate in this version.
 
 `ynh update` refuses to run on a fork and prints an explanatory error. To incorporate upstream changes, re-install the original and fork again.
+
+An installed harness that no longer loads (an upgrade can refuse a tree an earlier ynh accepted) stays manageable. `ynh trust ls` lists it as `unavailable`. `ynh uninstall` removes it. For a Git or registry install, `ynh update` fetches the recorded source and, if that loads, replaces the installed copy with it, so files the source no longer has are removed; if the source does not load either, the installed copy is left as it was.
