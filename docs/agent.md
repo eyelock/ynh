@@ -503,6 +503,18 @@ To continue, pass the folder to `--resume`:
 ynh agent run --resume runs/tidy
 ```
 
+That is enough for an installed harness, such as `local/demo` above. A session
+started with `--harness <folder>` needs the folder and `--trust` again, because
+a folder run is accepted for one run only:
+
+```bash
+ynh agent run --resume runs/tidy --harness ./my-harness --trust
+```
+
+`--resume` alone on such a session is refused. The refusal says "Run it with
+--trust", but `--trust` without `--harness` is also refused, with
+`--trust needs --harness <folder>`: pass both.
+
 On resume the trajectory is appended to `<dir>/trajectory.jsonl`. Name the
 file `trajectory.jsonl` in the first place, as above, or pass the same
 `--emit-jsonl` again. Otherwise the resumed events land in a second file.
@@ -546,7 +558,8 @@ counts against `--max-wall`, but the cap itself comes from the flag, the
 harness or the default.
 
 A harness given as a path is checkpointed as its absolute path, so `--resume`
-finds the same harness from any directory. In the trajectory and the JSON
+finds the same harness from any directory. Finding it does not accept it: see
+above for the flags a folder session needs. In the trajectory and the JSON
 result the harness is named by its manifest name rather than the path, and a
 path never reaches telemetry.
 
