@@ -15,7 +15,10 @@
 #      That is a failed gate, never a pass. A verdict that does not say how
 #      many tutorials were executed and how many only structure-checked
 #      (`EVALS: PASS (N tutorials: E executed, S structure-checked, 0 failures)`,
-#      E + S = N) counts as no verdict: a PASS has to say what it ran.
+#      E + S = N) counts as no verdict: a PASS has to say what it ran. So does a
+#      PASS that reports failures or covers 0 tutorials: it contradicts itself
+#      or ran nothing. And so does a PASS with any tutorial only
+#      structure-checked: a release gate passes only on what was executed.
 #
 # The agent's full report goes to $EVALS_REPORT (default evals-report.txt in
 # the repository root, git-ignored) and the verdict line to $GITHUB_STEP_SUMMARY
@@ -48,6 +51,16 @@ elif ! echo "$verdict" | grep -Eq '^EVALS: (PASS|FAIL) \(([0-9]+) tutorials: ([0
   || ! echo "$verdict" | awk '{ n = $3; sub(/^\(/, "", n); exit !(n == $5 + $7) }'; then
   echo "evals: verdict does not say executed and structure-checked counts that add up: $verdict" >&2
   verdict="EVALS: NO VERDICT (unqualified: $verdict)"
+  status=2
+elif [ "${verdict#EVALS: PASS }" != "$verdict" ] \
+  && ! echo "$verdict" | awk '{ n = $3; sub(/^\(/, "", n); exit !(n + 0 > 0 && $9 + 0 == 0) }'; then
+  echo "evals: a PASS needs at least one tutorial and no failures: $verdict" >&2
+  verdict="EVALS: NO VERDICT (contradictory: $verdict)"
+  status=2
+elif [ "${verdict#EVALS: PASS }" != "$verdict" ] \
+  && ! echo "$verdict" | awk '{ exit !($7 + 0 == 0) }'; then
+  echo "evals: a PASS needs every tutorial executed: $verdict" >&2
+  verdict="EVALS: NO VERDICT (not executed: $verdict)"
   status=2
 elif [ "${verdict#EVALS: PASS }" != "$verdict" ]; then
   status=0

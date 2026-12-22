@@ -408,7 +408,7 @@ acceptance does not cover them. Review them with `ynh trust show`, then
 | `accepted` | The commands match what you accepted. |
 | `changed` | The commands differ from what you accepted. |
 | `no-commands` | Nothing to review: no commands, workspace folders or focuses of delegates, and none of the settings `env_passthrough`, `mcp_manual_approval` or `default_vendor`. |
-| `unavailable` | What the harness executes could not be read in full, because an include is not in the cache. Nothing can be accepted; run `ynh update`. |
+| `unavailable` | What the harness executes could not be read in full, because an include is not in the cache (run `ynh update`), or, in `ynh trust ls`, because the installed harness no longer loads (`ynh update` once its Git or registry source loads, or `ynh uninstall`). Nothing can be accepted. |
 
 **It blocks.** `ynh run`, `ynh agent run` (and `--resume`) and `ynh check`
 refuse an installed harness that is `unreviewed`, `changed` or `unavailable`,
@@ -420,10 +420,12 @@ link out of the harness, to a device, dangling or looping, a link to a folder, o
 a missing script or script folder) blocks the run too, accepted or not, because
 accepting cannot make it reviewable; `ynh trust show` marks each such entry
 "this blocks a run". A run from a folder (`ynh run ./dir`) says on stderr that
-its own commands are not trust-checked and launches, but the commands a remote
-include of another repository brings are refused until `ynh trust accept <dir>`
-records them, per include and ref. When the harness requests workspace folders
-and no allow-list is set, accepting is also what grants the folders.
+its own commands are not trust-checked and launches, but what it brings from
+another repository, through a remote include or a native delegate, is refused
+until `ynh trust accept <dir>` records it
+([what that is](trust.md#what-a-folder-brings-from-other-repositories)). When the
+harness requests workspace folders and no allow-list is set, accepting is also
+what grants the folders.
 
 The record lives in `$YNH_HOME/trust.json`, deliberately outside the harness
 directory. A harness carrying its own trust record would be authorising itself.

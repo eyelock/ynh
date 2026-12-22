@@ -138,6 +138,13 @@ Installed harness "my-harness"
 
 Local installs are pointer-form: the install record (keyed by the canonical id `local/my-harness`) lives in `~/.ynh`, but `Location` reports your source tree, since that's where edits and `ynh run` both land. The launcher keeps the short name because it's unambiguous.
 
+The harness sets `default_vendor`, which ynh asks you to accept once before it runs it ([Trust](../trust.md)):
+
+```bash
+ynh trust accept local/my-harness
+# Expected: Accepted local/my-harness (accept): 0 command(s), sha256:..., followed by what that unlocks
+```
+
 ## List installed harnesses
 
 ```bash
@@ -167,6 +174,7 @@ Expected:
 ID:           local/my-harness
 Name:         my-harness
 Vendor:       claude
+Auto-approve: all (default)
 Installed:    <timestamp>
 Source:       /tmp/ynh-tutorial/my-harness (local)
 
@@ -213,7 +221,7 @@ exec ynh run "local/my-harness" "$@"
 
 ## Run interactive
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-harness/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-harness/.../**) --append-system-prompt You are a tutorial test harness. ... by the ynh tutorial.`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-harness/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-harness/.../**) --append-system-prompt You are a tutorial test harness. ... --allowedTools=mcp__plugin_my-harness_ynh-inbox`
 ```bash
 my-harness
 ```
@@ -222,16 +230,16 @@ Opens an interactive Claude session. Try `/greet` — the skill should introduce
 
 ## Run non-interactive
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-harness/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-harness/.../**) --append-system-prompt You are a tutorial test harness. ... -p what are you?`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-harness/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-harness/.../**) --append-system-prompt You are a tutorial test harness. ... -p what are you? --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 my-harness "what are you?"
 ```
 
-Should mention it was created by the ynh tutorial (from `instructions.md`).
+Should mention it was created by the ynh tutorial (from `instructions.md`). A one-shot run has nobody to approve, so it opens at the harness's [permission level](../permission-levels.md), `all` by default: that is where the extra flags come from.
 
 ## Run with vendor flags
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-harness/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-harness/.../**) --append-system-prompt You are a tutorial test harness. ... -p what are you? one sentence. --model opus`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-harness/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-harness/.../**) --append-system-prompt You are a tutorial test harness. ... -p what are you? one sentence. --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions --model opus`
 ```bash
 my-harness --model opus -- "what are you? one sentence."
 ```
@@ -242,7 +250,7 @@ my-harness --model opus -- "what are you? one sentence."
 
 `--instructions` injects text into the vendor's instructions pipeline for this session only — after the harness `instructions.md`, before the session starts. It doesn't modify the harness.
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-harness/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-harness/.../**) --append-system-prompt You are a tutorial test harness. ... -p what's my current task? --append-system-prompt ticket: PROJ-42 ... fix login timeout`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-harness/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-harness/.../**) --append-system-prompt You are a tutorial test harness. ... -p what's my current task? --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions --append-system-prompt ticket: PROJ-42 ... fix login timeout`
 ```bash
 my-harness --instructions "ticket: PROJ-42 — fix login timeout" -- "what's my current task?"
 ```
@@ -251,7 +259,7 @@ The agent should reference the ticket context in its response, even though it is
 
 Combined with `--focus`, using the `code-review` focus defined in `plugin.json`:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-harness/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-harness/.../**) --append-system-prompt You are a tutorial test harness. ... -p Review the staged changes for correctness and style --append-system-prompt PR #22 in eyelock/assistants`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-harness/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-harness/.../**) --append-system-prompt You are a tutorial test harness. ... -p Review the staged changes for correctness and style --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions --append-system-prompt PR #22 in eyelock/assistants`
 ```bash
 my-harness --focus code-review --instructions "PR #22 in eyelock/assistants"
 ```

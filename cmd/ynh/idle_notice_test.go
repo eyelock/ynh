@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -72,18 +74,21 @@ func TestIdleNoticeStep(t *testing.T) {
 		t.Errorf("the same task was announced again: %q %v", tty.String(), got)
 	}
 
-	// A second task is news.
+	// A second task is news, and the title saved for the first is not saved again.
 	queueNoticeTask(t, "local/eno", "local/other", "and this")
 	announced = idleNoticeStep(run, "s1", announced, &tty, notify)
 	if len(got) != 2 || !strings.Contains(got[1].body, "2 tasks from local/ynw, local/other") {
 		t.Errorf("notifications = %v", got)
 	}
+	if strings.Contains(tty.String(), titleSave) {
+		t.Errorf("the title was saved twice: %q", tty.String())
+	}
 	_ = announced
 }
 
 // A session no hook has reported on yet, at its first prompt, counts as idle;
-// an emptied inbox gives the title back.
-func TestIdleNoticeStep_NoActivityIsIdleAndAnEmptyInboxClearsTheTitle(t *testing.T) {
+// an emptied inbox gives the title back, once.
+func TestIdleNoticeStep_NoActivityIsIdleAndAnEmptyInboxRestoresTheTitle(t *testing.T) {
 	isolateRun(t)
 	const run = "local--eno"
 	queueNoticeTask(t, "local/eno", "local/ynw", "review it")
@@ -91,7 +96,7 @@ func TestIdleNoticeStep_NoActivityIsIdleAndAnEmptyInboxClearsTheTitle(t *testing
 	var n int
 	notify := func(string, string) { n++ }
 	announced := idleNoticeStep(run, "never-reported", map[string]bool{}, &tty, notify)
-	if n != 1 || tty.Len() == 0 {
+	if n != 1 || !strings.HasPrefix(tty.String(), "\033[22;0t\033]0;local--eno: ") {
 		t.Fatalf("no activity file: notifications %d, tty %q", n, tty.String())
 	}
 	es, _ := delegation.Inbox(run)
@@ -102,10 +107,55 @@ func TestIdleNoticeStep_NoActivityIsIdleAndAnEmptyInboxClearsTheTitle(t *testing
 	}
 	tty.Reset()
 	announced = idleNoticeStep(run, "never-reported", announced, &tty, notify)
-	if tty.String() != "\033]0;\a" || len(announced) != 0 {
+	if tty.String() != "\033]0;\a\033[23;0t" || len(announced) != 0 {
 		t.Errorf("title not handed back: %q", tty.String())
 	}
+	tty.Reset()
+	idleNoticeStep(run, "never-reported", announced, &tty, notify)
+	if tty.Len() != 0 {
+		t.Errorf("title restored twice: %q", tty.String())
+	}
 }
+
+// A session that ends while the notice is up gives the title back too.
+func TestStartIdleNotice_StopRestoresTheTitle(t *testing.T) {
+	isolateRun(t)
+	const run = "local--eno"
+	queueNoticeTask(t, "local/eno", "local/ynw", "review it")
+	tty := &lockedTTY{}
+	prev := idleNoticeTTY
+	idleNoticeTTY = func() io.WriteCloser { return tty }
+	t.Cleanup(func() { idleNoticeTTY = prev })
+
+	stop := startIdleNotice(run, "s-stop")
+	deadline := time.Now().Add(5 * idleNoticePoll)
+	for !strings.Contains(tty.String(), "1 task from") && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	stop()
+	if got := tty.String(); !strings.Contains(got, "1 task from") || !strings.HasSuffix(got, titleRestore) {
+		t.Errorf("title not handed back on stop: %q", got)
+	}
+}
+
+type lockedTTY struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *lockedTTY) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+
+func (l *lockedTTY) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
+func (l *lockedTTY) Close() error { return nil }
 
 func TestInboxHookRecordsTheTurn(t *testing.T) {
 	isolateRun(t)

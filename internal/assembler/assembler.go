@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -451,6 +452,12 @@ func CopyFile(src, dst string) error {
 // harness source. Output that must be self-contained (vendor layouts,
 // marketplace plugins, preview output) uses CopyDirDeref instead.
 func CopyDir(src, dst string) error {
+	return copyDir(src, dst, nil)
+}
+
+// copyDir is CopyDir leaving out the files skip names, by their path relative
+// to src and their path in dst.
+func copyDir(src, dst string, skip func(rel, target string) bool) error {
 	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -468,7 +475,10 @@ func CopyDir(src, dst string) error {
 		target := filepath.Join(dst, relPath)
 
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return mkdirWithin(dst, relPath)
+		}
+		if skip != nil && skip(relPath, target) {
+			return nil
 		}
 
 		return copyEntry(path, target, d.Type())
@@ -571,9 +581,38 @@ func copyDeref(src, dst string, ancestors []string, skipTop []string) error {
 // Use it for a whole harness source. Artifact copies stay on CopyDir: they
 // are a directory the harness already chose, not a working tree.
 func CopyTree(src, dst string) error {
+	return copyTree(src, dst, nil)
+}
+
+// CopyInstall is CopyTree for a harness source copied into an install. The
+// install record is ynh's own: the source's is not copied, and one already in
+// dst is left as it is. The copy is refused if it leaves dst without a manifest
+// directory of its own.
+func CopyInstall(src, dst string) error {
+	record := filepath.Join(filepath.FromSlash(plugin.PluginDir), plugin.InstalledFile)
+	err := copyTree(src, dst, func(rel, target string) bool {
+		// By name whatever its case, for filesystems that ignore it, and by
+		// identity, for any other path that arrives at the same file.
+		if strings.EqualFold(rel, record) {
+			return true
+		}
+		kept, err := os.Stat(filepath.Join(dst, record))
+		if err != nil {
+			return false
+		}
+		at, err := os.Lstat(target)
+		return err == nil && os.SameFile(kept, at)
+	})
+	if err != nil {
+		return err
+	}
+	return plugin.CheckMetadataDir(dst)
+}
+
+func copyTree(src, dst string, skip func(rel, target string) bool) error {
 	files, ok := gitVisibleFiles(src)
 	if !ok {
-		return CopyDir(src, dst)
+		return copyDir(src, dst, skip)
 	}
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return err
@@ -589,6 +628,12 @@ func CopyTree(src, dst string) error {
 		}
 		if fi.IsDir() {
 			continue // a submodule: git lists the directory, not its files
+		}
+		if skip != nil && skip(rel, filepath.Join(dst, rel)) {
+			continue
+		}
+		if err := mkdirWithin(dst, filepath.Dir(rel)); err != nil {
+			return err
 		}
 		if err := copyEntry(from, filepath.Join(dst, rel), fi.Mode().Type()); err != nil {
 			return err
@@ -620,6 +665,31 @@ func gitVisibleFiles(dir string) ([]string, bool) {
 		}
 	}
 	return files, true
+}
+
+// mkdirWithin makes the directory rel inside root, and root itself. A symlink
+// inside root where a directory belongs is replaced by one, never followed, so
+// what is copied there stays inside root.
+func mkdirWithin(root, rel string) error {
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	if rel == "." {
+		return nil
+	}
+	path := root
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		path = filepath.Join(path, part)
+		if info, err := os.Lstat(path); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			if err := os.Remove(path); err != nil {
+				return err
+			}
+		}
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // copyEntry copies one non-directory entry. A symlink is recreated as a

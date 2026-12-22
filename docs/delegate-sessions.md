@@ -80,7 +80,8 @@ harness whose recorded source matches and runs the delegate as that harness. So 
 installed (`ynh install <source>`) and **trusted** first: `ynh trust accept <id>` records that you have read
 what the harness will run (its commands, hooks and MCP servers), which is explained under
 [What a command sensor can reach](sensors.md#what-a-command-sensor-can-reach). A delegate that runs
-nothing needs no accepting.
+nothing is matched without accepting, but its session is a one-shot run, which is refused until it is
+accepted; accepting the parent accepts it too.
 
 > **Watch out.** A delegate that is not installed, not trusted, changed since it was trusted, or unreadable
 > refuses the parent's whole run, before the vendor starts, with the command that fixes it. A parent must
@@ -119,7 +120,7 @@ and the MCP server's entry, never through a command. The variables and the task 
 ## Reaching a delegate over MCP
 
 `ynh run` adds one MCP server, ynh itself, to the parent's MCP config on every vendor, under the name
-`ynh-delegates`. It has one tool per delegate and five more for every parent, and it returns structured
+`ynh-delegates`. It has one tool per delegate and six more for every parent, and it returns structured
 results with a declared schema, because in a spike an OpenCode parent given plain text tried to read the
 task id off a string and started a stray task. Calls return at once and the parent polls, because the
 vendors' own MCP tool-call timeouts must never be held open by a long delegate. The server keeps no
@@ -177,9 +178,9 @@ An `on_stop` hook wakes the model for a task once per session, and not at all on
 
 #### The idle notice
 
-To tell a person at an idle prompt, `ynh run`, which stays alive as the vendor's parent, watches the harness's inbox and, when a task is queued for an idle session, rings the terminal bell, sets the window title (`<harness>: N task(s) from <sender>`) and posts an OS notification: through `osascript` on macOS and `notify-send` on Linux when it is installed. The bell and title go to the terminal (`/dev/tty`), not the vendor's output, so a pipe never sees them. A session in the middle of a turn is left alone until the turn ends: the inbox hooks record when a turn starts (`before_prompt`) and ends (`on_stop`), an `on_stop` that delivers a task leaves the session busy because the block starts a turn, and a session no hook has reported on yet counts as idle. Each task is announced once, and the title is handed back when the inbox is empty. The typed nudge is separate.
+To tell a person at an idle prompt, `ynh run`, which stays alive as the vendor's parent, watches the harness's inbox and, when a task is queued for an idle session, rings the terminal bell, sets the window title (`<harness>: N task(s) from <sender>`) and posts an OS notification: through `osascript` on macOS and `notify-send` on Linux when it is installed. The bell and title go to the terminal (`/dev/tty`), not the vendor's output, so a pipe never sees them. A session in the middle of a turn is left alone until the turn ends: the inbox hooks record when a turn starts (`before_prompt`) and ends (`on_stop`), an `on_stop` that delivers a task leaves the session busy because the block starts a turn, and a session no hook has reported on yet counts as idle. Each task is announced once, and the title is handed back when the inbox is empty, or when the session ends with the notice still up. Handing it back uses xterm's title stack: `ynh run` saves the title (`CSI 22;0t`) before the first notice and restores it (`CSI 23;0t`) afterwards, so it returns as it was when the notice went up, even if the vendor wrote another since. On a terminal without the title stack the title is cleared instead, and stays blank until something writes one. The typed nudge is separate.
 
-What is checked: the notice's logic is unit-tested (`cmd/ynh/idle_notice_test.go`). It has not been measured live on a vendor's TUI: that the notification appears and that no vendor TUI redraws over the title are release-gate checks, not yet done.
+What is checked: the notice's logic is unit-tested (`cmd/ynh/idle_notice_test.go`). It has not been measured live on a vendor's TUI: that the notification appears, that no vendor TUI redraws over the title and which terminals restore it are release-gate checks, not yet done.
 
 ### The typed nudge
 
@@ -207,7 +208,7 @@ What makes a nudge safe, from spike [ynh #908](https://github.com/eyelock/ynh/is
 A delegate session gets one extra tool, `ask_parent`, from an MCP server named `ynh-parent`. A question
 travels as an A2A task in state `input-required`. Where it goes depends on the session, by default. An
 interactive parent gets the client's own question prompts (elicitation, and Claude Code's Tasks); a client
-that has none, or declines, falls back to the result. A headless parent gets it in its tool result: the
+that has none, declines or cancels falls back to the result. A headless parent gets it in its tool result: the
 delegate's tool result says which delegate asked, what, and how long the question has waited, and the
 parent's model answers with a reply on the same task. A harness sets
 [`delegate_questions`](harnesses.md#delegate-questions-optional) to `model` or `client` to force one
@@ -217,7 +218,15 @@ belongs to, with its age, and `delegate_list` shows `asked_at` and `waiting_seco
 > **Known issue.** In a headless parent (`claude -p`, `codex exec`, `copilot -p`, `opencode run`) the
 > model answers a delegate's question, not a person
 > ([known limit](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
-> Until a person can answer, run the parent interactively if the delegate's questions need one.
+> If the delegate's questions need a person, run the parent interactively in Claude Code, Copilot CLI or
+> OpenCode, not in Codex. That route is covered by tests; a person answering has not been shown live.
+
+> **Known issue.** In an interactive Codex parent (codex-cli 0.177.1) a person's answer to a delegate's
+> question is possible but not guaranteed. Codex cancels ynh's own question prompt without showing it, and
+> ynh's result then tells the parent's model to answer with `delegate_reply`. The model may ask the person
+> first, or answer in their place. Setting `delegate_questions` to `client` does not change this
+> ([ynh #1297](https://github.com/eyelock/ynh/issues/1297), planned for v0.21.0;
+> [known limit](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
 
 ### Naming the session that owns a delegate
 
@@ -338,8 +347,7 @@ the old behaviour, chosen with `"transport": "native"` on an entry or as the har
 
 ## Status and evidence
 
-> **Known issue.** Not built: remote delegates, continuing a delegate's session after it completes, and
-> `ynh run`'s own record of every launch ([ynh #746](https://github.com/eyelock/ynh/issues/746)). Not shown
+> **Known issue.** Not built: remote delegates, and continuing a delegate's session after it completes. Not shown
 > live: see [A2A delegates, not shown live](vendor-parity.md#l40-a2a-delegates-a-person-answering-a-baked-image-and-nesting-not-shown-live)
 > and [who answers a delegate's question](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)
 > on the parity page, which hold the evidence runs.

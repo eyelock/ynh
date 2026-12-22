@@ -1,6 +1,6 @@
 # Delegates reference
 
-Facts about how a delegate runs under `ynh run`, as of v0.18.1. The model and effort choices ([Model and effort](#model-and-effort)) arrive in v0.18.1; the permission level ([Permission level](#permission-level)) in v0.18.2; everything else here is as of v0.18.0. For why it is built this way, see
+Facts about how a delegate runs under `ynh run`, as of v0.19.0. The model and effort choices ([Model and effort](#model-and-effort)) arrived in v0.18.1 and the permission level ([Permission level](#permission-level)) in v0.18.2; a section or sentence that names a later version says what arrived in it. For why it is built this way, see
 [Delegate sessions](delegate-sessions.md). The manifest fields are in
 [delegates_to](harnesses.md#delegates-to-optional) and [Transport](harnesses.md#transport). What was shown
 live, and what was not, is under limit
@@ -125,7 +125,7 @@ The trust gate does not cover model or effort: changing them moves no digest.
 
 ## Model tiers
 
-New in v0.20.0. `fast`, `balanced` and `deep` are reserved words, the three **model tiers**, accepted wherever a model is named: the `model` argument of `delegate_to_<name>`, a `delegates_to` entry's `model`, a harness's `default_model`, and `--model` on `ynh run` and `ynh agent run`. A model tier word stands for "a model of that tier" on whichever vendor runs, so a parent need not know the delegate's vendor or its model names. Any other value is a direct vendor model, passed unchanged under the checks above, and there is no escape form: a vendor model that is literally named `fast` cannot be named directly.
+New in v0.19.0. `fast`, `balanced` and `deep` are reserved words, the three **model tiers**, accepted wherever a model is named: the `model` argument of `delegate_to_<name>`, a `delegates_to` entry's `model`, a harness's `default_model`, and `--model` on `ynh run` and `ynh agent run`. A model tier word stands for "a model of that tier" on whichever vendor runs, so a parent need not know the delegate's vendor or its model names. Any other value is a direct vendor model, passed unchanged under the checks above, and there is no escape form: a vendor model that is literally named `fast` cannot be named directly.
 
 A model tier word is looked up in the model tier table, `model_tiers`: vendor, then model tier, then the vendor's model. The table has three layers, and a later layer wins for the one cell it sets (a layer may set a single cell):
 
@@ -230,7 +230,7 @@ The message names the harness, then the entry by its index and source.
 `transport=a2a (default)  auto_approve=edits (entry)`. `ynh trust show <parent>` lists each a2a delegate
 with the level it opens at and its source.
 
-<!-- TODO(live): the argument and the two fields are internal/delegatemcp/server.go's at develop 960ecb6f; check them in a live session, and add them to the Tools table below. -->
+<!-- TODO(live): the argument and the two fields are internal/delegatemcp/server.go's at develop 960ecb6f; check them in a live session. -->
 
 `delegate_to_<name>` takes an optional `auto_approve` (`none`, `edits` or `all`), carried to the
 delegate as the A2A metadata `ynh.auto_approve`. `delegate_status` and the delegation's result carry
@@ -283,9 +283,8 @@ overrides, the way `ynh agent run --backend codex` does it:
   strength of the delegate harness's acceptance.
 
 Nothing is written into the parent's folder: no project symlinks and no consent step. A person's own `ynh run`
-of a harness with no skills works the same way, in the project, with the same inline overrides; only a person's
-own run of a harness that carries skills still starts in the snapshot. A delegate that carries skills works the
-same way too, with a session Codex home ([below](#a-codex-delegate-carries-its-skills-v0-19-0)).
+works the same way, in the project, with the same inline overrides. A harness that carries skills also gets a
+session Codex home ([below](#a-codex-delegate-carries-its-skills-v0-19-0)).
 
 ## A Codex delegate carries its skills (v0.19.0)
 
@@ -296,14 +295,24 @@ folder would have needed consent at a terminal and written into the parent's fol
 ([ynh #1098](https://github.com/eyelock/ynh/issues/1098)) such a delegate starts and uses its skills, and ynh
 still writes nothing into the parent's folder: the session runs with `CODEX_HOME` set to a session home.
 
-The session home is a new folder under `$YNH_HOME/codex-homes/`, made for the session and removed when it ends.
-A harness with no skills gets none and runs as before.
+A person's own `ynh run` of a harness with skills works the same way, in the project.
+
+The session home is a new folder under `$YNH_HOME/codex-homes/`, made for the session and emptied when it ends.
+Only the links to your `sessions/` and `archived_sessions/` stay: Codex records each session's file as
+`<session home>/sessions/...` in its state database, so without them `codex resume`, yours or ynh's, would
+fail with `no rollout found`. A harness with no skills gets none and runs as before.
 
 - Everything in your own Codex home (`$CODEX_HOME` if you set it, else `~/.codex`) is linked into it except
   `skills/`: `auth.json`, `config.toml`, `hooks.json`, `sessions/`, the databases, `history.jsonl`, `plugins/`,
   `AGENTS.md`. Codex's own writes (a token refresh, a session, a config change) go through the links to your
-  files, as in a plain run. `auth.lock` and `auth.json.lock` are linked too, so two sessions refreshing a token
-  share one lock, and your `sessions/` is made if it is missing.
+  files, as in a plain run. A removal of a link removes only the link, with one exception: if Codex removes
+  `auth.json` (`/logout`), ynh removes yours when the session home is emptied, so you are signed out. A crashed
+  session's sign-out is passed on when the next such session starts, unless you have signed in again since.
+  `auth.json`, `config.toml` and `history.jsonl` are linked even if you do not have them
+  yet, so a first sign-in, a folder-trust answer and the history are written into your home. Anything else your home
+  does not have yet and Codex creates during the session, such as its databases on a home only ever used through
+  ynh, is removed with the session home. `auth.lock` and `auth.json.lock` are linked too, so two sessions refreshing a token
+  share one lock, and your `sessions/` and `archived_sessions/` are made if they are missing.
 - `skills/` is a real folder holding your own skills and the harness's, each linked: the harness's from its
   sealed snapshot. On a name clash the harness's skill wins in that session and ynh prints one line naming it.
   `~/.agents/skills` and the folder's own `.codex/skills` load as they do in any Codex run.
@@ -316,15 +325,13 @@ A harness with no skills gets none and runs as before.
   accepted harness's snapshot, so Codex may run nothing it could not run before.
 
 A session that crashes leaves only links and Codex's own `skills/.system`; the next Codex session ynh starts
-removes the homes whose process has gone.
+empties, in the same way, the homes whose process has gone.
 
 The session home is in the environment of that Codex process only, never ynh's own, so a delegate started from
 the session does not inherit it. The process also gets `YNH_CODEX_USER_HOME`, your real Codex home: a `ynh run`
 from the agent's shell reads it, and starts Codex on your home or on a session home of its own, not this one.
 
-Two delegates of different harnesses in one folder each see only their own harness's skills plus yours. A
-person's own `ynh run` of a Codex harness with skills still starts in its snapshot (see
-[Vendor Notes](vendors.md#vendor-notes)).
+Two delegates of different harnesses in one folder each see only their own harness's skills plus yours.
 
 ## A Cursor delegate is refused (v0.18.2)
 
@@ -334,13 +341,13 @@ in the folder it starts in. A Cursor delegate would therefore run in the snapsho
 could not change the project it was asked to work on, and what it wrote would land in a snapshot that later
 runs reuse. Started in the parent's folder instead, it would run without its harness, and trusting that folder
 would widen the trust gate. So v0.18.2 refuses a Cursor delegate, before anything starts and with nothing
-written, in the same places and the same way as [a Codex delegate with skills](#a-codex-delegate-carries-its-skills-v0-19-0):
+written, in the same places and the same way as v0.18.2 refused [a Codex delegate with skills](#a-codex-delegate-carries-its-skills-v0-19-0):
 `ynh delegate-run start` and a task sent to the delegate's A2A endpoint fail with an error that says why, the
 parent's launch line prints `Refused: ...`, and `ynh trust show` lists it as `REFUSED as a delegate`. The
 parent and its other delegates are unaffected, and a person's own `ynh run` on Cursor starts in the project from v0.19.0 (see [Vendor Notes](vendors.md#vendor-notes)). Run the
 delegate on another vendor (set `YNH_VENDOR`, or its `default_vendor`). Cursor delegates are not available yet.
 
-## A delegate stopped on a usage limit (v0.20.0)
+## A delegate stopped on a usage limit (v0.19.0)
 
 When a delegate's vendor stops a run on a usage limit, ynh marks the delegation `failed` with `reason: usage_limit`, and `resets_at` (RFC 3339, UTC) when the vendor said when the limit lifts. `resets_at` is absent when the vendor gave no time ynh can read; it is never guessed. ynh does not retry, and never changes the model or its tier: the caller decides what next.
 
@@ -420,13 +427,13 @@ there is the handle, not the A2A task id the CLI used. A task started with the C
 
 Every tool returns `structuredContent` with a declared `outputSchema`, and the same JSON as text. A
 delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, `working`, `input-required`, `completed`,
-`failed`, `canceled` or `rejected`), `route` (`live` or `headless`), `route_reason` (why the task went headless although a live session of the delegate was open: that session takes no tasks, and why), `session` and `cwd` (the live session that got the task, or the one started for it), `message`, `reason` and `resets_at` when a delegate [stopped on a usage limit](#a-delegate-stopped-on-a-usage-limit-v0-20-0), and `result` once completed or `log_tail` once failed; `asked_at` and
-`waiting_seconds` while `input-required`; `model`, `model_from`, `model_tier`, `model_table_from`, `effort` and `effort_from` ([Model and effort](#model-and-effort), from v0.18.1; the tier fields from capabilities 0.12.0). `delegate_list` returns them as a list under `delegations`, and
+`failed`, `canceled` or `rejected`), `route` (`live` or `headless`), `route_reason` (why the task went headless although a live session of the delegate was open: that session takes no tasks, and why), `session` and `cwd` (the live session that got the task, or the one started for it), `message`, `reason` and `resets_at` when a delegate [stopped on a usage limit](#a-delegate-stopped-on-a-usage-limit-v0-19-0), and `result` once completed or `log_tail` once failed; `asked_at` and
+`waiting_seconds` while `input-required`; `model`, `model_from`, `model_tier`, `model_table_from`, `effort` and `effort_from` ([Model and effort](#model-and-effort), from v0.18.1; the tier fields from capabilities 0.12.0); `auto_approve` and `auto_approve_from` ([Permission level](#permission-level)). `delegate_list` returns them as a list under `delegations`, and
 `ynh_ps` returns `sessions`.
 
 | Tool | Does |
 |---|---|
-| `delegate_to_<name>` (`task`, optional `wait`, optional `on_live`, optional `bead` (the work item the task is for, shown by `ynh ps`), and from v0.18.1 `model`, `effort`) | Sends the task through the delegate's A2A endpoint, with its token. When a live interactive session of the delegate accepts tasks it is queued there (state `submitted`, `route: live`) and nothing starts; otherwise a headless session starts, opened with the model and effort the call, the parent's entry or the delegate's default chose (state `working`, `route: headless`). A live session keeps its own model and effort, so a call that names a `model` or `effort` while one is live is refused before it is queued (the task fails, naming what was asked for and the live session, and the fix: resend with `on_live: headless` to run it in a session of its own with them, or without them to queue it); a call that names neither is queued as before. The parent's entry and the delegate's default model and effort are not applied to a queued task: the live session runs with its own, and ynh does not know them, so the task still queues and its record, `delegate_status` and `delegate_result` report `model_from` and `effort_from` as `live_session` with no `model` or `effort` value. `on_live` is `queue` (the default) or `headless`, and `headless` always starts a session of its own. It returns the handle: at once with no `wait`, or after up to `wait` seconds (at most the wait limit) when the delegate finishes or asks something first. A client that offers MCP Tasks (Claude Code interactive) is the exception: it gets a task at once and `wait` is not used, so a parent there holds with `delegate_status` and a `wait` ([MCP Tasks, below](#tools), [ynh #902](https://github.com/eyelock/ynh/issues/902)). A wrong or missing token's 401 comes back as a tool error. |
+| `delegate_to_<name>` (`task`, optional `wait`, optional `on_live`, optional `bead` (the work item the task is for, shown by `ynh ps`), from v0.18.1 `model`, `effort`, and from v0.18.2 `auto_approve`, [Permission level](#permission-level)) | Sends the task through the delegate's A2A endpoint, with its token. When a live interactive session of the delegate accepts tasks it is queued there (state `submitted`, `route: live`) and nothing starts; otherwise a headless session starts, opened with the model and effort the call, the parent's entry or the delegate's default chose (state `working`, `route: headless`). A live session keeps its own model and effort, so a call that names a `model` or `effort` while one is live is refused before it is queued (the task fails, naming what was asked for and the live session, and the fix: resend with `on_live: headless` to run it in a session of its own with them, or without them to queue it); a call that names neither is queued as before. The parent's entry and the delegate's default model and effort are not applied to a queued task: the live session runs with its own, and ynh does not know them, so the task still queues and its record, `delegate_status` and `delegate_result` report `model_from` and `effort_from` as `live_session` with no `model` or `effort` value. `on_live` is `queue` (the default) or `headless`, and `headless` always starts a session of its own. It returns the handle: at once with no `wait`, or after up to `wait` seconds (at most the wait limit) when the delegate finishes or asks something first. A client that offers MCP Tasks (Claude Code interactive) is the exception: it gets a task at once and `wait` is not used, so a parent there holds with `delegate_status` and a `wait` ([MCP Tasks, below](#tools), [ynh #902](https://github.com/eyelock/ynh/issues/902)). A wrong or missing token's 401 comes back as a tool error. |
 | `delegate_list` | Every delegation of this parent harness in this working folder, with its state, including those from earlier sessions and the `a2a` CLI. |
 | `ynh_ps` (optional `all`) | The sessions ynh has launched that are live, orphaned or unreachable, plus the delegates only an A2A endpoint knows (`source` `endpoint`: idle, or live while a task of it runs), the same listing as `ynh ps --json` ([presence](presence.md)); `all: true` adds ended and dead sessions, as `--all` does. |
 | `delegate_status` (`task_id`, optional `wait`) | The state. When `input-required`, `message` is `<delegate> asks: <question>`. |
@@ -567,7 +574,7 @@ client answers them:
 | Route | What the parent sees | How it answers |
 |---|---|---|
 | MCP, with Tasks (Claude Code interactive) | the task moves to `input_required` with an `elicitation/create` in `inputRequests` | `tasks/update`; a declined elicitation is recorded as `(the parent declined to answer)` and the delegate's tool says `declined` |
-| MCP, elicitation but no Tasks (interactive Codex, Copilot CLI, OpenCode) | during a call that waits, a server-initiated `elicitation/create`, once per question | the elicitation, or `delegate_reply` (then the elicitation's answer is dropped). A client that refuses, declines or cancels has not answered: Cursor's CLI refuses without asking, Copilot CLI's `-p` declines at once, and interactive Codex (0.177.1) cancels without asking, which leaves the question for its model ([ynh #1297](https://github.com/eyelock/ynh/issues/1297)) |
+| MCP, elicitation but no Tasks (interactive Codex, Copilot CLI, OpenCode) | during a call that waits, a server-initiated `elicitation/create`, once per question | the elicitation, or `delegate_reply` (then the elicitation's answer is dropped). A client that refuses, declines or cancels has not answered: Cursor's CLI refuses without asking, Copilot CLI's `-p` declines at once, and interactive Codex (codex-cli 0.177.1) cancels without showing the question, which leaves its model to ask the person itself or answer in their place ([ynh #1297](https://github.com/eyelock/ynh/issues/1297)) |
 | MCP, `delegate_questions` `model`, a headless parent by default (`claude -p`, `codex exec`, `copilot -p`, `opencode run`) | state `input-required`, `message` is `<delegate> asks: <question>`, with `asked_at` and `waiting_seconds` | `delegate_reply` on the same task: the model answers, not a person ([a headless parent's model answers a delegate's question](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)) |
 | `a2a` CLI | `a2a task get` shows `input-required` with the question as the status message | `a2a send --task-id <id> "<answer>"` |
 
@@ -625,12 +632,10 @@ the vendor CLI as its child.
 5. The run launches the vendor on the snapshot's real path, never the stable link.
 6. The run deletes each snapshot that is neither current nor locked.
 
-A baked image's pre-assembled run dir is used as it is. Limit: Codex project symlinks point through
-the stable link, so they show the newest snapshot, not the session's. Codex keys state by the folder a session
-starts in, so `--resume` finds the newest session that started in any snapshot of the harness and resumes it by
-id in the newest snapshot. (A Codex run of a harness with no
-skills starts in the project, not a snapshot, so its `--resume` looks for the harness's marker line in sessions
-that started in that folder instead.) A person's own Cursor run never starts in a snapshot: from v0.19.0 it starts
+A baked image's pre-assembled run dir is used as it is. Limit: Codex project symlinks (planted by `--install`) point through
+the stable link, so they show the newest snapshot, not the session's. A person's own Codex run starts in the
+project, not a snapshot, so its `--resume` looks for the harness's marker line in sessions that started in that
+folder ([Vendor Notes](vendors.md#vendor-notes)). A person's own Cursor run never starts in a snapshot: from v0.19.0 it starts
 in the project, never gets `--trust` (Cursor asks for Workspace Trust itself), and `--resume` finds the newest
 chat ynh launched there by a launch log ynh keeps. ([Vendors](vendors.md#vendor-notes),
 [Cursor resume and interactive trust, not shown live](vendor-parity.md#l38-cursor-resume-and-interactive-trust-not-shown-live)).

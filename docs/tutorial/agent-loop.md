@@ -25,7 +25,6 @@ cat > .agents/harness/plugin.json <<'EOF'
   "sensors": {
     "lint": {
       "category": "maintainability",
-      "role": "gate",
       "tolerance": "blocking",
       "source": { "command": "sh check.sh" },
       "output": { "format": "text" }
@@ -78,25 +77,26 @@ Exit code `1`.
 
 ## Run the loop
 
-The worker has to be allowed to edit `notes.txt`. ynh passes no permission flag
-of its own, and a one-shot Claude Code session asks before each edit, with nobody
-there to answer, so without one the write is declined and the loop runs to its
-cap (see [The controls a run does not have](#the-controls-a-run-does-not-have)).
-`--auto-approve edits` allows file edits, and only those, for this one run. Here
-it edits a scratch folder you just made:
+The worker has to be allowed to edit `notes.txt`. An accepted harness that
+declares no `auto_approve` level opens its worker at `all`, edits and commands
+alike (see [The controls a run does not have](#the-controls-a-run-does-not-have)).
+`--auto-approve edits` narrows that to file edits, and only those, for this one
+run, which is all this task needs:
 
-*This launches:* `claude --input-format stream-json --output-format stream-json --print --verbose --plugin-dir .../ynh-agent-.../.claude --allowedTools=Read(/.../ynh-agent-.../**) --permission-mode acceptEdits --session-id ...`
+*This launches:* `claude --input-format stream-json --output-format stream-json --print --verbose --plugin-dir .../ynh-agent-.../.claude --allowedTools=Read(/.../ynh-agent-.../**) --permission-mode acceptEdits --disallowedTools Bash(**) --session-id ...`
 ```bash
 ynh agent run --harness local/demo --focus tidy --auto-approve edits --max-turns 5 --max-wall 4m --emit-jsonl run.jsonl
 echo "exit=$?"
 ```
 
 ```
+auto-approve: edits (flag)
 exit=0
 ```
 
-That is the entire output. **On success the loop prints nothing** — no summary,
-no banner. This is deliberate and [Exit codes](#exit-codes) explains why.
+That is the entire output: the level the worker opened at, on stderr, and
+nothing else. **On success the loop prints no result** — no summary, no banner.
+This is deliberate and [Exit codes](#exit-codes) explains why.
 
 The work did happen:
 
@@ -161,13 +161,12 @@ This is why there is one policy in one place. The verdict the loop acts on is
 the same verdict a human gets at a terminal, and neither can be talked out of it
 by the agent.
 
-`--convergence-sensor <name>` narrows the question to a single sensor when a
-task is scoped to one signal. Only a sensor that can actually *pass* may
-converge a run, which in practice means a command sensor: a `files` sensor
-reports rather than passing, so it cannot end a run. That is not a special rule
-bolted on — it falls out of the same status model the gate uses. It matters
-because the earlier behaviour ended runs on the existence of a path the agent
-itself could create, without ever reading what was in it.
+`--convergence-sensor <name>` adds one sensor as a final check, consulted once
+the blocking sensors pass. Only a sensor that can actually *pass* may be used
+this way, such as a command sensor: a `files` sensor reports rather than
+passing, so `ynh agent run` refuses it before starting. It falls out of the same
+status model the gate uses, and it matters because a run must not end on the
+existence of a path the agent itself could create.
 
 The loop is also refused the ability to move its own goalposts:
 `--update-baseline` is rejected inside an agent run. An agent that can rewrite
@@ -189,6 +188,7 @@ The path must exist. `/nope/nothing` does not, so the run above stops before
 the worker starts, with exit code `20`:
 
 ```
+auto-approve: all (default)
 Error: starting worker: starting claude: chdir /nope/nothing: no such file or directory
 ```
 
@@ -311,7 +311,7 @@ run happened; with them, somebody else can run it again and compare.
 ## Exit codes
 
 A pipeline branches on the exit code. It does not parse output — as [Run the loop](#run-the-loop)
-showed, a successful run has no output to parse.
+showed, a successful run prints no result to parse.
 
 | Code | Meaning |
 |------|---------|
@@ -359,7 +359,7 @@ That folder is the session directory. Here it is `/tmp/loop-demo`, because
 
 Resume by pointing at the directory that holds it:
 
-*This launches:* `claude --input-format stream-json --output-format stream-json --print --verbose --plugin-dir .../ynh-agent-.../.claude --allowedTools=Read(/.../ynh-agent-.../**) --resume ...`
+*This launches:* `claude --input-format stream-json --output-format stream-json --print --verbose --plugin-dir .../ynh-agent-.../.claude --allowedTools=Read(/.../ynh-agent-.../**) --permission-mode bypassPermissions --resume ...`
 ```bash
 ynh agent run --resume /tmp/loop-demo
 ```
@@ -385,20 +385,22 @@ Error: no checkpoint found in "deadbeef": open deadbeef/checkpoint.json: no such
 
 `ynh agent run` starts a worker. It does not contain one.
 
-By default the worker gets whatever permissions your vendor CLI and the project
-grant it, and ynh passes no permission flag. Where the CLI denies edits, as a
-one-shot Claude Code session does unless your own settings allow them, the loop
-runs to its cap with the sensor failing identically every turn:
-the trajectory shows the agent reporting a blocked write, and the exit code is
-`10`, not `0`.
+With `--harness`, the worker opens at the harness's
+[permission level](../permission-levels.md): the `auto_approve` its manifest
+declares, or `all` when it declares none, as `demo` does. At `all` it edits
+files and runs commands without asking.
 
-`--auto-approve edits` (file edits only) or `--auto-approve all` (everything)
-grants more, for that one run. It is for runs inside containment you own: a
-container, an egress policy, a diff gate, a human reviewing what lands. Used
-outside that, it hands an unattended agent your credentials. If the project
-sets its own permission mode, the run is refused; if the vendor refuses the
-mode, the run ends as a worker error with the vendor's message. See
+`--auto-approve none|edits|all` narrows that level for one run; a wider one is
+refused. `all` is for runs inside containment you own: a container, an egress
+policy, a diff gate, a human reviewing what lands. Used outside that, it hands
+an unattended agent your credentials. A project permission mode narrower than
+the run's level wins, and the run says so; if the vendor refuses the mode, the
+run ends as a worker error with the vendor's message. See
 [Permissions](../agent.md#permissions-and-auto-approve).
+
+A worker that may not edit, under `--auto-approve none` for instance, leaves the
+sensor failing identically every turn: the trajectory shows the agent reporting
+a blocked write, and the run stops on a cap or as stuck, not at exit `0`.
 
 That is the containment doctrine in practice: **ynh declares and executes; it
 does not isolate.** `--sandbox` hands the run to a sandbox you installed, and
@@ -426,7 +428,7 @@ rm -rf /tmp/loop-demo
   `ynh check`'s verdict, not the model's opinion.
 - Every run is bounded on turns, tokens and wall clock; precedence is
   flag → manifest → default, and the source of each cap is recorded.
-- The loop is silent on success. Branch on the exit code.
+- The loop prints no result on success. Branch on the exit code.
 - `--emit-jsonl` explains a run. It does not evidence one.
 - `--format json` returns the run's result: why it stopped, what it consumed
   against which budgets, and the harness commit, base commit and image digest

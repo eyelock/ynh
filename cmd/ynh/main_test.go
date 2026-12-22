@@ -15,7 +15,6 @@ import (
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/namespace"
 	"github.com/eyelock/ynh/internal/plugin"
-	"github.com/eyelock/ynh/internal/symlink"
 	"github.com/eyelock/ynh/internal/vendor"
 )
 
@@ -1082,36 +1081,6 @@ func TestFindPreassembledVendorDir_LegacyFallback(t *testing.T) {
 	}
 }
 
-// A symlink whose target is gone (run dir removed or re-keyed) must not
-// count as intact — ynh run uses this to re-plant project symlinks.
-func TestSymlinkIntact_DanglingNotIntact(t *testing.T) {
-	dir := t.TempDir()
-
-	target := filepath.Join(dir, "target")
-	if err := os.MkdirAll(target, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(dir, "link")
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatal(err)
-	}
-
-	inst := &symlink.Installation{
-		Symlinks: []vendor.SymlinkEntry{{Target: target, Link: link}},
-	}
-	if !symlinkIntact(inst) {
-		t.Fatal("live symlink should be intact")
-	}
-
-	// Remove the target: the link now dangles.
-	if err := os.RemoveAll(target); err != nil {
-		t.Fatal(err)
-	}
-	if symlinkIntact(inst) {
-		t.Error("dangling symlink should not be intact")
-	}
-}
-
 // Prune must keep id-keyed run dirs and the legacy bare-name alias of
 // installed harnesses, and still remove genuinely stale run dirs.
 func TestCmdPrune_RunDirKeying(t *testing.T) {
@@ -1965,15 +1934,6 @@ func TestCmdRun_EnvProfileMayBeNamespaced(t *testing.T) {
 	}
 }
 
-func TestSymlinkConsentError_NamesTheFlag(t *testing.T) {
-	err := symlinkConsentError("cursor", "local/demo", 5)
-	for _, want := range []string{"no terminal", "nothing was installed", "ynh run local/demo -v cursor --install", "5 symlinks"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q lacks %q", err, want)
-		}
-	}
-}
-
 func TestHarnessRunRef(t *testing.T) {
 	tests := []struct{ name, id, dir, want string }{
 		{"id wins", "local/demo", "/x/demo", "local/demo"},
@@ -2003,30 +1963,6 @@ func TestShellQuote_RoundTripsThroughSh(t *testing.T) {
 		if string(out) != p {
 			t.Errorf("sh read %q back as %q", p, out)
 		}
-	}
-}
-
-func TestStdinIsTerminal_FalseForPipeAndDevNull(t *testing.T) {
-	orig := os.Stdin
-	defer func() { os.Stdin = orig }()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = r.Close() }()
-	defer func() { _ = w.Close() }()
-	os.Stdin = r
-	if stdinIsTerminal() {
-		t.Error("a pipe is not a terminal")
-	}
-	null, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = null.Close() }()
-	os.Stdin = null
-	if stdinIsTerminal() {
-		t.Error("/dev/null is not a terminal")
 	}
 }
 

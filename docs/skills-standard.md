@@ -116,7 +116,7 @@ Where each platform looks for skills:
 | Scope | Path |
 |-------|------|
 | Enterprise | Managed settings (admin-deployed) |
-| Harnessl | `~/.claude/skills/<name>/SKILL.md` |
+| Personal | `~/.claude/skills/<name>/SKILL.md` |
 | Project | `.claude/skills/<name>/SKILL.md` |
 | Plugin | `<plugin>/skills/<name>/SKILL.md` (namespaced as `plugin:skill`) |
 | Nested | `<subdir>/.claude/skills/` (monorepo support) |
@@ -167,7 +167,9 @@ ynh harnesses are fully compatible with the Agent Skills standard:
 - `ynd inspect` generates skills and agents that follow the standard
 - `ynd compress` helps keep skill bodies within the recommended 5,000 token limit
 
-The vendor adapter in ynh handles placing artifacts in the correct discovery location for each platform (`.claude/`, `.cursor/`, `.codex/`).
+A harness may keep the folders [under `.agents/`](harnesses.md#directory-structure) instead of at its root.
+
+The vendor adapter in ynh handles placing artifacts in the correct discovery location for each platform (`.claude/`, `.cursor/`, `.codex/`). Under `ynh run`, Codex reads a harness's skills from a per-session Codex home, and a person's own Cursor run gets none unless you link them with `--install` ([Vendors](vendors.md#vendor-notes)).
 
 ## Diagnostics
 

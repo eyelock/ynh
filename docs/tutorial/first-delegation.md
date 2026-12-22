@@ -158,6 +158,10 @@ local/team
   state:    unreviewed
   digest:   sha256:...
 
+Content (instructions, skills, agents, rules and commands), by source: unreviewed
+
+  unreviewed harness
+
 Settings that widen what runs, or what runs without asking (...):
 
   default_vendor: claude
@@ -172,6 +176,13 @@ A2A delegates, the whole tree, each its own harness with its own record. 'ynh tr
   file:///tmp/ynh-first-delegation/reviewer: (not installed; accepting installs it) [not-installed], declared by team
     opens at all when run unattended (default)
     hook on_session_start: echo Reviewer session started.
+
+These commands inherit your full environment. <n> variable(s) reach them
+that this harness never declared in env_passthrough:
+
+  ...
+
+Not yet reviewed. 'ynh trust accept local/team' records that you have read the above.
 ```
 
 Two things to notice. team itself runs no commands (its `default_vendor` is a reviewed setting, which is why it reads `unreviewed`), but when it runs with nobody watching it opens at
@@ -204,6 +215,10 @@ It is accepted at commit ..., the one installed; if "main" moves, the harness re
   As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
 
+From v0.19.0, `ynh trust accept` also ends with a list headed `What this acceptance unlocks, by vendor`
+(on every acceptance; it is left out of the output above and below). See
+[What follows trust](../trust.md#what-follows-trust).
+
 ynh showed what reviewer runs, installed it at its pinned commit, and accepted it with team, all or
 nothing. The "It is accepted at commit" line says team was installed from a branch (`main`), not a
 pinned commit: if `main` moves on, team reads as changed and asks to be accepted again. Each has its own record:
@@ -224,6 +239,7 @@ local/team      accepted  accept           0         file:///tmp/ynh-first-deleg
 
 Make a file for the reviewer to read, then start team from its folder:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-first-delegation/home/run/.snapshots/local--team/.../.claude --allowedTools=Read(/.../local--team/.../**) --append-system-prompt You lead a team. ... --allowedTools=mcp__plugin_team_ynh-inbox --allowedTools=mcp__plugin_team_ynh-delegates`
 ```bash
 cd /tmp/ynh-first-delegation
 printf 'def add(a, b):\n    return a - b\n' > calc.py
@@ -319,6 +335,8 @@ ynh run local/team
 
 ```
 Error: refusing to run local/team: your acceptance on ... does not cover it: it was accepted at commit ..., and is now at ....
+Its settings that widen what runs, or what runs without asking:
+  default_vendor: claude
 Review them: ynh trust show local/team
 Then accept:  ynh trust accept local/team
 ```
@@ -329,7 +347,7 @@ Read the change:
 ynh trust show local/team
 ```
 
-The end of the output now reads:
+Further down, the output now reads:
 
 ```
 Permission level when run unattended (a delegate session, a one-shot 'ynh run' or 'ynh agent run'):
@@ -379,7 +397,7 @@ Vendor:       claude
 Auto-approve: all (default)
 ...
 Delegates to:
-  file:///tmp/ynh-first-delegation/reviewer  ref=...  transport=a2a (default)  auto_approve=edits (entry)
+  file:///tmp/ynh-first-delegation/reviewer  ref=...  transport=a2a (default)  model=(vendor default)  effort=(vendor default)  auto_approve=edits (entry)
 ```
 
 Start team again and ask for the same review. This time `delegate_status` shows:
@@ -405,6 +423,7 @@ To narrow without changing any manifest, pass `--auto-approve` to `ynh run`. On 
 the session itself is unchanged (you still approve its prompts) and every delegate it starts is capped
 at the level you give:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-first-delegation/home/run/.snapshots/local--team/.../.claude --allowedTools=Read(/.../local--team/.../**) --append-system-prompt You lead a team. ... --allowedTools=mcp__plugin_team_ynh-inbox --allowedTools=mcp__plugin_team_ynh-delegates`
 ```bash
 ynh run local/team --auto-approve none --allowedTools=mcp__plugin_team_ynh-delegates
 ```
@@ -417,6 +436,7 @@ reviewer runs: `delegate_status` says `auto_approve: none`, `auto_approve_from: 
 
 A one-shot run, with the task after `--`, opens team itself at the level, and says so first:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-first-delegation/home/run/.snapshots/local--team/.../.claude --allowedTools=Read(/.../local--team/.../**) --append-system-prompt You lead a team. ... -p Review calc.py. --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode acceptEdits --disallowedTools Bash(**)`
 ```bash
 ynh run local/team --auto-approve edits -- "Review calc.py."
 ```

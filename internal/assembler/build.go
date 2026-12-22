@@ -51,9 +51,6 @@ type BuildOptions struct {
 	ExtraServers []ExtraServer
 	// CodexEnvExtra is appended to Codex's env_passthrough names.
 	CodexEnvExtra []string
-	// CodexProjectInstructions composes the project's AGENTS.md in (Codex
-	// working in the run directory).
-	CodexProjectInstructions bool
 	// RuntimeInstructions is the per-run text appended before the seal; empty
 	// applies none.
 	RuntimeInstructions string
@@ -236,23 +233,6 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 		}
 		if err = os.WriteFile(absPath, content, 0o644); err != nil {
 			return res, fmt.Errorf("writing manifest %s: %w", relPath, err)
-		}
-	}
-
-	// Codex runs in the run directory, so it never reads the project's own
-	// AGENTS.md: compose it in after the harness's (ynh #690).
-	if o.CodexProjectInstructions && adapter.Name() == "codex" {
-		if cwd, cwdErr := os.Getwd(); cwdErr == nil {
-			pi, piErr := vendor.ComposeProjectInstructions(runDir, cwd)
-			if piErr != nil {
-				return res, piErr
-			}
-			if pi.Size > vendor.CodexProjectDocMaxBytes {
-				warn.Print(os.Stderr, warn.Warning{
-					Message: fmt.Sprintf("the composed AGENTS.md is %d bytes; Codex reads only the first %d (project_doc_max_bytes), so the end of the project's instructions will be cut off", pi.Size, vendor.CodexProjectDocMaxBytes),
-					Fix:     "shorten the project's AGENTS.md, or raise project_doc_max_bytes in Codex's config.toml",
-				})
-			}
 		}
 	}
 

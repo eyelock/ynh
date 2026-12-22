@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -31,7 +30,6 @@ import (
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/runsnap"
 	"github.com/eyelock/ynh/internal/sessions"
-	"github.com/eyelock/ynh/internal/symlink"
 	"github.com/eyelock/ynh/internal/vendor"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -409,37 +407,27 @@ func cmdRun(args []string) (runErr error) {
 	// (vendor.CodexInlineArgs), writing nothing into the folder: no project
 	// symlinks, no composed AGENTS.md, no trusted-project override for the
 	// folder. That is how a delegate session works in its parent's folder
-	// (ynh #1110) and how a person's own `ynh run` works in the project for a
-	// harness that carries no skills (ynh #1116). A harness with skills stays
-	// in its snapshot until ynh #1098, because Codex loads skills only from
-	// symlinks planted in the folder; the run says so.
+	// (ynh #1110) and how a person's own `ynh run` works in the project
+	// (ynh #1116).
 	codexInFolder := false
 	codexMarker := ""
 	codexSessionHome := false
 	var codexHookState []string
 	if adapter.Name() == codexVendor {
-		delegateRun := delegationNamesHarness(runDirName)
 		switch {
-		case delegateRun:
+		case delegationNamesHarness(runDirName):
 			codexInFolder = true
-			// A delegate that carries skills runs with a per-session Codex
+		case ra.Action == "":
+			codexInFolder = true
+			codexMarker = vendor.CodexHarnessMarker(runDirName)
+		}
+		if codexInFolder {
+			// A harness that carries skills runs with a per-session Codex
 			// home, since Codex loads skills only from its home and the
 			// folder's .codex/skills, and nothing is written into the folder
 			// (ynh #1098). Unknown counts as carrying skills.
 			skills, skillsErr := delegateSkillNames(p)
 			codexSessionHome = skillsErr != nil || len(skills) > 0
-		case ra.Action == "":
-			skills, skillsErr := delegateSkillNames(p)
-			switch {
-			case skillsErr != nil || len(skills) > 0:
-				// Unknown counts as carrying skills: staying in the snapshot is
-				// the behaviour before this change.
-				n := len(skills)
-				fmt.Fprintf(os.Stderr, "%s\n", codexSkillsSnapshotLine(p.Name, n))
-			default:
-				codexInFolder = true
-				codexMarker = vendor.CodexHarnessMarker(runDirName)
-			}
 		}
 	}
 	if codexInFolder {
@@ -659,19 +647,18 @@ func cmdRun(args []string) (runErr error) {
 			}
 		}
 		built, err := assembler.Build(assembler.BuildOptions{
-			Dir:                      runDir,
-			Adapter:                  adapter,
-			Harness:                  p,
-			Resolved:                 resolved,
-			Content:                  content,
-			Config:                   cfg,
-			HookRoot:                 hookRoot,
-			A2AFiles:                 a2aFiles,
-			ExtraServers:             extraServers,
-			CodexEnvExtra:            inboxEnvNames(inboxWired),
-			CodexProjectInstructions: !codexInFolder,
-			RuntimeInstructions:      runtimeInstructions,
-			WorkspaceGrant:           wsGrant,
+			Dir:                 runDir,
+			Adapter:             adapter,
+			Harness:             p,
+			Resolved:            resolved,
+			Content:             content,
+			Config:              cfg,
+			HookRoot:            hookRoot,
+			A2AFiles:            a2aFiles,
+			ExtraServers:        extraServers,
+			CodexEnvExtra:       inboxEnvNames(inboxWired),
+			RuntimeInstructions: runtimeInstructions,
+			WorkspaceGrant:      wsGrant,
 		})
 		if err != nil {
 			return err
@@ -753,52 +740,6 @@ func cmdRun(args []string) (runErr error) {
 				return fmt.Errorf("internal: Codex session home on a %s adapter", adapter.Name())
 			}
 		}
-		// For vendors that need symlinks, check if they're installed in cwd.
-		// Not for a Codex delegate: nothing is planted in its parent's folder.
-		if adapter.NeedsSymlinks() && !codexInFolder && !cursorInProject {
-			projectDir, err := os.Getwd()
-			if err != nil {
-				return err
-			}
-			log, err := symlink.LoadLog()
-			if err != nil {
-				return err
-			}
-			inst := log.FindInstallation(p.Name, adapter.Name(), projectDir)
-			if inst != nil && !symlinkIntact(inst) {
-				// Log says installed but symlinks are gone — clean up stale entry.
-				log.RemoveInstallation(p.Name, adapter.Name(), projectDir)
-				_ = log.Save()
-				inst = nil
-			}
-			if inst == nil {
-				planned, err := vendor.PlanSymlinks(linkDir, projectDir, adapter.ConfigDir(), adapter.ArtifactDirs())
-				if err != nil {
-					return err
-				}
-				if len(planned) > 0 {
-					fmt.Printf("%s requires symlinks in your project directory.\n", adapter.Name())
-					fmt.Printf("The following symlinks will be created in %s:\n\n", projectDir)
-					for _, entry := range planned {
-						rel, _ := filepath.Rel(projectDir, entry.Link)
-						fmt.Printf("  %s -> %s\n", rel, entry.Target)
-					}
-					if !stdinIsTerminal() {
-						return symlinkConsentError(adapter.Name(), harnessRunRef(harnessID, harnessDir), len(planned))
-					}
-					fmt.Printf("\nInstall %d symlinks? [Y/n] ", len(planned))
-					reader := bufio.NewReader(os.Stdin)
-					answer, _ := reader.ReadString('\n')
-					answer = strings.TrimSpace(strings.ToLower(answer))
-					if answer == "" || answer == "y" || answer == "yes" {
-						if err := cmdInstallVendor(adapter, linkDir, p.Name); err != nil {
-							return err
-						}
-					}
-				}
-			}
-		}
-
 		// MCP isolation: the harness's own declaration, or --isolated-mcp,
 		// which can only turn it on.
 		if p.MCPIsolation || ra.IsolatedMCP {
@@ -1235,12 +1176,13 @@ func launchBound(adapter vendor.Adapter, binder vendor.SessionBinder, runDir, ha
 	return binder.LaunchWithSessionID(runDir, id, prompt, ra.Interactive, vendorArgs)
 }
 
-// resolveSnapshotSession is --resume for Cursor, and for Codex when it starts in
-// the snapshot (a harness with skills), which key their sessions by the
-// directory they started in, and a harness starts in a new snapshot folder
-// whenever it changes. A Codex run in the project resumes by marker instead
-// (resolveProjectCodexSession). It finds the newest session that started
-// in any snapshot of the harness; the caller resumes it in the newest snapshot.
+// resolveSnapshotSession is --resume for Codex and Cursor when they start in
+// the snapshot, which key their sessions by the directory they started in, and
+// a harness starts in a new snapshot folder whenever it changes. A person's own
+// run of either starts in the project and resumes there instead
+// (resolveProjectCodexSession, resolveProjectCursorSession). It finds the newest
+// session that started in any snapshot of the harness; the caller resumes it in
+// the newest snapshot.
 //
 // There is no fall back: a vendor's own "last session" could be another
 // project's, so when no session is found, or the store cannot be read, the run
@@ -1329,8 +1271,8 @@ func findPreassembledVendorDir(runDirName, bareName, vendorName string) (string,
 // older ynh point through the bare-name path; the alias keeps them
 // resolving after the id-keyed re-key. When several installs claim the
 // name the alias is removed instead — a bare-name path can't say which
-// install it means, and a dangling project link surfaces loudly (run
-// re-plants it, see symlinkIntact) where a silently re-bound one wouldn't.
+// install it means, and a dangling project link surfaces loudly where a
+// silently re-bound one wouldn't.
 // Best-effort: alias failures degrade to the dangling-link path, never
 // fail the run.
 func updateLegacyRunAlias(bareName, runDirName string) {
@@ -1615,19 +1557,6 @@ func parseRunArgs(args []string) runArgs {
 	return ra
 }
 
-// stdinIsTerminal reports whether stdin is a terminal a person can answer on.
-// A pipe, a file and /dev/null are not. A variable so tests can stand in.
-var stdinIsTerminal = func() bool {
-	fi, err := os.Stdin.Stat()
-	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	if null, err := os.Stat(os.DevNull); err == nil && os.SameFile(fi, null) {
-		return false
-	}
-	return true
-}
-
 // harnessRunRef returns the reference to print in a hint that tells the user
 // to run `ynh run <ref>`: the canonical id when the harness was run by id,
 // otherwise the harness directory's absolute path. A bare name is never
@@ -1649,15 +1578,6 @@ func shellQuote(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-// symlinkConsentError is the refusal when a vendor needs symlinks in the
-// project and nobody can be asked: consent to write into a project is never
-// assumed from a closed or piped stdin.
-func symlinkConsentError(vendorName, ref string, n int) error {
-	return fmt.Errorf("%s needs %d symlinks in this project and there is no terminal to ask on; nothing was installed. "+
-		"Give consent explicitly by running `ynh run %s -v %s --install` once (it records the install, so later runs go ahead), or run from a terminal",
-		vendorName, n, ref, vendorName)
 }
 
 // resolveModelArgs rewrites a --model <tier> or --model=<tier> in the vendor

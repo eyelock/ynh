@@ -180,6 +180,9 @@ Accepted local/team-lead (accept): 0 command(s), sha256:..., opens at all when r
   As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
 
+From v0.19.0, `ynh trust accept` also ends with a list headed `What this acceptance unlocks, by vendor`
+(left out above); see [What follows trust](../trust.md#what-follows-trust).
+
 Neither declares a level, so both open at `all`, the default for an accepted harness
 ([Permission levels](../permission-levels.md)). The `As root` line matters only if you run ynh as the root user
 ([Claude Code as root](../permission-levels.md#claude-code-as-root)). The team lead says so when it starts, on its first
@@ -203,6 +206,7 @@ echo $YNH_HOME
 Ask the team lead to start the review and not to wait for it. The reviewer's instructions make it ask
 its parent a question first, which nobody will answer yet:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-tutorial/home/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/.../local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p Start the reviewer on README.md. ... just tell me the task id you got and stop. --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions --allowedTools=mcp__plugin_team-lead_ynh-delegates`
 ```bash
 team-lead \
   --allowedTools=mcp__plugin_team-lead_ynh-delegates \
@@ -225,6 +229,7 @@ ended.
 The delegate runs in its own process, detached from the parent, so it did not end with it. Look for
 it:
 
+*Your output will differ: it shows what the model did.*
 ```bash
 pgrep -fl 'ynh run local/reviewer'
 ```
@@ -238,6 +243,7 @@ as long as the model follows its instructions, so do not leave it for long.
 ynh also keeps a record of each delegation on disk, under the ynh home and keyed by the parent
 harness and the folder it ran in:
 
+*Your output will differ: it shows what the model did.*
 ```bash
 ls "$YNH_HOME"/delegations/local--team-lead/*/
 ```
@@ -261,6 +267,7 @@ given.
 
 Now start the team lead again, in the same folder, and ask it to look for its delegations:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-tutorial/home/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/.../local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p List your delegations and their states. ... then wait for its result and report it. --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions --allowedTools=mcp__plugin_team-lead_ynh-delegates`
 ```bash
 team-lead \
   --allowedTools=mcp__plugin_team-lead_ynh-delegates \

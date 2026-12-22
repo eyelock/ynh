@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -236,6 +237,20 @@ func TestTrustShowReportsContentChangePerSource(t *testing.T) {
 	}
 	if out := showText(t, st2); !strings.Contains(out, "changed   include") || !strings.Contains(out, "accepted  harness") {
 		t.Errorf("trust show does not say which source changed:\n%s", out)
+	}
+	var ls bytes.Buffer
+	if err := printTrustList(&ls, []trustStatus{st2}); err != nil {
+		t.Fatal(err)
+	}
+	if out := ls.String(); !strings.Contains(out, "accepted (content changed)") || !strings.Contains(out, "'ynh trust accept <harness>' restores it") {
+		t.Errorf("trust ls does not show the content change:\n%s", out)
+	}
+	ls.Reset()
+	if err := printTrustList(&ls, []trustStatus{ok}); err != nil {
+		t.Fatal(err)
+	}
+	if out := ls.String(); strings.Contains(out, "content changed") {
+		t.Errorf("trust ls reports a change where there is none:\n%s", out)
 	}
 	raw, err := json.Marshal(st2)
 	if err != nil || !strings.Contains(string(raw), `"content":{"state":"changed"`) {
