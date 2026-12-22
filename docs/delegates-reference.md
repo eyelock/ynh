@@ -625,15 +625,16 @@ the vendor CLI as its child.
    into; rebuilt it` when it was replaced, or `ynh: snapshot <key> of <name> had been written into and could
    not be removed (<err>); using a new one` when it could not be removed. With no snapshot at that hash, the folder is renamed to
    `$YNH_HOME/run/.snapshots/<name>/<hash>`.
-3. `$YNH_HOME/run/<name>` is a symlink, swapped to the snapshot atomically. Existing project symlinks and the
-   legacy bare-name alias keep resolving.
+3. `$YNH_HOME/run/<name>` is a symlink, swapped to the snapshot atomically. The legacy bare-name alias keeps
+   resolving, and so do project symlinks planted before the pins below.
 4. The run takes a shared lock on its snapshot's lock file (under `cache/run-locks/`), and holds it until the
    vendor exits ([ynh #745](https://github.com/eyelock/ynh/issues/745)).
 5. The run launches the vendor on the snapshot's real path, never the stable link.
-6. The run deletes each snapshot that is neither current nor locked.
+6. The run deletes each snapshot that is not current, pinned or locked. A pin is the link
+   `$YNH_HOME/run/.pins/<name>/<vendor>`: `--install` makes it, and each later run of that vendor moves it on.
 
 A baked image's pre-assembled run dir is used as it is. Limit: Codex project symlinks (planted by `--install`) point through
-the stable link, so they show the newest snapshot, not the session's. A person's own Codex run starts in the
+the Codex pin, so they show the newest snapshot made for Codex, not the session's. A person's own Codex run starts in the
 project, not a snapshot, so its `--resume` looks for the harness's marker line in sessions that started in that
 folder ([Vendor Notes](vendors.md#vendor-notes)). A person's own Cursor run never starts in a snapshot: from v0.19.0 it starts
 in the project, never gets `--trust` (Cursor asks for Workspace Trust itself), and `--resume` finds the newest

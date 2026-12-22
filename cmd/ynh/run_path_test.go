@@ -292,7 +292,7 @@ func TestCmdRun_SnapshotsReusedAndPruned(t *testing.T) {
 }
 
 // Cursor and Codex project symlinks are planted through the stable link
-// <run>/<name>, not at the snapshot's real path: a link at a snapshot
+// <run>/.pins/<name>/<vendor>, not at the snapshot's real path: a link at a snapshot
 // path would show that snapshot for good, and the snapshot is deleted once no
 // session holds it. After an input changes, the next run shows the new content through
 // the project's own link (ynh #765).
@@ -484,5 +484,46 @@ func TestCmdRun_SnapshotTreeHashEqualsItsName(t *testing.T) {
 				t.Fatalf("a clean snapshot was reported discarded: %q", stderr.String())
 			}
 		})
+	}
+}
+
+// The links --install plants still resolve after the harness is run with
+// another vendor, and follow a later run of their own (ynh #1330).
+func TestInstalledLinksSurviveARunWithAnotherVendor(t *testing.T) {
+	isolateRun(t)
+	harnessDir := filepath.Join(t.TempDir(), "my-dev")
+	writeSkillHarness(t, harnessDir, "my-dev")
+	project := t.TempDir()
+	t.Chdir(project)
+	stubLaunch(t, func(string, runArgs) error { return nil })
+	run := func(args ...string) {
+		t.Helper()
+		if err := cmdRun(append([]string{harnessDir}, args...)); err != nil {
+			t.Fatalf("run %v: %v", args, err)
+		}
+	}
+	link := filepath.Join(project, ".cursor", "skills", "hello", "SKILL.md")
+	read := func() string {
+		t.Helper()
+		data, err := os.ReadFile(link)
+		if err != nil {
+			t.Fatalf("the installed link does not resolve: %v", err)
+		}
+		return string(data)
+	}
+
+	run("-v", "cursor", "--install")
+	before := read()
+	// Twice with a change between, so the second prunes what the first made.
+	run("-v", "claude")
+	writeTestFile(t, filepath.Join(harnessDir, "skills", "hello", "SKILL.md"), "---\nname: hello\ndescription: changed\n---\nchanged\n")
+	run("-v", "claude")
+	if got := read(); got != before {
+		t.Errorf("a claude run changed the cursor links: %q", got)
+	}
+
+	run("-v", "cursor", "--install")
+	if got := read(); !strings.Contains(got, "changed") {
+		t.Errorf("a later cursor run did not move the links on: %q", got)
 	}
 }
