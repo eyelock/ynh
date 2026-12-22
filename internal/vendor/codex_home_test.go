@@ -80,6 +80,24 @@ func TestCodexSessionHomeLinksUserHomeAndMergesSkills(t *testing.T) {
 	}
 }
 
+func TestCodexSessionHomeKeepsFirstWritesOnAnEmptyUserHome(t *testing.T) {
+	user := filepath.Join(t.TempDir(), "codex") // not there yet
+	h, err := PrepareCodexSessionHome(t.TempDir(), t.TempDir(), user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"auth.json", "config.toml", "history.jsonl"}
+	for _, n := range names {
+		cxWriteFile(t, filepath.Join(h.Dir, n), n)
+	}
+	h.Remove()
+	for _, n := range names {
+		if b, err := os.ReadFile(filepath.Join(user, n)); err != nil || string(b) != n {
+			t.Errorf("%s written in the session is not in the user's home: %q %v", n, b, err)
+		}
+	}
+}
+
 func TestSweepCodexSessionHomesRemovesDeadOwnersOnly(t *testing.T) {
 	root := t.TempDir()
 	dead := filepath.Join(root, "codex-dead")

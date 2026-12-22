@@ -46,6 +46,10 @@ func CodexUserHome() (string, error) { return codexHomeDir() }
 // database, so their links outlive the session home (see Remove).
 var codexRolloutDirs = []string{"sessions", "archived_sessions"}
 
+// codexFirstWriteFiles are the files of the user's Codex home that are linked
+// into a session home whether or not they exist yet.
+var codexFirstWriteFiles = []string{"auth.json", "config.toml", "history.jsonl"}
+
 // PrepareCodexSessionHome makes the session home under homesRoot (ynh's own
 // state, never the project or the snapshot) for a session whose harness's
 // skills are in runDir/.codex/skills. userHome is the user's Codex home.
@@ -100,6 +104,18 @@ func (h *CodexSessionHome) populate(runDir string) error {
 			continue
 		}
 		if err := os.Symlink(filepath.Join(h.UserHome, e.Name()), filepath.Join(h.Dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	// A sign-in or a folder-trust answer given in the session must outlive it,
+	// so these are linked even before the user has them: Codex's first write
+	// goes through the dangling link into the user's home.
+	for _, name := range codexFirstWriteFiles {
+		p := filepath.Join(h.Dir, name)
+		if _, err := os.Lstat(p); err == nil {
+			continue
+		}
+		if err := os.Symlink(filepath.Join(h.UserHome, name), p); err != nil {
 			return err
 		}
 	}
