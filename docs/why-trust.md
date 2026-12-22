@@ -92,8 +92,9 @@ There is one case where ynh does not check a harness's own commands: a run named
 `ynh run ./my-harness`. A folder you name on the command line is yours, and you are looking at it, so
 ynh says once that its own commands are not trust-checked and runs it. The commands its remote
 includes bring are checked, because they come from somewhere else. Two cases that come from somewhere else are not
-checked, a native delegate from another repository and a remote include declared only in a profile
-([ynh #1327](https://github.com/eyelock/ynh/issues/1327)), so read a folder's `delegates_to` and its profiles' `includes` before you run it.
+checked: a native delegate that brings in commands from another repository,
+itself or through what it includes; and a remote include declared only in a profile
+([ynh #1327](https://github.com/eyelock/ynh/issues/1327)). So read a folder's `delegates_to` and its profiles' `includes` before you run it, and each delegate in the folder's own tree too, with what it includes.
 
 That holds for an interactive run, where you approve what the session does. A one-shot run of a folder
 (`ynh run ./my-harness -- "<task>"`) has nobody to approve and opens at a

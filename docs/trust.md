@@ -208,10 +208,10 @@ A **folder run** is a run named by a path, not an installed id: `ynh run ./dir`,
 
 **Two cases are not checked.** A folder run is meant to require acceptance for the commands a folder brings in from other repositories. This is a known issue in v0.18.2 and v0.19.0 ([ynh #1327](https://github.com/eyelock/ynh/issues/1327), to be fixed first in v0.19.1). It does not check:
 
-- a native delegate from another repository;
+- a native delegate that brings in commands from another repository, itself or through what it includes;
 - a remote include declared only in a profile.
 
-In these cases, commands from another repository can run without having been accepted. Installed harnesses are not affected. Before running a folder, read its `delegates_to` and its profiles' `includes`. Or install the harness and accept it instead of running the folder.
+In these cases, commands from another repository can run without having been accepted. Installed harnesses are not affected. Before running a folder, read its `delegates_to` and its profiles' `includes`, and each delegate in the folder's own tree too, with what it includes. Or install the harness and accept it instead of running the folder.
 
 In the rest of this page, what is said of a folder's remote includes means those declared outside profiles, with what they include.
 

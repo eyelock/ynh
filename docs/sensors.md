@@ -423,7 +423,8 @@ accepting cannot make it reviewable; `ynh trust show` marks each such entry
 its own commands are not trust-checked and launches, but the commands a remote
 include of another repository brings are refused until `ynh trust accept <dir>`
 records them, per include and ref. A remote include declared only in a profile,
-and a native delegate from another repository, are
+and a native delegate that brings in commands from another repository,
+itself or through what it includes, are
 [not checked](trust.md#folder-runs). When the harness requests workspace folders
 and no allow-list is set, accepting is also what grants the folders.
 
