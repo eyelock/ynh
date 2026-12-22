@@ -227,6 +227,18 @@ A matcher is written exactly as declared. Claude Code and Codex take it on every
 
 On a Cursor event with no documented matcher the matcher is left out and a warning says the hook runs unfiltered. On Cursor `preToolUse`, a Claude tool name such as `Bash` will not match (Cursor calls it `Shell`); ynd writes the matcher as-is and warns when it sees `Bash`, `Edit` or `MultiEdit`.
 
+#### Codex matcher syntax
+
+Codex reads a matcher in one of three ways:
+
+- `""` or `*` matches everything.
+- ASCII letters, digits, `_` and `|` only, such as `Bash` or `Edit|Write`, are exact names.
+- Anything else is a [Rust regex](https://docs.rs/regex/1.12.3/regex/#syntax). It has no look-around (`(?=…)`, `(?!…)`, `(?<=…)`, `(?<!…)`) and no backreferences (`\1`), and a literal `{` must be written `\{`.
+
+Codex only warns about a matcher it cannot parse, drops that hook and carries on, so a guard would not be enforced. ynh instead refuses to run or export such a harness for Codex, naming the matcher and its event. `ynd validate` and `ynd lint` report the same matcher as a warning when the harness targets Codex. This applies to `before_tool`, `after_tool`, `on_session_start` and `on_session_end`; Codex ignores a matcher on `before_prompt` and `on_stop`.
+
+Two limits of the check: a `\p{…}` class must name a Unicode general category or script (ynh refuses other property names, including ones Codex knows), and the Rust crate's compiled-size limit is not checked.
+
 ## Vendor Translation
 
 Each vendor uses different event names and config file formats. GitHub Copilot CLI's hooks are generated too and were verified live (Copilot CLI 1.0.105); read [Copilot format and trust](#copilot-format-and-trust) for what was and was not tested.
