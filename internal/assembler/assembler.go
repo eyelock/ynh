@@ -475,7 +475,7 @@ func copyDir(src, dst string, skip func(rel, target string) bool) error {
 		target := filepath.Join(dst, relPath)
 
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return mkdirWithin(dst, relPath)
 		}
 		if skip != nil && skip(relPath, target) {
 			return nil
@@ -627,6 +627,9 @@ func copyTree(src, dst string, skip func(rel, target string) bool) error {
 		if skip != nil && skip(rel, filepath.Join(dst, rel)) {
 			continue
 		}
+		if err := mkdirWithin(dst, filepath.Dir(rel)); err != nil {
+			return err
+		}
 		if err := copyEntry(from, filepath.Join(dst, rel), fi.Mode().Type()); err != nil {
 			return err
 		}
@@ -657,6 +660,31 @@ func gitVisibleFiles(dir string) ([]string, bool) {
 		}
 	}
 	return files, true
+}
+
+// mkdirWithin makes the directory rel inside root, and root itself. A symlink
+// inside root where a directory belongs is replaced by one, never followed, so
+// what is copied there stays inside root.
+func mkdirWithin(root, rel string) error {
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	if rel == "." {
+		return nil
+	}
+	path := root
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		path = filepath.Join(path, part)
+		if info, err := os.Lstat(path); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			if err := os.Remove(path); err != nil {
+				return err
+			}
+		}
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // copyEntry copies one non-directory entry. A symlink is recreated as a
