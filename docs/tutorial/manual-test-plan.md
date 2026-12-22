@@ -493,8 +493,7 @@ ynd export
 ```bash
 mkdir -p /tmp/ynh-edge/e9 && cd /tmp/ynh-edge/e9
 ynd marketplace build
-# Expected: a warning about the old build config form, then
-#   Error: reading marketplace config: open marketplace.json: no such file or directory
+# Expected: Error: reading marketplace config: open marketplace.json: no such file or directory
 
 cd /
 rm -rf /tmp/ynh-edge/e9
@@ -847,7 +846,8 @@ export YNH_HOME=$(mktemp -d)
 echo '{"backends":{"ollama":{"vendors":{"claude":{"base_url":"http://localhost:11434","auth_token":"ollama"}}}}}' > "$YNH_HOME/config.json"
 
 ynh run -v ollama/codex
-# Expected: Error: backend "ollama" has no config for vendor "codex" (add backends.ollama.vendors.codex to ~/.ynh/config.json)
+# Expected: a note that backend-edge runs from a folder, so is not trust-checked, then
+#   Error: backend "ollama" has no config for vendor "codex" (add backends.ollama.vendors.codex to ~/.ynh/config.json)
 
 ynh vendors --format json | jq '.[] | select(.name=="ollama/claude")'
 # Expected: a row present (name, display_name, cli, config_dir, available, supports_initial_prompt,
@@ -909,6 +909,7 @@ cd project
 
 ynh run ../my-dev -v cursor --install
 ls .cursor/skills
+# Each run of a folder below first prints a note that my-dev is not trust-checked.
 # Expected: hello. `ynh ls` lists nothing: running a path installs nothing
 
 ynh run --harness-file /tmp/ynh-edge/e28/my-dev/.agents/harness/plugin.json -v cursor --clean
@@ -972,11 +973,66 @@ Expected: `valid`, sensor listed in ls output, run result with `exit_code: 0` an
 
 ### S2: focus-source sensor returns resolved payload
 
-Re-run S1 with a focus-source sensor and verify `ynh sensors run` returns the resolved focus declaration plus a note that ynh does not invoke the agent runtime.
+A sensor whose source is a focus is not run by ynh: `ynh sensors run` returns the resolved focus declaration, with a note that ynh does not invoke the agent runtime.
+
+```bash
+mkdir -p /tmp/ynh-edge/s2 && cd /tmp/ynh-edge/s2
+mkdir -p .agents/harness
+cat > .agents/harness/plugin.json << 'EOF'
+{
+  "$schema": "https://eyelock.github.io/ynh/schema/plugin.schema.json",
+  "name": "sensor-focus-test",
+  "version": "0.1.0",
+  "default_vendor": "claude",
+  "focuses": { "review": { "prompt": "Review the diff" } },
+  "sensors": {
+    "review": {
+      "category": "maintainability",
+      "source": { "focus": "review" },
+      "output": { "format": "text" }
+    }
+  }
+}
+EOF
+ynh install /tmp/ynh-edge/s2
+ynh trust accept local/sensor-focus-test
+ynh sensors run local/sensor-focus-test review | jq .
+ynh uninstall local/sensor-focus-test
+
+cd /
+rm -rf /tmp/ynh-edge/s2
+```
+
+Expected: JSON whose `kind` is `focus`, whose `output.focus` is the `review` focus with its prompt, and whose `output.note` reads `ynh resolves the focus declaration; the loop driver invokes the agent runtime`.
 
 ### S3: Validation rejects two-source declaration
 
-`source` with both `command` and `files` set must error: `sensor "X": source must have exactly one of files, command, focus, github_status, github_check`.
+`source` with both `command` and `files` set must error.
+
+```bash
+mkdir -p /tmp/ynh-edge/s3 && cd /tmp/ynh-edge/s3
+mkdir -p .agents/harness
+cat > .agents/harness/plugin.json << 'EOF'
+{
+  "$schema": "https://eyelock.github.io/ynh/schema/plugin.schema.json",
+  "name": "sensor-bad",
+  "version": "0.1.0",
+  "sensors": {
+    "build": {
+      "category": "maintainability",
+      "source": { "command": "make build", "files": ["report.txt"] },
+      "output": { "format": "text" }
+    }
+  }
+}
+EOF
+ynd validate /tmp/ynh-edge/s3
+
+cd /
+rm -rf /tmp/ynh-edge/s3
+```
+
+Expected: `INVALID`, with the error `sensor "build": source must have exactly one of files, command, focus, github_status, github_check` among the lines.
 
 ---
 

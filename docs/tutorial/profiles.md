@@ -154,7 +154,7 @@ Expected output of the accept: `Accepted local/profile-demo (accept): 4 command(
 
 Launch interactively with the `ci` profile:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--profile-demo/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--profile-demo/.../**) --append-system-prompt You are a deployment assistant. ... procedures for all environments. ... --allowedTools=mcp__plugin_profile-demo_ynh-inbox`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--profile-demo/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--profile-demo/.../**) --append-system-prompt You are a deployment assistant. ... procedures for all ... --allowedTools=mcp__plugin_profile-demo_ynh-inbox`
 ```bash
 profile-demo --profile ci
 ```

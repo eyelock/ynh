@@ -176,6 +176,13 @@ A2A delegates, the whole tree, each its own harness with its own record. 'ynh tr
   file:///tmp/ynh-first-delegation/reviewer: (not installed; accepting installs it) [not-installed], declared by team
     opens at all when run unattended (default)
     hook on_session_start: echo Reviewer session started.
+
+These commands inherit your full environment. <n> variable(s) reach them
+that this harness never declared in env_passthrough:
+
+  ...
+
+Not yet reviewed. 'ynh trust accept local/team' records that you have read the above.
 ```
 
 Two things to notice. team itself runs no commands (its `default_vendor` is a reviewed setting, which is why it reads `unreviewed`), but when it runs with nobody watching it opens at
@@ -232,6 +239,7 @@ local/team      accepted  accept           0         file:///tmp/ynh-first-deleg
 
 Make a file for the reviewer to read, then start team from its folder:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-first-delegation/home/run/.snapshots/local--team/.../.claude --allowedTools=Read(/.../local--team/.../**) --append-system-prompt You lead a team. ... --allowedTools=mcp__plugin_team_ynh-inbox --allowedTools=mcp__plugin_team_ynh-delegates`
 ```bash
 cd /tmp/ynh-first-delegation
 printf 'def add(a, b):\n    return a - b\n' > calc.py
@@ -415,6 +423,7 @@ To narrow without changing any manifest, pass `--auto-approve` to `ynh run`. On 
 the session itself is unchanged (you still approve its prompts) and every delegate it starts is capped
 at the level you give:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-first-delegation/home/run/.snapshots/local--team/.../.claude --allowedTools=Read(/.../local--team/.../**) --append-system-prompt You lead a team. ... --allowedTools=mcp__plugin_team_ynh-inbox --allowedTools=mcp__plugin_team_ynh-delegates`
 ```bash
 ynh run local/team --auto-approve none --allowedTools=mcp__plugin_team_ynh-delegates
 ```
@@ -427,6 +436,7 @@ reviewer runs: `delegate_status` says `auto_approve: none`, `auto_approve_from: 
 
 A one-shot run, with the task after `--`, opens team itself at the level, and says so first:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-first-delegation/home/run/.snapshots/local--team/.../.claude --allowedTools=Read(/.../local--team/.../**) --append-system-prompt You lead a team. ... -p Review calc.py. --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode acceptEdits --disallowedTools Bash(**)`
 ```bash
 ynh run local/team --auto-approve edits -- "Review calc.py."
 ```

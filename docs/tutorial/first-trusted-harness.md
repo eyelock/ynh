@@ -149,7 +149,7 @@ Permission level when run unattended (a delegate session, a one-shot 'ynh run' o
   opens at all when run unattended (not declared; the default for an accepted harness)
   As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 
-These commands inherit your full environment. 57 variable(s) reach them
+These commands inherit your full environment. <n> variable(s) reach them
 that this harness never declared in env_passthrough:
 
   ...
