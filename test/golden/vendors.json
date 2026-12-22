@@ -6,7 +6,15 @@
     "config_dir": ".claude",
     "available": true,
     "supports_initial_prompt": true,
-    "supports_resume": true
+    "supports_resume": true,
+    "supports_agent_run": true,
+    "supports_effort": true,
+    "key_env": [
+      "ANTHROPIC_API_KEY",
+      "ANTHROPIC_AUTH_TOKEN",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "key_required": false
   },
   {
     "name": "codex",
@@ -15,6 +23,12 @@
     "config_dir": ".codex",
     "available": false,
     "supports_initial_prompt": false,
-    "supports_resume": true
+    "supports_resume": true,
+    "supports_agent_run": true,
+    "supports_effort": true,
+    "key_env": [
+      "CODEX_API_KEY"
+    ],
+    "key_required": false
   }
 ]

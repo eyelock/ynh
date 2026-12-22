@@ -29,9 +29,10 @@ ynh agent run --resume <session-dir> [flags]
 | `--task "<text>"` | What the agent is being asked to do |
 | `--focus <name>` | Use a declared focus for the task and its profile. `namespace:name` takes a focus of an included harness |
 | `--profile <name>` | Apply a profile overlay, including its [sensor overrides](sensors.md#profiles-change-severity-not-observation); the gate between turns gets the same profile (also via a `--focus` bound to one). Repeatable: one unqualified value for the harness and one `namespace:name` per included harness (see [Profiles of included harnesses](profiles.md#profiles-and-focuses-of-included-harnesses)) |
-| `--backend <name>` | Backend to drive: `claude`, `codex`, `cursor` or `opencode` (default: `claude`; on `--resume`, the session's own) |
-| `--model <name>` | Model override passed to the backend: a backend model, or a model tier word (`fast`, `balanced`, `deep`) resolved to the backend's model, or refused with a reason when the backend has none ([Model tiers](delegates-reference.md#model-tiers)) |
-| `--effort <low\|medium\|high>` | Reasoning effort, mapped to the backend's own setting; overrides the harness's `agent.effort`. See [Effort](#effort) |
+| `--vendor <name>`, `-v` | Vendor to drive: `claude`, `codex`, `cursor` or `opencode`. See [Choosing the vendor, model and effort](#choosing-the-vendor-model-and-effort) |
+| `--backend <name>` | The older spelling of `--vendor`. Giving both with different values is refused |
+| `--model <name>` | Model override passed to the backend: a backend model, or a model tier word (`fast`, `balanced`, `deep`) resolved to the backend's model, or refused with a reason when the backend has none ([Model tiers](delegates-reference.md#model-tiers)). Default: the harness's `default_model` |
+| `--effort <low\|medium\|high>` | Reasoning effort, mapped to the backend's own setting; overrides the harness's `default_effort` and `agent.effort`. See [Effort](#effort) |
 | `--memory <small\|medium\|large>` | Memory size for the worker, set as `AGENT_MEMORY_SIZE`; overrides the harness's [`default_memory`](harnesses.md#default-memory-optional). With neither, ynh sets none. Not restored on `--resume` |
 | `--instructions "<text>"` | Per-run context added to the worker's instructions, as `ynh run --instructions` does: `--append-system-prompt` on claude, `developer_instructions` on codex, the assembled tree on opencode. Cursor reads none from the run folder, so `--instructions` is **refused** on `cursor` rather than dropped, as `--effort` is. Not restored on `--resume` |
 | `--convergence-sensor <name>` | Sensor added to the convergence verifiers, consulted once all blocking sensors pass |
@@ -52,6 +53,25 @@ ynh agent run --resume <session-dir> [flags]
 | `--resume <dir>` | Continue a previous session from its directory (the `--emit-jsonl` file's folder) |
 | `--label <key:value>` | A [run label](telemetry.md#run-labels), repeatable; `--label key:` removes one. Merged over `config.json`, the harness manifest and `YNH_LABELS`; an invalid label refuses the run |
 | `--telemetry-relay` | Start `ynr relay` for the run and send the vendor's own telemetry into the spool (claude, codex). Also `YNH_TELEMETRY_RELAY`, or `"telemetry_relay": true` in `config.json`. See [Telemetry](telemetry.md#vendor-telemetry-through-the-relay) |
+
+### Choosing the vendor, model and effort
+
+From v0.20.0, `agent run` chooses as `ynh run` and delegates do. The vendor is the first of:
+
+1. `--vendor` (`-v`), or `--backend`;
+2. `YNH_VENDOR`;
+3. the harness's `default_vendor`;
+4. the `default_vendor` in your `config.json`;
+5. `claude`.
+
+A vendor `agent run` cannot drive is refused with the supported list, wherever it came from: `copilot`, or a
+[local model backend](vendors.md#local-model-backends) spec such as `ollama/claude/qwen3`. It is never replaced by
+`claude`. Releases before v0.20.0 read only the flag, so a harness with `default_vendor: codex` ran Claude.
+
+The model is `--model`, else the harness's `default_model`, else the vendor's own. The effort is `--effort`, else the
+harness's `default_effort`, else its `agent.effort`, else the vendor's own.
+
+A `--resume` keeps the vendor its session started on (see [Resume](#resume)).
 
 ### Budgets
 
@@ -527,7 +547,7 @@ The backend, task and focus cannot be changed on a resume, only repeated:
 
 - **Backend.** A resume drives the backend the run started on. The resume token
   belongs to that backend (a codex thread id, a claude, cursor or opencode session id) and
-  means nothing to another, so `--backend` naming a different one is refused
+  means nothing to another, so `--vendor` naming a different one is refused
   with exit 21. A checkpoint that records no backend predates recording it and
   resumes on `claude`.
 - **Task and focus.** Given neither `--task` nor `--focus`, a resume takes the
@@ -586,7 +606,7 @@ interruption.
 Code 1 is the code every ynh command exits with on a user or configuration
 error. Here it means `ynh agent run` refused before starting a worker: an
 unknown backend, a `--sandbox`, `--auto-approve` or `--effort` setting the
-backend cannot honour (including the harness's `agent.effort`, and a level
+backend cannot honour (including the harness's `default_effort` or `agent.effort`, and a level
 wider than the harness's), a claude worker at `all` as root, a harness,
 focus or profile that cannot be loaded, or a [convergence verifier that can
 never pass](#convergence). ynh failing to write the trajectory also exits 1. A
@@ -854,7 +874,7 @@ so it is yours to pass with `--model`, not something ynh can map. OpenCode is th
 
 A level the backend cannot honour, or any level on `cursor` or `opencode`, is **refused
 before the run starts**, not ignored, whether it came from the flag or the
-harness. A harness that sets `agent.effort` therefore cannot run on `cursor` or `opencode`;
+harness. A harness that sets `default_effort` or `agent.effort` therefore cannot run on `cursor` or `opencode`;
 `ynd validate` rejects a level other than the three.
 
 The result keeps the request apart from what ran, as it does for the model:
@@ -862,7 +882,7 @@ The result keeps the request apart from what ran, as it does for the model:
 | Field | What it holds |
 |---|---|
 | `effort` | The effort the worker reported it ran with, in the backend's own words. Today only Claude Code reports one. |
-| `effort_requested` | What `--effort` or `agent.effort` asked for. Absent when nothing was asked for. |
+| `effort_requested` | What `--effort`, `default_effort` or `agent.effort` asked for. Absent when nothing was asked for. |
 
 A backend that applied a different level than the one asked for (a model that
 does not support it, a managed setting that overrides it) shows as the two

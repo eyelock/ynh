@@ -1376,7 +1376,7 @@ func resolveVendor(flag string, p *harness.Harness, cfg *config.Config) (string,
 // parseRunArgs separates ynh's own flags from vendor pass-through args and the prompt.
 //
 // ynh flags consumed:
-//   - -v <vendor>   : override vendor. Also accepts a backend-redirected
+//   - -v, --vendor <vendor> : override vendor. Also accepts a backend-redirected
 //     spec — "<backend>/<vendor>" or "<backend>/<vendor>/<model>" — to
 //     launch that vendor against a local model backend (e.g. Ollama)
 //     instead of its normal cloud API. See docs/vendors.md.
@@ -1443,7 +1443,7 @@ type runArgs struct {
 // ynhValueFlags are ynh's own run flags that take the next argument as their
 // value. parseRunArgs handles each one in its switch.
 var ynhValueFlags = map[string]bool{
-	"-v": true, "--profile": true, "--focus": true,
+	"-v": true, "--vendor": true, "--profile": true, "--focus": true,
 	"--harness-file": true, "--session-name": true, "--instructions": true,
 	"--label": true, "--on-live": true, "--telemetry-relay-endpoint": true,
 	"--auto-approve": true, "--memory": true,
@@ -1495,7 +1495,7 @@ func parseRunArgs(args []string) runArgs {
 		prevPassthrough := afterPassthrough
 		afterPassthrough = false
 		switch {
-		case flagArgs[i] == "-v" && i+1 < len(flagArgs):
+		case (flagArgs[i] == "-v" || flagArgs[i] == "--vendor") && i+1 < len(flagArgs):
 			ra.VendorFlag = flagArgs[i+1]
 			i++
 		case flagArgs[i] == "--profile" && i+1 < len(flagArgs):

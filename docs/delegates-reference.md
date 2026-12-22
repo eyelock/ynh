@@ -89,7 +89,8 @@ On `a2a`, the delegate's `ynh run` passes the resolved values to its vendor CLI:
 `--effort`; Codex gets `--model` and `-c model_reasoning_effort="<level>"`. A delegate on a vendor with no
 effort setting (Copilot CLI, Cursor, OpenCode) is refused an effort from any layer, with the delegation
 `failed` and the reason in its message; an effort is never dropped quietly. A model is passed to every vendor, after any model tier word in it is resolved, and a tier word the vendor has no model for is refused.
-`default_model` and `default_effort` apply to a delegate session, not to a plain `ynh run` of that harness.
+`default_model` and `default_effort` apply to a delegate session and, from v0.20.0, to
+[`ynh agent run`](agent.md#choosing-the-vendor-model-and-effort), not to a plain `ynh run` of that harness.
 
 On `native` there is no call layer: the parent's own vendor starts the subagent. Layers 2 to 4 are written into
 the subagent's definition: on Claude Code its `model` and `effort` frontmatter (or the same keys in the

@@ -72,7 +72,7 @@ Where the backends of `ynh agent run` differ. Its flags and behaviour are in [Th
 | Hooks | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | P [L9](#l9-opencode-has-no-session-end-event) |
 | Session context (`on_session_start` output) | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | Y |
 | MCP isolation (`mcp_isolation`) | Y | Y | – | X [L6](#l6-mcp-isolation) | Y |
-| Effort (`--effort`, `agent.effort`) | Y | Y | – | X [L16](#l16-cursor-and-opencode-have-no-effort-setting) | X [L16](#l16-cursor-and-opencode-have-no-effort-setting) |
+| Effort (`--effort`, `default_effort`, `agent.effort`) | Y | Y | – | X [L16](#l16-cursor-and-opencode-have-no-effort-setting) | X [L16](#l16-cursor-and-opencode-have-no-effort-setting) |
 | `--auto-approve none` | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | – | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | `--auto-approve edits` | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | – | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | `--auto-approve all` | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | Y |
@@ -226,7 +226,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 
 ### L14: Copilot is not a backend
 
-- **What:** `ynh agent run --backend` accepts `claude`, `codex`, `cursor` and `opencode`. There is no Copilot backend, so the rest of the Copilot column does not apply.
+- **What:** `ynh agent run --vendor` (or `--backend`) accepts `claude`, `codex`, `cursor` and `opencode`. There is no Copilot backend, so the rest of the Copilot column does not apply.
 - **Owner:** ynh.
 - **Evidence:** [Flags](agent.md#flags).
 - **Tracking:** [ynh #425](https://github.com/eyelock/ynh/issues/425), v0.19.0.
@@ -244,7 +244,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 
 ### L16: Cursor and OpenCode have no effort setting
 
-- **What:** any effort level on the `cursor` or `opencode` backend is refused, so a harness that sets `agent.effort` cannot run on them.
+- **What:** any effort level on the `cursor` or `opencode` backend is refused, so a harness that sets `default_effort` or `agent.effort` cannot run on them.
 - **Owner:** the vendor. `cursor-agent --help` (2026.10.01) has no effort flag; OpenCode writes a model variant into the model id instead.
 - **Evidence:** [Effort](agent.md#effort).
 - **Tracking:** none.
