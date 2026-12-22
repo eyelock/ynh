@@ -115,6 +115,42 @@ func TestEveryLaunchingCommandRefusesAnUnacceptedHarness(t *testing.T) {
 	}
 }
 
+// A one-shot launch of a folder has no record to vouch for it, so `ynh run` and
+// `ynh agent run` refuse it alike without --trust, and nothing it declares runs
+// (S8). With --trust neither refuses it.
+func TestAOneShotFolderRunNeedsTrustOnRunAndAgentRun(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("YNH_HOME", filepath.Join(home, ".ynh"))
+	// No vendor on PATH: a launch that passes the gate fails to start one.
+	t.Setenv("PATH", t.TempDir())
+	markers := t.TempDir()
+	folder := t.TempDir()
+	hj := `{"name":"fx","version":"0.1.0","default_vendor":"claude","hooks":{"on_stop":[{"command":` + strconv.Quote("touch "+filepath.Join(markers, "hook")) + `}]}}`
+	if err := writePluginJSONFile(folder, []byte(hj)); err != nil {
+		t.Fatal(err)
+	}
+	work := t.TempDir()
+	task := []string{"--harness", folder, "--task", "t", "--no-plan", "--worktree", work, "--format", "json"}
+	for name, c := range map[string]struct{ plain, trusted []string }{
+		"run":       {[]string{"run", folder, "--", "hi"}, []string{"run", folder, "--trust", "--", "hi"}},
+		"agent run": {append([]string{"agent", "run"}, task...), append([]string{"agent", "run", "--trust"}, task...)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, out := ynhRun(t, c.plain...)
+			if code != 1 || !strings.Contains(out, "one-shot from a folder") {
+				t.Errorf("without --trust: exit %d, want 1 with the folder refusal\n%s", code, out)
+			}
+			if entries, _ := os.ReadDir(markers); len(entries) > 0 {
+				t.Errorf("a refused folder run ran something: %v", entries)
+			}
+			if _, out := ynhRun(t, c.trusted...); strings.Contains(out, "one-shot from a folder") {
+				t.Errorf("with --trust the folder is still refused:\n%s", out)
+			}
+		})
+	}
+}
+
 // A delegation's session is a ynh run of an installed delegate, so an unaccepted delegate stops the
 // parent's run before its endpoint opens, and nothing the delegate declares runs.
 func TestAnUnacceptedDelegateIsRefusedBeforeItRuns(t *testing.T) {

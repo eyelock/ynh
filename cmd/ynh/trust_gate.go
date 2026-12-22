@@ -70,6 +70,20 @@ func oneShotAcceptanceRefusal(adm Admission) error {
 		"Review it: ynh trust show %s\nThen accept:  ynh trust accept %s", adm.ID, p.AutoApproveOf(), p.AutoApproveOrigin(), adm.ID, adm.ID)
 }
 
+// oneShotRefusal is what a one-shot launch must pass on top of the gate, the
+// one answer for `ynh run` with a prompt, a delegate session and `ynh agent
+// run`'s worker, which is always one-shot: the harness's acceptance, or for a
+// folder run, which has no record, --trust (folderTrusted).
+func oneShotRefusal(adm Admission, folderTrusted bool) error {
+	if err := oneShotAcceptanceRefusal(adm); err != nil {
+		return err
+	}
+	if !adm.Trusted && (adm.ID != "" || !folderTrusted) {
+		return oneShotFolderRefusal(adm.ID, adm.Harness)
+	}
+	return nil
+}
+
 // oneShotFolderRefusal refuses a one-shot run of a harness from a folder
 // that was not accepted with --trust: a one-shot run opens at its level with
 // nobody to approve, and a folder has no record to vouch for it (S8, N2).
