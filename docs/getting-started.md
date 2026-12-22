@@ -295,11 +295,11 @@ The key keeps the name `allowed_remote_sources` so existing configs keep working
 
 ### Symlink Installation (Codex/Cursor)
 
-Vendors without native plugin support need symlinks installed into your project:
+`ynh run` writes nothing into your project. If you want the harness's files there for a vendor without native plugin support, such as to use the vendor CLI on its own, plant symlinks with `--install`:
 
 ```bash
 david -v cursor --install     # creates .cursor/ symlinks
-david -v cursor               # launches normally
+david -v cursor               # runs in your project
 david -v cursor --clean       # removes symlinks
 ```
 

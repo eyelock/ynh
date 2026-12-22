@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,8 +15,8 @@ import (
 // Codex loads skills only from its own home (CODEX_HOME/skills), the user's
 // ~/.agents/skills and <folder>/.codex/skills, and ynh writes nothing into the
 // folder a session works in. So a Codex session that works in a folder other
-// than its snapshot and carries skills (a delegate in its parent's folder,
-// ynh #1098) runs with CODEX_HOME pointing at a per-session home: a folder of
+// than its snapshot and carries skills (a delegate in its parent's folder, or
+// a person's own run in the project, ynh #1098) runs with CODEX_HOME pointing at a per-session home: a folder of
 // links to everything in the user's own Codex home, except skills/, which is a
 // real folder holding the user's own skills and the harness's. Nothing is
 // written into the project folder or the user's Codex home beyond what Codex
@@ -36,9 +37,23 @@ type CodexSessionHome struct {
 // so a later launch can tell a home a crashed session left behind.
 const codexPidFile = ".ynh-pid"
 
+// codexAuthMarker names the file in a session home that holds the path of the
+// user's auth.json. It is written once the home links to that file, so that a
+// home with the marker and no auth.json entry is one Codex signed out of.
+const codexAuthMarker = ".ynh-auth"
+
 // CodexUserHome is the user's Codex home: $CODEX_HOME if the user set it, else
 // ~/.codex.
 func CodexUserHome() (string, error) { return codexHomeDir() }
+
+// codexRolloutDirs are the folders of the user's Codex home that hold session
+// files. Codex records a session's file path under its CODEX_HOME, in its state
+// database, so their links outlive the session home (see Remove).
+var codexRolloutDirs = []string{"sessions", "archived_sessions"}
+
+// codexFirstWriteFiles are the files of the user's Codex home that are linked
+// into a session home whether or not they exist yet.
+var codexFirstWriteFiles = []string{"auth.json", "config.toml", "history.jsonl"}
 
 // PrepareCodexSessionHome makes the session home under homesRoot (ynh's own
 // state, never the project or the snapshot) for a session whose harness's
@@ -65,12 +80,15 @@ func (h *CodexSessionHome) populate(runDir string) error {
 	if err := os.WriteFile(filepath.Join(h.Dir, codexPidFile), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
 		return err
 	}
-	// Codex keeps the sessions of a run in <home>/sessions: make sure the
-	// user's exists, so a session through the link is kept where a plain run
-	// keeps it and --resume finds it. The two lock files are shared the same
-	// way, so two sessions refreshing a token share one lock.
-	if err := os.MkdirAll(filepath.Join(h.UserHome, "sessions"), 0o700); err != nil {
-		return fmt.Errorf("creating %s: %w", filepath.Join(h.UserHome, "sessions"), err)
+	// Codex keeps the sessions of a run in <home>/sessions (and moves archived
+	// ones to archived_sessions): make sure the user's exist, so a session
+	// through the link is kept where a plain run keeps it and --resume finds
+	// it. The two lock files are shared the same way, so two sessions
+	// refreshing a token share one lock.
+	for _, name := range codexRolloutDirs {
+		if err := os.MkdirAll(filepath.Join(h.UserHome, name), 0o700); err != nil {
+			return fmt.Errorf("creating %s: %w", filepath.Join(h.UserHome, name), err)
+		}
 	}
 	for _, lock := range []string{"auth.lock", "auth.json.lock"} {
 		p := filepath.Join(h.UserHome, lock)
@@ -93,6 +111,22 @@ func (h *CodexSessionHome) populate(runDir string) error {
 		if err := os.Symlink(filepath.Join(h.UserHome, e.Name()), filepath.Join(h.Dir, e.Name())); err != nil {
 			return err
 		}
+	}
+	// A sign-in or a folder-trust answer given in the session must outlive it,
+	// so these are linked even before the user has them: Codex's first write
+	// goes through the dangling link into the user's home.
+	for _, name := range codexFirstWriteFiles {
+		p := filepath.Join(h.Dir, name)
+		if _, err := os.Lstat(p); err == nil {
+			continue
+		}
+		if err := os.Symlink(filepath.Join(h.UserHome, name), p); err != nil {
+			return err
+		}
+	}
+	auth := []byte(filepath.Join(h.UserHome, "auth.json"))
+	if err := os.WriteFile(filepath.Join(h.Dir, codexAuthMarker), auth, 0o600); err != nil {
+		return err
 	}
 	skills := filepath.Join(h.Dir, "skills")
 	if err := os.MkdirAll(skills, 0o700); err != nil {
@@ -133,18 +167,75 @@ func (h *CodexSessionHome) populate(runDir string) error {
 	return nil
 }
 
-// Remove deletes the session home. It removes links, never what they point
-// at.
+// Remove empties the session home of everything but the links to the user's
+// session folders: Codex's state database records each session's file as
+// <session home>/sessions/..., so without that link `codex resume` (ynh's
+// --resume and the user's own) fails with "no rollout found". It removes links,
+// never what they point at, except that a sign-out in the session is passed on
+// to the user's auth.json (see signOutCodexUserHome).
 func (h *CodexSessionHome) Remove() {
 	if h == nil || h.Dir == "" {
 		return
 	}
-	_ = os.RemoveAll(h.Dir)
+	releaseCodexSessionHome(h.Dir)
 }
 
-// SweepCodexSessionHomes removes the session homes under homesRoot whose
-// owning process is gone: a crashed session leaves only links and Codex's own
-// skills/.system.
+// releaseCodexSessionHome removes what a session home holds, except the links
+// in codexRolloutDirs; a home with none of them is removed whole. With the pid
+// file gone, a later sweep leaves what stays alone.
+func releaseCodexSessionHome(dir string) {
+	signOutCodexUserHome(dir) // before anything here changes the home
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	// The marker goes first: a release cut short must not leave a home that
+	// reads as signed out.
+	_ = os.Remove(filepath.Join(dir, codexAuthMarker))
+	kept := false
+	for _, e := range entries {
+		if e.Type()&os.ModeSymlink != 0 && slices.Contains(codexRolloutDirs, e.Name()) {
+			kept = true
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+	}
+	if !kept {
+		_ = os.Remove(dir)
+	}
+}
+
+// signOutCodexUserHome removes the user's auth.json if Codex signed out in the
+// session home dir. /logout removes $CODEX_HOME/auth.json, which there is only
+// the link, so the user would stay signed in. An auth.json replaced by a real
+// file is not a sign-out. A user's file written after the home last changed is
+// a newer sign-in than the sign-out (a crashed session is swept later), so it
+// stays.
+func signOutCodexUserHome(dir string) {
+	marker := filepath.Join(dir, codexAuthMarker)
+	auth, err := os.ReadFile(marker)
+	if err != nil {
+		return
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "auth.json")); !os.IsNotExist(err) {
+		return
+	}
+	home, err := os.Stat(dir)
+	if err != nil {
+		return
+	}
+	user, err := os.Stat(string(auth))
+	if err != nil || user.ModTime().After(home.ModTime()) {
+		return
+	}
+	if err := os.Remove(string(auth)); err != nil {
+		fmt.Fprintf(os.Stderr, "ynh: you signed out of Codex, but %s could not be removed: %v\n", auth, err)
+	}
+}
+
+// SweepCodexSessionHomes releases, as Remove does, the session homes under
+// homesRoot whose owning process is gone: a crashed session leaves links and
+// Codex's own skills/.system.
 func SweepCodexSessionHomes(homesRoot string) {
 	entries, err := os.ReadDir(homesRoot)
 	if err != nil {
@@ -168,7 +259,7 @@ func SweepCodexSessionHomes(homesRoot string) {
 				continue
 			}
 		}
-		_ = os.RemoveAll(dir)
+		releaseCodexSessionHome(dir)
 	}
 }
 

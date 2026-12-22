@@ -106,23 +106,3 @@ func printStatusJSON(w io.Writer) error {
 	_, err = fmt.Fprintln(w, string(data))
 	return err
 }
-
-// symlinkIntact returns true if at least one symlink from the installation
-// still exists on disk AND resolves to a live target. Returns false if all
-// symlinks are missing (e.g. the user deleted the vendor config directory)
-// or dangling (e.g. the run dir they point into was removed or re-keyed) —
-// either way the installation needs re-planting against the current run dir.
-func symlinkIntact(inst *symlink.Installation) bool {
-	for _, entry := range inst.Symlinks {
-		info, err := os.Lstat(entry.Link)
-		if err != nil || info.Mode()&os.ModeSymlink == 0 {
-			continue
-		}
-		// Stat follows the link: an error here means the target is gone —
-		// a dangling link is not intact.
-		if _, err := os.Stat(entry.Link); err == nil {
-			return true
-		}
-	}
-	return false
-}

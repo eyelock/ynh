@@ -57,23 +57,9 @@ func delegateSkillNames(h *harness.Harness) ([]string, error) {
 	return names, nil
 }
 
-// codexSkillsSnapshotLine is the one launch line of a person's own Codex run
-// of a harness that carries skills: it stays in its snapshot, not the project,
-// because Codex loads skills only from symlinks planted in the folder it
-// starts in (ynh #1098, v0.19.0). n is 0 when the harness could not be read.
-func codexSkillsSnapshotLine(name string, n int) string {
-	what := "skills"
-	if n == 1 {
-		what = "a skill"
-	} else if n > 1 {
-		what = fmt.Sprintf("%d skills", n)
-	}
-	return fmt.Sprintf("ynh: %s carries %s, so Codex runs in its snapshot, not the project: Codex loads skills only from symlinks in the folder it starts in. Running in the project is planned for v0.19.0 (ynh #1098)", name, what)
-}
-
 // codexInstructionsWithMarker adds a person's own Codex run's marker line
 // (vendor.CodexHarnessMarker) to its runtime instructions; with no marker
-// (a delegate, a run in the snapshot) the instructions are unchanged.
+// (a delegate) the instructions are unchanged.
 func codexInstructionsWithMarker(instructions, marker string) string {
 	if marker == "" {
 		return instructions
