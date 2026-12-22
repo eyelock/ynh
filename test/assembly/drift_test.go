@@ -40,21 +40,21 @@ func rows(groups ...[]drift) []drift {
 }
 
 const (
-	whyA2ASkill = "ynh run writes the a2a CLI skill and its companion for an A2A delegate (writeA2ACLISkills, run.go:554); agent run and preview never do"
-	whyDelegate = "ynh run opens the A2A endpoints and adds the ynh-delegates server (run.go:611); agent run and preview open none"
-	whyParent   = "ynh run adds ask_parent to a delegate session (parentMCPEntry, run.go:628); agent run and preview never do"
-	whyInbox    = "ynh run adds ynh-inbox to an interactive session of an installed harness (inboxMCPEntry, run.go:648); agent run and preview never do"
-	whyInboxHk  = "ynh run adds the inbox's before_prompt and on_stop hooks (withInboxHooks, run.go:569); agent run and preview do not"
-	whyStopHk   = "ynh run adds the delegate stop hooks (withStopHooks, run.go:571) to a delegate session, so a stop message reaches the run; agent run and preview do not"
-	whyPlugin   = "ynh run writes the plugin manifest as well as the session one (run.go:691-699); agent run writes only the session one, because it sets BuildOptions.NoPluginManifest (assembleHarness in internal/agent/loop.go)"
-	whySession  = "preview writes the plugin manifest but not the session one the vendor loads (assembler.BuildOptions.SkipSessionPlugin); ynh run writes both"
-	whyProject  = "ynh run composes the project's AGENTS.md into Codex's (ComposeProjectInstructions, run.go:719); agent run and preview do not"
-	whyRuntime  = "ynh run appends --instructions into the tree (ApplyRuntimeInstructions, run.go:738) and agent run does the same through assembler.Build; preview is given no --instructions"
-	whyNoLaunch = "preview assembles delegates without Launch (assembler.BuildOptions.SkipDelegateLaunch): the native delegate's MCP servers are inline in its agent file, and no launch file or env file is written"
-	whyPassthru = "preview writes no Codex env_passthrough names (assembler.BuildOptions.SkipCodexEnvPassthrough); ynh run (run.go:674) and agent run (assembler.Build, internal/assembler/build.go) do"
-	whyRunStart = "ynh run adds YNH_SESSION_ID to Codex's env_passthrough names for the inbox (inboxEnvNames, run.go:674)"
-	whyGrant    = "OpenCode's workspace grant is a rule in each agent file that has a permissions block: ynh run and agent run both write it through assembler.Build; preview decides no grant and never writes it. Agent run and ynh run agree, so only preview has an entry"
-	whySessCtx  = "OpenCode's launch files (PrepareLaunch: the composed AGENTS.md and the session context) are written by assembler.Build, for ynh run before the seal and for agent run into its own folder; preview never writes them"
+	whyA2ASkill     = "ynh run writes the a2a CLI skill and its companion for an A2A delegate (writeA2ACLISkills, run.go:554); agent run and preview never do"
+	whyDelegate     = "ynh run opens the A2A endpoints and adds the ynh-delegates server (run.go:611); agent run and preview open none"
+	whyParent       = "ynh run adds ask_parent to a delegate session (parentMCPEntry, run.go:628); agent run and preview never do"
+	whyInbox        = "ynh run adds ynh-inbox to an interactive session of an installed harness (inboxMCPEntry, run.go:648); agent run and preview never do"
+	whyInboxHk      = "ynh run adds the inbox's before_prompt and on_stop hooks (withInboxHooks, run.go:569); agent run and preview do not"
+	whyProjectAgent = "ynh run composes the project's AGENTS.md into Codex's (ComposeProjectInstructions, run.go:719) because Codex starts in the run directory and would never read it; agent run leaves it out on purpose (BuildOptions.CodexProjectInstructions is off), because its worker starts in the worktree, which is the project, so Codex reads that AGENTS.md itself and the harness's text goes inline: composing it in would hand the worker the project's instructions twice"
+	whyStopHk       = "ynh run adds the delegate stop hooks (withStopHooks, run.go:571) to a delegate session, so a stop message reaches the run; agent run and preview do not"
+	whySession      = "preview writes the plugin manifest but not the session one the vendor loads (assembler.BuildOptions.SkipSessionPlugin); ynh run writes both"
+	whyProject      = "ynh run composes the project's AGENTS.md into Codex's (ComposeProjectInstructions, run.go:719); agent run and preview do not"
+	whyRuntime      = "ynh run appends --instructions into the tree (ApplyRuntimeInstructions, run.go:738) and agent run does the same through assembler.Build; preview is given no --instructions"
+	whyNoLaunch     = "preview assembles delegates without Launch (assembler.BuildOptions.SkipDelegateLaunch): the native delegate's MCP servers are inline in its agent file, and no launch file or env file is written"
+	whyPassthru     = "preview writes no Codex env_passthrough names (assembler.BuildOptions.SkipCodexEnvPassthrough); ynh run (run.go:674) and agent run (assembler.Build, internal/assembler/build.go) do"
+	whyRunStart     = "ynh run adds YNH_SESSION_ID to Codex's env_passthrough names for the inbox (inboxEnvNames, run.go:674)"
+	whyGrant        = "OpenCode's workspace grant is a rule in each agent file that has a permissions block: ynh run and agent run both write it through assembler.Build; preview decides no grant and never writes it. Agent run and ynh run agree, so only preview has an entry"
+	whySessCtx      = "OpenCode's launch files (PrepareLaunch: the composed AGENTS.md and the session context) are written by assembler.Build, for ynh run before the seal and for agent run into its own folder; preview never writes them"
 )
 
 // expected is today's drift for each scene, which is a backend and, for the
@@ -68,7 +68,6 @@ var expected = map[string][]drift{
 		both("run-only", ".claude/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".claude/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
 		[]drift{
-			{"agent", "run-only", ".claude-plugin/plugin.json", whyPlugin},
 			{"preview", "run-only", ".claude/.claude-plugin/plugin.json", whySession},
 			{"preview", "run-only", ".ynh-delegate-agents.json", whyNoLaunch},
 			{"preview", "run-only", "delegates/ndel/.env.ynh", whyNoLaunch},
@@ -84,7 +83,6 @@ var expected = map[string][]drift{
 		both("run-only", ".claude/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".claude/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
 		[]drift{
-			{"agent", "run-only", ".claude-plugin/plugin.json", whyPlugin},
 			{"preview", "run-only", ".claude/.claude-plugin/plugin.json", whySession},
 			{"preview", "run-only", ".ynh-delegate-agents.json", whyNoLaunch},
 			{"preview", "run-only", "delegates/ndel/.env.ynh", whyNoLaunch},
@@ -98,9 +96,8 @@ var expected = map[string][]drift{
 		both("run-only", ".codex/skills/a2a-cli/LICENSE", whyA2ASkill),
 		both("run-only", ".codex/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".codex/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
-		both("differs", "AGENTS.md", whyProject),
+		[]drift{{"agent", "differs", "AGENTS.md", whyProjectAgent}, {"preview", "differs", "AGENTS.md", whyProject}},
 		[]drift{
-			{"agent", "run-only", ".codex-plugin/plugin.json", whyPlugin},
 			{"preview", "run-only", ".ynh-env-passthrough.json", whyPassthru},
 		},
 	),
@@ -112,10 +109,9 @@ var expected = map[string][]drift{
 		both("run-only", ".codex/skills/a2a-cli/LICENSE", whyA2ASkill),
 		both("run-only", ".codex/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".codex/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
-		both("differs", "AGENTS.md", whyProject),
+		[]drift{{"agent", "differs", "AGENTS.md", whyProjectAgent}, {"preview", "differs", "AGENTS.md", whyProject}},
 		[]drift{
 			{"agent", "differs", ".ynh-env-passthrough.json", whyRunStart},
-			{"agent", "run-only", ".codex-plugin/plugin.json", whyPlugin},
 			{"preview", "run-only", ".ynh-env-passthrough.json", whyPassthru},
 		},
 	),
@@ -129,9 +125,6 @@ var expected = map[string][]drift{
 		both("run-only", ".cursor/skills/a2a-cli/LICENSE", whyA2ASkill),
 		both("run-only", ".cursor/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".cursor/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
-		[]drift{
-			{"agent", "run-only", ".cursor-plugin/plugin.json", whyPlugin},
-		},
 	),
 	"opencode": rows(
 		both("differs", ".opencode/plugins/ynh-hooks.ts", whyStopHk),
