@@ -98,6 +98,7 @@ ynh run local/seat -- "hello"
 Expected on stderr:
 
 ```
+auto-approve: all (default)
   workspace: granted /tmp/ynh-tutorial/ws/ynh (harness trust-accepted)
   workspace: granted /tmp/ynh-tutorial/elsewhere (harness trust-accepted)
 Launching claude...
@@ -119,6 +120,7 @@ YNH_WORKSPACE_ROOTS=/tmp/ynh-tutorial/ws ynh run local/seat -- "hello"
 Expected on stderr:
 
 ```
+auto-approve: all (default)
   workspace: granted /tmp/ynh-tutorial/ws/ynh (inside the YNH_WORKSPACE_ROOTS allow-list)
 Launching claude...
 warning 1 of 1: workspace: "../../elsewhere" not granted: /tmp/ynh-tutorial/elsewhere is outside the YNH_WORKSPACE_ROOTS allow-list (/tmp/ynh-tutorial/ws)

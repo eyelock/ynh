@@ -215,7 +215,8 @@ export GIT_CEILING_DIRECTORIES=/private/tmp:/tmp
 export GIT_ALLOW_PROTOCOL=file                # a block that would reach the network fails instead
 export GIT_AUTHOR_NAME="ynh eval" GIT_COMMITTER_NAME="ynh eval"
 export GIT_AUTHOR_EMAIL=eval@example.invalid GIT_COMMITTER_EMAIL=eval@example.invalid
-unset YNH_VENDOR YNH_PROFILE YNH_HARNESS YNH_FOCUS YNH_YES CI
+unset ${!YNH_@} CI                          # the caller's session variables change what ynh does
+export YNH_HOME="$HOME/.ynh"
 SANDBOX_REAL=$(builtin cd "$SANDBOX" && pwd -P)
 
 # True when $1 resolves to a path strictly inside the sandbox.
@@ -355,6 +356,7 @@ awk -v dir="$SANDBOX/blocks" '
   F=$from T=$to perl -pi -e 's/\Q$ENV{F}\E/$ENV{T}/g' "$SANDBOX"/blocks/*.sh
 done < "$SANDBOX/blocks/substitutions"
 W="$SANDBOX/work" S="$SANDBOX" T="$SANDBOX/tmp" perl -pi -e '
+  s{file:///tmp(?![\w.-])}{file://$ENV{W}}g;
   s{(?<![\w./-])/tmp(?![\w.-])}{$ENV{W}}g;
   s{(?<![\w./-])cd /(?=\s|;|&|\)|$)}{cd $ENV{S}}g;
   s{mktemp -d(?!\s+\S*XXX)}{mktemp -d $ENV{T}/tmp.XXXXXX}g;
@@ -365,7 +367,7 @@ ls "$SANDBOX/blocks"
 [ "$SLUG" = manual-test-plan ] || bash "$YNH_REPO/scripts/eval-remotes.sh" "$SANDBOX"
 ```
 
-The last lines must print `$YNH_REPO/bin/ynh`, `$YNH_REPO/bin/ynd`, the list of blocks, and, for a tutorial, `eval-remotes: serving 4 repositories`, with no `NOT STUBBED` line. If `command -v` prints anything else, stop: the eval would test the wrong binaries, or could launch a real vendor CLI.
+The last lines must print `$YNH_REPO/bin/ynh`, `$YNH_REPO/bin/ynd`, the list of blocks, and, for a tutorial, `eval-remotes: serving 5 repositories`, with no `NOT STUBBED` line. If `command -v` prints anything else, stop: the eval would test the wrong binaries, or could launch a real vendor CLI.
 
 ### GitHub repositories served offline
 
@@ -395,6 +397,7 @@ which is why this is done below the commands and not in them.
 | `anthropics/skills` | `skills/frontend-design`, `skills/pdf`, `skills/docx` |
 | `vercel-labs/skills` | `skills/find-skills`, `skills/vercel-deploy` |
 | `agentplugins/agent-plugins-example` | A stand-in for the specification project's reference package: a root `plugin.json`, one skill (`migrate-agent-plugin`), `README.md` and `LICENSE` |
+| `eyelock/ynh` | `docs/tutorial/harnesses`, copied from the checkout. Branch `develop`, the real repository's default |
 
 The fixtures hold the minimum each tutorial needs, under the real layout. When a
 tutorial starts using more of a repository, add it to `scripts/eval-remotes.sh`.
