@@ -115,8 +115,13 @@ func replaceUnloadable(id string, loadErr error) (*harness.Harness, error) {
 	if _, err := migration.FormatChain().Run(fresh); err != nil {
 		return nil, fmt.Errorf("migrating installed harness format: %w", err)
 	}
-	// The old record: the update that follows sees its commit is stale and
-	// writes the new one.
+	// The record names the commit just fetched, saved with the content it
+	// describes: an update that stops after the swap must not leave new files
+	// under the accepted commit.
+	ins.SHA = result.SHA
+	if result.ResolvedRef != "" {
+		ins.Ref = result.ResolvedRef
+	}
 	if err := plugin.SaveInstalledJSON(fresh, ins); err != nil {
 		return nil, err
 	}

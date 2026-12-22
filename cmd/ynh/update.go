@@ -61,6 +61,7 @@ func updateHarness(args []string, quiet bool) error {
 	// An update can move what the harness executes; if it was accepted and now
 	// differs, it is refused until accepted again, and the update says so.
 	before := trustStateOf(name)
+	replaced := false
 	if err != nil {
 		if p, err = replaceUnloadable(name, err); err != nil {
 			return err
@@ -68,6 +69,7 @@ func updateHarness(args []string, quiet bool) error {
 		// Its state could not be read before; an acceptance on record that no
 		// longer covers it is worth the same note.
 		before = trustAccepted
+		replaced = true
 	}
 
 	if p.InstalledFrom != nil && p.InstalledFrom.ForkedFrom != nil {
@@ -146,9 +148,10 @@ func updateHarness(args []string, quiet bool) error {
 						p = reloaded
 					}
 				}
-			} else if shaAdvanced {
+			} else if shaAdvanced || replaced {
 				// Cache was already current but the recorded SHA in installed.json
-				// was stale (cache was advanced by a different operation). The SHA
+				// was stale (cache was advanced by a different operation), or the
+				// installed copy was just replaced. The SHA
 				// is being written below; count it as updated so callers know
 				// ref_installed changed.
 				updated++
