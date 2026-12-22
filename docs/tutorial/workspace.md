@@ -153,7 +153,7 @@ YNH_WORKSPACE_ROOTS="$HOME" ynh run /tmp/ynh-tutorial/ws/greedy --trust -- "hell
 Expected on stderr:
 
 ```
-ynh: greedy runs from a folder, so its own commands are not trust-checked; the commands its remote includes bring are.
+ynh: greedy runs from a folder, so its own commands are not trust-checked; the commands it brings from other repositories are.
 auto-approve: all (default)
 Launching claude...
 warning 1 of 2: workspace: "~" not granted: ... is your home directory

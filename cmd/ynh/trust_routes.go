@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,6 +67,10 @@ func includeRef(key string) string {
 func unpinnedIncludes(remote []remoteInclude) []string {
 	var out []string
 	for _, r := range remote {
+		// A delegate's pin is judged from its entry (unpinnedDelegates).
+		if r.Delegate {
+			continue
+		}
 		if why := notPinned(includeRef(r.Key)); why != "" {
 			out = append(out, fmt.Sprintf("%s: %s", r.Key, why))
 		}
@@ -178,11 +184,13 @@ func checkInstallTrust(p *harness.Harness, cfg *config.Config, isLocal bool, ref
 	if _, err := resolver.Resolve(p, cfg); err != nil {
 		return fmt.Errorf("--trust could not read the includes of %s: %w", p.Name, err)
 	}
-	remote, err := remoteIncludes(p, "accept")
+	// A local folder install shares its records with a run of the folder, so
+	// it is judged as one.
+	bad, err := unpinnedIn(p, isLocal, updateFetchFix)
 	if err != nil {
 		return err
 	}
-	if bad := unpinnedForAcceptance(p, remote); len(bad) > 0 {
+	if len(bad) > 0 {
 		return refuseUnpinned("this install", "--trust", bad)
 	}
 	return nil
@@ -280,23 +288,23 @@ func addFolderIncludeRecords(records map[string]trustRecord, p *harness.Harness,
 	}
 	floating := floatingPins(p, remote)
 	for _, r := range remote {
-		records[includeRecordPrefix+r.Key] = trustRecord{
+		records[r.record()] = trustRecord{
 			Digest:     executablesDigest(r.Set),
 			Commands:   r.Set.count(),
 			Scheme:     trustScheme,
 			Via:        via,
 			AcceptedAt: now,
 			SHA:        r.Commit,
-			Floating:   floatingFor(floating, r.Key),
+			Floating:   recordedFloating(floating, r),
 		}
 	}
 	return nil
 }
 
 // acceptFolderRun is `ynh run <dir> --trust` and `ynh agent run --harness
-// <dir> --trust` (decision 10a): it accepts the folder's remote includes, only
-// when every one that brings commands is pinned to a full SHA, and prints what
-// it accepted. An installed harness never takes --trust at run time.
+// <dir> --trust` (decision 10a): it accepts what the folder brings from other
+// repositories (folderSources), only when all of it is pinned to a full SHA,
+// and prints what it accepted. An installed harness never takes --trust at run time.
 func acceptFolderRun(ref string, p *harness.Harness, stdout io.Writer) error {
 	if namespace.Classify(ref) != namespace.RefPath {
 		return fmt.Errorf("--trust is for a run from a folder; an installed harness is accepted with 'ynh trust accept %s', or at install with 'ynh install --trust'", ref)
@@ -304,8 +312,8 @@ func acceptFolderRun(ref string, p *harness.Harness, stdout io.Writer) error {
 	return acceptFolderRunOf(p, stdout)
 }
 
-// acceptFolderRunOf accepts the remote includes of p, a harness already known
-// to be a folder run: one found by path, by --harness-file (whose directory is
+// acceptFolderRunOf accepts what p brings from other repositories. p is a
+// harness already known to be a folder run: one found by path, by --harness-file (whose directory is
 // not always a path ref, "hs" for example) or by a manifest in the current
 // folder.
 func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
@@ -315,11 +323,15 @@ func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
 	if err := warmFolderIncludes(p); err != nil {
 		return err
 	}
-	remote, err := remoteIncludesFor(p, "accept", folderFetchFix)
+	remote, err := folderSources(p, "accept", folderFetchFix)
 	if err != nil {
 		return err
 	}
-	if bad := unpinnedForAcceptance(p, remote); len(bad) > 0 {
+	bad, err := unpinnedForFolder(p, remote)
+	if err != nil {
+		return err
+	}
+	if len(bad) > 0 {
 		return refuseUnpinned(p.Name, "--trust", bad)
 	}
 	// The includes' records and the a2a delegate tree are written together,
@@ -327,7 +339,7 @@ func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
 	extra := map[string]trustRecord{}
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, r := range remote {
-		extra[includeRecordPrefix+r.Key] = trustRecord{
+		extra[r.record()] = trustRecord{
 			Digest:     executablesDigest(r.Set),
 			Content:    r.Set.Content,
 			Commands:   r.Set.count(),
@@ -356,8 +368,17 @@ func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
 // itself are judged before anything is fetched. A cached include is not
 // fetched again, so a second run reaches no network.
 func warmFolderIncludes(p *harness.Harness) error {
+	// The includes of every profile are judged too.
+	includes := slices.Clone(p.Includes)
+	for _, name := range slices.Sorted(maps.Keys(p.Profiles)) {
+		prof, err := harness.ResolveProfile(p, name)
+		if err != nil {
+			return fmt.Errorf("--trust could not read profile %s of %s: %w", name, p.Name, err)
+		}
+		includes = append(includes, prof.Includes[len(p.Includes):]...)
+	}
 	var bad []string
-	for _, inc := range p.Includes {
+	for _, inc := range includes {
 		if inc.IsLocal() || inc.Git == "" || resolver.IsOwnRepoSource(inc.GitSource, p.Dir) {
 			continue
 		}
@@ -505,12 +526,11 @@ func pinProblems(p *harness.Harness) ([]string, error) {
 // pinProblemsFix is pinProblems with the Fix line of an include that cannot be
 // read named by the caller.
 func pinProblemsFix(p *harness.Harness, fix string) ([]string, error) {
-	bad := unpinnedOwnRef(p)
-	remote, err := remoteIncludesFor(p, "accept", fix)
+	unpinned, err := unpinnedIn(p, isFolderInstall(p), fix)
 	if err != nil {
 		return nil, err
 	}
-	return append(bad, unpinnedForAcceptance(p, remote)...), nil
+	return append(unpinnedOwnRef(p), unpinned...), nil
 }
 
 // checkIncludeChange is the check before the write of --trust on ynh include

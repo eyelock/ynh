@@ -532,13 +532,14 @@ We run `my-team` by its folder, not as an installed harness. Its own files are y
 looking at them, so ynh does not review them. Each run says so once on stderr:
 
 ```
-ynh: my-team runs from a folder, so its own commands are not trust-checked; the commands its remote includes bring are.
+ynh: my-team runs from a folder, so its own commands are not trust-checked; the commands it brings from other repositories are.
 ```
 
 A run with a prompt is one-shot: nobody is there to approve, so it opens at a
 [permission level](../permission-levels.md), `all` unless the harness declares less. ynh runs a
-folder that way only when you pass `--trust`, which accepts what the folder's remote includes and a2a
-delegates bring (here nothing: every include is a local folder). Without it the run is refused:
+folder that way only when you pass `--trust`, which accepts what the folder brings from other
+repositories and its a2a delegates (here nothing: every include is a local folder).
+Without it the run is refused:
 
 ```
 Error: refusing to run my-team one-shot from a folder: it opens at all with nobody to approve, and a folder is not trust-checked.
@@ -1030,7 +1031,7 @@ Expected output:
 warning: delegate ops declares MCP servers (pager) that Cursor subagents cannot carry; they are not available to it
 ```
 
-Now launch it. Claude Code ignores `mcpServers` in a plugin's agents, so `ynh run` hands the delegate to Claude with `--agents`. A command line is visible to every process on the machine, and Claude does not expand `${VAR}` inside `--agents`, so the token cannot go there. The server is wrapped in `ynh mcp-exec`, which reads the variables from a file in the run directory and starts the real server. The `...` below stands for text that varies between runs or is too long to show:
+Now launch it. Claude Code ignores `mcpServers` in a plugin's agents, so `ynh run` hands the delegate to Claude with `--agents`. A command line is visible to every process on the machine, and Claude does not expand `${VAR}` inside `--agents`, so the token cannot go there. The server is wrapped in `ynh mcp-exec`, which reads the variables from a file in the run directory and starts the real server. `ops` is a repository of its own, so the folder [brings its server from elsewhere](../trust.md#what-a-folder-brings-from-other-repositories): `--trust` accepts it, at the SHA its entry pins, and prints an `Accepted delegate:...` line before the run. The `...` below stands for text that varies between runs or is too long to show:
 
 *This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/_inline-.../.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/_inline-.../.../**) --append-system-prompt You are a team assistant. ... --agents ...mcp-exec","--env-file","~/.ynh/run/.snapshots/_inline-.../.../delegates/ops/.env.ynh","--",... -p Ask the ops agent to call its whoami tool --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions --strict-mcp-config --mcp-config=~/.ynh/run/.snapshots/_inline-.../.../.claude/.mcp.json`
 ```bash

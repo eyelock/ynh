@@ -64,7 +64,7 @@ func formatUnlocks(us []vendorUnlock) string {
 }
 
 // printNoUnlocks is the folder-run counterpart: a run from a folder is never
-// trusted, so accepting its remote includes unlocks none of the above.
+// trusted, so accepting what it brings unlocks none of the above.
 func printNoUnlocks(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  This unlocks none of the per-vendor approvals: a run from a folder is never trusted (install it and run 'ynh trust accept' for those; see docs/trust.md#what-follows-trust).")
 }
