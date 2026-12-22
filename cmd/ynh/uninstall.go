@@ -114,6 +114,10 @@ func resolveUninstallTarget(ref string) (uninstallTarget, error) {
 	// namespaced) via the manifest.
 	p, err := harness.LoadQualified(ref)
 	if err != nil {
+		// An install that no longer loads is still installed (ynh #1328).
+		if e, ok := installedTree(ref); ok {
+			return uninstallTarget{ref: ref, bareName: e.Name, dir: e.Dir}, nil
+		}
 		return uninstallTarget{}, fmt.Errorf("harness %q is not installed", ref)
 	}
 	return uninstallTarget{ref: ref, bareName: p.Name, dir: p.Dir}, nil

@@ -58,12 +58,17 @@ func updateHarness(args []string, quiet bool) error {
 	name := args[0]
 
 	p, err := harness.LoadQualified(name)
-	if err != nil {
-		return err
-	}
 	// An update can move what the harness executes; if it was accepted and now
 	// differs, it is refused until accepted again, and the update says so.
 	before := trustStateOf(name)
+	if err != nil {
+		if p, err = replaceUnloadable(name, err); err != nil {
+			return err
+		}
+		// Its state could not be read before; an acceptance on record that no
+		// longer covers it is worth the same note.
+		before = trustAccepted
+	}
 
 	if p.InstalledFrom != nil && p.InstalledFrom.ForkedFrom != nil {
 		return fmt.Errorf("harness %q is a fork — ynh update cannot pull upstream changes for a fork\n"+

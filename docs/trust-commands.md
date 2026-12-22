@@ -145,7 +145,7 @@ object, with `auto_approve`, `auto_approve_from`, `delegate_levels` and `a2a_del
 | `unreviewed` | never accepted | refused |
 | `accepted` | what it runs matches what you accepted | yes |
 | `changed` | what it runs differs from what you accepted, or the acceptance was made by an older ynh | refused |
-| `unavailable` | an include is missing from the cache, so what it runs cannot be read in full | refused |
+| `unavailable` | an include is missing from the cache, so what it runs cannot be read in full, or (in `ynh trust ls`) the installed harness no longer loads | refused |
 | `no-commands` | it runs nothing, asks for no folders and sets none of `env_passthrough`, `mcp_manual_approval` or `default_vendor` | interactive runs: yes. One-shot runs (`ynh run <id> -- "<task>"`, `ynh agent run`, a delegate session): refused until accepted, because a one-shot run opens at its permission level with nobody to approve |
 
 A one-shot run of an unaccepted `no-commands` harness is refused, exit 1:

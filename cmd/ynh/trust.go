@@ -1323,9 +1323,8 @@ func cmdTrustLs(args []string, stdout, stderr io.Writer) error {
 		id := canonicalIDForEntry(e)
 		p, loadErr := harness.LoadQualified(id)
 		if loadErr != nil {
-			// A harness that will not load cannot be reported on, and this
-			// command is not the place to fail the operator's whole listing
-			// for it. `ynh doctor` is.
+			// Listed, not skipped: it is still installed (ynh #1328).
+			statuses = append(statuses, unloadableStatus(id, e, loadErr))
 			continue
 		}
 		statuses = append(statuses, trustStatusFor(id, p, store, environ))
