@@ -42,7 +42,7 @@ david -v codex                     # same harness, different vendor
 }
 ```
 
-**Nothing runs until you say so.** A harness can bring hooks, sensors and MCP servers: commands that run on your machine. ynh shows you every one of them and runs none until you accept the harness. Change a command, or install a new version, and ynh asks again.
+**You say what runs.** A harness can bring hooks, sensors and MCP servers: commands that run on your machine. For an installed harness, ynh shows you every one of them and runs none until you accept it. Change a command, or install a new version, and ynh asks again. A harness you run straight from a folder is treated as yours, and its own commands are not checked; the commands it brings in from other repositories still need accepting, and a one-shot `ynh run` of a folder needs `--trust`.
 
 ```bash
 ynh trust show local/david         # read every command it will run
