@@ -586,10 +586,11 @@ func CopyTree(src, dst string) error {
 
 // CopyInstall is CopyTree for a harness source copied into an install. The
 // install record is ynh's own: the source's is not copied, and one already in
-// dst is left as it is.
+// dst is left as it is. The copy is refused if it leaves dst without a manifest
+// directory of its own.
 func CopyInstall(src, dst string) error {
 	record := filepath.Join(filepath.FromSlash(plugin.PluginDir), plugin.InstalledFile)
-	return copyTree(src, dst, func(rel, target string) bool {
+	err := copyTree(src, dst, func(rel, target string) bool {
 		// By name whatever its case, for filesystems that ignore it, and by
 		// identity, for any other path that arrives at the same file.
 		if strings.EqualFold(rel, record) {
@@ -602,6 +603,10 @@ func CopyInstall(src, dst string) error {
 		at, err := os.Lstat(target)
 		return err == nil && os.SameFile(kept, at)
 	})
+	if err != nil {
+		return err
+	}
+	return plugin.CheckMetadataDir(dst)
 }
 
 func copyTree(src, dst string, skip func(rel, target string) bool) error {
