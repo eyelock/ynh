@@ -1,3 +1,10 @@
+== .claude-plugin/plugin.json (644)
+{
+  "name": "asm",
+  "version": "1.2.3",
+  "description": "assembly fixture"
+}
+
 == .claude/.claude-plugin/plugin.json (644)
 {
   "name": "asm",
