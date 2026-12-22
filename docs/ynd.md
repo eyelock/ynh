@@ -346,6 +346,18 @@ At least two vendors are required for comparison. If no vendors are specified, a
 
 See [Developer Preview](tutorial/developer-preview.md) for a guided walkthrough.
 
+### compose
+
+Show what a harness resolves to once its includes, delegates and profiles are applied, before any vendor assembly, with each artifact's source.
+
+```bash
+ynd compose ./my-harness                    # JSON (the default)
+ynd compose ./my-harness --format text      # readable listing
+ynd compose ./my-harness --profile staging  # with a profile applied
+```
+
+The fields are listed in the [reference](reference.md#ynd-compose-source-argument).
+
 ### export
 
 Export a harness as vendor-native plugins. Resolves all remote includes, flattens artifacts, and writes distributable output per vendor.
@@ -491,14 +503,15 @@ ynd marketplace build                             # the registry index here, els
 ynd marketplace build config/marketplace.json     # custom config path
 ynd marketplace build -o ./marketplace-dist       # custom output directory
 ynd marketplace build -v claude,cursor            # specific vendors
-ynd marketplace build --clean                     # empty the output dir before building
+ynd marketplace build marketplace.json --clean    # build config only: empty the output dir first
 ```
 
 | Flag | Description |
 |------|-------------|
-| `-o, --output <dir>` | Output directory. Default: `./dist` |
+| `-o, --output <dir>` | Registry index: the root the indexes are written under (default: the repository root beside the index). Build config: the output directory (default `./dist`) |
 | `-v, --vendor <names>` | Comma-separated vendors. Default: every registered vendor (`claude,cursor,codex,copilot,opencode`) |
-| `--clean` | Empty the output dir before building. Refuses the filesystem root, your home, the current directory and any git working copy, except the repository a previous `ynd marketplace build` created in that directory: that one is emptied but keeps its `.git`, so the rebuild commits on top and the history survives. Asks before deleting a non-empty directory unless `-y`, `YNH_YES` or `CI` is set. Runs only once every entry has been checked, so a refused build neither creates nor empties `-o`. |
+| `--format <name>` | Build config only. `vendor` (default) or `agent-plugin`, one [Agent Plugins](https://agent-plugins.org) package per harness entry. Refused with a registry index |
+| `--clean` | Build config only (refused with a registry index). Empties the output dir before building. Refuses the filesystem root, your home, the current directory and any git working copy, except the repository a previous `ynd marketplace build` created in that directory: that one is emptied but keeps its `.git`, so the rebuild commits on top and the history survives. Asks before deleting a non-empty directory unless `-y`, `YNH_YES` or `CI` is set. Runs only once every entry has been checked, so a refused build neither creates nor empties `-o`. |
 
 **The build config is read for this release only.** A `./marketplace.json` build config (typed entries, listing `harnesses`) still builds, but prints a warning that names `ynd migrate`, which folds it into the registry index ([ynh #395](https://github.com/eyelock/ynh/issues/395)). The release after this one refuses it with the same line ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)).
 
@@ -584,7 +597,7 @@ Schemas are embedded in the binary — `ynh schema <name>` and `ynh schema --all
 | Flag | Commands | Description |
 |------|----------|-------------|
 | `-v, --vendor <name(s)>` | compress, inspect, export, preview, diff, marketplace | Vendor to use. Comma-separated for export/diff/marketplace. Single value for preview. |
-| `-y, --yes` | compress, inspect | Skip confirmation prompts. Also honored via `YNH_YES` or `CI` env vars. |
+| `-y, --yes` | compress, inspect, export, marketplace, migrate | Skip confirmation prompts. Also honored via `YNH_YES` or `CI` env vars. |
 | `-o, --output <path>` | inspect, export, preview, marketplace | Output directory. Defaults vary by command. |
 | `--harness <dir>` | preview, diff, export, validate, lint, fmt | Harness source directory. Alternative to positional arg. Also honored via `YNH_HARNESS` env var. |
 | `--clean` | export, marketplace | Remove output directory before writing. Never the filesystem root, your home, the current directory or a git working copy, unless `ynd marketplace build` created that repository itself, in which case it is emptied and its `.git` kept. |

@@ -208,6 +208,8 @@ Verify:
 with-vercel "what skills do you have?"
 ```
 
+> **Note:** this include follows the upstream repository. When it carries an `AGENTS.md`, as `vercel-labs/skills` did on 2026-12-22, the command also has `--append-system-prompt` with those instructions.
+
 ## Mixed sources — own + third-party
 
 Combine skills from your own repos and third-party repos into one harness:

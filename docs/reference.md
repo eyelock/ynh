@@ -157,8 +157,8 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 | `ynd inspect` | `-v`, `-y`, `-o` |
 | `ynd preview <source>` | `-v`, `-o`, `--harness`, `--profile`, `--focus` |
 | `ynd diff <source>` | `-v`, `--harness`, `--profile`, `--focus` |
-| `ynd export <source>` | `-v`, `-o`, `--harness`, `--profile`, `--focus`, `--path`, `--merged`, `--clean` |
-| `ynd marketplace build` | `-v`, `-o`, `--clean` |
+| `ynd export <source>` | `-v`, `-o`, `--harness`, `--profile`, `--focus`, `--path`, `--merged`, `--format <vendor\|agent-plugin>`, `--clean`, `-y` |
+| `ynd marketplace build` | `-v`, `-o`, `--format <vendor\|agent-plugin>` and `--clean` (build config only), `-y` |
 | `ynd migrate <path>` | `-n`/`--dry-run`, `-y`/`--yes`. Moves a harness to the current manifest layout in place, and folds a root build config into the registry index (refuses a name conflict, or a harness outside `metadata.harnessRoot`, changing nothing) |
 | `ynd validate-output` | `--schema <name\|path>`, JSON on stdin. Validates a response against a CLI schema |
 | `ynd version` | `--format <text\|json>` |
