@@ -42,7 +42,7 @@ david -v codex                     # same harness, different vendor
 }
 ```
 
-**You say what runs.** A harness can bring hooks, sensors and MCP servers: commands that run on your machine. For an installed harness, ynh shows you every one of them and runs none until you accept it. Change a command, or install a new version, and ynh asks again. A harness you run straight from a folder is treated as yours, and its own commands are not checked; the commands it brings in from other repositories still need accepting, and a one-shot `ynh run` of a folder needs `--trust`.
+**You say what runs.** A harness can bring hooks, sensors and MCP servers: commands that run on your machine. For an installed harness, ynh shows you every one of them and runs none until you accept it. Change a command, or install a new version, and ynh asks again. A harness you run straight from a folder is treated as yours, and its own commands are not checked; the commands its remote includes bring need accepting, and a one-shot `ynh run` of a folder needs `--trust`. Two cases are [not checked](trust.md#folder-runs) ([ynh #1327](https://github.com/eyelock/ynh/issues/1327)): a native delegate from another repository, and a remote include declared only in a profile. Read a folder's `delegates_to` and its profiles' `includes` before you run it.
 
 ```bash
 ynh trust show local/david         # read every command it will run
