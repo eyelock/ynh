@@ -91,13 +91,16 @@ The same idea explains the other routes to acceptance:
 There is one case where ynh does not check a harness's own commands: a run named by a path, such as
 `ynh run ./my-harness`. A folder you name on the command line is yours, and you are looking at it, so
 ynh says once that its own commands are not trust-checked and runs it. The commands its remote
-includes bring are checked, because they come from somewhere else.
+includes bring are checked, because they come from somewhere else. Two cases that come from somewhere else are not
+checked: a native delegate that brings in commands from another repository,
+itself or through what it includes; and a remote include declared only in a profile
+([ynh #1327](https://github.com/eyelock/ynh/issues/1327)). So read a folder's `delegates_to` and its profiles' `includes` before you run it, and each delegate in the folder's own tree too, with what it includes.
 
 That holds for an interactive run, where you approve what the session does. A one-shot run of a folder
 (`ynh run ./my-harness -- "<task>"`) has nobody to approve and opens at a
 [permission level](permission-levels.md), `all` unless the harness declares less, so ynh asks you to
-say so: it runs only with `--trust`, which also accepts the folder's remote includes and its a2a
-delegates, each pinned to a full commit SHA.
+say so: it runs only with `--trust`, which also accepts the folder's remote includes (not one declared
+only in a profile) and its a2a delegates, each pinned to a full commit SHA.
 
 Because nothing vouches for a folder run, ynh never gives it the extras an accepted harness earns, such
 as pre-approved MCP tools: see [What an accepted harness gets, by vendor](trust-by-vendor.md). To get
