@@ -323,6 +323,7 @@ func cmdInstall(args []string) error {
 				return fmt.Errorf("creating install directory: %w", err)
 			}
 			if err := assembler.CopyInstall(srcDir, installDir); err != nil {
+				_ = os.RemoveAll(installDir)
 				return fmt.Errorf("copying harness to install directory: %w", err)
 			}
 		}

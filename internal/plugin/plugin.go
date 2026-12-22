@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1148,8 +1149,40 @@ func SavePluginJSON(dir string, hj *HarnessJSON) error {
 	return nil
 }
 
+// CheckMetadataDir reports an error when dir's manifest directory, or a parent
+// of it below dir, is not a directory of dir's own. ynh keeps its metadata there.
+func CheckMetadataDir(dir string) error {
+	path := dir
+	for _, part := range strings.Split(PluginDir, "/") {
+		path = filepath.Join(path, part)
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%s must be a directory, not a symbolic link", path)
+		}
+	}
+	return nil
+}
+
+func isLink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&fs.ModeSymlink != 0
+}
+
 // LoadInstalledJSON reads installed.json from dir's manifest directory.
 func LoadInstalledJSON(dir string) (*InstalledJSON, error) {
+	if err := CheckMetadataDir(dir); err != nil {
+		return nil, fmt.Errorf("reading installed.json: %w", err)
+	}
+	if path := InstalledPath(dir); isLink(path) {
+		return nil, fmt.Errorf("reading installed.json: %s is a symbolic link", path)
+	}
+
 	data, err := os.ReadFile(InstalledPath(dir))
 	if err != nil {
 		return nil, fmt.Errorf("reading installed.json: %w", err)
@@ -1166,6 +1199,9 @@ func LoadInstalledJSON(dir string) (*InstalledJSON, error) {
 // SaveInstalledJSON writes ins to installed.json beside dir's plugin.json.
 func SaveInstalledJSON(dir string, ins *InstalledJSON) error {
 	path := manifestPath(dir, InstalledFile)
+	if err := CheckMetadataDir(dir); err != nil {
+		return fmt.Errorf("writing installed.json: %w", err)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("creating manifest dir: %w", err)
 	}
@@ -1176,6 +1212,12 @@ func SaveInstalledJSON(dir string, ins *InstalledJSON) error {
 	}
 	data = append(data, '\n')
 
+	// The record is a file of ynh's own: a link in its place is replaced.
+	if isLink(path) {
+		if err := os.Remove(path); err != nil {
+			return fmt.Errorf("writing installed.json: %w", err)
+		}
+	}
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("writing installed.json: %w", err)
 	}
