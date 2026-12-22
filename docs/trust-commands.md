@@ -14,7 +14,7 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 
 | Command | What it does |
 |---|---|
-| `ynh trust`, `ynh trust ls` | One line per installed harness: `HARNESS`, `STATE`, `VIA`, `COMMANDS`, `SOURCE` |
+| `ynh trust`, `ynh trust ls` | One line per installed harness: `HARNESS`, `STATE`, `VIA`, `COMMANDS`, `SOURCE`. An `accepted` harness whose [content](trust.md#content-digests) has changed reads `accepted (content changed)`, and a note below the table says to run `ynh trust accept <harness>` |
 | `ynh trust show <id>` | Everything the harness runs, the scripts behind it, the [permission level](permission-levels.md) it opens at when run unattended, each `a2a` delegate with its own state and level, its digest, and, when accepted, the accepted digest, date and route; and a content block, one line for each source of instructions, skills, agents, rules and commands (the harness, each include, each native delegate) saying `accepted`, `changed` or `unreviewed`, which never changes the harness's own state, though a change [narrows its runs](trust.md#content-digests) |
 | `ynh trust show --image <ref> [--full]` | An image's trust labels, without starting it; with `--full`, what the image executes ([Inspecting an image](trust.md#inspecting-an-image)) |
 | `ynh trust show <folder>` | The commands the folder's remote includes bring, as a run of that folder would execute them, or that it has none |
@@ -119,6 +119,17 @@ Accepted 1 remote include(s) of /work/proj/harness: 1 command(s)
 ```
 HARNESS         STATE     VIA              COMMANDS  SOURCE
 local/reviewer  accepted  install --trust  2         https://github.com/<org>/reviewer
+```
+
+When an accepted harness's instructions, skills, agents, rules or commands have changed:
+
+```
+HARNESS         STATE                       VIA              COMMANDS  SOURCE
+local/reviewer  accepted (content changed)  install --trust  2         https://github.com/<org>/reviewer
+
+'content changed': instructions, skills, agents, rules or commands differ from what you accepted,
+so unattended runs open at permission level 'none'. 'ynh trust show <harness>' names what changed;
+'ynh trust accept <harness>' restores it.
 ```
 
 `--format json` prints an array of objects, one per harness, with `harness`, `source`, `source_type`,

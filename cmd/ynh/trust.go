@@ -1489,7 +1489,7 @@ func printTrustList(w io.Writer, statuses []trustStatus) error {
 	if _, err := fmt.Fprintln(tw, "HARNESS\tSTATE\tVIA\tCOMMANDS\tSOURCE"); err != nil {
 		return err
 	}
-	changed, unreviewed := 0, 0
+	changed, unreviewed, contentMoved := 0, 0, 0
 	for _, s := range statuses {
 		switch s.State {
 		case trustChanged:
@@ -1508,18 +1508,32 @@ func printTrustList(w io.Writer, statuses []trustStatus) error {
 		if s.AcceptedWith != "" {
 			via = "with " + s.AcceptedWith
 		}
-		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\n", s.Harness, s.State, via, len(s.Executables)+len(s.Hooks)+len(s.MCPServers), src); err != nil {
+		// A content change leaves State accepted but narrows runs (ynh #1324),
+		// so the table says so. Display only: State and the JSON are unchanged.
+		state := s.State
+		if s.State == trustAccepted && s.Content != nil && s.Content.State == contentChanged {
+			state += " (content changed)"
+			contentMoved++
+		}
+		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\n", s.Harness, state, via, len(s.Executables)+len(s.Hooks)+len(s.MCPServers), src); err != nil {
 			return err
 		}
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	if changed+unreviewed == 0 {
-		return nil
+	if changed+unreviewed > 0 {
+		if _, err := fmt.Fprintf(w, "\nRun 'ynh trust show <harness>' to see what a harness will execute.\n"); err != nil {
+			return err
+		}
 	}
-	_, err := fmt.Fprintf(w, "\nRun 'ynh trust show <harness>' to see what a harness will execute.\n")
-	return err
+	if contentMoved > 0 {
+		_, err := fmt.Fprintf(w, "\n'content changed': instructions, skills, agents, rules or commands differ from what you accepted,\n"+
+			"so unattended runs open at permission level 'none'. 'ynh trust show <harness>' names what changed;\n"+
+			"'ynh trust accept <harness>' restores it.\n")
+		return err
+	}
+	return nil
 }
 
 func printTrustDetail(w io.Writer, s trustStatus) error {

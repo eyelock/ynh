@@ -88,7 +88,7 @@ The digest is a review aid, not a sandbox: it tells you when what you reviewed h
 
 ### Content digests
 
-Beside the trust digest, a record keeps one digest for each source of instructions, skills (their scripts and data included), agents, rules and commands: the harness, each include and each native delegate. They never change the trust digest or the harness's state: `ynh trust` still reads `accepted`, and `ynh trust show` names each source that changed.
+Beside the trust digest, a record keeps one digest for each source of instructions, skills (their scripts and data included), agents, rules and commands: the harness, each include and each native delegate. They never change the trust digest or the harness's state. In the `ynh trust ls` table an accepted harness whose content has changed reads `accepted (content changed)`, with a note below on how to restore it (the JSON `state` stays `accepted`; read `content.state`). `ynh trust show` names each source that changed.
 
 A change does narrow the run ([ynh #1251](https://github.com/eyelock/ynh/pull/1251)). Until you accept again:
 
