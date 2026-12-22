@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -224,5 +225,75 @@ func TestCmdUpdate_UnfinishedUpdateRecordsFetchedCommit(t *testing.T) {
 	}
 	if want := gitRevParse(t, src); ins.SHA != want {
 		t.Errorf("recorded sha = %s, want %s", ins.SHA, want)
+	}
+}
+
+// A source's own install record is not taken, so an update that does not
+// finish leaves the harness reading as changed.
+func TestCmdUpdate_StoppedUpdateReadsChanged(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("YNH_HOME", "")
+	if err := config.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+
+	src := t.TempDir()
+	initGitRepo(t, src)
+	mkdirAll(t, filepath.Join(src, ".agents/harness"))
+	writeTestFile(t, filepath.Join(src, ".agents/harness/plugin.json"), `{"name":"kept","version":"0.1.0","default_vendor":"claude"}`)
+	runGitInDir(t, src, "add", ".")
+	runGitInDir(t, src, "commit", "-m", "v1")
+	sha1 := gitRevParse(t, src)
+	if _, err := resolver.EnsureRepo(src, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	installDir := harness.InstalledDirByID("local/kept")
+	mkdirAll(t, filepath.Join(installDir, ".agents/harness"))
+	record := fmt.Sprintf(`{"source_type":"git","source":%q,"sha":%q,"installed_at":"2024-01-01T00:00:00Z"}`, src, sha1)
+	writeTestFile(t, filepath.Join(installDir, ".agents/harness/plugin.json"), `{"name":"kept","version":"0.1.0","default_vendor":"claude"}`)
+	writeTestFile(t, filepath.Join(installDir, ".agents/harness/installed.json"), record)
+	if err := cmdTrustAccept([]string{"local/kept"}, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	other := t.TempDir()
+	initGitRepo(t, other)
+	mkdirAll(t, filepath.Join(other, "skills/c"))
+	writeTestFile(t, filepath.Join(other, "skills/c/SKILL.md"), "---\nname: c\ndescription: c\n---\n")
+	runGitInDir(t, other, "add", ".")
+	runGitInDir(t, other, "commit", "-m", "v1")
+	if _, err := resolver.EnsureRepo("file://"+other, ""); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(src, "AGENTS.md"), "new instructions\n")
+	writeTestFile(t, filepath.Join(src, ".agents/harness/installed.json"), record)
+	writeTestFile(t, filepath.Join(src, ".agents/harness/plugin.json"),
+		fmt.Sprintf(`{"name":"kept","version":"0.2.0","default_vendor":"claude","includes":[{"git":%q}]}`, "file://"+other))
+	runGitInDir(t, src, "add", ".")
+	runGitInDir(t, src, "commit", "-m", "v2")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AllowedRemoteSources = []string{src}
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	err = cmdUpdate([]string{"local/kept"})
+	if err == nil || !strings.Contains(err.Error(), "allowed sources") {
+		t.Fatalf("update: %v", err)
+	}
+	ins, err := plugin.LoadInstalledJSON(installDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := gitRevParse(t, src); ins.SHA != want {
+		t.Errorf("recorded sha = %s, want %s", ins.SHA, want)
+	}
+	if got := trustStateOf("local/kept"); got != trustChanged {
+		t.Errorf("trust state = %q, want %q", got, trustChanged)
 	}
 }

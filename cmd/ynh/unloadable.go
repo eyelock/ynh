@@ -109,7 +109,7 @@ func replaceUnloadable(id string, loadErr error) (*harness.Harness, error) {
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
 	fresh, old := filepath.Join(stage, "new"), filepath.Join(stage, "old")
-	if err := assembler.CopyTree(src, fresh); err != nil {
+	if err := assembler.CopyInstall(src, fresh); err != nil {
 		return nil, fmt.Errorf("copying harness: %w", err)
 	}
 	if _, err := migration.FormatChain().Run(fresh); err != nil {

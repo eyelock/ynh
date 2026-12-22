@@ -131,8 +131,7 @@ func TestCmdUpdate_UnloadableInstallStoppedIsNotAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// v2 loads, adds instructions, and includes a source that is cached but
-	// not allowed, so the update fails after the swap.
+	// v2 loads and adds content, and the update stops after the swap.
 	inc := t.TempDir()
 	initGitRepo(t, inc)
 	mkdirAll(t, filepath.Join(inc, "skills/c"))

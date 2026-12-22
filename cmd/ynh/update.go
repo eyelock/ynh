@@ -145,7 +145,7 @@ func updateHarness(args []string, quiet bool) error {
 							return fmt.Errorf("updating install record: %w", err)
 						}
 					}
-					if err := assembler.CopyTree(newSrcDir, p.Dir); err != nil {
+					if err := assembler.CopyInstall(newSrcDir, p.Dir); err != nil {
 						fmt.Fprintf(os.Stderr, "  Warning: copying refreshed harness: %v\n", err)
 					} else if err := migration.AdoptRefreshedManifest(newSrcDir, p.Dir); err != nil {
 						// An install already moved to .agents/harness must not keep
