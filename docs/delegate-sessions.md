@@ -220,9 +220,10 @@ belongs to, with its age, and `delegate_list` shows `asked_at` and `waiting_seco
 > If the delegate's questions need a person, run the parent interactively in Claude Code, Copilot CLI or
 > OpenCode, not in Codex. That route is covered by tests; a person answering has not been shown live.
 
-> **Known issue.** In an interactive Codex parent (codex-cli 0.177.1) the person never sees a delegate's
-> question. Codex cancels ynh's request to show it, and ynh's result then tells the parent's model to
-> answer it itself with `delegate_reply`. Setting `delegate_questions` to `client` does not change this
+> **Known issue.** In an interactive Codex parent (codex-cli 0.177.1) a person's answer to a delegate's
+> question is possible but not guaranteed. Codex cancels ynh's own question prompt without showing it, and
+> ynh's result then tells the parent's model to answer with `delegate_reply`. The model may ask the person
+> first, or answer in their place. Setting `delegate_questions` to `client` does not change this
 > ([ynh #1297](https://github.com/eyelock/ynh/issues/1297), planned for v0.20.0;
 > [known limit](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
 
