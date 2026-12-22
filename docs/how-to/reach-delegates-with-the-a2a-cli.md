@@ -10,7 +10,9 @@ The CLI route and the MCP route reach the same endpoints. Why there are two is i
 ## Before you start
 
 - The parent has an installed, trusted `a2a` delegate ([Add a delegate](add-a-delegate.md)).
-- A run from a baked image has no `ynh-delegates` MCP server, so the CLI is its route.
+- You run the parent with `ynh run` outside a baked image. An image holds no `ynh-delegates` MCP server,
+  neither a2a skill and no `a2a` binary, so there is no supported way for a parent in it to be told how to
+  reach a delegate ([ynh #1299](https://github.com/eyelock/ynh/issues/1299)).
 
 ## Steps
 
@@ -57,12 +59,6 @@ The CLI route and the MCP route reach the same endpoints. Why there are two is i
    ends (see [the delegates reference](../delegates-reference.md)).
    The token comes from the credential helper ynh sets in `A2ACLI_CREDENTIAL_HELPER`, so a command carries
    no variable.
-
-   > **Known issue.** Claude Code refuses a command that carries a variable under the rule `Bash(a2a:*)`
-   > ([ynh #849](https://github.com/eyelock/ynh/issues/849)), which is why the skill writes the address into
-   > the command and the token comes from the helper. A run from a baked image has its skill written before
-   > any endpoint exists, so that skill teaches the variable form and hits this. Use the address from a live
-   > `ynh run` until it is fixed.
 
 ## Checked against
 

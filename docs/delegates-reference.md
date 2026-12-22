@@ -398,11 +398,12 @@ delegate's session. `YNH_DELEGATE_MAX_WAIT` and `YNH_PARENT_ASK_MAX_WAIT` are be
 `ynh run` adds `ynh delegate-mcp` over stdio to the parent's MCP config on every vendor, under the name
 `ynh-delegates`. A harness that declares an MCP server of that name is refused at run. The entry carries the
 endpoints (the `YNH_DELEGATE*` values, and `YNH_HOME`, since Codex hands its MCP servers a trimmed
-environment). A run from a baked image has no such server: its config was written at build time; use the
-[a2a CLI route](#the-a2a-cli-route) there.
+environment). A run from a baked image has no such server: its config was written at build time.
 
-A live `ynh run` of a parent with A2A delegates gives both routes to the same endpoints. A baked image's
-run gets the skills only.
+A live `ynh run` of a parent with A2A delegates gives both routes to the same endpoints. A run from a baked
+image opens the endpoints and sets the variables above, but the image holds neither the `ynh-delegates`
+server nor either [a2a skill](#the-a2a-cli-route), and ynh's base image has no `a2a` binary. So there is no
+supported way for a parent in an image to be told how to reach an A2A delegate ([ynh #1299](https://github.com/eyelock/ynh/issues/1299)).
 
 | | MCP tools | `a2a` CLI |
 |---|---|---|
@@ -530,9 +531,8 @@ stops it in two steps ([Stopping a delegate](delegate-sessions.md#stopping-a-del
 run with A2A delegates ynh writes a private script (mode 0700, in its own temporary folder), scoped to
 `127.0.0.1`, and sets `A2ACLI_CREDENTIAL_HELPER` to it. The folder is removed when the session ends, normally
 or on SIGINT, SIGTERM or SIGHUP once the vendor is running; it is left behind on SIGKILL, and the next launch
-with A2A delegates removes any such folder older than seven days. A baked image's skill is written before any
-endpoint exists, so it teaches the variable form
-(`A2ACLI_AGENT_CARD="$YNH_DELEGATE_<NAME>_CARD" A2ACLI_AUTH="$YNH_DELEGATE_<NAME>_AUTH" a2a send --async ...`).
+with A2A delegates removes any such folder older than seven days. A run from a baked image writes neither skill
+([The `ynh-delegates` MCP server](#the-ynh-delegates-mcp-server)).
 
 ynh does not install the `a2a` binary. `ynh doctor` warns (never fails) when this route would not work:
 
