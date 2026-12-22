@@ -173,3 +173,56 @@ func writeTestFile(t *testing.T, path, content string) {
 		t.Fatalf("writing %s: %v", filepath.Base(path), err)
 	}
 }
+
+// The install record names the fetched commit as soon as the content does, even
+// when a later step of the update fails.
+func TestCmdUpdate_UnfinishedUpdateRecordsFetchedCommit(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("YNH_HOME", "")
+	if err := config.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+
+	src := t.TempDir()
+	initGitRepo(t, src)
+	mkdirAll(t, filepath.Join(src, ".agents/harness"))
+	writeTestFile(t, filepath.Join(src, ".agents/harness/plugin.json"), `{"name":"part","version":"0.1.0","default_vendor":"claude"}`)
+	runGitInDir(t, src, "add", ".")
+	runGitInDir(t, src, "commit", "-m", "v1")
+	if _, err := resolver.EnsureRepo(src, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	installDir := harness.InstalledDirByID("local/part")
+	mkdirAll(t, filepath.Join(installDir, ".agents/harness"))
+	writeTestFile(t, filepath.Join(installDir, ".agents/harness/plugin.json"), `{"name":"part","version":"0.1.0","default_vendor":"claude"}`)
+	writeTestFile(t, filepath.Join(installDir, ".agents/harness/installed.json"),
+		fmt.Sprintf(`{"source_type":"git","source":%q,"sha":%q,"installed_at":"2024-01-01T00:00:00Z"}`, src, gitRevParse(t, src)))
+
+	other := t.TempDir()
+	writeTestFile(t, filepath.Join(src, ".agents/harness/plugin.json"),
+		fmt.Sprintf(`{"name":"part","version":"0.2.0","default_vendor":"claude","includes":[{"git":%q}]}`, "file://"+other))
+	runGitInDir(t, src, "add", ".")
+	runGitInDir(t, src, "commit", "-m", "v2")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AllowedRemoteSources = []string{src}
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	err = cmdUpdate([]string{"local/part"})
+	if err == nil || !strings.Contains(err.Error(), "allowed sources") {
+		t.Fatalf("update: %v", err)
+	}
+	ins, err := plugin.LoadInstalledJSON(installDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := gitRevParse(t, src); ins.SHA != want {
+		t.Errorf("recorded sha = %s, want %s", ins.SHA, want)
+	}
+}

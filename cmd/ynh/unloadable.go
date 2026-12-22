@@ -115,13 +115,7 @@ func replaceUnloadable(id string, loadErr error) (*harness.Harness, error) {
 	if _, err := migration.FormatChain().Run(fresh); err != nil {
 		return nil, fmt.Errorf("migrating installed harness format: %w", err)
 	}
-	// The record names the commit just fetched, saved with the content it
-	// describes: an update that stops after the swap must not leave new files
-	// under the accepted commit.
-	ins.SHA = result.SHA
-	if result.ResolvedRef != "" {
-		ins.Ref = result.ResolvedRef
-	}
+	recordFetched(ins, result.SHA, result.ResolvedRef)
 	if err := plugin.SaveInstalledJSON(fresh, ins); err != nil {
 		return nil, err
 	}
@@ -136,4 +130,16 @@ func replaceUnloadable(id string, loadErr error) (*harness.Harness, error) {
 	}
 	fmt.Println("Installed copy replaced.")
 	return harness.LoadQualified(id)
+}
+
+// recordFetched sets the commit and ref an install record names to those just
+// fetched. The record is saved no later than the content it describes, so that
+// an update which does not finish leaves the two in step.
+func recordFetched(ins *plugin.InstalledJSON, sha, ref string) {
+	if sha != "" {
+		ins.SHA = sha
+	}
+	if ref != "" {
+		ins.Ref = ref
+	}
 }

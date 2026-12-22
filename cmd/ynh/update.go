@@ -135,6 +135,16 @@ func updateHarness(args []string, quiet bool) error {
 					newSrcDir = filepath.Join(result.Path, p.InstalledFrom.Path)
 				}
 				if _, statErr := os.Stat(newSrcDir); statErr == nil {
+					ins, err := harness.LoadInstalledRecord(name, p)
+					if err != nil {
+						return fmt.Errorf("reading install record: %w", err)
+					}
+					if ins != nil {
+						recordFetched(ins, harnessSHA, harnessResolvedRef)
+						if err := harness.SaveInstalledRecord(name, p, ins); err != nil {
+							return fmt.Errorf("updating install record: %w", err)
+						}
+					}
 					if err := assembler.CopyTree(newSrcDir, p.Dir); err != nil {
 						fmt.Fprintf(os.Stderr, "  Warning: copying refreshed harness: %v\n", err)
 					} else if err := migration.AdoptRefreshedManifest(newSrcDir, p.Dir); err != nil {
@@ -247,10 +257,7 @@ func updateHarness(args []string, quiet bool) error {
 	if ins, loadErr := harness.LoadInstalledRecord(name, p); loadErr == nil && ins != nil {
 		ins.Resolved = resolvedSources
 		if hasHarnessSource && harnessSHA != "" {
-			ins.SHA = harnessSHA
-			if harnessResolvedRef != "" {
-				ins.Ref = harnessResolvedRef
-			}
+			recordFetched(ins, harnessSHA, harnessResolvedRef)
 		}
 		if err := harness.SaveInstalledRecord(name, p, ins); err != nil {
 			// No Fix: the cause is the filesystem error writing the record.
