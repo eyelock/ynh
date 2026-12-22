@@ -37,6 +37,11 @@ type CodexSessionHome struct {
 // so a later launch can tell a home a crashed session left behind.
 const codexPidFile = ".ynh-pid"
 
+// codexAuthMarker names the file in a session home that holds the path of the
+// user's auth.json. It is written once the home links to that file, so that a
+// home with the marker and no auth.json entry is one Codex signed out of.
+const codexAuthMarker = ".ynh-auth"
+
 // CodexUserHome is the user's Codex home: $CODEX_HOME if the user set it, else
 // ~/.codex.
 func CodexUserHome() (string, error) { return codexHomeDir() }
@@ -119,6 +124,10 @@ func (h *CodexSessionHome) populate(runDir string) error {
 			return err
 		}
 	}
+	auth := []byte(filepath.Join(h.UserHome, "auth.json"))
+	if err := os.WriteFile(filepath.Join(h.Dir, codexAuthMarker), auth, 0o600); err != nil {
+		return err
+	}
 	skills := filepath.Join(h.Dir, "skills")
 	if err := os.MkdirAll(skills, 0o700); err != nil {
 		return err
@@ -162,7 +171,8 @@ func (h *CodexSessionHome) populate(runDir string) error {
 // session folders: Codex's state database records each session's file as
 // <session home>/sessions/..., so without that link `codex resume` (ynh's
 // --resume and the user's own) fails with "no rollout found". It removes links,
-// never what they point at.
+// never what they point at, except that a sign-out in the session is passed on
+// to the user's auth.json (see signOutCodexUserHome).
 func (h *CodexSessionHome) Remove() {
 	if h == nil || h.Dir == "" {
 		return
@@ -174,10 +184,14 @@ func (h *CodexSessionHome) Remove() {
 // in codexRolloutDirs; a home with none of them is removed whole. With the pid
 // file gone, a later sweep leaves what stays alone.
 func releaseCodexSessionHome(dir string) {
+	signOutCodexUserHome(dir) // before anything here changes the home
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
+	// The marker goes first: a release cut short must not leave a home that
+	// reads as signed out.
+	_ = os.Remove(filepath.Join(dir, codexAuthMarker))
 	kept := false
 	for _, e := range entries {
 		if e.Type()&os.ModeSymlink != 0 && slices.Contains(codexRolloutDirs, e.Name()) {
@@ -188,6 +202,34 @@ func releaseCodexSessionHome(dir string) {
 	}
 	if !kept {
 		_ = os.Remove(dir)
+	}
+}
+
+// signOutCodexUserHome removes the user's auth.json if Codex signed out in the
+// session home dir. /logout removes $CODEX_HOME/auth.json, which there is only
+// the link, so the user would stay signed in. An auth.json replaced by a real
+// file is not a sign-out. A user's file written after the home last changed is
+// a newer sign-in than the sign-out (a crashed session is swept later), so it
+// stays.
+func signOutCodexUserHome(dir string) {
+	marker := filepath.Join(dir, codexAuthMarker)
+	auth, err := os.ReadFile(marker)
+	if err != nil {
+		return
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "auth.json")); !os.IsNotExist(err) {
+		return
+	}
+	home, err := os.Stat(dir)
+	if err != nil {
+		return
+	}
+	user, err := os.Stat(string(auth))
+	if err != nil || user.ModTime().After(home.ModTime()) {
+		return
+	}
+	if err := os.Remove(string(auth)); err != nil {
+		fmt.Fprintf(os.Stderr, "ynh: you signed out of Codex, but %s could not be removed: %v\n", auth, err)
 	}
 }
 

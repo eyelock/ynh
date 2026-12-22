@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func cxWriteFile(t *testing.T, p, body string) {
@@ -110,6 +111,66 @@ func TestSweepCodexSessionHomesRemovesDeadOwnersOnly(t *testing.T) {
 	}
 	if _, err := os.Stat(live); err != nil {
 		t.Error("a live session's home was removed")
+	}
+}
+
+func TestCodexSessionHomePassesASignOutToTheUserHome(t *testing.T) {
+	release := map[string]func(t *testing.T, root string, h *CodexSessionHome){
+		"session end": func(_ *testing.T, _ string, h *CodexSessionHome) { h.Remove() },
+		"sweep after a crash": func(t *testing.T, root string, h *CodexSessionHome) {
+			// A dead owner, written in place so the home's own time stays.
+			cxWriteFile(t, filepath.Join(h.Dir, codexPidFile), "2147483646")
+			SweepCodexSessionHomes(root)
+		},
+	}
+	for how, end := range release {
+		for _, tc := range []struct {
+			name string
+			in   func(t *testing.T, h *CodexSessionHome, userAuth string)
+			kept bool
+		}{
+			{"signed out", func(t *testing.T, h *CodexSessionHome, _ string) {
+				if err := os.Remove(filepath.Join(h.Dir, "auth.json")); err != nil {
+					t.Fatal(err)
+				}
+			}, false},
+			{"still signed in", func(*testing.T, *CodexSessionHome, string) {}, true},
+			{"link replaced by a file", func(t *testing.T, h *CodexSessionHome, _ string) {
+				p := filepath.Join(h.Dir, "auth.json")
+				if err := os.Remove(p); err != nil {
+					t.Fatal(err)
+				}
+				cxWriteFile(t, p, "{}")
+			}, true},
+			{"signed in again elsewhere", func(t *testing.T, h *CodexSessionHome, userAuth string) {
+				if err := os.Remove(filepath.Join(h.Dir, "auth.json")); err != nil {
+					t.Fatal(err)
+				}
+				later := time.Now().Add(time.Hour)
+				if err := os.Chtimes(userAuth, later, later); err != nil {
+					t.Fatal(err)
+				}
+			}, true},
+		} {
+			t.Run(how+"/"+tc.name, func(t *testing.T) {
+				user, root := t.TempDir(), t.TempDir()
+				userAuth := filepath.Join(user, "auth.json")
+				cxWriteFile(t, userAuth, "{}")
+				h, err := PrepareCodexSessionHome(root, t.TempDir(), user)
+				if err != nil {
+					t.Fatal(err)
+				}
+				tc.in(t, h, userAuth)
+				end(t, root, h)
+				_, err = os.Stat(userAuth)
+				if tc.kept && err != nil {
+					t.Errorf("the user's auth.json was removed: %v", err)
+				}
+				if !tc.kept && !os.IsNotExist(err) {
+					t.Errorf("the user's auth.json is still there: %v", err)
+				}
+			})
+		}
 	}
 }
 
