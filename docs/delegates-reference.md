@@ -125,7 +125,7 @@ The trust gate does not cover model or effort: changing them moves no digest.
 
 ## Model tiers
 
-New in v0.20.0. `fast`, `balanced` and `deep` are reserved words, the three **model tiers**, accepted wherever a model is named: the `model` argument of `delegate_to_<name>`, a `delegates_to` entry's `model`, a harness's `default_model`, and `--model` on `ynh run` and `ynh agent run`. A model tier word stands for "a model of that tier" on whichever vendor runs, so a parent need not know the delegate's vendor or its model names. Any other value is a direct vendor model, passed unchanged under the checks above, and there is no escape form: a vendor model that is literally named `fast` cannot be named directly.
+New in v0.19.0. `fast`, `balanced` and `deep` are reserved words, the three **model tiers**, accepted wherever a model is named: the `model` argument of `delegate_to_<name>`, a `delegates_to` entry's `model`, a harness's `default_model`, and `--model` on `ynh run` and `ynh agent run`. A model tier word stands for "a model of that tier" on whichever vendor runs, so a parent need not know the delegate's vendor or its model names. Any other value is a direct vendor model, passed unchanged under the checks above, and there is no escape form: a vendor model that is literally named `fast` cannot be named directly.
 
 A model tier word is looked up in the model tier table, `model_tiers`: vendor, then model tier, then the vendor's model. The table has three layers, and a later layer wins for the one cell it sets (a layer may set a single cell):
 
