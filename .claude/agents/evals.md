@@ -553,7 +553,7 @@ EVALS: FAIL (N tutorials: E executed, S structure-checked, X failures)
 
 A tutorial is **executed** when you ran its blocks through `run.sh` (every block that [may run](#what-is-locally-testable-do-not-skip-these)) and compared their output. It is **structure-checked** when you only read it, or ran too little of it to compare output. `E + S` must equal `N`, and the manual test plan counts as one of the `N`. Never count a tutorial as executed because it looks right: a PASS for 28 tutorials with `2 executed, 26 structure-checked` is what it says, and a PASS with every tutorial executed is the goal.
 
-`scripts/evals.sh` reads this line and treats a verdict without these counts, or with counts that do not add up, as no verdict.
+`scripts/evals.sh` reads this line and treats a verdict without these counts, or with counts that do not add up, as no verdict. So is a `PASS` that reports failures or covers 0 tutorials.
 
 If ANY step in ANY tutorial fails, the overall verdict is **FAIL**.
 
