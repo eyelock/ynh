@@ -181,13 +181,13 @@ naming what can move. A local folder needs no pin for its own files; its remote 
 | Command | Accepts | Pins required |
 |---|---|---|
 | `ynh install <url> --ref <sha> --trust` | the installed harness and its `a2a` delegates | `--ref`, and every remote include that brings commands, and every delegate entry from another repository |
-| `ynh install ./<folder> --trust` | the installed harness, as `local/<name>`, and its `a2a` delegates, and each remote include that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
+| `ynh install ./<folder> --trust` | the installed harness, as `local/<name>`, and its `a2a` delegates, and each remote include and native delegate that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
 | `ynh run ./<folder> --trust` | what the folder brings from other repositories (remote includes under every profile, native delegates and the includes they bring), fetching any not in the cache, and its `a2a` delegates | every remote include that brings commands, and every delegate entry from another repository |
 | `ynh agent run --harness ./<folder> --trust` | the same | the same |
 | `ynh check ./<folder> --trust` | the same, then runs the folder's sensors | the same |
 | `ynh image <name> --from <source> --trust` | the harness built into the image, baked as `via: image` | `--ref` for a Git source, and every remote include that brings commands, and every delegate entry from another repository |
-| `ynh update local/<name> --trust`, for a harness installed from a folder | the harness again, after the update, and each remote include that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
-| `ynh include add local/<name> <url> --ref <sha> --trust`, `ynh include update ... --trust`, `ynh include remove ... --trust`, for a harness installed from a folder | the harness again, after the change, and each remote include that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
+| `ynh update local/<name> --trust`, for a harness installed from a folder | the harness again, after the update, and each remote include and native delegate that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
+| `ynh include add local/<name> <url> --ref <sha> --trust`, `ynh include update ... --trust`, `ynh include remove ... --trust`, for a harness installed from a folder | the harness again, after the change, and each remote include and native delegate that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
 
 Refusals:
 
