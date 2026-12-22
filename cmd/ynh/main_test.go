@@ -15,7 +15,6 @@ import (
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/namespace"
 	"github.com/eyelock/ynh/internal/plugin"
-	"github.com/eyelock/ynh/internal/symlink"
 	"github.com/eyelock/ynh/internal/vendor"
 )
 
@@ -1079,36 +1078,6 @@ func TestFindPreassembledVendorDir_LegacyFallback(t *testing.T) {
 	}
 	if dir, ok := findPreassembledVendorDir("local--foo", "foo", "claude"); !ok || dir != idKeyed {
 		t.Fatalf("id-keyed layout not preferred: dir=%q ok=%v", dir, ok)
-	}
-}
-
-// A symlink whose target is gone (run dir removed or re-keyed) must not
-// count as intact — ynh run uses this to re-plant project symlinks.
-func TestSymlinkIntact_DanglingNotIntact(t *testing.T) {
-	dir := t.TempDir()
-
-	target := filepath.Join(dir, "target")
-	if err := os.MkdirAll(target, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(dir, "link")
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatal(err)
-	}
-
-	inst := &symlink.Installation{
-		Symlinks: []vendor.SymlinkEntry{{Target: target, Link: link}},
-	}
-	if !symlinkIntact(inst) {
-		t.Fatal("live symlink should be intact")
-	}
-
-	// Remove the target: the link now dangles.
-	if err := os.RemoveAll(target); err != nil {
-		t.Fatal(err)
-	}
-	if symlinkIntact(inst) {
-		t.Error("dangling symlink should not be intact")
 	}
 }
 

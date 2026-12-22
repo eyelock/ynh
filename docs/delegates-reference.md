@@ -305,7 +305,10 @@ fail with `no rollout found`. A harness with no skills gets none and runs as bef
 - Everything in your own Codex home (`$CODEX_HOME` if you set it, else `~/.codex`) is linked into it except
   `skills/`: `auth.json`, `config.toml`, `hooks.json`, `sessions/`, the databases, `history.jsonl`, `plugins/`,
   `AGENTS.md`. Codex's own writes (a token refresh, a session, a config change) go through the links to your
-  files, as in a plain run. `auth.lock` and `auth.json.lock` are linked too, so two sessions refreshing a token
+  files, as in a plain run. `auth.json`, `config.toml` and `history.jsonl` are linked even if you do not have them
+  yet, so a first sign-in, a folder-trust answer and the history are written into your home. Anything else your home
+  does not have yet and Codex creates during the session, such as its databases on a home only ever used through
+  ynh, is removed with the session home. `auth.lock` and `auth.json.lock` are linked too, so two sessions refreshing a token
   share one lock, and your `sessions/` and `archived_sessions/` are made if they are missing.
 - `skills/` is a real folder holding your own skills and the harness's, each linked: the harness's from its
   sealed snapshot. On a name clash the harness's skill wins in that session and ynh prints one line naming it.

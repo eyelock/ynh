@@ -1274,8 +1274,8 @@ func findPreassembledVendorDir(runDirName, bareName, vendorName string) (string,
 // older ynh point through the bare-name path; the alias keeps them
 // resolving after the id-keyed re-key. When several installs claim the
 // name the alias is removed instead — a bare-name path can't say which
-// install it means, and a dangling project link surfaces loudly (run
-// re-plants it, see symlinkIntact) where a silently re-bound one wouldn't.
+// install it means, and a dangling project link surfaces loudly where a
+// silently re-bound one wouldn't.
 // Best-effort: alias failures degrade to the dangling-link path, never
 // fail the run.
 func updateLegacyRunAlias(bareName, runDirName string) {
