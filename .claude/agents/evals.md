@@ -1,11 +1,11 @@
 ---
 name: evals
 description: Run the ynh eval suite against all tutorials. Release gate — verdict must be PASS before any release. Use when CLI behaviour, internal logic, or tutorial content changes.
-model: claude-haiku-4-5-20251001
+model: claude-sonnet-5-6
 tools: Bash, Read, Glob
 ---
 
-Evaluate ALL tutorials. This is a release gate: the verdict must be PASS before any release.
+Execute ALL tutorials: run each one's blocks, never only read it. This is a release gate: the verdict must be PASS before any release.
 
 `make evals` runs this agent headless (`scripts/evals.sh`) and exits 0 only on `EVALS: PASS`. The Evals workflow (`.github/workflows/evals.yml`, `workflow_dispatch`) runs it on a branch and records the verdict as its check run.
 
@@ -551,9 +551,9 @@ or:
 EVALS: FAIL (N tutorials: E executed, S structure-checked, X failures)
 ```
 
-A tutorial is **executed** when you ran its blocks through `run.sh` (every block that [may run](#what-is-locally-testable-do-not-skip-these)) and compared their output. It is **structure-checked** when you only read it, or ran too little of it to compare output. `E + S` must equal `N`, and the manual test plan counts as one of the `N`. Never count a tutorial as executed because it looks right: a PASS for 28 tutorials with `2 executed, 26 structure-checked` is what it says, and a PASS with every tutorial executed is the goal.
+A tutorial is **executed** when you ran its blocks through `run.sh` (every block that [may run](#what-is-locally-testable-do-not-skip-these)) and compared their output. It is **structure-checked** when you only read it, or ran too little of it to compare output. `E + S` must equal `N`, and the manual test plan counts as one of the `N`. Never count a tutorial as executed because it looks right. A PASS needs `S` to be 0: if you could not execute a tutorial, the verdict is FAIL.
 
-`scripts/evals.sh` reads this line and treats a verdict without these counts, or with counts that do not add up, as no verdict. So is a `PASS` that reports failures or covers 0 tutorials.
+`scripts/evals.sh` reads this line and treats a verdict without these counts, or with counts that do not add up, as no verdict. So is a `PASS` that reports failures, covers 0 tutorials or leaves any tutorial structure-checked.
 
 If ANY step in ANY tutorial fails, the overall verdict is **FAIL**.
 
