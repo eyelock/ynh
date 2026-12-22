@@ -25,7 +25,7 @@ The base image ships with all vendor CLIs pre-installed (Claude Code, Codex, Cur
 docker pull ghcr.io/eyelock/ynh:latest
 ```
 
-> **Tip:** If the base image isn't published yet, you can build it locally from the ynh repo: `make docker-build`
+> **Tip:** Use a base with ynh v0.19.0 or later; an older one refuses the image you build here. If the base image isn't published yet, you can build it locally from the ynh repo: `make docker-build`
 
 Verify:
 
@@ -90,6 +90,13 @@ Installed harness "docker-demo"
   Vendor:   claude
 ```
 
+An image runs one-shot, so the harness needs to be accepted before you build it, even though it runs no
+commands:
+
+```bash
+ynh trust accept local/docker-demo
+```
+
 ## Build a harness image
 
 ```bash
@@ -102,6 +109,7 @@ Expected:
 Building harness image docker-demo:latest...
 ...
 Harness image built: docker-demo:latest
+Trust digest: sha256:<64 hex>
 Run: docker run --rm -v $(pwd):/workspace -e ANTHROPIC_API_KEY docker-demo:latest -- "your prompt"
 ```
 
@@ -166,7 +174,7 @@ Everything after the image name becomes arguments to `ynh run local/docker-demo`
 docker run --rm -v $(pwd):/workspace -e ANTHROPIC_API_KEY \
   docker-demo:latest --model claude-sonnet-4-5-20250514 -- "greet me and tell me which model you are"
 
-# Skip permissions (headless CI)
+# Skip permissions (Claude Code's own flag; a one-shot run already opens at the harness's level)
 docker run --rm -v $(pwd):/workspace -e ANTHROPIC_API_KEY \
   docker-demo:latest --dangerously-skip-permissions -- "greet me and tell me about your environment"
 
@@ -215,18 +223,26 @@ LABEL dev.ynh.harness="docker-demo" \
       dev.ynh.harness.default-vendor="claude" \
       dev.ynh.harness.version="0.1.0" \
       dev.ynh.harness.sha="" \
+      dev.ynh.harness.trust-digest="sha256:<64 hex>" \
+      dev.ynh.harness.content-digest="sha256:<64 hex>" \
+      dev.ynh.harness.trust-via="image" \
+      dev.ynh.harness.source="/tmp/ynh-tutorial/docker-harness" \
       dev.ynh.entrypoint="run" \
       dev.ynh.assembled-by="<version>"
 ```
 
 ## Build from Git source
 
-Build directly from a Git repo without installing the harness first:
+Build directly from a Git repo without installing the harness first. Nothing has accepted it yet, so
+pass `--trust`, and pin the source to a full commit SHA:
 
 ```bash
+SHA=$(git ls-remote https://github.com/eyelock/assistants refs/heads/main | cut -f1)
+
 ynh image tester \
   --from github.com/eyelock/assistants \
   --path ynh/tester \
+  --ref "$SHA" --trust \
   --tag tester:latest
 ```
 

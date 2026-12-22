@@ -141,7 +141,6 @@ cat > .agents/harness/plugin.json << 'EOF'
   "sensors": {
     "harness-valid": {
       "category": "maintainability",
-      "role": "gate",
       "tolerance": "blocking",
       "source": { "command": "ynd validate ." },
       "output": { "format": "text" }
@@ -164,7 +163,6 @@ cat > /tmp/shadow/pinned/.agents/harness/plugin.json << 'EOF'
   "sensors": {
     "claims": {
       "category": "behaviour",
-      "role": "gate",
       "tolerance": "blocking",
       "source": { "command": "sh \"$YNH_HARNESS_DIR/check-claims.sh\"" },
       "output": { "format": "text" }
@@ -346,13 +344,14 @@ ynh agent run \
 echo "exit=$?"
 ```
 
-The worker can change the worktree only if your vendor CLI lets it edit. ynh
-passes no permission flag, and a one-shot Claude Code session declines an edit
-it was not allowed to make, so with neither your own settings nor
-`--auto-approve edits` allowing it, the run makes no change and stops `stuck`
-(exit `13`) or at its turn cap (`10`). That is a measurement of nothing, not a
-failed attempt. See [The controls a run does not have](agent-loop.md#the-controls-a-run-does-not-have)
-before choosing which to use.
+The worker opens at the pinned harness's permission level, which is `all` when
+its manifest declares no `auto_approve`, so it edits and runs commands without
+asking; this is why the rig runs in a container. A worker that may not edit (the
+level `none`, or a narrower permission mode set by the project at that commit)
+makes no change and stops `stuck` (exit `13`) or at its turn cap (`10`). That is
+a measurement of nothing, not a failed attempt. See
+[The controls a run does not have](agent-loop.md#the-controls-a-run-does-not-have)
+before choosing a level.
 
 **Nothing merges.** `--auto-commit` is opt-in, so never-merging is already the
 default — there is no flag to remember and no mistake to make. The loop leaves

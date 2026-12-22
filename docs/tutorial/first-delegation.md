@@ -158,6 +158,10 @@ local/team
   state:    unreviewed
   digest:   sha256:...
 
+Content (instructions, skills, agents, rules and commands), by source: unreviewed
+
+  unreviewed harness
+
 Settings that widen what runs, or what runs without asking (...):
 
   default_vendor: claude
@@ -203,6 +207,10 @@ It is accepted at commit ..., the one installed; if "main" moves, the harness re
   opens at all when run unattended (default)
   As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
+
+From v0.19.0, `ynh trust accept` also ends with a list headed `What this acceptance unlocks, by vendor`
+(on every acceptance; it is left out of the output above and below). See
+[What follows trust](../trust.md#what-follows-trust).
 
 ynh showed what reviewer runs, installed it at its pinned commit, and accepted it with team, all or
 nothing. The "It is accepted at commit" line says team was installed from a branch (`main`), not a
@@ -319,6 +327,8 @@ ynh run local/team
 
 ```
 Error: refusing to run local/team: your acceptance on ... does not cover it: it was accepted at commit ..., and is now at ....
+Its settings that widen what runs, or what runs without asking:
+  default_vendor: claude
 Review them: ynh trust show local/team
 Then accept:  ynh trust accept local/team
 ```
@@ -329,7 +339,7 @@ Read the change:
 ynh trust show local/team
 ```
 
-The end of the output now reads:
+Further down, the output now reads:
 
 ```
 Permission level when run unattended (a delegate session, a one-shot 'ynh run' or 'ynh agent run'):
@@ -379,7 +389,7 @@ Vendor:       claude
 Auto-approve: all (default)
 ...
 Delegates to:
-  file:///tmp/ynh-first-delegation/reviewer  ref=...  transport=a2a (default)  auto_approve=edits (entry)
+  file:///tmp/ynh-first-delegation/reviewer  ref=...  transport=a2a (default)  model=(vendor default)  effort=(vendor default)  auto_approve=edits (entry)
 ```
 
 Start team again and ask for the same review. This time `delegate_status` shows:

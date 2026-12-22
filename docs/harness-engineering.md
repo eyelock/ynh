@@ -91,7 +91,7 @@ YNH covers the **guide layer** thoroughly and **declares** the sensor layer:
 | Feedback Sensors (declared) | `sensors` block — observation surfaces a loop driver consumes |
 | Harness Templates | A harness bundles guides for a use case |
 | Vendor Abstraction | Single harness → Claude/Cursor/Codex/Copilot/OpenCode layouts |
-| Composition | `includes` (external Git) + `delegates_to` (subagents) |
+| Composition | `includes` (external Git) + `delegates_to` (delegate sessions, or vendor subagents) |
 | Distribution | Registry, marketplace, export, Docker images |
 | Agent Skills Standard | Native [agentskills.io](https://agentskills.io) support |
 | Progressive Disclosure | Skills use catalog → instructions → resources loading |
@@ -104,7 +104,7 @@ While ynh focuses on the guide layer, [hooks](hooks.md) provide the bridge to fe
 
 ### MCP Servers: Tool Registry
 
-[MCP server declarations](mcp.md) let a harness specify the tools an agent needs — databases, APIs, documentation servers. Rather than requiring each developer to manually configure MCP per vendor, the harness declares its tool dependencies once and ynh generates the correct config for Claude (`.mcp.json`), Cursor (`.cursor/mcp.json`), or Codex (`.codex/config.toml`).
+[MCP server declarations](mcp.md) let a harness specify the tools an agent needs — databases, APIs, documentation servers. Rather than requiring each developer to manually configure MCP per vendor, the harness declares its tool dependencies once and ynh generates the correct config for Claude (`.mcp.json`), Cursor (`.cursor/mcp.json`), or Codex (`.mcp.json`, passed to Codex as `-c` overrides).
 
 ### Developer Preview and Diff
 
@@ -171,7 +171,7 @@ Two architectural choices constrain everything else and explain why ynh's surfac
 
 **Corollary: structure where prose would suffice in a single runtime.** A runtime that owns its agent loop can drive feedback through prose instructions alone — the runtime obeys its own conventions. ynh cannot. The loop is run by an external consumer (CI, an orchestrator, another tool) that has no way to discover what the harness exposes unless it is declared. Sensors formalise what would otherwise live as informal prose; that formality is the price of portability.
 
-**What this rules out.** Programmatic extensions in the manifest. Runtime hooks beyond the canonical four. Live mutation of artifacts after assembly. These are not gaps to be filled; they are deliberate refusals that protect the portability guarantee.
+**What this rules out.** Programmatic extensions in the manifest. Runtime hooks beyond the canonical six. Live mutation of artifacts after assembly. These are not gaps to be filled; they are deliberate refusals that protect the portability guarantee.
 
 **What changed, and why.** This section previously also ruled out *any* pass/fail policy in ynh, on the grounds that a verdict is loop-driver business. That was too strict, and the cost was that nothing consumed the sensor contract at all. `ynh check` now owns the thinnest possible policy — a command sensor passes when it exits 0, and `tolerance` says whether a failure gates — because a declared observation surface that cannot answer "did it pass" is not usable by any consumer without every consumer reinventing the same answer. Everything above that line (thresholds, severity, convergence, when to iterate) is still refused. Declarative-first survives: ynh executes declarations, it does not become a runtime.
 
@@ -193,10 +193,12 @@ unsandboxed. Credential scoping is **declared** in the manifest — which
 variables reach the agent — while the process boundary that makes the
 declaration meaningful is the container's.
 
-Permissions follow the same line. By default ynh passes no permission flag, so
-a worker gets what the vendor CLI and the project grant it. `ynh agent run
---auto-approve edits|all` is for runs inside containment the operator owns; it
-widens what the worker may do without asking and contains nothing. A level a
+Permissions follow the same line. An interactive session gets no permission
+flag. A run with nobody to approve (a one-shot `ynh run`, a delegate session,
+`ynh agent run --harness`) opens at the harness's
+[permission level](permission-levels.md), `all` unless it declares less, and
+only for a harness you have accepted. That is for runs inside containment the
+operator owns; a permission level contains nothing. A level a
 backend cannot honour exactly is refused, never widened or narrowed quietly.
 
 The reason to write it down is that the alternative is attractive and wrong.

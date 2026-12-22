@@ -68,6 +68,11 @@ EOF
 
 ## Create the marketplace config
 
+This config (a `marketplace.json` listing `harnesses` with typed entries) is a
+**build config, read for this release only**: every build below prints a warning
+naming `ynd migrate`, which folds it into the
+[registry index](../ynd.md#from-the-registry-index), and the next release refuses it.
+
 ```bash
 cat > /tmp/ynh-tutorial/marketplace-src/marketplace.json << 'EOF'
 {
@@ -103,8 +108,19 @@ ynd marketplace build -o /tmp/ynh-tutorial/marketplace-out
 
 Expected output:
 ```
+warning: marketplace.json: the build config (a marketplace.json that lists "harnesses" with typed entries) is read for this release only: run `ynd migrate` to fold it into the registry index (.agents/harness/marketplace.json); the next release refuses it
+warning: reviewer: claude: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: reviewer: codex: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: reviewer: copilot: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: reviewer: cursor: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 Marketplace built → /tmp/ynh-tutorial/marketplace-out (2 plugins)
 ```
+
+The later builds print the same warnings; they are left out of the expected output below.
 
 ## Verify the output
 

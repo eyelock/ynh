@@ -39,6 +39,9 @@ EOF
 
 ynh install /tmp/ynh-tutorial/my-harness
 # Expected: Installed harness "my-harness"
+
+# default_vendor is a reviewed setting: accept it once, or every run below is refused
+ynh trust accept local/my-harness
 ```
 
 ## List available vendors
@@ -61,8 +64,9 @@ opencode  OpenCode            opencode  .opencode   true
 
 ynh picks the vendor in this order:
 1. CLI flag `-v` (highest priority)
-2. Harness's `default_vendor` in `.agents/harness/plugin.json`
-3. Global `~/.ynh/config.json` default (fallback: "claude")
+2. The `YNH_VENDOR` environment variable
+3. Harness's `default_vendor` in `.agents/harness/plugin.json`
+4. Global `~/.ynh/config.json` default (fallback: "claude")
 
 ## Switch vendors
 
@@ -82,7 +86,7 @@ my-harness -v cursor --install
 
 Then launch:
 
-*This launches:* `codex`
+*This launches:* `codex -c ...`
 
 *This launches:* `agent`
 ```bash
@@ -90,7 +94,7 @@ my-harness -v codex
 my-harness -v cursor
 ```
 
-Each launches the same harness through a different vendor CLI. Artifacts are reassembled into the vendor's expected layout.
+Both start in this directory. Codex gets the harness through `-c` settings and a session Codex home. Cursor gets the harness only through the files `--install` linked here (skills, in this harness), and ynh prints a line saying the rest does not come with it ([Vendor Notes](../vendors.md#vendor-notes)).
 
 **Note:** Codex and Cursor require their CLIs installed separately. If missing, you'll see: `exec: "codex": executable file not found in $PATH`.
 

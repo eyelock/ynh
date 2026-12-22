@@ -15,7 +15,8 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 | Command | What it does |
 |---|---|
 | `ynh trust`, `ynh trust ls` | One line per installed harness: `HARNESS`, `STATE`, `VIA`, `COMMANDS`, `SOURCE` |
-| `ynh trust show <id>` | Everything the harness runs, the scripts behind it, the [permission level](permission-levels.md) it opens at when run unattended, each `a2a` delegate with its own state and level, its digest, and, when accepted, the accepted digest, date and route; then a content block, one line for each source of instructions, skills, agents, rules and commands (the harness, each include, each native delegate) saying `accepted`, `changed` or `unreviewed`, which never changes the harness's own state |
+| `ynh trust show <id>` | Everything the harness runs, the scripts behind it, the [permission level](permission-levels.md) it opens at when run unattended, each `a2a` delegate with its own state and level, its digest, and, when accepted, the accepted digest, date and route; and a content block, one line for each source of instructions, skills, agents, rules and commands (the harness, each include, each native delegate) saying `accepted`, `changed` or `unreviewed`, which never changes the harness's own state, though a change [narrows its runs](trust.md#content-digests) |
+| `ynh trust show --image <ref> [--full]` | An image's trust labels, without starting it; with `--full`, what the image executes ([Inspecting an image](trust.md#inspecting-an-image)) |
 | `ynh trust show <folder>` | The commands the folder's remote includes bring, as a run of that folder would execute them, or that it has none |
 | `ynh trust accept <id>` | Records the harness's current digest as accepted, and accepts each of its `a2a` delegates under the delegate's own id, at the commit it is installed at, installing one that is not installed. For a harness installed from a folder (`local/<name>`) it also records each remote include that brings commands, for runs of that folder, as `ynh trust accept <folder>` would; one way only, so accepting the folder alone does not accept `local/<name>`. A remote include that brings commands, or a native delegate entry from another repository, with no full 40-character SHA ref is accepted at the commit it is at now, which is recorded (`floating` in the record) and printed; nothing is refused for floating |
 | `ynh trust accept <folder>` | Records the remote includes of a folder, for runs of that folder |
@@ -31,8 +32,12 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 `ynh trust accept <id>` (`sha256:<64 hex>` stands for your harness's own 64 hexadecimal characters):
 
 ```
-Accepted local/greeter (accept): 2 command(s), sha256:<64 hex>
+Accepted local/greeter (accept): 2 command(s), sha256:<64 hex>, opens at all when run unattended
+  opens at all when run unattended (default)
+  As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
+
+followed by what the acceptance unlocks.
 
 After the `Accepted` line, `ynh trust accept`, `ynh install --trust`, `ynh update --trust`, `ynh include --trust` and `ynh image --from --trust` each print what the acceptance unlocks on every vendor, read from the same table the launch uses (`grantsFor`). `ynh trust accept <id> --format json` carries it as `unlocks`, one `{"vendor", "unlocks"}` entry per vendor. For a harness that sets `mcp_manual_approval` the MCP row is left out for Claude Code and Codex. `ynh run <folder> --trust` and `ynh trust accept <folder>` accept only remote includes and say that a folder run unlocks none of it.
 
@@ -82,7 +87,7 @@ A2A delegates, the whole tree, each its own harness with its own record. 'ynh tr
     hook on_session_start: echo Reviewer session started.
 ```
 
-`ynh trust show <id>` ends with the content block: the state of what the harness tells the model, one line for each source. A content change reads `changed` here and never moves the harness's state; a content file that cannot be read reads `unreadable`, with the file named, and does not make the harness unavailable:
+`ynh trust show <id>` also prints the content block, after what the harness executes: the state of what the harness tells the model, one line for each source. A content change reads `changed` here and never moves the harness's state, but [narrows its runs](trust.md#content-digests); a content file that cannot be read reads `unreadable`, with the file named, and does not make the harness unavailable:
 
 ```
 Content (instructions, skills, agents, rules and commands), by source: changed
@@ -101,7 +106,7 @@ from (`default`, `harness` or `entry`), then what it runs; one not installed rea
 `(not installed; accepting installs it) [not-installed]`. A harness
 with no commands prints `This harness declares no commands.` and then the same two sections.
 
-A harness that only asks for workspace folders: `Accepted local/ws (accept): 0 command(s), 1 workspace folder(s), sha256:<64 hex>`.
+A harness that only asks for workspace folders: `Accepted local/ws (accept): 0 command(s), 1 workspace folder(s), sha256:<64 hex>, ...`.
 
 `ynh trust accept <folder>`:
 

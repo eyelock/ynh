@@ -103,7 +103,7 @@ Per vendor:
 
 ## Hooks Cursor's CLI does not run
 
-Cursor's docs do not say which hooks the CLI runs. Tested live in print mode (`ynh run -v cursor --trust -- "<prompt>"`, recorded before `ynh run --trust` became ynh's own flag for a folder run's remote includes; today, install and accept the harness so Cursor's workspace trust is granted by the gate, cursor-agent 2026.10.01-e373342, 2026-10-30, [ynh #621](https://github.com/eyelock/ynh/pull/621)) with all six events in `.cursor/hooks.json`:
+Cursor's docs do not say which hooks the CLI runs. Tested live in print mode (`ynh run -v cursor --trust -- "<prompt>"`, recorded when a person's run started in the run directory and before `ynh run --trust` became ynh's own flag for a folder run's remote includes; cursor-agent 2026.10.01-e373342, 2026-10-30, [ynh #621](https://github.com/eyelock/ynh/pull/621)) with all six events in `.cursor/hooks.json`:
 
 | Canonical event | Cursor event | Print mode |
 |-----------------|--------------|------------|
@@ -118,7 +118,7 @@ This is Cursor's behaviour, not ynh's: `cursor-agent -p` run directly, without y
 
 Also CONFIRMED there: a `Shell` matcher fires only for shell calls, a `Bash` matcher never fires, and a hook script runs with the run directory as its working directory, so a bare `./scripts/x.sh` works. Interactive CLI and IDE behaviour is untested.
 
-So when ynh launches Cursor non-interactively (`ynh run` with a prompt and no `--interactive`, and the Cursor worker of `ynh agent run`, which uses `--print`) and the assembled hooks include `before_prompt` or `on_stop`, it prints a warning naming each event:
+So when ynh launches Cursor non-interactively (`ynh run` with a prompt and no `--interactive`, and the Cursor worker of `ynh agent run`, which uses `--print`) and the assembled hooks include `before_prompt` or `on_stop`, it prints a warning naming each event. A person's own `ynh run -v cursor` starts in your project from v0.19.0, so **none** of the harness's hooks reach that session, whichever events they are (see [Hook script paths](#hook-script-paths)), although the warnings about individual events still print:
 
 ```
 warning: hook event on_stop: Cursor's CLI does not run stop hooks in print mode (confirmed live), so those hooks will not fire this session
@@ -136,10 +136,10 @@ warning: hook event on_session_end has no equivalent on cursor, so it is not wri
 
 ### How `ynh run` prints these warnings
 
-The samples above show a warning on its own, as `ynd preview`, `ynd export` and `ynh agent run` print it. `ynh run` holds every warning its setup raises (assembly, workspace folders, hooks, isolation and the vendor adapter's own launch) and prints them together, numbered, after `Launching <vendor>...` and just before the vendor starts, so none scrolls away behind the vendor's own output:
+The samples above show a warning on its own, as `ynd preview`, `ynd export` and `ynh agent run` print it. `ynh run` holds every warning its setup raises (assembly, workspace folders, hooks, isolation and the vendor adapter's own launch) and prints them together, numbered, after the `Launching ...` line (which names the vendor's CLI, so `agent` for Cursor) and just before the vendor starts, so none scrolls away behind the vendor's own output:
 
 ```
-Launching cursor...
+Launching agent...
 warning 1 of 2: hook matcher "Bash" on before_tool is written to Cursor as-is, but Cursor matches tool types such as Shell, Read and Write, so a Claude tool name like Bash will not match
   Fix: use Cursor's tool types in the matcher on before_tool, such as Shell for Bash and Write for Edit
 warning 2 of 2: hook event on_stop: Cursor's CLI does not run stop hooks in print mode (confirmed live), so those hooks will not fire this session
@@ -182,7 +182,6 @@ Each hook entry has:
 |-------|----------|-------------|
 | `command` | Yes | Shell command to execute |
 | `matcher` | No | Pattern to scope the hook. Tool name for `before_tool` and `after_tool`; on Claude Code and Codex it also filters the `on_session_start` source and the `on_session_end` reason. See [Matchers](#matchers) |
-
 | `timeout` | No | Most seconds the vendor lets the command run: a whole number from 1 to 3600. See [Timeout](#timeout) |
 
 ### Timeout

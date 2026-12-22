@@ -1,4 +1,4 @@
-<!-- Tutorial. Every command below was run, and its output copied, on a build of ynh v0.18.0 (develop) in a scratch YNH_HOME, 2026-11-28. -->
+<!-- Tutorial. Every command below was run, and its output copied, on a build of ynh v0.18.0 (develop) in a scratch YNH_HOME, 2026-11-28; run again 2026-12-22 on develop at 79325827, with the same digests. -->
 
 # Your First Trusted Harness
 
@@ -10,7 +10,7 @@ harness. It takes about ten minutes and needs no model calls.
 
 ## Before you start
 
-- ynh v0.18.0 or later on your `PATH` (`ynh version` prints the version).
+- ynh v0.19.0 or later on your `PATH` (`ynh version` prints the version).
 - A terminal. Nothing here touches your own harnesses: we use a home of our own.
 
 ## Set up a scratch home
@@ -136,9 +136,18 @@ Hooks, executed by the vendor CLI with your environment:
     ./hooks/guard.sh
     script:  ./hooks/guard.sh (covered with its folder hooks: 1 file(s), sha256:2ba26b3474b456ed)
 
+Content (instructions, skills, agents, rules and commands), by source: unreviewed
+
+  unreviewed harness
+
 Settings that widen what runs, or what runs without asking (an unset env_passthrough shows (none), an unset mcp_manual_approval false; an unset default_vendor is not listed):
 
   default_vendor: claude
+
+Permission level when run unattended (a delegate session, a one-shot 'ynh run' or 'ynh agent run'):
+
+  opens at all when run unattended (not declared; the default for an accepted harness)
+  As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 
 These commands inherit your full environment. 57 variable(s) reach them
 that this harness never declared in env_passthrough:
@@ -166,10 +175,12 @@ ynh trust accept local/greeter
 ```
 
 ```
-Accepted local/greeter (accept): 2 command(s), sha256:7b1b5fb555ee2977f94849dd579f3bc6129b70d33ea9ab61031dfd26faac34e2
+Accepted local/greeter (accept): 2 command(s), sha256:7b1b5fb555ee2977f94849dd579f3bc6129b70d33ea9ab61031dfd26faac34e2, opens at all when run unattended
+  ...
 ```
 
-The digest it accepted is the one `ynh trust show` printed. Check the state again:
+The digest it accepted is the one `ynh trust show` printed. The lines we have cut to `...` say how far
+a run with nobody watching may go, and what this acceptance unlocks on each vendor. Check the state again:
 
 ```bash
 ynh trust
@@ -273,7 +284,8 @@ ynh trust accept local/greeter
 ```
 
 ```
-Accepted local/greeter (accept): 2 command(s), sha256:d3f2cc9bd612c95c30546158ca3f6b032b33447cec956c9dcff52dbec2869340
+Accepted local/greeter (accept): 2 command(s), sha256:d3f2cc9bd612c95c30546158ca3f6b032b33447cec956c9dcff52dbec2869340, opens at all when run unattended
+  ...
 ```
 
 ```bash

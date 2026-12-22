@@ -291,10 +291,10 @@ auto-approve: opening at the project's mode (none) rather than all: /work/repo/.
 | | | `approval_policy = "untrusted"` with a `sandbox_mode` | `none`, or the sandbox's level if narrower |
 | | | `approval_policy = "on-request"` or `"on-failure"` with a `sandbox_mode` | the sandbox's level, at most `edits` |
 | | | `approval_policy = "never"` | sets no bound |
+| Cursor, OpenCode, Copilot CLI | none | they have no project approval mode | |
 
 Only `sandbox_mode = "workspace-write"` gives `edits` on Codex. When both keys are set, ynh passes both
 and the run opens at the narrower.
-| Cursor, OpenCode, Copilot CLI | none | they have no project approval mode | |
 
 A value ynh cannot place counts as `none`, so it never widens a run.
 

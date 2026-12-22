@@ -178,8 +178,8 @@ always have, with nothing added or removed.
 | `ynh.item.claimed`, `ynh.item.released`, `ynh.item.closed` | event (log record) | declared in the registry for a seat that takes, gives up or finishes a work item; ynh itself does not emit them, any tool that holds the run's `ynh.session.id` may. Each carries `ynh.item.key`, `ynh.session.id` and `ynh.harness.name`, and `user.name` when known. ynr reads them |
 | `ynh.run.finished` | event (log record) | the run ends |
 
-A run refused before any worker starts still emits all three, with the outcome
-`refused`. An argument error is not a run and emits nothing.
+A run refused before any worker starts still emits `ynh.run.started`, the
+`ynh.run` span and `ynh.run.finished`, with the outcome `refused`. An argument error is not a run and emits nothing.
 
 Every record carries the resource `service.name=ynh`, `service.version`, and
 `service.instance.id`, a random id per process. `OTEL_RESOURCE_ATTRIBUTES` adds
@@ -217,7 +217,7 @@ zero.
 | `ynh.run.bound_by` | span, finished | the cap that ended the run: `turns`, `tokens` or `wall_clock` |
 | `ynh.run.turns` | span, finished | turns taken |
 | `ynh.run.session_id` | span, finished | the run's session id, as in the run result |
-| `ynh.run.vendor` | all | the backend: `claude`, `codex` or `cursor` |
+| `ynh.run.vendor` | all | the backend: `claude`, `codex`, `cursor` or `opencode` |
 | `gen_ai.request.model` | all | the model asked for with `--model` |
 | `gen_ai.response.model` | span, finished | the model the backend reported running |
 | `ynh.run.effort.requested` | all | the effort asked for |
