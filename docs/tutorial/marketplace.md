@@ -144,10 +144,14 @@ Expected (`.git/` excluded from listing — it's auto-created by the build):
 /tmp/ynh-tutorial/marketplace-out/plugins/reviewer/.claude-plugin/plugin.json
 /tmp/ynh-tutorial/marketplace-out/plugins/reviewer/.codex-plugin/plugin.json
 /tmp/ynh-tutorial/marketplace-out/plugins/reviewer/.cursor-plugin/plugin.json
+/tmp/ynh-tutorial/marketplace-out/plugins/reviewer/AGENTS.md
 /tmp/ynh-tutorial/marketplace-out/plugins/reviewer/skills/dev-quality/SKILL.md
 /tmp/ynh-tutorial/marketplace-out/plugins/reviewer/skills/dev-review/SKILL.md
 /tmp/ynh-tutorial/marketplace-out/README.md
 ```
+
+`reviewer` has instructions, so its plugin also holds an `AGENTS.md`, which only OpenCode reads
+from a plugin; the warnings above name the vendors that do not.
 
 `.ynd-marketplace` marks the directory as one ynd built. It is what lets a later
 `--clean` rebuild into it while keeping the `.git` history.

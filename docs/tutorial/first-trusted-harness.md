@@ -74,8 +74,6 @@ Installed harness "greeter"
   Vendor:   claude
 ```
 
-On macOS the paths ynh prints begin `/private/tmp`, because `/tmp` is a link to it.
-
 ## See ynh refuse it
 
 Try to start a session:
