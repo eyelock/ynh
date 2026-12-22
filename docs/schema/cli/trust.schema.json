@@ -251,7 +251,7 @@
           "no-commands",
           "unavailable"
         ],
-        "description": "unreviewed: never accepted, which is also every install predating this command. accepted: matches what was accepted. changed: differs from what was accepted. no-commands: the harness executes nothing, so there is nothing to review. Open set per docs/cli-structured.md; tolerate unknown members. unavailable: what the harness executes could not be read in full (an include is not cached), so digest is empty and nothing can be accepted until `ynh update` fetches it."
+        "description": "unreviewed: never accepted, which is also every install predating this command. accepted: matches what was accepted. changed: differs from what was accepted. no-commands: the harness executes nothing, so there is nothing to review. Open set per docs/cli-structured.md; tolerate unknown members. unavailable: what the harness executes could not be read in full, so digest is empty and nothing can be accepted: either an include is not cached, until `ynh update` fetches it, or the installed harness does not load (`problems` carries the load error), until `ynh update` replaces a Git or registry install from a source that loads, or `ynh uninstall` removes it."
       },
       "accepted_digest": {
         "type": "string",

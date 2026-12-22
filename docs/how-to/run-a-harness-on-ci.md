@@ -110,12 +110,10 @@ The job then starts with no trust records, and accepts only what it pins itself.
 
 The harness folder is part of the change the job tests, so its own hooks, MCP servers and sensors are
 reviewed with the rest of the pull request. ynh checks only what comes from elsewhere: the commands
-its remote includes bring, and its a2a delegates. It does not check a native delegate that brings in commands
-from another repository, itself or through what it includes; or a remote include declared only in a profile ([Folder runs](../trust.md#folder-runs),
-[ynh #1327](https://github.com/eyelock/ynh/issues/1327)), so read the folder's `delegates_to` and its profiles' `includes` in that review too, and each delegate in the folder's own tree, with what it includes.
+its remote includes and native delegates bring, and its a2a delegates.
 
 **To start a session or the agent loop**, run the folder with `--trust`. It fetches each remote
-include and each delegate, accepts the remote includes and the a2a delegates, and runs, opening at the harness's level (`all` unless it
+include and each delegate, accepts what they bring and the a2a delegates, and runs, opening at the harness's level (`all` unless it
 declares less), on every vendor:
 
 ```bash
@@ -134,7 +132,7 @@ Installed harness "reviewer"
   Launcher: <YNH_HOME>/bin/reviewer
   Vendor:   claude
 Accepted <reviewer id> (run --trust, with local/team): 1 command(s), sha256:<64 hex>, opens at edits when run unattended
-ynh: team runs from a folder, so its own commands are not trust-checked; the commands its remote includes bring are.
+ynh: team runs from a folder, so its own commands are not trust-checked; the commands it brings from other repositories are.
 auto-approve: all (default)
 Opened 1 A2A delegate endpoint(s): reviewer (opens at edits)
 Launching claude...
@@ -149,7 +147,7 @@ The same runs on Copilot CLI (`-v copilot`), at the same level.
 Without `--trust`, a one-shot run of a folder is refused, exit 1, naming `--trust`:
 
 ```
-ynh: team runs from a folder, so its own commands are not trust-checked; the commands its remote includes bring are.
+ynh: team runs from a folder, so its own commands are not trust-checked; the commands it brings from other repositories are.
 Error: refusing to run team one-shot from a folder: it opens at all with nobody to approve, and a folder is not trust-checked.
 Run it with --trust (its remote includes and a2a delegates must be pinned at a full SHA), or install it and accept it (ynh install <folder>, then ynh trust accept local/team).
 ```

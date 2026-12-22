@@ -17,15 +17,15 @@ ynh trust [ls|show|accept] [harness] [--format text|json]
 | `ynh trust`, `ynh trust ls` | One line per installed harness: `HARNESS`, `STATE`, `VIA`, `COMMANDS`, `SOURCE`. An `accepted` harness whose [content](trust.md#content-digests) has changed reads `accepted (content changed)`, and a note below the table says to run `ynh trust accept <harness>` |
 | `ynh trust show <id>` | Everything the harness runs, the scripts behind it, the [permission level](permission-levels.md) it opens at when run unattended, each `a2a` delegate with its own state and level, its digest, and, when accepted, the accepted digest, date and route; and a content block, one line for each source of instructions, skills, agents, rules and commands (the harness, each include, each native delegate) saying `accepted`, `changed` or `unreviewed`, which never changes the harness's own state, though a change [narrows its runs](trust.md#content-digests) |
 | `ynh trust show --image <ref> [--full]` | An image's trust labels, without starting it; with `--full`, what the image executes ([Inspecting an image](trust.md#inspecting-an-image)) |
-| `ynh trust show <folder>` | The commands the folder's remote includes bring, or that it has none. It does not show [two cases](trust.md#folder-runs): a native delegate that brings in commands from another repository, itself or through what it includes; and a remote include declared only in a profile |
-| `ynh trust accept <id>` | Records the harness's current digest as accepted, and accepts each of its `a2a` delegates under the delegate's own id, at the commit it is installed at, installing one that is not installed. For a harness installed from a folder (`local/<name>`) it also records each remote include that brings commands, for runs of that folder, as `ynh trust accept <folder>` would; one way only, so accepting the folder alone does not accept `local/<name>`. A remote include that brings commands, or a native delegate entry from another repository, with no full 40-character SHA ref is accepted at the commit it is at now, which is recorded (`floating` in the record) and printed; nothing is refused for floating |
-| `ynh trust accept <folder>` | Records the remote includes of a folder, for runs of that folder. It records nothing for a native delegate, or for a remote include declared only in a profile |
+| `ynh trust show <folder>` | The commands the folder [brings from other repositories](trust.md#what-a-folder-brings-from-other-repositories), through remote includes and native delegates, or that it brings none |
+| `ynh trust accept <id>` | Records the harness's current digest as accepted, and accepts each of its `a2a` delegates under the delegate's own id, at the commit it is installed at, installing one that is not installed. For a harness installed from a folder (`local/<name>`) it also records each remote include and native delegate that brings commands, for runs of that folder, as `ynh trust accept <folder>` would; one way only, so accepting the folder alone does not accept `local/<name>`. A remote include that brings commands, or a native delegate entry from another repository, with no full 40-character SHA ref is accepted at the commit it is at now, which is recorded (`floating` in the record) and printed; nothing is refused for floating |
+| `ynh trust accept <folder>` | Records what a folder brings from other repositories, for runs of that folder |
 
 | Flag | Values | Default |
 |---|---|---|
 | `--format` | `text`, `json` | `text` |
 
-`ynh trust show` takes an installed id or a folder. For a folder it shows the commands its remote includes bring, or says it has none, leaving out the [two cases](trust.md#folder-runs) a folder run does not check.
+`ynh trust show` takes an installed id or a folder. For a folder it shows the commands it brings from other repositories, or says it brings none.
 
 ### Output
 
@@ -39,7 +39,7 @@ Accepted local/greeter (accept): 2 command(s), sha256:<64 hex>, opens at all whe
 
 followed by what the acceptance unlocks.
 
-After the `Accepted` line, `ynh trust accept`, `ynh install --trust`, `ynh update --trust`, `ynh include --trust` and `ynh image --from --trust` each print what the acceptance unlocks on every vendor, read from the same table the launch uses (`grantsFor`). `ynh trust accept <id> --format json` carries it as `unlocks`, one `{"vendor", "unlocks"}` entry per vendor. For a harness that sets `mcp_manual_approval` the MCP row is left out for Claude Code and Codex. `ynh run <folder> --trust` and `ynh trust accept <folder>` accept only remote includes and say that a folder run unlocks none of it.
+After the `Accepted` line, `ynh trust accept`, `ynh install --trust`, `ynh update --trust`, `ynh include --trust` and `ynh image --from --trust` each print what the acceptance unlocks on every vendor, read from the same table the launch uses (`grantsFor`). `ynh trust accept <id> --format json` carries it as `unlocks`, one `{"vendor", "unlocks"}` entry per vendor. For a harness that sets `mcp_manual_approval` the MCP row is left out for Claude Code and Codex. `ynh run <folder> --trust` and `ynh trust accept <folder>` accept only what the folder brings from other repositories and say that a folder run unlocks none of it.
 
 ```
   What this acceptance unlocks, by vendor (a one-shot run; see docs/trust.md#what-follows-trust):
@@ -145,7 +145,7 @@ object, with `auto_approve`, `auto_approve_from`, `delegate_levels` and `a2a_del
 | `unreviewed` | never accepted | refused |
 | `accepted` | what it runs matches what you accepted | yes |
 | `changed` | what it runs differs from what you accepted, or the acceptance was made by an older ynh | refused |
-| `unavailable` | an include is missing from the cache, so what it runs cannot be read in full | refused |
+| `unavailable` | an include is missing from the cache, so what it runs cannot be read in full, or (in `ynh trust ls`) the installed harness no longer loads | refused |
 | `no-commands` | it runs nothing, asks for no folders and sets none of `env_passthrough`, `mcp_manual_approval` or `default_vendor` | interactive runs: yes. One-shot runs (`ynh run <id> -- "<task>"`, `ynh agent run`, a delegate session): refused until accepted, because a one-shot run opens at its permission level with nobody to approve |
 
 A one-shot run of an unaccepted `no-commands` harness is refused, exit 1:
@@ -176,18 +176,18 @@ Accepting it records the state `accepted`.
 
 `--trust` accepts in the same step as the command, without a separate `ynh trust accept`. Everything it
 accepts (unlike `ynh trust accept`, which accepts what you reviewed at the commit installed) must be pinned to a full 40-character commit SHA; otherwise the command is refused, exit 1,
-naming what can move. A local folder needs no pin for its own files; its remote includes and its delegate entries from another repository, `a2a` or `native`, do. Each `a2a` delegate is accepted with its own record, installed first if it is not. Where this section says a folder's remote includes, it means those declared outside profiles: a remote include declared only in a profile, and a native delegate that brings in commands from another repository, itself or through what it includes, are [not checked by a folder run](trust.md#folder-runs) ([ynh #1327](https://github.com/eyelock/ynh/issues/1327)). `ynh install <url> --ref <branch> --trust` is refused before anything is cloned.
+naming what can move. A local folder needs no pin for its own files; its remote includes and its delegate entries from another repository, `a2a` or `native`, do. Each `a2a` delegate is accepted with its own record, installed first if it is not. `ynh install <url> --ref <branch> --trust` is refused before anything is cloned.
 
 | Command | Accepts | Pins required |
 |---|---|---|
 | `ynh install <url> --ref <sha> --trust` | the installed harness and its `a2a` delegates | `--ref`, and every remote include that brings commands, and every delegate entry from another repository |
-| `ynh install ./<folder> --trust` | the installed harness, as `local/<name>`, and its `a2a` delegates, and each remote include that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
-| `ynh run ./<folder> --trust` | the folder's remote includes and its `a2a` delegates, fetching any include not in the cache. Native delegates and the includes they bring are fetched, but nothing is recorded for them | every remote include that brings commands, and every delegate entry from another repository |
+| `ynh install ./<folder> --trust` | the installed harness, as `local/<name>`, and its `a2a` delegates, and each remote include and native delegate that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
+| `ynh run ./<folder> --trust` | what the folder brings from other repositories (remote includes under every profile, native delegates and the includes they bring), fetching any not in the cache, and its `a2a` delegates | every remote include that brings commands, and every delegate entry from another repository |
 | `ynh agent run --harness ./<folder> --trust` | the same | the same |
 | `ynh check ./<folder> --trust` | the same, then runs the folder's sensors | the same |
 | `ynh image <name> --from <source> --trust` | the harness built into the image, baked as `via: image` | `--ref` for a Git source, and every remote include that brings commands, and every delegate entry from another repository |
-| `ynh update local/<name> --trust`, for a harness installed from a folder | the harness again, after the update, and each remote include that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
-| `ynh include add local/<name> <url> --ref <sha> --trust`, `ynh include update ... --trust`, `ynh include remove ... --trust`, for a harness installed from a folder | the harness again, after the change, and each remote include that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
+| `ynh update local/<name> --trust`, for a harness installed from a folder | the harness again, after the update, and each remote include and native delegate that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
+| `ynh include add local/<name> <url> --ref <sha> --trust`, `ynh include update ... --trust`, `ynh include remove ... --trust`, for a harness installed from a folder | the harness again, after the change, and each remote include and native delegate that brings commands, for runs of that folder | every remote include that brings commands, and every delegate entry from another repository |
 
 Refusals:
 

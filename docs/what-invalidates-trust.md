@@ -59,16 +59,14 @@ shows an accepted harness as `accepted (content changed)`, and `ynh trust accept
 ## Runs from a folder
 
 A folder run (`ynh run ./<folder>`, `ynh agent run --harness ./<folder>`) does not check the folder's
-own commands. It checks the commands its remote includes bring, but not those of a remote include declared only in
-a profile, and not those of a native delegate that brings in commands from another
-repository, itself or through what it includes ([Folder runs](trust.md#folder-runs),
-[ynh #1327](https://github.com/eyelock/ynh/issues/1327)). The rows below are about the includes it does check:
+own commands. It checks the commands it [brings from other repositories](trust.md#what-a-folder-brings-from-other-repositories), through remote
+includes and native delegates:
 
 | Event | What you see | What restores trust |
 |---|---|---|
-| A remote include is not in the cache | `refusing to run <name>: what its includes execute could not be read in full.`, and `Fetch them by running it with --trust ...` | `ynh run ./<folder> --trust`, with each remote include pinned to a full commit SHA |
-| A remote include is in the cache, never accepted for this folder | `refusing to run <name>: its remote includes bring commands you have not accepted:`, and `Accept them for this folder: ynh trust accept <folder>` | `ynh trust accept <folder>`, or `ynh run ./<folder> --trust` |
-| A one-shot run of the folder (`ynh run ./<folder> -- "<task>"`, or a prompt or focus) without `--trust` | `refusing to run <name> one-shot from a folder: it opens at all with nobody to approve, and a folder is not trust-checked.` | `ynh run ./<folder> --trust`, with each remote include and a2a delegate pinned to a full commit SHA; or install the folder and `ynh trust accept local/<name>` |
+| A remote include or native delegate is not in the cache | `refusing to run <name>: what its includes execute could not be read in full.`, and `Fetch them by running it with --trust ...` | `ynh run ./<folder> --trust`, with each remote include and native delegate pinned to a full commit SHA |
+| A remote include is in the cache, or a native delegate brings commands, never accepted | `refusing to run <name>: it brings commands from other repositories that you have not accepted:`, and `Accept them for this folder: ynh trust accept <folder>` | `ynh trust accept <folder>`, or `ynh run ./<folder> --trust` |
+| A one-shot run of the folder (`ynh run ./<folder> -- "<task>"`, or a prompt or focus) without `--trust` | `refusing to run <name> one-shot from a folder: it opens at all with nobody to approve, and a folder is not trust-checked.` | `ynh run ./<folder> --trust`, with each remote include and delegate pinned to a full commit SHA; or install the folder and `ynh trust accept local/<name>` |
 | `ynh check ./<folder>` without `--trust`, with a remote include not in the cache | the same refusal | `ynh check ./<folder> --trust`, with each remote include pinned to a full commit SHA; or `ynh run ./<folder> --trust` once, then check again |
 
 ## Images

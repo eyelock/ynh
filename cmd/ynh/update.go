@@ -58,12 +58,19 @@ func updateHarness(args []string, quiet bool) error {
 	name := args[0]
 
 	p, err := harness.LoadQualified(name)
-	if err != nil {
-		return err
-	}
 	// An update can move what the harness executes; if it was accepted and now
 	// differs, it is refused until accepted again, and the update says so.
 	before := trustStateOf(name)
+	replaced := false
+	if err != nil {
+		if p, err = replaceUnloadable(name, err); err != nil {
+			return err
+		}
+		// Its state could not be read before; an acceptance on record that no
+		// longer covers it is worth the same note.
+		before = trustAccepted
+		replaced = true
+	}
 
 	if p.InstalledFrom != nil && p.InstalledFrom.ForkedFrom != nil {
 		return fmt.Errorf("harness %q is a fork — ynh update cannot pull upstream changes for a fork\n"+
@@ -128,7 +135,17 @@ func updateHarness(args []string, quiet bool) error {
 					newSrcDir = filepath.Join(result.Path, p.InstalledFrom.Path)
 				}
 				if _, statErr := os.Stat(newSrcDir); statErr == nil {
-					if err := assembler.CopyTree(newSrcDir, p.Dir); err != nil {
+					ins, err := harness.LoadInstalledRecord(name, p)
+					if err != nil {
+						return fmt.Errorf("reading install record: %w", err)
+					}
+					if ins != nil {
+						recordFetched(ins, harnessSHA, harnessResolvedRef)
+						if err := harness.SaveInstalledRecord(name, p, ins); err != nil {
+							return fmt.Errorf("updating install record: %w", err)
+						}
+					}
+					if err := assembler.CopyInstall(newSrcDir, p.Dir); err != nil {
 						fmt.Fprintf(os.Stderr, "  Warning: copying refreshed harness: %v\n", err)
 					} else if err := migration.AdoptRefreshedManifest(newSrcDir, p.Dir); err != nil {
 						// An install already moved to .agents/harness must not keep
@@ -141,9 +158,10 @@ func updateHarness(args []string, quiet bool) error {
 						p = reloaded
 					}
 				}
-			} else if shaAdvanced {
+			} else if shaAdvanced || replaced {
 				// Cache was already current but the recorded SHA in installed.json
-				// was stale (cache was advanced by a different operation). The SHA
+				// was stale (cache was advanced by a different operation), or the
+				// installed copy was just replaced. The SHA
 				// is being written below; count it as updated so callers know
 				// ref_installed changed.
 				updated++
@@ -239,10 +257,7 @@ func updateHarness(args []string, quiet bool) error {
 	if ins, loadErr := harness.LoadInstalledRecord(name, p); loadErr == nil && ins != nil {
 		ins.Resolved = resolvedSources
 		if hasHarnessSource && harnessSHA != "" {
-			ins.SHA = harnessSHA
-			if harnessResolvedRef != "" {
-				ins.Ref = harnessResolvedRef
-			}
+			recordFetched(ins, harnessSHA, harnessResolvedRef)
 		}
 		if err := harness.SaveInstalledRecord(name, p, ins); err != nil {
 			// No Fix: the cause is the filesystem error writing the record.

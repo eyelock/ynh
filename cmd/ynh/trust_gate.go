@@ -37,7 +37,7 @@ func isUntrusted(err error) bool {
 }
 
 // includeRecordPrefix keys a trust record for a remote include of a folder
-// run, so it can never collide with an installed harness id.
+// run (a native delegate's record is keyed by delegateRecordPrefix), so it can never collide with an installed harness id.
 const includeRecordPrefix = "include:"
 
 // checkTrustGate is the decision `ynh check` asks for. A variable so the tests
@@ -176,15 +176,17 @@ func listWorkspace(p *harness.Harness) string {
 	return b.String()
 }
 
-// folderGate says a folder run is not trust-checked, then refuses it when a
-// remote include brings commands that are not accepted. A remote include is a
-// git include of another repository, at any depth; a local include and a git
-// include of the harness's own repository are the harness's own files.
+// folderGate says a folder run is not trust-checked, then refuses it when it
+// brings commands from another repository that are not accepted: through a
+// remote include, under any profile, or through a native delegate, itself or
+// through what it includes. A remote include is a git include of another
+// repository, at any depth; a local include and a git include of the harness's
+// own repository are the harness's own files.
 func folderGate(p *harness.Harness, store trustStore, stderr io.Writer) error {
 	if stderr != nil {
-		_, _ = fmt.Fprintf(stderr, "ynh: %s runs from a folder, so its own commands are not trust-checked; the commands its remote includes bring are.\n", p.Name)
+		_, _ = fmt.Fprintf(stderr, "ynh: %s runs from a folder, so its own commands are not trust-checked; the commands it brings from other repositories are.\n", p.Name)
 	}
-	remote, err := remoteIncludesFor(p, "run", folderFetchFix)
+	remote, err := folderSources(p, "run", folderFetchFix)
 	if err != nil {
 		return err
 	}
@@ -201,7 +203,7 @@ func folderGate(p *harness.Harness, store trustStore, stderr io.Writer) error {
 		return nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "refusing to run %s: its remote includes bring commands you have not accepted:\n", p.Name)
+	fmt.Fprintf(&b, "refusing to run %s: it brings commands from other repositories that you have not accepted:\n", p.Name)
 	for _, r := range unaccepted {
 		fmt.Fprintf(&b, "  %s\n", r.Key)
 		b.WriteString(listExecutables(r.Set.Sensors, r.Set.Hooks, r.Set.MCPServers))
@@ -209,7 +211,12 @@ func folderGate(p *harness.Harness, store trustStore, stderr io.Writer) error {
 			b.WriteString("  Its settings:\n" + list + "\n")
 		}
 	}
-	fmt.Fprintf(&b, "Accept them for this folder: ynh trust accept %s", p.Dir)
+	if p.Dir == "" {
+		// A --harness-file names no folder that trust accept could read.
+		b.WriteString("Accept them by running it again with --trust, once each is pinned to a full 40-character commit SHA.")
+	} else {
+		fmt.Fprintf(&b, "Accept them for this folder: ynh trust accept %s", p.Dir)
+	}
 	return &untrustedError{msg: b.String()}
 }
 
@@ -218,7 +225,7 @@ func folderGate(p *harness.Harness, store trustStore, stderr io.Writer) error {
 // does not match (or was made under an older digest scheme), unreviewed when
 // there is none.
 func includeState(store trustStore, r remoteInclude) string {
-	rec, ok := store.Harnesses[includeRecordPrefix+r.Key]
+	rec, ok := store.Harnesses[r.record()]
 	switch {
 	case !ok:
 		return trustUnreviewed
@@ -228,7 +235,8 @@ func includeState(store trustStore, r remoteInclude) string {
 	return trustAccepted
 }
 
-// includeShow is one remote include in `ynh trust show <folder>`.
+// includeShow is one remote include, or native delegate, in `ynh trust show
+// <folder>`.
 type includeShow struct {
 	Key      string `json:"key"`
 	Ref      string `json:"ref"`
@@ -238,8 +246,8 @@ type includeShow struct {
 }
 
 // showFolderIncludes is `ynh trust show <folder>`: it lists each remote include
-// of the folder that brings commands, with its key, commit SHA (when pinned to
-// one) and trust state, so they can be reviewed before `ynh trust accept
+// and native delegate that brings commands from another repository to a run of
+// the folder, with its key, commit SHA (when pinned to one) and trust state, so they can be reviewed before `ynh trust accept
 // <folder>`. It changes nothing.
 func showFolderIncludes(path, format string, structured bool, stdout, stderr io.Writer) error {
 	p, err := harness.LoadIDOrPath(path)
@@ -250,13 +258,13 @@ func showFolderIncludes(path, format string, structured bool, stdout, stderr io.
 	if err != nil {
 		return cliError(stderr, structured, errCodeIOError, err.Error())
 	}
-	remote, err := remoteIncludesFor(p, "show", folderFetchFix)
+	remote, err := folderSources(p, "show", folderFetchFix)
 	if err != nil {
 		return cliError(stderr, structured, errCodeConfigError, err.Error())
 	}
 	shown := []includeShow{}
 	for _, r := range remote {
-		ref := includeRef(r.Key)
+		ref := r.Ref
 		sha := ""
 		if isFullSHA(ref) {
 			sha = ref
@@ -267,10 +275,10 @@ func showFolderIncludes(path, format string, structured bool, stdout, stderr io.
 		return writeJSON(stdout, map[string]any{"harness": p.Dir, "includes": shown})
 	}
 	if len(remote) == 0 {
-		_, err = fmt.Fprintf(stdout, "%s has no remote include that brings commands.\n", p.Dir)
+		_, err = fmt.Fprintf(stdout, "%s brings no commands from another repository.\n", p.Dir)
 		return err
 	}
-	_, _ = fmt.Fprintf(stdout, "%s runs from a folder: its own commands are not trust-checked; its remote includes are.\n", p.Dir)
+	_, _ = fmt.Fprintf(stdout, "%s runs from a folder: its own commands are not trust-checked; what it brings from other repositories is.\n", p.Dir)
 	for i, r := range remote {
 		sh := shown[i]
 		_, _ = fmt.Fprintf(stdout, "\n%s\n  state:    %s\n  ref:      %s\n", sh.Key, sh.State, sh.Ref)
@@ -289,10 +297,17 @@ func showFolderIncludes(path, format string, structured bool, stdout, stderr io.
 // that include brings by itself: its own sensors, hooks and MCP servers, and
 // those of its own local includes, never those of the folder or of another
 // include, so the record for it means the same to every folder that includes it.
+// A native delegate from another repository is one too (see folderSources),
+// with the MCP servers it carries.
 type remoteInclude struct {
-	// Key is the include's repository, subpath and ref (RemoteKey).
+	// Key is the include's repository, subpath and ref (RemoteKey), or
+	// delegateRecordPrefix and the delegate's.
 	Key string
-	Set trustSet
+	// Ref is the ref it is pinned to, "" when it names none.
+	Ref string
+	// Delegate marks a native delegate; Nested one that a delegate declares.
+	Delegate, Nested bool
+	Set              trustSet
 	// Commit is the commit the include was read at, "" when none is known.
 	Commit string
 }
@@ -304,8 +319,22 @@ type remoteInclude struct {
 // does not say it refuses to run. Hooks are counted
 // whether or not the include is consented to, so the record never covers less
 // than the include could run.
+//
+// For a harness installed from a folder it is everything a run of the folder
+// brings (folderSources), whose records it shares.
 func remoteIncludes(p *harness.Harness, verb string) ([]remoteInclude, error) {
+	if isFolderInstall(p) {
+		return folderSources(p, verb, updateFetchFix)
+	}
 	return remoteIncludesFor(p, verb, updateFetchFix)
+}
+
+// record is the key of r's record in the trust store.
+func (r remoteInclude) record() string {
+	if r.Delegate {
+		return r.Key
+	}
+	return includeRecordPrefix + r.Key
 }
 
 // What a refusal tells the operator to do about an include that is not in the
@@ -327,6 +356,12 @@ func remoteIncludesFor(p *harness.Harness, verb, fix string) ([]remoteInclude, e
 	if err != nil {
 		return nil, untrustedf("refusing to %s %s: %s", verb, p.Name, includesUnreadable(p, []string{err.Error()}, fix))
 	}
+	return includeRecords(p, resolved, verb, fix)
+}
+
+// includeRecords is the remote includes among resolved that bring commands,
+// once each, sorted by key.
+func includeRecords(p *harness.Harness, resolved []resolver.ResolveResult, verb, fix string) ([]remoteInclude, error) {
 	seen := map[string]bool{}
 	var out []remoteInclude
 	for _, r := range resolved {
@@ -353,7 +388,7 @@ func remoteIncludesFor(p *harness.Harness, verb, fix string) ([]remoteInclude, e
 		if d, err := digestContent(contentSrc{name: "include " + r.Chain, base: r.Content.BasePath, picks: r.Content.Paths, noInstructions: r.Content.NoInstructions}); err == nil {
 			set.Content = []contentDigest{{Source: "include " + r.Chain, Digest: d}}
 		}
-		out = append(out, remoteInclude{Key: r.RemoteKey, Set: set, Commit: r.Commit})
+		out = append(out, remoteInclude{Key: r.RemoteKey, Ref: includeRef(r.RemoteKey), Set: set, Commit: r.Commit})
 	}
 	slices.SortFunc(out, func(a, b remoteInclude) int { return strings.Compare(a.Key, b.Key) })
 	return out, nil
@@ -378,9 +413,9 @@ func gateRef(ref string) string {
 	return ""
 }
 
-// acceptFolderIncludes records the commands of each remote include of the
-// folder harness at path, one record per include (its repository, subpath and
-// ref) over that include's own commands. A record is shared by every folder
+// acceptFolderIncludes records the commands the folder harness at path brings
+// from other repositories, one record per remote include and native delegate
+// (its repository, subpath and ref) over its own commands. A record is shared by every folder
 // that includes the same repository at the same ref, and accepting one folder
 // never changes another's.
 func acceptFolderIncludes(path, format string, structured bool, stdout, stderr io.Writer) error {
@@ -392,7 +427,7 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 	if err != nil {
 		return cliError(stderr, structured, errCodeIOError, err.Error())
 	}
-	remote, err := remoteIncludesFor(p, "accept", folderFetchFix)
+	remote, err := folderSources(p, "accept", folderFetchFix)
 	if err != nil {
 		return cliError(stderr, structured, errCodeConfigError, err.Error())
 	}
@@ -403,7 +438,7 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 		if format == "json" {
 			return writeJSON(stdout, map[string]any{"harness": p.Dir, "accepted": []string{}, "floating": floating})
 		}
-		_, err = fmt.Fprintf(stdout, "Nothing to accept: %s has no remote include that brings commands.\n", p.Dir)
+		_, err = fmt.Fprintf(stdout, "Nothing to accept: %s brings no commands from another repository.\n", p.Dir)
 		if err == nil {
 			err = printFloating(stdout, floating)
 		}
@@ -411,9 +446,12 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	var keys []string
-	commands := 0
+	commands, delegates := 0, 0
 	for _, r := range remote {
-		store.Harnesses[includeRecordPrefix+r.Key] = trustRecord{
+		if r.Delegate {
+			delegates++
+		}
+		store.Harnesses[r.record()] = trustRecord{
 			Digest:     executablesDigest(r.Set),
 			Content:    r.Set.Content,
 			Commands:   r.Set.count(),
@@ -421,7 +459,7 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 			Via:        viaAccept,
 			AcceptedAt: now,
 			SHA:        r.Commit,
-			Floating:   floatingFor(floating, r.Key),
+			Floating:   recordedFloating(floating, r),
 		}
 		keys = append(keys, r.Key)
 		commands += r.Set.count()
@@ -432,7 +470,14 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 	if format == "json" {
 		return writeJSON(stdout, map[string]any{"harness": p.Dir, "accepted": keys, "commands": commands, "floating": floating})
 	}
-	_, err = fmt.Fprintf(stdout, "Accepted %d remote include(s) of %s: %d command(s)\n", len(keys), p.Dir, commands)
+	what := fmt.Sprintf("%d remote include(s)", len(keys)-delegates)
+	switch {
+	case delegates == len(keys):
+		what = fmt.Sprintf("%d native delegate(s)", delegates)
+	case delegates > 0:
+		what += fmt.Sprintf(" and %d native delegate(s)", delegates)
+	}
+	_, err = fmt.Fprintf(stdout, "Accepted %s of %s: %d command(s)\n", what, p.Dir, commands)
 	if err == nil {
 		err = printFloating(stdout, floating)
 	}
