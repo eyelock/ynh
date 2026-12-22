@@ -89,30 +89,35 @@ func TestCodexOwnRunStartsInProjectWithoutSkills(t *testing.T) {
 	}
 }
 
-// A harness with skills still starts in its snapshot and says so once.
-func TestCodexOwnRunWithSkillsStaysInSnapshot(t *testing.T) {
+// A harness with skills starts in the project too: its skills go in a session
+// Codex home, nothing is written into the project, and the marker lets
+// --resume find the session (ynh #1098).
+func TestCodexOwnRunStartsInProjectWithSkills(t *testing.T) {
 	isolateRun(t)
 	project := t.TempDir()
 	dir := filepath.Join(t.TempDir(), "withskills")
 	writeSkillHarness(t, dir, "withskills")
 
-	// Codex needs its symlinks consented to once; --install records it.
-	t.Chdir(project)
-	t.Setenv("CODEX_HOME", t.TempDir())
-	if err := cmdRun([]string{dir, "-v", "codex", "--install", "--", "hi"}); err != nil {
-		t.Fatal(err)
-	}
-	ad, _, out := runCodexCapturing(t, dir, project)
+	ad, args, out := runCodexCapturing(t, dir, project)
 
-	if cx, ok := ad.(*vendor.Codex); !ok || cx.WorkDir != "" || cx.Marker != "" {
-		t.Errorf("adapter = %#v, want a Codex in its snapshot", ad)
+	cx, ok := ad.(*vendor.Codex)
+	if !ok || cx.WorkDir == "" {
+		t.Fatalf("adapter = %#v, want a Codex that starts in the project", ad)
 	}
-	want := codexSkillsSnapshotLine("withskills", 1)
-	if n := strings.Count(out, want); n != 1 {
-		t.Errorf("the skills launch line appeared %d times in %q, want once: %s", n, out, want)
+	if got := mustEval(t, cx.WorkDir); got != mustEval(t, project) {
+		t.Errorf("WorkDir = %q, want the project %q", cx.WorkDir, project)
 	}
-	if !strings.Contains(want, "ynh #1098") || !strings.Contains(want, "snapshot") {
-		t.Errorf("line does not say why: %s", want)
+	if cx.SessionHome == "" || cx.UserHome == "" {
+		t.Errorf("adapter = %#v, want a session Codex home for the skills", cx)
+	}
+	if cx.Marker == "" || !strings.Contains(strings.Join(args, "\n"), cx.Marker) {
+		t.Errorf("marker %q is not in the developer instructions: %q", cx.Marker, args)
+	}
+	if entries, _ := os.ReadDir(project); len(entries) != 0 {
+		t.Errorf("the run wrote into the project: %v", entries)
+	}
+	if strings.Contains(out, "snapshot") {
+		t.Errorf("the run says it stays in a snapshot: %q", out)
 	}
 }
 

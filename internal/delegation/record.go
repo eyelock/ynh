@@ -51,6 +51,19 @@ const (
 	StatusRejected Status = "rejected"
 )
 
+// How a delegation that was asked to stop ended (Record.StopOutcome).
+const (
+	// StopFinished: the delegate ended itself within the grace period.
+	StopFinished = "finished_on_request"
+	// StopKilled: the delegate was still running when the grace period ended,
+	// and was killed.
+	StopKilled = "killed_after_grace"
+)
+
+// ReasonUsageLimit is Record.Reason of a delegation whose vendor stopped on a
+// usage limit.
+const ReasonUsageLimit = "usage_limit"
+
 // Where a task went (Record.Route).
 const (
 	// RouteHeadless: a detached session of its own, started for the task.
@@ -103,18 +116,30 @@ type Record struct {
 	// Folder is the parent's working folder, the delegate's too.
 	Folder string `json:"folder"`
 	Task   string `json:"task"`
+	// Bead is the work item the task was sent for, when the call named one
+	// (the delegate call's bead argument); empty otherwise.
+	Bead string `json:"bead,omitempty"`
+	// OwnerSession is the id of the live session that asked for the task,
+	// recorded when the delegation starts or queues. Absent on a record made
+	// before it was recorded, where the owner is guessed from the folder.
+	OwnerSession string `json:"owner_session,omitempty"`
 	// Model and Effort are what the delegate was started with, and ModelFrom
 	// and EffortFrom where each came from (call, entry, delegate_default; a
 	// vendor_default is no value, so the vendor's own applies; nor is a
 	// live_session, a task queued at a live session, which runs with its own). Vendor is the
 	// delegate's vendor, which Effort was mapped onto.
-	Model      string `json:"model,omitempty"`
-	ModelFrom  string `json:"model_from,omitempty"`
-	Effort     string `json:"effort,omitempty"`
-	EffortFrom string `json:"effort_from,omitempty"`
-	Vendor     string `json:"vendor,omitempty"`
-	Profile    string `json:"profile,omitempty"`
-	Focus      string `json:"focus,omitempty"`
+	Model     string `json:"model,omitempty"`
+	ModelFrom string `json:"model_from,omitempty"`
+	// ModelTier is the model tier word (fast, balanced or deep) that Model was
+	// resolved from, and ModelTableFrom the layer of the model tier table that
+	// set its cell: builtin, harness or user. Both absent for a direct value.
+	ModelTier      string `json:"model_tier,omitempty"`
+	ModelTableFrom string `json:"model_table_from,omitempty"`
+	Effort         string `json:"effort,omitempty"`
+	EffortFrom     string `json:"effort_from,omitempty"`
+	Vendor         string `json:"vendor,omitempty"`
+	Profile        string `json:"profile,omitempty"`
+	Focus          string `json:"focus,omitempty"`
 	// AutoApprove is the permission level the delegate opens at, and
 	// AutoApproveFrom where it came from, one of permission.Sources (call,
 	// entry, harness, flag, delegate_default, caller_cap, project, default; or
@@ -130,6 +155,8 @@ type Record struct {
 	// record's ModelFrom and EffortFrom are live_session.
 	FallbackModel           string `json:"fallback_model,omitempty"`
 	FallbackModelFrom       string `json:"fallback_model_from,omitempty"`
+	FallbackModelTier       string `json:"fallback_model_tier,omitempty"`
+	FallbackModelTableFrom  string `json:"fallback_model_table_from,omitempty"`
 	FallbackEffort          string `json:"fallback_effort,omitempty"`
 	FallbackEffortFrom      string `json:"fallback_effort_from,omitempty"`
 	FallbackAutoApprove     string `json:"fallback_auto_approve,omitempty"`
@@ -165,6 +192,15 @@ type Record struct {
 
 	Questions []Question `json:"questions,omitempty"`
 
+	// StopRequestedAt is when a stop message was sent to the delegate (finish
+	// the current step, record where you got to, hand back), and StopGraceUntil
+	// when the grace period for it ends: past it, a delegate still running is
+	// killed. StopOutcome says how a stopped delegation ended (StopFinished or
+	// StopKilled); absent when it was never asked to stop.
+	StopRequestedAt *time.Time `json:"stop_requested_at,omitempty"`
+	StopGraceUntil  *time.Time `json:"stop_grace_until,omitempty"`
+	StopOutcome     string     `json:"stop_outcome,omitempty"`
+
 	// ExitCode is the exit code of the delegate's ynh run, which is the vendor
 	// CLI's own, passed through exactly. It is absent until the run ends, and
 	// when the run was ended by a signal, which Error then says.
@@ -173,6 +209,14 @@ type Record struct {
 	// it when long) once the run has ended.
 	Result string `json:"result,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Reason says why a failed delegation failed, when ynh can tell:
+	// ReasonUsageLimit, when the delegate's vendor stopped on a usage limit
+	// (detected by the vendor's adapter from its own output). Absent for any
+	// other failure. ResetsAt (RFC 3339, UTC) is when the vendor said the limit
+	// lifts, and is absent when it gave no time ynh could read: never guessed.
+	// ynh does not retry, nor change the model, on a usage limit.
+	Reason   string `json:"reason,omitempty"`
+	ResetsAt string `json:"resets_at,omitempty"`
 	// Log is the file holding the session's standard output and error.
 	Log string `json:"log"`
 

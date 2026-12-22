@@ -274,6 +274,7 @@ func TestInputRequiredIsAnsweredOnTheSameTask(t *testing.T) {
 }
 
 func TestCancelStopsTheRunsProcessGroup(t *testing.T) {
+	t.Setenv(delegation.StopGraceEnv, "1") // the run ignores the stop message: it is killed after this
 	folder := setup(t)
 	e := open(t, folder, "reviewer")
 	c, ctx := client(t, e, e.Token)
@@ -725,5 +726,34 @@ func TestARefusedDelegateStartsNothingAndSaysWhy(t *testing.T) {
 	}
 	if es, _ := os.ReadDir(folder); len(es) != 0 {
 		t.Fatalf("the parent's folder was written to: %v", es)
+	}
+}
+
+func TestFailureReasonBesideMessage(t *testing.T) {
+	rec := &delegation.Record{Status: delegation.StatusFailed, Reason: delegation.ReasonUsageLimit, ResetsAt: "2026-12-13T20:20:00Z"}
+	if got := FailureText(rec); !strings.HasPrefix(got, "reason: usage_limit, resets_at: 2026-12-13T20:20:00Z") {
+		t.Errorf("FailureText = %q", got)
+	}
+	rec.ResetsAt = ""
+	if got := ReasonText(rec); got != "reason: usage_limit" {
+		t.Errorf("ReasonText without a reset time = %q", got)
+	}
+	if got := FailureText(&delegation.Record{Status: delegation.StatusFailed}); strings.Contains(got, "reason") {
+		t.Errorf("a plain failure names no reason: %q", got)
+	}
+}
+
+// A task's ynh.bead metadata reaches the delegation record on the headless
+// route (delegation.Start).
+func TestBeadMetadataReachesTheRecordOnTheHeadlessRoute(t *testing.T) {
+	e := open(t, setup(t), "eno")
+	c, ctx := client(t, e, e.Token)
+	m := a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("echo ok"))
+	m.SetMeta(MetaBead, "  ynw-42 ")
+	if _, err := c.SendMessage(ctx, &a2a.SendMessageRequest{Message: m}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := onlyRecord(t); rec.Bead != "ynw-42" || rec.Route != delegation.RouteHeadless {
+		t.Fatalf("record bead %q route %q, want ynw-42 on the headless route", rec.Bead, rec.Route)
 	}
 }

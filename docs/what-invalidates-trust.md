@@ -13,7 +13,7 @@ JSON error code `untrusted`. The steps are in
 |---|---|---|---|
 | Installed, never accepted | `unreviewed` | `refusing to run <id>: you have not accepted what it executes.`, then the list, `Review them:` and `Then accept:` | `ynh trust show <id>`, then `ynh trust accept <id>` |
 | Installed, only asks for workspace folders, never accepted | `unreviewed` | `refusing to run <id>: you have not accepted what it asks for.`, then `It requests workspace folders:` | the same |
-| A hook, MCP server or sensor is added, removed or changed | `changed` | `refusing to run <id>: its commands differ from what you accepted on <date>.` | the same |
+| A hook, MCP server or sensor is added, removed or changed | `changed` | `refusing to run <id>: what it executes or its settings differ from what you accepted on <date>.` | the same |
 | A script that a hook, MCP server or sensor runs changes, with the command text the same | `changed` | the same | the same |
 | A workspace folder it asks for, its launch focus prompt, or a delegate's focus prompt changes | `changed` | the same | the same |
 | A folder you installed with `ynh install ./<folder>` is edited in any of the ways above | `changed` | the same | the same |
@@ -22,6 +22,12 @@ JSON error code `untrusted`. The steps are in
 | `ynh include add`, `include update` or `include remove` changes what runs | `changed` | at the change: the same `is no longer trusted` message | `ynh trust show <id>`, then `ynh trust accept <id>`; for a harness installed from a folder, the same command with `--trust` accepts in one step, as long as every remote include that stays is pinned to a full SHA (`include remove --trust` too) |
 | The harness is uninstalled and installed again | `unreviewed`: uninstalling removes its record | the `unreviewed` refusal of the first rows: `refusing to run <id>: you have not accepted what it executes.` (or `what it asks for.`) | `ynh trust show <id>`, then `ynh trust accept <id>` |
 | The harness was accepted with ynh v0.17 or earlier, and ynh is now v0.18.0 or later | `changed` | the `changed` refusal, then `Your acceptance predates the digest covering the contents of the scripts ...` | `ynh trust show <id>`, then `ynh trust accept <id>` |
+| `env_passthrough` changes, at the top level or in a profile (digest scheme 4) | `changed` | the `changed` refusal | `ynh trust show <id>`, then `ynh trust accept <id>` |
+| A harness that runs no commands first sets `env_passthrough`, `mcp_manual_approval` or `default_vendor` (digest scheme 4) | `unreviewed`, never `no-commands`: these settings count as something to review, so it is refused until accepted once | the `unreviewed` refusal | `ynh trust show <id>`, then `ynh trust accept <id>` |
+| `mcp_manual_approval` changes, at the top level or in a profile (scheme 4) | `changed` | the same | the same |
+| The harness's own `default_vendor` changes (scheme 4) | `changed` | the same | the same |
+| The harness was accepted under digest scheme 3 (ynh v0.18), and ynh is now at scheme 4 (v0.19.0) | `changed` once, with a note | the `changed` refusal, then a note about `env_passthrough`, `mcp_manual_approval`, `default_vendor` and the full-length digest | the same |
+| A harness that runs no commands but declares `default_vendor` was never accepted, and ynh is upgraded from v0.18 to v0.19.0 | `unreviewed` | the `unreviewed` refusal | the same |
 | An include is missing from ynh's cache | `unavailable` | `refusing to run <id>: <id> cannot be reviewed yet: what it executes could not be read in full.` | `ynh update <id>` |
 | A script is a link that leads outside the harness, or a covered script is missing | refused, accepted or not | `a script its commands run cannot be read in full, so what runs cannot be reviewed:` and a `Fix:` line | make it a regular file inside the harness, as the `Fix:` line says; accepting does not help |
 
@@ -29,9 +35,17 @@ JSON error code `untrusted`. The steps are in
 
 | Event | State |
 |---|---|
-| Instructions, skills, agents, rules or commands change in a folder you installed | stays `accepted` |
+| Instructions, skills, agents, rules or commands change, in the harness, an include or a native delegate | stays `accepted`, and runs [without its approvals](#content-changes) until accepted again |
+| A run is given `-v <vendor>` or `YNH_VENDOR` | stays `accepted` |
 | Project code a hook or sensor runs changes, such as `scripts/wake.sh` or a sensor's `./lint.sh` | stays `accepted` |
 | A program found on `PATH` changes, such as `gofmt` or a package `npx` downloads | stays `accepted` |
+
+## Content changes
+
+A content change never refuses a run, except on Cursor when the run would open at `none`, which Cursor
+cannot hold. A one-shot run, `ynh agent run` and a delegate session open at `none` with no MCP
+pre-approval; an interactive run loses only pre-approval. The run names what changed, `ynh trust ls`
+shows an accepted harness as `accepted (content changed)`, and `ynh trust accept <id>` restores it. See [Content digests](trust.md#content-digests).
 
 ## Delegates
 
@@ -45,14 +59,17 @@ JSON error code `untrusted`. The steps are in
 ## Runs from a folder
 
 A folder run (`ynh run ./<folder>`, `ynh agent run --harness ./<folder>`) does not check the folder's
-own commands. It checks the commands its remote includes bring:
+own commands. It checks the commands its remote includes bring, but not those of a remote include declared only in
+a profile, and not those of a native delegate that brings in commands from another
+repository, itself or through what it includes ([Folder runs](trust.md#folder-runs),
+[ynh #1327](https://github.com/eyelock/ynh/issues/1327)). The rows below are about the includes it does check:
 
 | Event | What you see | What restores trust |
 |---|---|---|
 | A remote include is not in the cache | `refusing to run <name>: what its includes execute could not be read in full.`, and `Fetch them by running it with --trust ...` | `ynh run ./<folder> --trust`, with each remote include pinned to a full commit SHA |
 | A remote include is in the cache, never accepted for this folder | `refusing to run <name>: its remote includes bring commands you have not accepted:`, and `Accept them for this folder: ynh trust accept <folder>` | `ynh trust accept <folder>`, or `ynh run ./<folder> --trust` |
 | A one-shot run of the folder (`ynh run ./<folder> -- "<task>"`, or a prompt or focus) without `--trust` | `refusing to run <name> one-shot from a folder: it opens at all with nobody to approve, and a folder is not trust-checked.` | `ynh run ./<folder> --trust`, with each remote include and a2a delegate pinned to a full commit SHA; or install the folder and `ynh trust accept local/<name>` |
-| `ynh check ./<folder>` with a remote include not in the cache | the same refusal; `ynh check` has no `--trust` | `ynh run ./<folder> --trust` once, then check again |
+| `ynh check ./<folder>` without `--trust`, with a remote include not in the cache | the same refusal | `ynh check ./<folder> --trust`, with each remote include pinned to a full commit SHA; or `ynh run ./<folder> --trust` once, then check again |
 
 ## Images
 
@@ -60,7 +77,9 @@ own commands. It checks the commands its remote includes bring:
 |---|---|---|
 | `ynh image <id>` of a harness that is `unreviewed` or `changed` | `refusing to build an image of <id>: ...`, before Docker starts | accept it, then build |
 | `ynh image <name> --from <source>` of a harness with commands, without `--trust` | `refusing to build an image of <name> from <source>: ...` and a `Fix:` line | build with `--trust`, and `--ref <40-character-sha>` for a Git source |
-| A layer built on top of the image changes the harness | the image's run: `refusing to run local/<name>: its commands differ from what you accepted on <date>.` | change the harness before the build, accept it, and build again |
+| `YNH_EXPECT_TRUST_DIGEST` is set and differs from the digest the image computes, or is not a full digest | `refusing to run local/<name>: its trust digest is not the one you expect.` or `... is not a full trust digest` | expect the digest of the harness you accept, or unset it |
+| The image was built with ynh v0.18 and runs a v0.19.0 base, or the other way round | the image's run: `refusing to run local/<name>: ...` | build with ynh v0.19.0 on a v0.19.0 base |
+| A layer built on top of the image changes the harness's commands or settings | the image's run: `refusing to run local/<name>: what it executes or its settings differ from what you accepted on <date>.` | change the harness before the build, accept it, and build again |
 
 ## Related
 

@@ -30,15 +30,17 @@ ynh agent run --resume <session-dir> [flags]
 | `--focus <name>` | Use a declared focus for the task and its profile. `namespace:name` takes a focus of an included harness |
 | `--profile <name>` | Apply a profile overlay, including its [sensor overrides](sensors.md#profiles-change-severity-not-observation); the gate between turns gets the same profile (also via a `--focus` bound to one). Repeatable: one unqualified value for the harness and one `namespace:name` per included harness (see [Profiles of included harnesses](profiles.md#profiles-and-focuses-of-included-harnesses)) |
 | `--backend <name>` | Backend to drive: `claude`, `codex`, `cursor` or `opencode` (default: `claude`; on `--resume`, the session's own) |
-| `--model <name>` | Model override passed to the backend |
+| `--model <name>` | Model override passed to the backend: a backend model, or a model tier word (`fast`, `balanced`, `deep`) resolved to the backend's model, or refused with a reason when the backend has none ([Model tiers](delegates-reference.md#model-tiers)) |
 | `--effort <low\|medium\|high>` | Reasoning effort, mapped to the backend's own setting; overrides the harness's `agent.effort`. See [Effort](#effort) |
+| `--instructions "<text>"` | Per-run context added to the worker's instructions, as `ynh run --instructions` does: `--append-system-prompt` on claude, `developer_instructions` on codex, the assembled tree on opencode. Cursor reads none from the run folder, so `--instructions` is **refused** on `cursor` rather than dropped, as `--effort` is. Not restored on `--resume` |
 | `--convergence-sensor <name>` | Sensor added to the convergence verifiers, consulted once all blocking sensors pass |
 | `--sensor-overlay <json>` | Per-run sensor overrides |
 | `--worktree <dir>` | Directory the agent works in and sensors run against |
+| `--trust` | For a harness given by path only: accept the commands its remote includes bring, if each is pinned to a full commit SHA ([two cases are not checked](trust.md#folder-runs)). Refused for an installed harness (see [the trust gate](trust.md#the-gate)) |
 | `--format <text\|json>` | `json` prints the run result as one object when the run ends |
 | `--sandbox <mode>` | Sandbox mode passed to the backend |
 | `--auto-approve <none\|edits\|all>` | Narrow the worker's permission level for this run. With `--harness`, the default is the harness's level (`all` unless it declares less); without it, no level. See [Permissions](#permissions-and-auto-approve) |
-| `--auto-commit` | Commit after each converged turn |
+| `--auto-commit` | Commit the worktree (`git add -A`) after each act turn, before the gate runs, whether or not it then passes |
 | `--interactive` | Pause for approval at turn boundaries |
 | `--no-plan` | Skip the plan phase and act immediately |
 | `--max-turns <n>` | Cap on act-phase turns |
@@ -105,7 +107,8 @@ warm because the run fetched first.
 ## What the agent can see
 
 The worker receives only the environment variables the harness declares in
-`env_passthrough`, plus the process minimum (`PATH`, `HOME`, `USER`, `SHELL`,
+`env_passthrough`, together with those every included harness declares (an
+include widens the worker's environment), plus the process minimum (`PATH`, `HOME`, `USER`, `SHELL`,
 `TMPDIR`, `TZ`, `LANG`, `TERM`, `LC_*`) — not the operator's environment.
 
 This applies to tools the worker runs as well as to the worker. A tool
@@ -157,13 +160,19 @@ which is smaller than ynh's, so pass `CODEX_HOME` or `XDG_CONFIG_HOME` in
 `env_passthrough` if the worker should see your config at all. See
 [Running with only the harness's servers](mcp.md#running-with-only-the-harness-s-servers).
 
+The harness's [`tools.deny`](tool-deny.md) is passed to the worker on every
+turn, as `ynh run` passes it, and a tool the backend cannot deny is named on
+stderr. A server's own
+[`tools` allow and deny lists](tool-deny.md#narrowing-one-mcp-server) are **not**
+applied to a worker yet: the run names them on stderr as not enforced.
+
 **Codex and the harness's instructions.** A `codex` worker runs in the
 worktree, and Codex reads `AGENTS.md` only from there and from `~/.codex`, not
 from the run directory where ynh composes the harness's instructions. So on
 every turn ynh passes them as `-c developer_instructions=<text>`, and writes
 nothing into the worktree. They add to the project's own `AGENTS.md`: Codex
 still reads that file from the worktree, and the harness's text does not
-replace it. A harness with no instructions passes nothing.
+replace it. A harness with no instructions passes nothing of its own; the run's `--instructions` go in the same `developer_instructions` override, after the harness's.
 
 **Codex and MCP approval.** A `codex` worker runs `codex exec`, which has no one
 to ask, so ynh approves the tools of the MCP servers the harness composes on
@@ -176,6 +185,12 @@ but approval policy is never` unless you pass your own approval to Codex.
 It does so only for a harness that passed the trust gate as trusted: an
 installed harness whose commands you accepted (`ynh trust accept`). A harness
 run from a folder, or one you have not accepted, gets no approval.
+
+**Claude Code and MCP approval.** A `claude` worker of a trusted harness has
+the tools of the harness's own MCP servers allowed (`--allowedTools=mcp__plugin_<harness>_<server>`),
+the same rule as a one-shot `ynh run` and as Codex above, and
+`mcp_manual_approval` turns it off. It allows nothing else: not your own
+servers, and not `ynh-delegates`.
 
 ### Delegates
 
@@ -202,15 +217,15 @@ backend:
 | Backend | Their MCP servers |
 |---------|-------------------|
 | `claude` | Carried, and passed to Claude with `--agents` |
-| `cursor` | Not carried. The delegate's agent file is written without them, and ynh prints one `warning:` line per delegate on stderr |
+| `cursor` | A `native` delegate is refused before the worker starts, as `ynh run` refuses it (see [Delegates reference](delegates-reference.md#transport)); an `a2a` delegate is not a subagent, so there is nothing to carry them into |
 | `codex` | Not carried. ynh writes the delegate as a TOML custom agent, `.codex/agents/<name>.toml`, without them, since a Codex custom agent inherits the session's MCP servers and cannot set its own, and prints one `warning:` line per delegate on stderr. Each launch registers it with Codex (see [Symlink Installation](vendors.md#symlink-installation-codex-cursor)), CONFIRMED live on codex-cli 0.166.0; see [MCP Servers of Delegates](mcp.md#mcp-servers-of-delegates) |
 
 On `claude`, a delegate server's `${VAR}` references are resolved from the
 delegate's own `env_passthrough`, against the environment `ynh agent run` was
 started in, and their values go to a `.env.ynh` file in the loop's temporary
 config directory, which is removed when the run ends. The worker's own
-environment is built from the root harness's `env_passthrough` only, as above,
-and does not need the delegate's variables: the launcher that starts the server
+environment is built from the composed `env_passthrough` list, the root's and
+every include's, as above, and does not need the delegate's variables: the launcher that starts the server
 reads the file. A reference that is undeclared or unset stops the run before
 any worker starts, with an error naming the delegate, the server and the field.
 [MCP Servers of Delegates](mcp.md#mcp-servers-of-delegates) explains how the
@@ -635,6 +650,11 @@ a worker started gets one too, with `exit_code` 1 (or 21 for a resume) and the
 refusal as its `reason`. The result's `exit_code` is always the code the
 process exits with.
 
+The result also carries `warnings`: one `{message, fix}` for each warning the run
+printed on stderr, in order, with `fix` an empty string when nothing clears it,
+and `[]` when there were none. It is a list, unlike the integer `warnings` count
+in `ynh doctor`'s summary.
+
 The one exception is a command line that cannot be parsed at all: an unknown
 flag, a flag missing its value, a value of the wrong type, `--task` with
 `--focus`, or neither of them. That is rejected before a run exists, so it
@@ -762,7 +782,7 @@ Two fields keep what a run asked for apart from what ran:
 | Field | What it holds |
 |---|---|
 | `model` | The model the worker reported it ran on, in the backend's own words. An alias is resolved: `--model sonnet` on Claude Code reports `claude-sonnet-5-5`. Absent when the backend reported none. |
-| `model_requested` | What `--model` asked for, as given. Absent when no model was pinned and the backend chose its default. |
+| `model_requested` | What `--model` asked for, as given: a model tier word (`fast`, `balanced` or `deep`) stays the word, though the backend is started on the model it maps to, which `model` reports when the backend says. Absent when no model was pinned and the backend chose its default. |
 
 `model` is never filled in from `model_requested`. A run on the backend's
 default has only `model`; a backend that reports nothing has only
@@ -881,6 +901,7 @@ a run without parsing terminal output.
 |---|---|
 | `session_start` | Run begins. Carries the model requested (`model_requested`), the effort requested (`effort_requested`), ynh version, harness version, base commit, the `--auto-approve` level, and the resolved budgets with their sources |
 | `session_resumed` | Resumed run begins, before the first new turn. Carries this process's `--auto-approve` level, model requested and effort requested |
+| `worker_env` | Names of the environment variables passed to the worker, those declared, and those declared but not set; never values |
 | `worker_model` | The worker reported the model it runs on: once per worker process, and again if it reports another |
 | `plan` / `plan_revised` | Plan produced or revised |
 | `plan_approval_required` | Plan phase is waiting for approval |
@@ -911,7 +932,9 @@ A convergence verifier's `sensor_result` has the same shape, with
 `ynh agent run` emits OpenTelemetry when it has somewhere to write it: a
 `ynh.run.started` event as the run begins, and one `ynh.run` span and a
 `ynh.run.finished` event as it ends, with the outcome, exit code, turns, tokens,
-cost, model and harness, and a child span for each `ynh check` between turns.
+cost, model and harness, and a child span for each `ynh check` between turns. It
+also writes an event as each turn ends, for each sensor verdict and when a budget
+is spent, with [counters](telemetry.md#metrics) for each.
 It writes into a spool folder named by `YNR_SPOOL` or the laptop default, joins
 the trace in `TRACEPARENT`, passes the trace and the spool on to the worker and
 the sensors, and never carries the

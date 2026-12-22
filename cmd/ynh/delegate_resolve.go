@@ -6,6 +6,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+	"github.com/eyelock/ynh/internal/vendor"
+
 	"github.com/eyelock/ynh/internal/backend"
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
@@ -187,10 +190,19 @@ func resolveDelegateEntry(parent *harness.Harness, d harness.Delegate, store tru
 	var refusal error
 	for _, m := range matches {
 		id, h := m.id, m.h
-		st := trustStatusFor(id, h, store, nil)
-		switch st.State {
-		case trustAccepted, trustNoCommands:
+		adm := decideTrustIn(store, id, h, purposeDelegate, nil)
+		if err := adm.err(); err == nil {
 			return &resolvedDelegate{ID: id, Harness: h, Profile: d.Profile, Focus: d.Focus, Entry: d}, nil
+		} else if len(scriptBlockers(adm.Status.Executables, adm.Status.Hooks, adm.Status.MCPServers)) > 0 {
+			// A script the digest could not read in full blocks a delegate as
+			// it blocks a run: accepting cannot make it reviewable.
+			if refusal == nil {
+				refusal = fmt.Errorf("delegate %s of %s is installed as %s: %w", src, parent.Name, id, err)
+			}
+			continue
+		}
+		st := adm.Status
+		switch st.State {
 		case trustUnavailable:
 			if refusal == nil {
 				refusal = fmt.Errorf("delegate %s of %s is installed as %s but cannot be read in full: %s\n  Run: ynh update %s",
@@ -250,4 +262,36 @@ func delegateVendor(h *harness.Harness) (string, error) {
 		return "", err
 	}
 	return vs.Vendor, nil
+}
+
+// delegateModelTiers is the model tier table's harness layer for a delegate's
+// own harness: its manifest's model_tiers, nil when it has none.
+func delegateModelTiers(h *harness.Harness) modeltier.Table {
+	if h == nil {
+		return nil
+	}
+	return h.ModelTiers()
+}
+
+// resolveDelegateModel turns a model a delegation was given (the call's, the
+// entry's or the delegate's default_model) into the vendor model: a model
+// tier word through the user's config, the delegate harness's model_tiers and
+// the vendor adapter's row, any other value unchanged. A tier with no cell on
+// the vendor is refused with the reason, before anything starts.
+func resolveDelegateModel(vendorName, model string, h *harness.Harness) (string, error) {
+	r, err := resolveDelegateModelFrom(vendorName, model, h)
+	return r.Model, err
+}
+
+// resolveDelegateModelFrom is resolveDelegateModel that also reports the tier
+// named and the layer of the table that set its cell.
+func resolveDelegateModelFrom(vendorName, model string, h *harness.Harness) (modeltier.Resolution, error) {
+	if !modeltier.Is(model) {
+		return modeltier.Resolution{Model: model}, nil
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return modeltier.Resolution{}, err
+	}
+	return vendor.ResolveModelFrom(vendorName, model, delegateModelTiers(h), cfg)
 }

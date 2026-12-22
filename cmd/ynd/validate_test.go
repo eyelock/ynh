@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/eyelock/ynh/internal/harness"
 )
 
 func TestValidateHarness_Valid(t *testing.T) {
@@ -2052,5 +2055,84 @@ func TestValidateHarness_LaunchFocus(t *testing.T) {
 				t.Errorf("issues = %q, want %q", issues, tc.wantErr)
 			}
 		})
+	}
+}
+
+// A tree whose artifact root cannot be resolved (the both-present refusal)
+// is reported as an issue and never read from the current directory.
+func TestValidateHarness_ArtifactRootErrorIsReported(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	// A stray skills/ in the current directory must not be read.
+	mkdirAll(t, filepath.Join(dir, "skills", "strayfromcwd"))
+
+	hr := filepath.Join(dir, "both-harness")
+	mkdirAll(t, filepath.Join(hr, "skills", "a"))
+	mkdirAll(t, filepath.Join(hr, ".agents", "skills", "b"))
+	writeFile(t, filepath.Join(hr, ".agents/harness", "plugin.json"),
+		[]byte(`{"$schema":"https://eyelock.github.io/ynh/schema/plugin.schema.json","name":"both-harness","version":"0.1.0"}`))
+
+	orig := artifactRootFn
+	artifactRootFn = func(string) (string, harness.ArtifactLayout, error) {
+		return "", "", fmt.Errorf("artifacts in both skills/ and .agents/skills/: keep one")
+	}
+	t.Cleanup(func() { artifactRootFn = orig })
+
+	err := validateHarness(hr)
+	if err == nil {
+		t.Fatal("expected validation error for unresolved artifact root")
+	}
+	if strings.Contains(err.Error(), "strayfromcwd") {
+		t.Errorf("read the current directory's skills/: %v", err)
+	}
+	mp := filepath.Join(hr, ".agents/harness", "plugin.json")
+	data, rerr := os.ReadFile(mp)
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	checks := strings.Join(describeHarnessChecks(hr, mp, data), "\n")
+	if strings.Contains(checks, "strayfromcwd") || !strings.Contains(checks, "both skills/ and .agents/skills/") {
+		t.Errorf("describeHarnessChecks wrong:\n%s", checks)
+	}
+}
+
+func TestValidateHarness_ArtifactsInBothLayouts(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	hr := filepath.Join(dir, "both-harness")
+	mkdirAll(t, filepath.Join(hr, "skills", "a"))
+	mkdirAll(t, filepath.Join(hr, ".agents", "skills", "b"))
+	writeFile(t, filepath.Join(hr, ".agents/harness", "plugin.json"),
+		[]byte(`{"$schema":"https://eyelock.github.io/ynh/schema/plugin.schema.json","name":"both-harness","version":"0.1.0"}`))
+	for _, p := range []string{"skills/a", ".agents/skills/b"} {
+		name := filepath.Base(p)
+		writeFile(t, filepath.Join(hr, p, "SKILL.md"),
+			[]byte("---\nname: "+name+"\ndescription: d\n---\n\nBody.\n"))
+	}
+
+	var out bytes.Buffer
+	var err error
+	withStdout(t, &out, func() { err = validateHarness(hr) })
+	if err == nil {
+		t.Fatal("expected validation error for artifacts in both layouts")
+	}
+	if !strings.Contains(out.String(), ".agents/") || !strings.Contains(out.String(), "skills") {
+		t.Errorf("report should name both places, got:\n%s", out.String())
+	}
+	// Reported once, and with no notice that ynh still reads the root folders.
+	// The "checked" summary also names the refusal, so count issue lines only.
+	n := 0
+	for _, line := range strings.Split(out.String(), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "- ") && strings.Contains(line, "holds artifacts in both") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("both-layouts refusal listed %d times as an issue, want 1:\n%s", n, out.String())
+	}
+	if strings.Contains(out.String(), "reads the root folders now") {
+		t.Errorf("stale ynh #1202 notice still printed:\n%s", out.String())
 	}
 }

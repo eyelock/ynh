@@ -16,9 +16,8 @@ import (
 
 // SnapshotSessions is an optional capability of the vendors that start in the
 // harness's snapshot and keep their own session store, keyed by the directory
-// a session started in: Cursor, and Codex for a harness that carries skills. A
-// Codex run of a harness with no skills starts in the project and is resumed by
-// marker instead (ResolveProjectSession).
+// a session started in: Codex and Cursor. A person's own run of either starts
+// in the project and is resumed there instead (ResolveProjectSession).
 //
 // A snapshot is a new folder whenever the harness changes, so "the last
 // session in this directory" means nothing to them. Instead ynh finds the
@@ -61,8 +60,17 @@ func (c *Codex) SessionsKeyedBySnapshot() bool { return true }
 // harness's snapshots folder (see SnapshotSessions).
 func (c *Cursor) SessionsKeyedBySnapshot() bool { return true }
 
+// UserCodexHomeEnv names the user's real Codex home inside a Codex session
+// that runs on a session home, whose CODEX_HOME is not the user's.
+const UserCodexHomeEnv = "YNH_CODEX_USER_HOME"
+
 // codexHomeDir is where Codex keeps its state: $CODEX_HOME, else ~/.codex.
 func codexHomeDir() (string, error) {
+	// A Codex started with a session home carries the user's real home here, so
+	// what it runs (a nested ynh run) never takes the session home for it.
+	if d := os.Getenv(UserCodexHomeEnv); d != "" {
+		return d, nil
+	}
 	if d := os.Getenv("CODEX_HOME"); d != "" {
 		return d, nil
 	}

@@ -1,8 +1,8 @@
 # Published JSON Schemas for ynh CLI Output
 
-Every `ynh` command that supports `--format json` has a published JSON Schema. Consumers — editor integrations, scripts, anything reading the JSON — can validate responses, codegen types, or branch on the schema at runtime.
+Every `ynh` command that supports `--format json`, except `ynh sensors run`, has a published JSON Schema. Consumers — editor integrations, scripts, anything reading the JSON — can validate responses, codegen types, or branch on the schema at runtime.
 
-This document is the contract: the schemas live in `docs/schema/cli/` and `docs/schema/shared/`, and a mirror under `internal/clischema/schema/` is embedded into the `ynh` and `ynd` binaries. A parity test fails CI if the two trees drift.
+This document is the contract: the schemas live in `docs/schema/cli/` and `docs/schema/shared/`, and those same files are embedded into the `ynh` and `ynd` binaries (`docs/schema/embed.go`).
 
 ## Where to read schemas
 
@@ -26,7 +26,7 @@ ynh ls --format json | ynd validate-output --schema list
 
 ## Capability versioning
 
-Every structured response that uses the success envelope carries a `capabilities` field (the bare-shape commands listed under [Envelope shape](#envelope-shape) do not): `config.CapabilitiesVersion`, currently `0.11.0`. Each schema carries an `x-capabilities` annotation recording the version at which *that* schema last changed shape, so a schema untouched since 0.6 still reads `0.6`.
+Every structured response that uses the success envelope carries a `capabilities` field (the bare-shape commands listed under [Envelope shape](#envelope-shape) do not): `config.CapabilitiesVersion`, currently `0.15.0`. Each schema carries an `x-capabilities` annotation recording the version at which *that* schema last changed shape, so a schema untouched since 0.6 still reads `0.6`.
 
 **Capability bumps:**
 - Removing a field; renaming a field; changing a field's type

@@ -40,77 +40,34 @@ func isUntrusted(err error) bool {
 // run, so it can never collide with an installed harness id.
 const includeRecordPrefix = "include:"
 
-// checkTrustGate is the gate `ynh check` applies. A variable so the tests of
-// check's own refusals, which use harnesses a trust record cannot cover (an
+// checkTrustGate is the decision `ynh check` asks for. A variable so the tests
+// of check's own refusals, which use harnesses a trust record cannot cover (an
 // invalid profile makes a harness unreviewable), can stand it aside.
-var checkTrustGate = trustGate
+var checkTrustGate = func(id string, p *harness.Harness, stderr io.Writer) error {
+	return decideTrust(id, p, purposeCheck, stderr).err()
+}
 
 // maxListed caps how many executables a refusal lists before pointing at
 // `ynh trust show`, which lists them all.
 const maxListed = 8
 
-// trustGate decides whether a harness may run, before anything launches.
-// id is the harness's install id, "" for a run from a folder (design decision
-// 18: `ynh run ./dir`, --harness-file, a manifest in the current folder,
-// `ynh agent run --harness <path>`). p is the harness as loaded, before a
-// focus or profile reshapes it, which is the form a trust record covers.
-//
-// An installed harness, a local install or a remote one alike, must match an
-// accepted record (decision 1), and one whose includes cannot be read is
-// refused (decision 15). A folder run's own commands run unchecked, with one
-// line saying so; the commands its remote includes bring are refused unless
-// accepted (decision 3b). A refusal is an *untrustedError.
-func trustGate(id string, p *harness.Harness, stderr io.Writer) error {
-	if p == nil {
-		return nil
-	}
-	store, err := loadTrustStore()
-	if err != nil {
-		return untrustedf("refusing to run %s: the trust record could not be read: %v", gateName(id, p), err)
-	}
-	if id != "" {
-		return installedGate(id, p, store)
-	}
-	return folderGate(p, store, stderr)
-}
-
-// gateTrusted reports whether the harness passed the gate as trusted: an
-// installed harness whose current commands match an accepted record (or that
-// has none). A folder run is never trusted, since the gate does not check its
-// own commands (design decisions 5, 5a, 5c, ynh #952). Every pre-approval
-// (MCP tools, Copilot's --allow-all-tools, --auto-approve) asks this, so none
-// can be given to a harness the gate did not vouch for.
-func gateTrusted(id string, p *harness.Harness) bool {
-	if id == "" || p == nil {
-		return false
-	}
-	store, err := loadTrustStore()
-	if err != nil {
-		return false
-	}
-	return installedGate(id, p, store) == nil
-}
-
-// oneShotAcceptanceGate is the extra check of a one-shot run (a delegate
+// oneShotAcceptanceRefusal is the extra check of a one-shot run (a delegate
 // session, `ynh run <id> -- "<task>"`, `ynh agent run`) of an installed
-// harness: the level it opens at is part of what acceptance covers, so a
-// harness that executes nothing, which an interactive run lets through
-// unaccepted, is refused until accepted (ynh #1058, N2). One that executes
-// something is already decided by trustGate. A folder run has no record to
-// check and is left to the folder route.
-func oneShotAcceptanceGate(id string, p *harness.Harness) error {
-	if id == "" || p == nil {
+// harness, made on the Admission: the level it opens at is part of what
+// acceptance covers, so a harness that executes nothing, which an interactive
+// run lets through unaccepted, is refused until accepted (ynh #1058, N2). One
+// that executes something is already decided by decideTrust. A folder run has
+// no record to check and is left to the folder route.
+func oneShotAcceptanceRefusal(adm Admission) error {
+	if err := adm.err(); err != nil {
+		return err
+	}
+	if adm.ID == "" || adm.Harness == nil || adm.Status.State != trustNoCommands {
 		return nil
 	}
-	store, err := loadTrustStore()
-	if err != nil {
-		return untrustedf("refusing to run %s one-shot: the trust record could not be read: %v", id, err)
-	}
-	if trustStatusFor(id, p, store, nil).State != trustNoCommands {
-		return nil
-	}
+	p := adm.Harness
 	return untrustedf("refusing to run %s one-shot: you have not accepted it. It executes no commands, but a one-shot run opens at %s with nobody to approve (%s).\n"+
-		"Review it: ynh trust show %s\nThen accept:  ynh trust accept %s", id, p.AutoApproveOf(), p.AutoApproveOrigin(), id, id)
+		"Review it: ynh trust show %s\nThen accept:  ynh trust accept %s", adm.ID, p.AutoApproveOf(), p.AutoApproveOrigin(), adm.ID, adm.ID)
 }
 
 // oneShotFolderRefusal refuses a one-shot run of a harness from a folder
@@ -151,7 +108,7 @@ func installedGate(id string, p *harness.Harness, store trustStore) error {
 	if st.State == trustChanged && st.Moved != "" {
 		fmt.Fprintf(&b, "refusing to run %s: your acceptance on %s does not cover it: %s.\n", id, st.AcceptedAt, st.Moved)
 	} else if st.State == trustChanged {
-		fmt.Fprintf(&b, "refusing to run %s: its commands differ from what you accepted on %s.\n", id, st.AcceptedAt)
+		fmt.Fprintf(&b, "refusing to run %s: what it executes or its settings differ from what you accepted on %s.\n", id, st.AcceptedAt)
 		if st.LegacyDigest {
 			b.WriteString(legacyNote(st.acceptedScheme, kindsOf(len(st.Executables), len(st.Hooks), len(st.MCPServers))) + "\n")
 		}
@@ -163,6 +120,9 @@ func installedGate(id string, p *harness.Harness, store trustStore) error {
 		fmt.Fprintf(&b, "refusing to run %s: you have not accepted what it executes.\n", id)
 	}
 	b.WriteString(listExecutables(st.Executables, st.Hooks, st.MCPServers))
+	if list := listSettings(st.Settings, st.DefaultVendor); list != "" {
+		b.WriteString("Its settings that widen what runs, or what runs without asking:\n" + list + "\n")
+	}
 	b.WriteString(listWorkspace(p))
 	fmt.Fprintf(&b, "Review them: ynh trust show %s\nThen accept:  ynh trust accept %s", id, id)
 	return &untrustedError{msg: b.String()}
@@ -245,6 +205,9 @@ func folderGate(p *harness.Harness, store trustStore, stderr io.Writer) error {
 	for _, r := range unaccepted {
 		fmt.Fprintf(&b, "  %s\n", r.Key)
 		b.WriteString(listExecutables(r.Set.Sensors, r.Set.Hooks, r.Set.MCPServers))
+		if list := listSettings(r.Set.Settings, ""); list != "" {
+			b.WriteString("  Its settings:\n" + list + "\n")
+		}
 	}
 	fmt.Fprintf(&b, "Accept them for this folder: ynh trust accept %s", p.Dir)
 	return &untrustedError{msg: b.String()}
@@ -375,9 +338,20 @@ func remoteIncludesFor(p *harness.Harness, verb, fix string) ([]remoteInclude, e
 		if len(own.Problems) > 0 {
 			return nil, untrustedf("refusing to %s %s: %s", verb, p.Name, includesUnreadable(p, own.Problems, fix))
 		}
-		set := trustSet{Sensors: own.Sensors, Hooks: own.Hooks, MCPServers: own.MCPServers}
+		set := trustSet{Sensors: own.Sensors, Hooks: own.Hooks, MCPServers: own.MCPServers, Settings: own.Settings}
 		if set.count() == 0 {
+			// An include that brings no commands gets no record, so a
+			// skills-only include has no content tier (decided for K1).
 			continue
+		}
+		// The include's content is digested within the folder's picks for it,
+		// as harnessContent does for an installed harness's include, so a
+		// change outside the picks leaves it unchanged.
+		// A file that cannot be read stays out of the refusal (ynw-s5jwj,
+		// docs/trust-commands.md): the include keeps its command record with
+		// no content digest, which reads as changed.
+		if d, err := digestContent(contentSrc{name: "include " + r.Chain, base: r.Content.BasePath, picks: r.Content.Paths, noInstructions: r.Content.NoInstructions}); err == nil {
+			set.Content = []contentDigest{{Source: "include " + r.Chain, Digest: d}}
 		}
 		out = append(out, remoteInclude{Key: r.RemoteKey, Set: set, Commit: r.Commit})
 	}
@@ -441,6 +415,7 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 	for _, r := range remote {
 		store.Harnesses[includeRecordPrefix+r.Key] = trustRecord{
 			Digest:     executablesDigest(r.Set),
+			Content:    r.Set.Content,
 			Commands:   r.Set.count(),
 			Scheme:     trustScheme,
 			Via:        viaAccept,
@@ -460,6 +435,9 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 	_, err = fmt.Fprintf(stdout, "Accepted %d remote include(s) of %s: %d command(s)\n", len(keys), p.Dir, commands)
 	if err == nil {
 		err = printFloating(stdout, floating)
+	}
+	if err == nil {
+		printNoUnlocks(stdout)
 	}
 	return err
 }

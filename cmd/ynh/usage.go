@@ -61,13 +61,14 @@ Commands:
 
   Gating
     check <harness-id|path>                Run every declared sensor and gate on the result
-    baseline <harness>                     Report what the ratchet currently forgives
+    baseline <harness-id|path>             Report what the ratchet currently forgives
     trust <ls|show|accept>                 What a harness will execute, and whether it changed
 
   Operating
     init                                   Show the ynh home path and setup instructions
     status                                 Show symlink installations across projects
     ps                                     List live sessions ynh has launched
+    logs                                   Print a running delegate session's output (--follow tails it)
     stop <session> | --owner <session>     Stop a live session, or all an owner started
     reap [--history] [--dry-run]           Stop orphaned sessions (delegates whose owner is gone)
     paths                                  Show resolved path roots

@@ -272,7 +272,7 @@ func captureUsage(t *testing.T) string {
 
 // internalCommands are dispatched and have help, but ynh writes the calls to
 // them: they are not for a person to type, so `ynh help` leaves them out.
-var internalCommands = map[string]bool{"mcp-exec": true, "mcp-headers": true, "delegate-run": true, "permission-check": true, "delegate-mcp": true, "parent-mcp": true, "inbox-mcp": true, "inbox-hook": true}
+var internalCommands = map[string]bool{"mcp-exec": true, "mcp-headers": true, "delegate-run": true, "permission-check": true, "delegate-mcp": true, "parent-mcp": true, "inbox-mcp": true, "inbox-hook": true, "stop-hook": true}
 
 func TestInternalCommandsAreNotInUsage(t *testing.T) {
 	usage := captureUsage(t)
@@ -315,5 +315,41 @@ func TestVendorHelpListsEveryVendor(t *testing.T) {
 	}
 	if !strings.Contains(commandHelp["run"], want) {
 		t.Errorf("ynh run --help lacks %q", want)
+	}
+}
+
+// TestImageHelpListsEveryFlag keeps `ynh image --help` level with
+// parseImageArgs: every flag its switch accepts must have a help line of its own.
+func TestImageHelpListsEveryFlag(t *testing.T) {
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot locate test file")
+	}
+	src, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "image.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(src)
+	start := strings.Index(body, "func parseImageArgs(")
+	if start < 0 {
+		t.Fatal("parseImageArgs not found in image.go")
+	}
+	body = body[start:]
+	if end := strings.Index(body, "\n}\n"); end >= 0 {
+		body = body[:end]
+	}
+	flags := regexp.MustCompile(`case "(--[a-z-]+)"`).FindAllStringSubmatch(body, -1)
+	if len(flags) == 0 {
+		t.Fatal("no flags found in parseImageArgs")
+	}
+	help := commandHelp["image"]
+	for _, m := range flags {
+		// The flag must open a help line of its own. Matching it anywhere in
+		// the text is not enough: --trust's description names --from and --ref,
+		// so deleting either flag's own line would still pass.
+		own := regexp.MustCompile(`(?m)^\s+` + regexp.QuoteMeta(m[1]) + `(\s|$)`)
+		if !own.MatchString(help) {
+			t.Errorf("ynh image --help has no line of its own for %s", m[1])
+		}
 	}
 }

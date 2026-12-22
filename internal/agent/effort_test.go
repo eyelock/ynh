@@ -2,8 +2,10 @@ package agent
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -263,6 +265,71 @@ func TestRunLoop_ResumeDoesNotRestoreEffort(t *testing.T) {
 			}
 			if !seen {
 				t.Error("no session_resumed event after the resume")
+			}
+		})
+	}
+}
+
+// An included harness's env_passthrough name is in the worker_env record: in
+// declared always, in passed when the operator set it, in missing when not.
+func TestRunLoop_WorkerEnvNamesIncludeVariable(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
+	}
+	for _, set := range []bool{true, false} {
+		t.Run(fmt.Sprintf("set=%v", set), func(t *testing.T) {
+			id := installEffortHarness(t, "")
+			inc := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(inc, plugin.PluginDir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			incManifest := `{"name":"inc","version":"0.1.0","env_passthrough":["INC_TOKEN"]}`
+			if err := os.WriteFile(filepath.Join(inc, plugin.PluginDir, plugin.PluginFile), []byte(incManifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{"init"}, {"config", "user.email", "t@t"}, {"config", "user.name", "t"}, {"add", "."}, {"commit", "-m", "init"}} {
+				if out, err := exec.Command("git", append([]string{"-C", inc}, args...)...).CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v\n%s", args, err, out)
+				}
+			}
+			manifest := fmt.Sprintf(`{"name":"effort-test","version":"0.1.0","default_vendor":"claude","env_passthrough":["ROOT_TOKEN"],"includes":[{"git":%q}]}`, inc)
+			path := filepath.Join(harness.InstalledDirByID(id), plugin.PluginDir, plugin.PluginFile)
+			if err := os.WriteFile(path, []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("ROOT_TOKEN", "root-secret")
+			if set {
+				t.Setenv("INC_TOKEN", "inc-secret")
+			} else {
+				// Setenv registers the restore; Unsetenv leaves the name unset.
+				t.Setenv("INC_TOKEN", "")
+				_ = os.Unsetenv("INC_TOKEN")
+			}
+
+			mb := &mockBackend{name: "mock", turns: []Turn{{Content: "done"}}}
+			opts := baseOpts(mb, io.Discard, io.Discard, strings.NewReader(""))
+			opts.EmitJSONL = filepath.Join(t.TempDir(), "trajectory.jsonl")
+			opts.HarnessName = id
+			opts.WorktreeDir = t.TempDir()
+			opts.YNHBinary = filepath.Join(t.TempDir(), "no-such-ynh")
+			// The mock worker ends without converging, which is no matter here:
+			// worker_env is written before the worker starts.
+			_, _ = RunLoop(opts)
+
+			var got WorkerEnvData
+			for _, e := range readTrajectoryFile(t, opts.EmitJSONL) {
+				if e.Kind == KindWorkerEnv {
+					got = decodeData[WorkerEnvData](t, e)
+				}
+			}
+			if !slices.Contains(got.Declared, "INC_TOKEN") || !slices.Contains(got.Declared, "ROOT_TOKEN") {
+				t.Errorf("declared = %v, want the root's and the include's names", got.Declared)
+			}
+			if passed := slices.Contains(got.Passed, "INC_TOKEN"); passed != set {
+				t.Errorf("INC_TOKEN in passed = %v (%v), want %v", passed, got.Passed, set)
+			}
+			if missing := slices.Contains(got.Missing, "INC_TOKEN"); missing == set {
+				t.Errorf("INC_TOKEN in missing = %v (%v), want %v", missing, got.Missing, !set)
 			}
 		})
 	}

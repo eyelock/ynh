@@ -103,9 +103,10 @@ func buildCodexArgs(opts StartOptions, threadID string) []string {
 	// find in ConfigPath: inline, through the one function `ynh run` uses for a
 	// delegate session (ynh #987, #1110). Hooks only for an accepted harness;
 	// otherwise codex runs none.
-	args = append(args, vendor.CodexInlineArgs(opts.ConfigPath, opts.TrustedHooks, "")...)
+	args = append(args, vendor.CodexInlineArgs(opts.ConfigPath, opts.TrustedHooks, opts.Instructions)...)
 	args = append(args, "--json")
 	args = append(args, workspaceArgs(vendorCodex, opts.Workspace)...)
+	args = append(args, opts.ToolDenyArgs...)
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
 	}

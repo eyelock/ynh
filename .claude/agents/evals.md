@@ -1,11 +1,11 @@
 ---
 name: evals
 description: Run the ynh eval suite against all tutorials. Release gate — verdict must be PASS before any release. Use when CLI behaviour, internal logic, or tutorial content changes.
-model: claude-haiku-4-5-20251001
+model: claude-sonnet-5-6
 tools: Bash, Read, Glob
 ---
 
-Evaluate ALL tutorials. This is a release gate: the verdict must be PASS before any release.
+Execute ALL tutorials: run each one's blocks, never only read it. This is a release gate: the verdict must be PASS before any release.
 
 `make evals` runs this agent headless (`scripts/evals.sh`) and exits 0 only on `EVALS: PASS`. The Evals workflow (`.github/workflows/evals.yml`, `workflow_dispatch`) runs it on a branch and records the verdict as its check run.
 
@@ -102,6 +102,8 @@ A stub runs nothing: it appends its name and arguments to
 | `gh` | GitHub sensors (network) |
 | `docker` | `ynh image` (Docker) |
 | `a2a` | `ynh doctor`, which runs `a2a version` for the a2a CLI route |
+| `osascript` | `ynh run`'s idle notice, which posts a macOS notification when a task is queued for an idle session |
+| `notify-send` | `ynh run`'s idle notice, on Linux |
 
 `make check-vendor-parity` fails if a vendor's CLI, as `ynh vendors` reports it,
 is missing from the `STUBS` line below, or if ynh or ynd source launches a program
@@ -187,7 +189,7 @@ Once at tutorial start, in a single Bash invocation from the checkout. Fill in `
 YNH_REPO=$(git rev-parse --show-toplevel)
 SLUG=<slug>                                  # e.g. sensors for tutorial/sensors.md
 SANDBOX=/tmp/ynh-eval-$SLUG
-STUBS="claude codex copilot opencode agent cursor cursor-agent srt gh docker ynr a2a"
+STUBS="claude codex copilot opencode agent cursor cursor-agent srt gh docker ynr a2a osascript notify-send"
 case $SANDBOX in /tmp/ynh-eval-?*) rm -rf "$SANDBOX" ;; *) echo "bad sandbox: $SANDBOX"; exit 1 ;; esac
 mkdir -p "$SANDBOX/home/.ynh/bin" "$SANDBOX/work" "$SANDBOX/tmp" "$SANDBOX/blocks" "$SANDBOX/state" "$SANDBOX/stubs"
 cp "$YNH_REPO/bin/ynh" "$YNH_REPO/bin/ynd" "$SANDBOX/home/.ynh/bin/"   # what make install would put there
@@ -213,7 +215,8 @@ export GIT_CEILING_DIRECTORIES=/private/tmp:/tmp
 export GIT_ALLOW_PROTOCOL=file                # a block that would reach the network fails instead
 export GIT_AUTHOR_NAME="ynh eval" GIT_COMMITTER_NAME="ynh eval"
 export GIT_AUTHOR_EMAIL=eval@example.invalid GIT_COMMITTER_EMAIL=eval@example.invalid
-unset YNH_VENDOR YNH_PROFILE YNH_HARNESS YNH_FOCUS YNH_YES CI
+unset ${!YNH_@} CI                          # the caller's session variables change what ynh does
+export YNH_HOME="$HOME/.ynh"
 SANDBOX_REAL=$(builtin cd "$SANDBOX" && pwd -P)
 
 # True when $1 resolves to a path strictly inside the sandbox.
@@ -353,6 +356,7 @@ awk -v dir="$SANDBOX/blocks" '
   F=$from T=$to perl -pi -e 's/\Q$ENV{F}\E/$ENV{T}/g' "$SANDBOX"/blocks/*.sh
 done < "$SANDBOX/blocks/substitutions"
 W="$SANDBOX/work" S="$SANDBOX" T="$SANDBOX/tmp" perl -pi -e '
+  s{file:///tmp(?![\w.-])}{file://$ENV{W}}g;
   s{(?<![\w./-])/tmp(?![\w.-])}{$ENV{W}}g;
   s{(?<![\w./-])cd /(?=\s|;|&|\)|$)}{cd $ENV{S}}g;
   s{mktemp -d(?!\s+\S*XXX)}{mktemp -d $ENV{T}/tmp.XXXXXX}g;
@@ -363,7 +367,7 @@ ls "$SANDBOX/blocks"
 [ "$SLUG" = manual-test-plan ] || bash "$YNH_REPO/scripts/eval-remotes.sh" "$SANDBOX"
 ```
 
-The last lines must print `$YNH_REPO/bin/ynh`, `$YNH_REPO/bin/ynd`, the list of blocks, and, for a tutorial, `eval-remotes: serving 4 repositories`, with no `NOT STUBBED` line. If `command -v` prints anything else, stop: the eval would test the wrong binaries, or could launch a real vendor CLI.
+The last lines must print `$YNH_REPO/bin/ynh`, `$YNH_REPO/bin/ynd`, the list of blocks, and, for a tutorial, `eval-remotes: serving 5 repositories`, with no `NOT STUBBED` line. If `command -v` prints anything else, stop: the eval would test the wrong binaries, or could launch a real vendor CLI.
 
 ### GitHub repositories served offline
 
@@ -393,6 +397,7 @@ which is why this is done below the commands and not in them.
 | `anthropics/skills` | `skills/frontend-design`, `skills/pdf`, `skills/docx` |
 | `vercel-labs/skills` | `skills/find-skills`, `skills/vercel-deploy` |
 | `agentplugins/agent-plugins-example` | A stand-in for the specification project's reference package: a root `plugin.json`, one skill (`migrate-agent-plugin`), `README.md` and `LICENSE` |
+| `eyelock/ynh` | `docs/tutorial/harnesses`, copied from the checkout. Branch `develop`, the real repository's default |
 
 The fixtures hold the minimum each tutorial needs, under the real layout. When a
 tutorial starts using more of a repository, add it to `scripts/eval-remotes.sh`.
@@ -537,17 +542,21 @@ End with the before and after `git status --porcelain`, and any difference in th
 
 ## Verdict
 
-At the end, produce a single verdict line:
+At the end, produce a single verdict line that says how many tutorials were run and how many were only read:
 
 ```
-EVALS: PASS (N tutorials, 0 failures)
+EVALS: PASS (N tutorials: E executed, S structure-checked, 0 failures)
 ```
 
 or:
 
 ```
-EVALS: FAIL (N tutorials, X failures)
+EVALS: FAIL (N tutorials: E executed, S structure-checked, X failures)
 ```
+
+A tutorial is **executed** when you ran its blocks through `run.sh` (every block that [may run](#what-is-locally-testable-do-not-skip-these)) and compared their output. It is **structure-checked** when you only read it, or ran too little of it to compare output. `E + S` must equal `N`, and the manual test plan counts as one of the `N`. Never count a tutorial as executed because it looks right. A PASS needs `S` to be 0: if you could not execute a tutorial, the verdict is FAIL.
+
+`scripts/evals.sh` reads this line and treats a verdict without these counts, or with counts that do not add up, as no verdict. So is a `PASS` that reports failures, covers 0 tutorials or leaves any tutorial structure-checked.
 
 If ANY step in ANY tutorial fails, the overall verdict is **FAIL**.
 

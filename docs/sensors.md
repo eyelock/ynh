@@ -407,7 +407,7 @@ acceptance does not cover them. Review them with `ynh trust show`, then
 | `unreviewed` | Never accepted. Also every install predating this command. |
 | `accepted` | The commands match what you accepted. |
 | `changed` | The commands differ from what you accepted. |
-| `no-commands` | Nothing to review: no commands, workspace folders or focuses of delegates. Most harnesses. |
+| `no-commands` | Nothing to review: no commands, workspace folders or focuses of delegates, and none of the settings `env_passthrough`, `mcp_manual_approval` or `default_vendor`. |
 | `unavailable` | What the harness executes could not be read in full, because an include is not in the cache. Nothing can be accepted; run `ynh update`. |
 
 **It blocks.** `ynh run`, `ynh agent run` (and `--resume`) and `ynh check`
@@ -422,7 +422,10 @@ accepting cannot make it reviewable; `ynh trust show` marks each such entry
 "this blocks a run". A run from a folder (`ynh run ./dir`) says on stderr that
 its own commands are not trust-checked and launches, but the commands a remote
 include of another repository brings are refused until `ynh trust accept <dir>`
-records them, per include and ref. When the harness requests workspace folders
+records them, per include and ref. A remote include declared only in a profile,
+and a native delegate that brings in commands from another repository,
+itself or through what it includes, are
+[not checked](trust.md#folder-runs). When the harness requests workspace folders
 and no allow-list is set, accepting is also what grants the folders.
 
 The record lives in `$YNH_HOME/trust.json`, deliberately outside the harness
@@ -520,11 +523,26 @@ so it does not have to be in the include cache for `ynh check` to run.
 A `sensor_overrides` entry naming a sensor that only an opted-out include
 declares is refused like any other override of an unknown sensor.
 
+### The same include twice is one source
+
+An include repeated at one git, path and ref (at the top level and in a
+profile, or twice at the top level) is one source: its sensors are read once
+and do not collide with themselves. The same git and path at different refs are
+two sources, so their sensors do collide, as do different includes. The error
+names each include's path, ref and profile (or "top level"), so it says which
+of two includes of one URL it means.
+
+`ynh install` refuses such a harness, at the top level and in every profile,
+rather than installing it and leaving it unavailable at `ynh run`. To read each
+profile's includes it fetches them along with the top-level ones, and a
+refused install of a git or registry source removes the copy it made, so
+nothing is left half-installed.
+
 ### Three refusals
 
 | Situation | Why it is refused rather than resolved |
 |---|---|
-| Two sources declare the same sensor name | No resolution order is guessable by a reader, and silently preferring one means the gate observes something other than what the manifest appears to say |
+| Two sources declare the same sensor name (different includes, or the same git and path at different refs) | No resolution order is guessable by a reader, and silently preferring one means the gate observes something other than what the manifest appears to say |
 | An override names a sensor nothing declares | The sensor was probably renamed upstream. A silent no-op means the softening quietly stopped applying and the gate began blocking for reasons nobody changed |
 | An override names one of your own sensors | Edit it directly. An override that shadows a local declaration is a second place to look for the same answer |
 
@@ -747,7 +765,7 @@ $ ynh baseline local/demo
 
 The baseline stores twelve-character fingerprints rather than findings, so the
 file answers *how much* is forgiven and *when* it was accepted, but not *what*.
-`--explain` runs the sensors and matches current output against the recorded
+`--explain` runs the sensors, so it passes the [trust gate](trust.md#the-gate) first and refuses a harness that is not accepted; without it the command only reads. It matches current output against the recorded
 hashes, which is the only way to turn a fingerprint back into the line it
 forgives:
 
@@ -759,6 +777,8 @@ $ ynh baseline local/demo --explain
 ```
 
 That costs a sensor run, so it is opt-in rather than the default.
+
+`ynh baseline` takes what `ynh check` takes: an installed harness id, or a folder (`ynh baseline ./my-harness --explain`). The same argument is accepted or refused with the same message, and `--explain` on a folder passes the same trust gate as `ynh check`.
 
 A finding that no longer appears is omitted: it has been fixed, and the
 baseline can be narrowed. **A sensor with nothing recorded forgives nothing** —

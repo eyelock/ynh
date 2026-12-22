@@ -133,9 +133,17 @@ Expected:
 
 ```
 Exported for claude → /tmp/ynh-tutorial/mcp-export/claude (0 skills, 0 agents)
+warning: claude: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 Exported for codex → /tmp/ynh-tutorial/mcp-export/codex (0 skills, 0 agents)
+warning: codex: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 Exported for cursor → /tmp/ynh-tutorial/mcp-export/cursor (0 skills, 0 agents)
+warning: cursor: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 Exported for copilot → /tmp/ynh-tutorial/mcp-export/copilot (0 skills, 0 agents)
+warning: copilot: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 ./claude/.claude-plugin/plugin.json
 ./claude/mcp/claude.json
 ./codex/.codex-plugin/plugin.json
@@ -175,6 +183,14 @@ Expected:
 
 ```
 Exported for merged → /tmp/ynh-tutorial/mcp-merged (0 skills, 0 agents)
+warning: claude: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: codex: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: copilot: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: cursor: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 ./.claude-plugin/plugin.json
 ./.codex-plugin/plugin.json
 ./.cursor-plugin/plugin.json

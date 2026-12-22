@@ -324,9 +324,11 @@ Change the matcher to `Shell` for Cursor and the warning goes away.
 ynd export /tmp/ynh-tutorial/end-harness -v claude -o /tmp/ynh-tutorial/end-export 2>&1
 ```
 
-Expected: after the `Exported for claude` line, a warning that names the variable to set when you launch Claude Code with the exported plugin:
+Expected: after the `Exported for claude` line, a warning that a plugin carries no instructions, then one that names the variable to set when you launch Claude Code with the exported plugin:
 
 ```
+warning: claude: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 warning: claude ignores a plugin hook's timeout for SessionEnd, so on_session_end will be cancelled after about 1.5 s
   Fix: set CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=10000 in the environment that launches Claude Code
 ```
@@ -341,15 +343,21 @@ find /tmp/ynh-tutorial/hook-export -path '*/hook-export/*hooks*' -type f | sort
 cat /tmp/ynh-tutorial/hook-export/claude/.claude-plugin/plugin.json
 ```
 
-Expected: one `Exported for` line per vendor, with the Cursor matcher warning from above under Cursor's, and `warning: codex: skipping 1 rules (not supported)` under Codex's because a Codex plugin carries only skills:
+Expected: one `Exported for` line per vendor, each followed by a warning that a plugin carries no instructions, with the Cursor matcher warning from above under Cursor's, and `warning: codex: skipping 1 rules (not supported)` under Codex's because a Codex plugin carries only skills:
 
 ```
 Exported for claude → /tmp/ynh-tutorial/hook-export/claude (0 skills, 0 agents)
+warning: claude: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 Exported for cursor → /tmp/ynh-tutorial/hook-export/cursor (0 skills, 0 agents)
+warning: cursor: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 warning: hook matcher "Bash" on before_tool is written to Cursor as-is, but Cursor matches tool types such as Shell, Read and Write, so a Claude tool name like Bash will not match
   Fix: use Cursor's tool types in the matcher on before_tool, such as Shell for Bash and Write for Edit
 Exported for codex → /tmp/ynh-tutorial/hook-export/codex (0 skills, 0 agents)
 warning: codex: skipping 1 rules (not supported)
+warning: codex: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 ```
 
 Then exactly three hook files, one per vendor, and no `hooks/hooks.json` or session path such as `.claude/hooks/hooks.json`:

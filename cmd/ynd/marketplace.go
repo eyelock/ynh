@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,6 +110,11 @@ func cmdMarketplaceBuild(args []string, stderr io.Writer) error {
 
 	// Load marketplace config
 	cfg, err := marketplace.LoadConfig(configFile)
+	// The build config is read for one release, with a warning (ynh #395, M3).
+	// A file that does not exist is not one, so it gets the error alone (ynh #1316).
+	if !errors.Is(err, fs.ErrNotExist) {
+		_, _ = fmt.Fprintf(stderr, "warning: %s: %s\n", configFile, marketplace.BuildConfigDeprecation)
+	}
 	if err != nil {
 		return err
 	}

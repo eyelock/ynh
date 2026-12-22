@@ -14,13 +14,13 @@ func TestResolveEachLayerOverridesTheNext(t *testing.T) {
 		call, entry, deflt string
 		want               Setting
 	}{
-		{"call over entry, delegate default and vendor", "c", "e", "d", Setting{"c", FromCall}},
-		{"entry over delegate default and vendor", "", "e", "d", Setting{"e", FromEntry}},
-		{"delegate default over vendor", "", "", "d", Setting{"d", FromDelegateDefault}},
-		{"vendor default when nothing is named", "", "", "", Setting{"", FromVendorDefault}},
-		{"call alone", "c", "", "", Setting{"c", FromCall}},
-		{"call over delegate default", "c", "", "d", Setting{"c", FromCall}},
-		{"entry alone", "", "e", "", Setting{"e", FromEntry}},
+		{"call over entry, delegate default and vendor", "c", "e", "d", Setting{Value: "c", From: FromCall}},
+		{"entry over delegate default and vendor", "", "e", "d", Setting{Value: "e", From: FromEntry}},
+		{"delegate default over vendor", "", "", "d", Setting{Value: "d", From: FromDelegateDefault}},
+		{"vendor default when nothing is named", "", "", "", Setting{From: FromVendorDefault}},
+		{"call alone", "c", "", "", Setting{Value: "c", From: FromCall}},
+		{"call over delegate default", "c", "", "d", Setting{Value: "c", From: FromCall}},
+		{"entry alone", "", "e", "", Setting{Value: "e", From: FromEntry}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

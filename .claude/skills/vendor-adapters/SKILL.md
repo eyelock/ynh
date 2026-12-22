@@ -189,6 +189,16 @@ converted only by `ynd migrate` and refused by every other command.
 +-------------------+----------------------------------+----------------------------------+----------------------------------+
 ```
 
+### Model tiers
+
+Every adapter owns one row of the model tier table (`ModelTiers` in
+`internal/vendor`): the vendor model that `fast`, `balanced` and `deep` stand for.
+When a vendor renames or retires a model, update its row in the adapter and in
+`docs/delegates-reference.md` ("Model tiers") together; `TestModelTierDocsMatchAdapters`
+fails when they differ. Check each name against the CLI's own model list and start
+it live (Codex: `codex debug models`, then `codex exec -m <name>`). Use aliases,
+never dated ids. A vendor with no row returns `nil`.
+
 ### Rules
 
 ```

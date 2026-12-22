@@ -71,7 +71,7 @@ func TestInstallTrust_AtAFullSHA(t *testing.T) {
 	if err != nil {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
-	for _, want := range []string{"Accepted local/hh (install --trust)", "hook on_stop: echo done"} {
+	for _, want := range []string{"Accepted local/hh (install --trust)", "hook on_stop: echo done", "What this acceptance unlocks, by vendor", "Copilot:", "OpenCode:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -80,7 +80,7 @@ func TestInstallTrust_AtAFullSHA(t *testing.T) {
 	if lerr != nil {
 		t.Fatal(lerr)
 	}
-	if gerr := trustGate("local/hh", p, io.Discard); gerr != nil {
+	if gerr := gateErr("local/hh", p, io.Discard); gerr != nil {
 		t.Fatalf("gate: %v", gerr)
 	}
 	store, _ := loadTrustStore()
@@ -167,7 +167,7 @@ func TestInstallTrust_RefusesWhatIsNotPinned(t *testing.T) {
 		t.Fatalf("plain install: %v\n%s", err, out)
 	}
 	p, _ := harness.LoadByID("local/hh")
-	if gerr := trustGate("local/hh", p, io.Discard); !isUntrusted(gerr) {
+	if gerr := gateErr("local/hh", p, io.Discard); !isUntrusted(gerr) {
 		t.Errorf("gate = %v, want an untrusted refusal until accepted", gerr)
 	}
 }
@@ -242,7 +242,7 @@ func TestInstallTrust_LocalFolder(t *testing.T) {
 		t.Fatalf("pinned: %v\n%s", err, out)
 	}
 	p, _ := harness.LoadByID("local/fld")
-	if gerr := trustGate("local/fld", p, io.Discard); gerr != nil {
+	if gerr := gateErr("local/fld", p, io.Discard); gerr != nil {
 		t.Fatalf("gate: %v", gerr)
 	}
 }
@@ -260,7 +260,7 @@ func TestRunTrust_FolderRemoteIncludes(t *testing.T) {
 	if err := acceptFolderRun(floating, p, &out); err == nil || !strings.Contains(err.Error(), "floats") {
 		t.Fatalf("floating include: %v", err)
 	}
-	if gerr := trustGate("", p, io.Discard); !isUntrusted(gerr) {
+	if gerr := gateErr("", p, io.Discard); !isUntrusted(gerr) {
 		t.Fatalf("a refused --trust must not accept: %v", gerr)
 	}
 
@@ -275,7 +275,7 @@ func TestRunTrust_FolderRemoteIncludes(t *testing.T) {
 	if !strings.Contains(out.String(), "(run --trust)") {
 		t.Errorf("output: %s", out.String())
 	}
-	if gerr := trustGate("", pp, io.Discard); gerr != nil {
+	if gerr := gateErr("", pp, io.Discard); gerr != nil {
 		t.Fatalf("gate after run --trust: %v", gerr)
 	}
 	store, _ := loadTrustStore()
@@ -545,7 +545,7 @@ func TestRunTrust_FetchesUncachedFullSHAInclude(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gerr := trustGate("", p, io.Discard)
+	gerr := gateErr("", p, io.Discard)
 	if !isUntrusted(gerr) {
 		t.Fatalf("an uncached include must refuse offline: %v", gerr)
 	}
@@ -574,7 +574,7 @@ func TestRunTrust_FetchesUncachedFullSHAInclude(t *testing.T) {
 	if !strings.Contains(out.String(), "(run --trust)") {
 		t.Errorf("output: %s", out.String())
 	}
-	if gerr := trustGate("", p, io.Discard); gerr != nil {
+	if gerr := gateErr("", p, io.Discard); gerr != nil {
 		t.Fatalf("gate after run --trust: %v", gerr)
 	}
 }
@@ -602,7 +602,7 @@ func TestRunTrust_RefusesUncachedUnpinnedIncludeWithoutFetching(t *testing.T) {
 			if _, ok := resolver.LookupCache(url, ref); ok {
 				t.Error("an unpinned include was fetched")
 			}
-			if gerr := trustGate("", p, io.Discard); !isUntrusted(gerr) {
+			if gerr := gateErr("", p, io.Discard); !isUntrusted(gerr) {
 				t.Errorf("a refused --trust must not accept: %v", gerr)
 			}
 		})
@@ -792,4 +792,95 @@ func TestTrustShowFolder_ListsIncludesAndTheirState(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &doc); err != nil || doc.Includes[0].State != trustAccepted {
 		t.Fatalf("after accept: %v %s", err, out.String())
 	}
+}
+
+// A folder install and a run of that folder share the records of its remote
+// includes (ynh #1006, H3): accepting local/<name> by install --trust or by
+// trust accept lets the folder run with no further accept, and accepting the
+// folder alone leaves local/<name> refused.
+func TestFolderInstall_SharesIncludeRecordsWithFolderRun(t *testing.T) {
+	folderGateErr := func(folder string) error {
+		p, err := harness.LoadDir(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return gateErr("", p, io.Discard)
+	}
+
+	t.Run("install --trust", func(t *testing.T) {
+		fakeHome(t)
+		folder := installFolder(t, "sha")
+		if err := folderGateErr(folder); !isUntrusted(err) {
+			t.Fatalf("before: folder run = %v, want refused", err)
+		}
+		if out, err := installOut(t, folder, "--trust"); err != nil {
+			t.Fatalf("install: %v\n%s", err, out)
+		}
+		if err := folderGateErr(folder); err != nil {
+			t.Fatalf("folder run after install --trust: %v", err)
+		}
+	})
+
+	t.Run("trust accept local/name", func(t *testing.T) {
+		fakeHome(t)
+		folder := installFolder(t, "sha")
+		if out, err := installOut(t, folder); err != nil {
+			t.Fatalf("install: %v\n%s", err, out)
+		}
+		if err := folderGateErr(folder); !isUntrusted(err) {
+			t.Fatalf("before: folder run = %v, want refused", err)
+		}
+		if err := cmdTrustTo([]string{"accept", "local/fld"}, io.Discard, io.Discard); err != nil {
+			t.Fatalf("accept: %v", err)
+		}
+		if err := folderGateErr(folder); err != nil {
+			t.Fatalf("folder run after trust accept local/fld: %v", err)
+		}
+	})
+
+	// The write-through lives in the one acceptance function, so the routes
+	// that accept a folder install after a change share it (ynw-lnihu).
+	for _, route := range []struct {
+		name   string
+		accept func() error
+	}{
+		{"update --trust", func() error { return acceptAfterChange("local/fld", viaUpdateTrust, io.Discard) }},
+		{"include --trust (add)", func() error { return acceptAfterChange("local/fld", viaIncludeTrus, io.Discard) }},
+		{"include --trust (acceptIncludeChange)", func() error { return acceptIncludeChange("local/fld", io.Discard) }},
+	} {
+		t.Run(route.name, func(t *testing.T) {
+			fakeHome(t)
+			folder := installFolder(t, "sha")
+			if out, err := installOut(t, folder); err != nil {
+				t.Fatalf("install: %v\n%s", err, out)
+			}
+			if err := folderGateErr(folder); !isUntrusted(err) {
+				t.Fatalf("before: folder run = %v, want refused", err)
+			}
+			if err := route.accept(); err != nil {
+				t.Fatalf("accept: %v", err)
+			}
+			if err := folderGateErr(folder); err != nil {
+				t.Fatalf("folder run after %s: %v", route.name, err)
+			}
+		})
+	}
+
+	t.Run("accepting the folder alone leaves the install refused", func(t *testing.T) {
+		fakeHome(t)
+		folder := installFolder(t, "sha")
+		if out, err := installOut(t, folder); err != nil {
+			t.Fatalf("install: %v\n%s", err, out)
+		}
+		if err := cmdTrustTo([]string{"accept", folder}, io.Discard, io.Discard); err != nil {
+			t.Fatalf("accept folder: %v", err)
+		}
+		if err := folderGateErr(folder); err != nil {
+			t.Fatalf("folder run: %v", err)
+		}
+		p, _ := harness.LoadByID("local/fld")
+		if err := gateErr("local/fld", p, io.Discard); !isUntrusted(err) {
+			t.Fatalf("local/fld = %v, want refused", err)
+		}
+	})
 }

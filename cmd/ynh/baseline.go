@@ -70,18 +70,20 @@ func cmdBaseline(args []string, stdout, stderr io.Writer) error {
 	}
 	if harnessName == "" {
 		return cliError(stderr, structured, errCodeInvalidInput,
-			"usage: ynh baseline <harness> [--explain] [--cwd <dir>] [--format text|json]")
+			"usage: ynh baseline <harness-id|path> [--explain] [--cwd <dir>] [--format text|json]")
 	}
 
-	p, err := harness.LoadQualified(harnessName)
+	// An installed id or a folder path, loaded as ynh check loads it, so the same argument is
+	// accepted or refused with the same message (ynh #1082).
+	p, err := harness.LoadIDOrPath(harnessName)
 	if err != nil {
-		return cliError(stderr, structured, errCodeNotFound, err.Error())
+		return cliError(stderr, structured, errCodeNotFound, folderCheckHint(harnessName, err.Error()))
 	}
-	// --explain runs the harness's sensors, so it passes the trust gate before any starts, as ynh
-	// check and ynh sensors run do, on the one harness loaded above, with no second reading of it
-	// (ynh #1058). Without --explain it only reads the baseline.
+	// --explain runs the harness's sensors, so it passes the one trust decision before any starts, as
+	// ynh check and ynh sensors run do, on the one harness loaded above that the sensors then run
+	// from, with no second load (ynh #1006, #1058).
 	if explain {
-		if gerr := trustGate(gateRef(harnessName), p, stderr); gerr != nil {
+		if gerr := decideTrust(gateRef(harnessName), p, purposeSensors, stderr).err(); gerr != nil {
 			return cliError(stderr, structured, errCodeUntrusted, gerr.Error())
 		}
 	}

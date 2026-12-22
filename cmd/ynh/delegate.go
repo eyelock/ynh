@@ -75,6 +75,9 @@ func cmdDelegateAdd(args []string, stdout io.Writer) error {
 	}
 
 	harnessRef, url := positional[0], positional[1]
+	if err := resolver.CheckGitURLScheme(url); err != nil {
+		return err
+	}
 
 	sel := harness.Delegate{GitSource: harness.GitSource{Git: url, Ref: opts.Ref, Path: opts.Path}, Profile: opts.Profile, Focus: opts.Focus}
 	if err := sel.CheckSelection(); err != nil {
@@ -232,6 +235,9 @@ func cmdDelegateUpdate(args []string, stdout io.Writer) error {
 	}
 
 	harnessRef, url := positional[0], positional[1]
+	if err := resolver.CheckGitURLScheme(url); err != nil {
+		return err
+	}
 
 	dir, installed, err := harness.ResolveEditTarget(harnessRef)
 	if err != nil {

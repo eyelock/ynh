@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ const (
 func runStream(t *testing.T, expected string, events ...string) (out string, killed bool, err error) {
 	t.Helper()
 	var buf bytes.Buffer
-	err = claudeStreamFilter(expected, &buf)(strings.NewReader(strings.Join(events, "\n")+"\n"), func() { killed = true })
+	err = claudeStreamFilter(expected, "edits", &buf)(strings.NewReader(strings.Join(events, "\n")+"\n"), func() { killed = true })
 	return buf.String(), killed, err
 }
 
@@ -76,5 +77,47 @@ func TestClaudeStream_AnswerWithoutAToolIsRenderedWhenTheHookRan(t *testing.T) {
 	out, killed, err := runStream(t, "acceptEdits", evHookOK, evInit, evText, evResult)
 	if err != nil || killed || out != "the answer\n" {
 		t.Errorf("out %q killed %v err %v", out, killed, err)
+	}
+}
+
+// A permission_denied event, and the result's permission_denials, are one
+// plain line for one denial (matched on tool_use_id): the answer stays the
+// delegate's own, with no raw event JSON and no session id. The event has the
+// live shape (Claude Code 2.1.341): tool_use_id and message, no tool_input.
+func TestClaudeStream_PermissionDeniedIsOnePlainLine(t *testing.T) {
+	denied := `{"type":"system","subtype":"permission_denied","session_id":"b14c1ec8-2372-413d-ab7f-c481cd77c9c9","tool_name":"WebFetch","tool_use_id":"toolu_01A","message":"fetching example.com needs approval."}`
+	result := `{"type":"result","subtype":"success","is_error":false,"result":"I could not fetch it.","session_id":"b14c1ec8-2372-413d-ab7f-c481cd77c9c9","permission_denials":[{"tool_name":"WebFetch","tool_use_id":"toolu_01A","tool_input":{"url":"https://example.com/a"}}]}`
+	out, killed, err := runStream(t, "acceptEdits", evHookOK, evInit, evTool, denied, result)
+	want := "I could not fetch it.\nPermission denied: WebFetch (https://example.com/a) was refused at permission level \"edits\"; level \"all\" would allow it.\n"
+	if err != nil || killed || out != want {
+		t.Errorf("out %q want %q killed %v err %v", out, want, killed, err)
+	}
+	if strings.Contains(out, "session_id") || strings.Contains(out, "b14c1ec8") || strings.Contains(out, "{") || strings.Contains(out, "acceptEdits") {
+		t.Errorf("reply leaks event JSON, a session id or Claude's mode word: %q", out)
+	}
+	// Two refusals with different ids are two lines.
+	d2 := strings.Replace(denied, "toolu_01A", "toolu_01B", 1)
+	out, _, _ = runStream(t, "acceptEdits", evHookOK, evInit, evTool, denied, d2, evResult)
+	if strings.Count(out, "Permission denied:") != 2 {
+		t.Errorf("two denials: %q", out)
+	}
+}
+
+// The line names the narrowest level that would allow the refused action: a
+// file edit needs edits, a command needs all, and nothing is named at all.
+func TestDenialLine_NamesTheAllowingLevel(t *testing.T) {
+	in := json.RawMessage(`{"file_path":"a.txt"}`)
+	for _, c := range []struct{ tool, level, want string }{
+		{"Write", "none", `Permission denied: Write (a.txt) was refused at permission level "none"; level "edits" would allow it.`},
+		// Claude Code is never offered Bash at none or edits (--disallowedTools
+		// Bash), so this case is reached only by the other vendors' commands,
+		// which share this classification.
+		{"Bash", "none", `Permission denied: Bash (a.txt) was refused at permission level "none"; level "all" would allow it.`},
+		{"Write", "edits", `Permission denied: Write (a.txt) was refused at permission level "edits".`},
+		{"Bash", "all", `Permission denied: Bash (a.txt) was refused at permission level "all".`},
+	} {
+		if got := denialLine(c.tool, in, c.level); got != c.want {
+			t.Errorf("%s at %s: %q want %q", c.tool, c.level, got, c.want)
+		}
 	}
 }

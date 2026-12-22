@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -24,10 +25,15 @@ type HarnessJSON struct {
 	// ("low", "medium" or "high") this harness opens with when a parent runs
 	// it as a delegate and neither the call nor the parent's delegates_to
 	// entry names one. Empty leaves it to the vendor's own default.
-	DefaultModel  string         `json:"default_model,omitempty"`
-	DefaultEffort string         `json:"default_effort,omitempty"`
-	Includes      []IncludeMeta  `json:"includes,omitempty"`
-	DelegatesTo   []DelegateMeta `json:"delegates_to,omitempty"`
+	DefaultModel  string `json:"default_model,omitempty"`
+	DefaultEffort string `json:"default_effort,omitempty"`
+	// ModelTiers overrides the model tier table (vendor, then tier, then
+	// vendor model) for this harness: what fast, balanced and deep mean on
+	// each vendor, between the adapter's built-in row and the user's config.
+	// The trust digest does not cover it, as it covers neither model nor effort.
+	ModelTiers  map[string]map[string]string `json:"model_tiers,omitempty"`
+	Includes    []IncludeMeta                `json:"includes,omitempty"`
+	DelegatesTo []DelegateMeta               `json:"delegates_to,omitempty"`
 	// Transport is the default transport of the harness's delegates_to
 	// entries: "a2a" or "native". An entry's own transport wins; neither
 	// set means a2a.
@@ -68,6 +74,11 @@ type HarnessJSON struct {
 	// interactive parent, model for a headless one. A launch concern, like
 	// OnLive.
 	DelegateQuestions string `json:"delegate_questions,omitempty"`
+	// IdleNudge makes `ynh run` own the vendor's terminal and type a one-line
+	// nudge into the session when it is idle and a task waits in its inbox
+	// (docs/delegate-sessions.md, "The typed nudge"). Off by default. A launch
+	// concern, like OnLive.
+	IdleNudge bool `json:"idle_nudge,omitempty"`
 	// Agent carries loop defaults a harness can set once rather than every
 	// caller passing flags.
 	Agent *AgentConfig `json:"agent,omitempty"`
@@ -85,6 +96,11 @@ type HarnessJSON struct {
 	// (docs/workspace.md). Relative entries resolve against the harness's own
 	// directory.
 	Workspace []string `json:"workspace,omitempty"`
+	// Tools limits the tools the vendor session has. Today only Deny: names
+	// the session must not have, in Claude Code's spelling (for example
+	// "Agent"). A deny only narrows, so it needs no trust. A launch concern,
+	// like Workspace; docs/tool-deny.md.
+	Tools *ToolsConfig `json:"tools,omitempty"`
 	// Labels are run labels (key to value) a run of this harness carries,
 	// when it is the root harness. Labels of included harnesses are ignored.
 	// Not keywords: a label is exported on the run's telemetry as
@@ -113,6 +129,12 @@ type HarnessJSON struct {
 	// `ynd lint` checks it.
 	Reads         map[string][]string `json:"reads,omitempty"`
 	InstalledFrom *ProvenanceMeta     `json:"installed_from,omitempty"`
+}
+
+// ToolsConfig is the manifest's tools block. Deny is its only member so far;
+// an allow-list or a per-server MCP filter would sit beside it.
+type ToolsConfig struct {
+	Deny []string `json:"deny,omitempty"`
 }
 
 // hjAlias has HarnessJSON's fields and none of its methods, so the JSON
@@ -653,6 +675,40 @@ type MCPServer struct {
 	Cwd     string            `json:"cwd,omitempty"`
 	URL     string            `json:"url,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
+	// Tools narrows the tools of this one server (docs/tool-deny.md). Nil
+	// leaves the server whole. A launch concern: it only narrows, so it needs
+	// no trust, and it is not written into any vendor's server document except
+	// where the vendor has a field for it (Copilot's "tools").
+	Tools *MCPToolFilter `json:"tools,omitempty"`
+}
+
+// MCPToolFilter is a per-server tool allow or deny list, in the server's own
+// tool names (no mcp__ prefix). Allow keeps only the named tools; Deny removes
+// the named ones.
+type MCPToolFilter struct {
+	Allow []string `json:"allow,omitempty"`
+	Deny  []string `json:"deny,omitempty"`
+}
+
+// MCPToolDenies lists each server's Deny as tool names, sorted, ready to join
+// tools.deny. name renders one (server, tool) pair; nil gives the plain
+// mcp__server__tool form, which Copilot CLI's rule is built from. Claude Code
+// names a plugin's tools differently, so its caller passes its own.
+func MCPToolDenies(servers map[string]MCPServer, name func(server, tool string) string) []string {
+	if name == nil {
+		name = func(server, tool string) string { return "mcp__" + server + "__" + tool }
+	}
+	var out []string
+	for server, s := range servers {
+		if s.Tools == nil {
+			continue
+		}
+		for _, t := range s.Tools.Deny {
+			out = append(out, name(server, t))
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Transport returns the effective transport: the declared Type, or the one
@@ -688,6 +744,20 @@ func ValidateMCPServers(servers map[string]MCPServer) []string {
 		}
 		if hasCommand && hasURL {
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have command or url, not both", name))
+		}
+		if f := server.Tools; f != nil {
+			for kind, list := range map[string][]string{"allow": f.Allow, "deny": f.Deny} {
+				for _, t := range list {
+					if t == "" {
+						issues = append(issues, fmt.Sprintf("mcp_servers.%s: tools.%s holds an empty tool name", name, kind))
+					}
+				}
+			}
+			for _, a := range f.Allow {
+				if slices.Contains(f.Deny, a) {
+					issues = append(issues, fmt.Sprintf("mcp_servers.%s: tool %q is in both tools.allow and tools.deny", name, a))
+				}
+			}
 		}
 		switch server.Type {
 		case "":

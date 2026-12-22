@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -42,6 +44,14 @@ type Codex struct {
 	// its harness from the run directory through inline -c overrides
 	// (CodexInlineArgs), writing nothing into the folder (ynh #1110).
 	WorkDir string
+	// SessionHome, when set, is the per-session CODEX_HOME (CodexSessionHome).
+	// It is put in the environment of the Codex process this adapter starts and
+	// nowhere else: never in ynh's own environment, which a delegate launched
+	// from this session would copy. UserHome is the user's real Codex home,
+	// passed alongside as YNH_CODEX_USER_HOME so a nested ynh run, in a shell
+	// Codex started, still finds it (CodexUserHome).
+	SessionHome string
+	UserHome    string
 	// Marker, when set, is the line a person's own run in the project puts in
 	// the session's developer instructions (CodexHarnessMarker), so a later
 	// --resume can tell this harness's sessions from any other Codex session
@@ -52,6 +62,18 @@ type Codex struct {
 func (c *Codex) Name() string        { return "codex" }
 func (c *Codex) DisplayName() string { return "OpenAI Codex" }
 func (c *Codex) CLIName() string     { return codexCLI }
+
+// ModelTiers is the built-in row of the model tier table (see Adapter.ModelTiers).
+// Each cell is held to the vendor's own description in `codex debug models`
+// (codex-cli 0.177.1): gpt-6-luna is "Fast and affordable model for easier
+// tasks" and gpt-5.6-terra is "Legacy balanced model for agentic coding".
+// No model there is described as a deep one (gpt-reserve is "Fast and
+// affordable agentic coding model"), so deep is left unset: a deep tier word
+// is refused on Codex with a reason until the harness's model_tiers or the
+// user's config sets codex.deep.
+func (c *Codex) ModelTiers() map[string]string {
+	return map[string]string{modeltier.Fast: "gpt-6-luna", modeltier.Balanced: "gpt-5.6-terra"}
+}
 
 func (c *Codex) ConfigDir() string {
 	return ".codex"
@@ -85,22 +107,22 @@ func (c *Codex) Clean(entries []SymlinkEntry) error {
 
 // A launch runs Codex in configPath, ynh's run directory, unless it is given a
 // folder to work in (a delegate's parent folder, or the project for a person's
-// own run of a harness with no skills), and either way registers the harness's
+// own run), and either way registers the harness's
 // agents and delegates written there (CodexAgentArgs).
 
 func (c *Codex) LaunchInteractive(configPath string, extraArgs []string) error {
-	return launchCodex(configPath, c.WorkDir, codexInteractiveArgs(configPath, extraArgs, os.Stderr))
+	return c.launch(configPath, codexInteractiveArgs(configPath, extraArgs, os.Stderr))
 }
 
 func (c *Codex) LaunchNonInteractive(configPath string, prompt string, extraArgs []string) error {
-	return launchCodex(configPath, c.WorkDir, codexExecArgs(configPath, prompt, extraArgs, os.Stderr))
+	return c.launch(configPath, codexExecArgs(configPath, prompt, extraArgs, os.Stderr))
 }
 
 func (c *Codex) LaunchWithInitialPrompt(configPath, prompt string, extraArgs []string) error {
 	// Positional arg without exec starts an interactive session with the prompt
 	// pre-loaded as the first user message (documented: codex "query").
 	args := append(codexInteractiveArgs(configPath, extraArgs, os.Stderr), prompt)
-	return launchCodex(configPath, c.WorkDir, args)
+	return c.launch(configPath, args)
 }
 
 // codexAgentArgsWarned is CodexAgentArgs and CodexMCPArgs, printing their
@@ -148,7 +170,7 @@ func (c *Codex) LaunchResume(configPath, sessionID, prompt string, interactive b
 		return err
 	}
 	args = withCodexRunArgs(args, codexAgentArgsWarned(configPath, os.Stderr))
-	return launchCodex(configPath, c.WorkDir, args)
+	return c.launch(configPath, args)
 }
 
 // withCodexRunArgs puts the agents' registration right after the resume
@@ -541,12 +563,30 @@ func (c *Codex) GenerateMCPConfig(servers map[string]plugin.MCPServer) (map[stri
 	}, nil
 }
 
-func launchCodex(configPath, workDir string, extraArgs []string) error {
+func (c *Codex) launch(configPath string, extraArgs []string) error {
+	return launchCodex(configPath, c.WorkDir, c.sessionEnv(), extraArgs)
+}
+
+// sessionEnv is what the Codex process gets for its home. With a session home:
+// that CODEX_HOME and the user's real home. Without one, inside another
+// session's home (a nested run from its shell): the user's real home, so the
+// parent's skills are not loaded. Otherwise nothing.
+func (c *Codex) sessionEnv() []string {
+	if c.SessionHome == "" {
+		if h := os.Getenv(UserCodexHomeEnv); h != "" {
+			return []string{"CODEX_HOME=" + h}
+		}
+		return nil
+	}
+	return []string{"CODEX_HOME=" + c.SessionHome, UserCodexHomeEnv + "=" + c.UserHome}
+}
+
+func launchCodex(configPath, workDir string, env, extraArgs []string) error {
 	codexBin, err := exec.LookPath(codexCLI)
 	if err != nil {
 		return err
 	}
-	cmd := codexCommand(codexBin, configPath, workDir, extraArgs)
+	cmd := codexCommand(codexBin, configPath, workDir, env, extraArgs)
 	return runChildProcess(cmd)
 }
 
@@ -554,7 +594,7 @@ func launchCodex(configPath, workDir string, extraArgs []string) error {
 // one is given (a delegate session's parent folder), else in configPath, the
 // run directory. Either way the MCP servers' header values are passed in the
 // environment, read from configPath.
-func codexCommand(codexBin, configPath, workDir string, extraArgs []string) *exec.Cmd {
+func codexCommand(codexBin, configPath, workDir string, env, extraArgs []string) *exec.Cmd {
 	// Launch as child process so ynh stays alive for signal handling.
 	// Use cmd.Dir instead of --cd for CWD control.
 	// The hooks ynh wrote run only when Codex trusts them; `ynh run` adds the
@@ -568,7 +608,8 @@ func codexCommand(codexBin, configPath, workDir string, extraArgs []string) *exe
 	}
 	// The values of the servers' headers are passed in the environment, never
 	// on the command line (CodexMCP).
-	if env := CodexMCP(configPath).Env; len(env) > 0 {
+	env = append(append([]string(nil), env...), CodexMCP(configPath).Env...)
+	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}
 	return cmd

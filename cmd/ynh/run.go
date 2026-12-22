@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/eyelock/ynh/internal/modeltier"
 
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/backend"
@@ -29,7 +30,6 @@ import (
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/runsnap"
 	"github.com/eyelock/ynh/internal/sessions"
-	"github.com/eyelock/ynh/internal/symlink"
 	"github.com/eyelock/ynh/internal/vendor"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -41,28 +41,25 @@ func cmdRun(args []string) (runErr error) {
 
 	ra := parseRunArgs(args)
 
+	// Every warning the setup raises waits, and prints together, numbered, as
+	// the last thing before the vendor starts: the child-start hook below
+	// releases them, so the warnings a vendor adapter raises in its own launch
+	// call are in the batch too. The release also prints any still held when
+	// the run ends early or the launch fails before a child starts.
+	releaseWarnings := warn.Hold()
+	defer releaseWarnings()
+
 	// Mutual exclusivity: --harness-file + harness name
 	if ra.HarnessFile != "" && ra.HarnessName != "" {
 		return fmt.Errorf("cannot specify both a harness name and --harness-file")
 	}
 
-	// Mutual exclusivity: --focus + --profile
-	// --profile may repeat, one per harness (see harness.Selection). YNH_PROFILE
-	// is a single value, used only when no flag was given.
-	profileValues := ra.ProfileFlags
-	if len(profileValues) == 0 {
-		if env := os.Getenv("YNH_PROFILE"); env != "" {
-			profileValues = []string{env}
-		}
-	}
-	if ra.FocusFlag != "" && len(profileValues) > 0 {
-		return fmt.Errorf("cannot use --focus and --profile together (focus includes a profile)")
-	}
-	sel, selErr := harness.ParseSelection(profileValues, ra.FocusFlag)
+	// --profile may repeat, one per harness; YNH_PROFILE is the single-value
+	// fallback; --focus and --profile exclude each other (harness.ResolveSelection).
+	sel, selErr := harness.ResolveSelection(ra.ProfileFlags, ra.FocusFlag)
 	if selErr != nil {
 		return selErr
 	}
-	profileName := sel.Profile
 
 	// Mutual exclusivity: --focus + trailing prompt
 	if ra.FocusFlag != "" && ra.Prompt != "" {
@@ -138,7 +135,8 @@ func cmdRun(args []string) (runErr error) {
 			return err
 		}
 	}
-	if err := trustGate(harnessID, loaded, os.Stderr); err != nil {
+	adm := decideTrust(harnessID, loaded, purposeRun, os.Stderr)
+	if err := adm.err(); err != nil {
 		return err
 	}
 
@@ -148,15 +146,13 @@ func cmdRun(args []string) (runErr error) {
 	explicitPrompt := ra.Prompt
 
 	// Resolve focus → profile + prompt
+	var focusPrompt, profileName string
+	profileName, focusPrompt, err = harness.ResolveFocus(p, sel, ra.FocusFlag)
+	if err != nil {
+		return err
+	}
 	if ra.FocusFlag != "" && sel.FocusNS == "" {
-		focus, ok := p.Focuses[ra.FocusFlag]
-		if !ok {
-			return fmt.Errorf("focus %q not defined in harness", ra.FocusFlag)
-		}
-		if focus.Profile != "" {
-			profileName = focus.Profile
-		}
-		ra.Prompt = focus.Prompt
+		ra.Prompt = focusPrompt
 	}
 
 	// A bare launch wakes with the harness's launch_focus. Only this command
@@ -238,6 +234,12 @@ func cmdRun(args []string) (runErr error) {
 
 	prompt := ra.Prompt
 
+	// A model tier word given as --model (fast, balanced, deep) becomes the
+	// vendor's model before anything starts; another value passes unchanged.
+	if vendorArgs, err = resolveModelArgs(vendorName, vendorArgs, p, cfg); err != nil {
+		return err
+	}
+
 	// Redirect the vendor CLI at the backend named in the spec, if any.
 	// No-op otherwise — vendor talks to its normal cloud API.
 	if vs.Backend != "" {
@@ -270,29 +272,33 @@ func cmdRun(args []string) (runErr error) {
 	// one-shot approval of every tool, are given only to a harness the gate
 	// vouched for. Copilot's one-shot has no narrower grant, so an untrusted
 	// harness is refused before anything launches.
-	trusted := gateTrusted(harnessID, loaded)
 	oneShot := prompt != "" && !ra.Interactive
+	grant := grantsFor(adm, adapter.Name(), oneShot, p.MCPManualApproval)
+	if line := adm.contentLine(oneShot, ra.AutoApprove); line != "" && action == "" {
+		fmt.Fprintln(os.Stderr, line)
+	}
 	if action == "" && oneShot {
-		if err := oneShotAcceptanceGate(harnessID, loaded); err != nil {
+		if err := oneShotAcceptanceRefusal(adm); err != nil {
 			return err
 		}
 	}
 	// A one-shot run opens at its level with nobody to approve, so a folder
 	// run needs --trust (S8) and is otherwise refused, on every vendor.
-	if action == "" && oneShot && !trusted && (harnessID != "" || !ra.Trust) {
+	if action == "" && oneShot && !adm.Trusted && (harnessID != "" || !ra.Trust) {
 		return oneShotFolderRefusal(harnessID, loaded)
 	}
 	// The level this run opens at (D1-D6): a one-shot run is passed the
 	// vendor's arguments for it; an interactive one is unchanged, and with
 	// --auto-approve only caps its delegates (S4).
 	stopFile := "" // set when the opened-mode check is on (see below)
-	streamMode := ""
+	streamMode, streamLevel := "", ""
+	vendorStreamLevel := "" // set when a vendor's refusals are read from its stream
 	if action == "" && oneShot {
 		wd, wdErr := os.Getwd()
 		if wdErr != nil {
 			return wdErr
 		}
-		rp, perr := resolveRunPermission(loaded, adapter.Name(), ra.AutoApprove, wd, os.Getenv(delegationHandleEnv) != "", os.Getenv, os.Geteuid())
+		rp, perr := resolveRunPermission(loaded, adapter.Name(), ra.AutoApprove, wd, os.Getenv(delegationHandleEnv) != "", os.Getenv, os.Geteuid(), adm.contentNarrowed())
 		if perr != nil {
 			return perr
 		}
@@ -337,7 +343,18 @@ func cmdRun(args []string) (runErr error) {
 				return serr
 			}
 			vendorArgs = streamed
-			streamMode = rp.OpenedMode
+			streamMode, streamLevel = rp.OpenedMode, string(rp.Level)
+		}
+		// Codex, Copilot CLI and OpenCode report a refusal in their JSON
+		// stream only; ynh reads it to name the refused action in the result
+		// (ynh #1227). At all nothing is refused, so those runs are left as they are.
+		if hasVendorStream(adapter.Name()) && rp.Level != permission.All {
+			streamed, serr := withVendorStream(adapter.Name(), vendorArgs)
+			if serr != nil {
+				return serr
+			}
+			vendorArgs = streamed
+			vendorStreamLevel = string(rp.Level)
 		}
 	} else if action == "" && ra.AutoApprove != "" {
 		if err := capInteractive(ra.AutoApprove); err != nil {
@@ -393,29 +410,27 @@ func cmdRun(args []string) (runErr error) {
 	// (vendor.CodexInlineArgs), writing nothing into the folder: no project
 	// symlinks, no composed AGENTS.md, no trusted-project override for the
 	// folder. That is how a delegate session works in its parent's folder
-	// (ynh #1110) and how a person's own `ynh run` works in the project for a
-	// harness that carries no skills (ynh #1116). A harness with skills stays
-	// in its snapshot until ynh #1098, because Codex loads skills only from
-	// symlinks planted in the folder; the run says so.
+	// (ynh #1110) and how a person's own `ynh run` works in the project
+	// (ynh #1116).
 	codexInFolder := false
 	codexMarker := ""
+	codexSessionHome := false
+	var codexHookState []string
 	if adapter.Name() == codexVendor {
-		delegateRun := delegationNamesHarness(runDirName)
 		switch {
-		case delegateRun:
+		case delegationNamesHarness(runDirName):
 			codexInFolder = true
 		case ra.Action == "":
+			codexInFolder = true
+			codexMarker = vendor.CodexHarnessMarker(runDirName)
+		}
+		if codexInFolder {
+			// A harness that carries skills runs with a per-session Codex
+			// home, since Codex loads skills only from its home and the
+			// folder's .codex/skills, and nothing is written into the folder
+			// (ynh #1098). Unknown counts as carrying skills.
 			skills, skillsErr := delegateSkillNames(p)
-			switch {
-			case skillsErr != nil || len(skills) > 0:
-				// Unknown counts as carrying skills: staying in the snapshot is
-				// the behaviour before this change.
-				n := len(skills)
-				fmt.Fprintf(os.Stderr, "%s\n", codexSkillsSnapshotLine(p.Name, n))
-			default:
-				codexInFolder = true
-				codexMarker = vendor.CodexHarnessMarker(runDirName)
-			}
+			codexSessionHome = skillsErr != nil || len(skills) > 0
 		}
 	}
 	if codexInFolder {
@@ -424,6 +439,25 @@ func cmdRun(args []string) (runErr error) {
 			return err
 		}
 		adapter = &vendor.Codex{WorkDir: folder, Marker: codexMarker}
+	}
+	// A person's own Cursor run starts in the project and never passes --trust:
+	// Cursor asks for workspace trust itself (ynh #1116 C, #1149). The
+	// harness's instructions, rules, skills, agents and MCP servers cannot
+	// reach cursor-agent there without writing into the project, so ynh writes
+	// nothing there and says so. A Cursor delegate is refused before it gets
+	// here (ynh #1110).
+	cursorInProject := false
+	if adapter.Name() == cursorVendor && ra.Action == "" && !delegationNamesHarness(runDirName) {
+		folder, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		cursorInProject = true
+		adapter = &vendor.Cursor{
+			WorkDir:   folder,
+			LaunchLog: filepath.Join(config.CacheDir(), "cursor-launches", runDirName+".json"),
+		}
+		fmt.Fprintln(os.Stderr, vendor.CursorProjectLaunchLine(folder))
 	}
 	// A live session of this harness: warn, refuse or say nothing, as the
 	// harness and --on-live decide (docs/presence.md). A delegate's own run is
@@ -444,6 +478,9 @@ func cmdRun(args []string) (runErr error) {
 	// image.
 	unlockRun := func() {}
 	var declaredMCP []string // the MCP servers the harness declares, once composed
+	// The composed servers (root's and every include's, nulls applied), kept
+	// for their per-server tools filters; nil for a baked image.
+	var composedMCP map[string]plugin.MCPServer
 	instructionsApplied := false
 	// The workspace folders granted for this launch, decided once. OpenCode
 	// reads the grant from rules in its agent files, so on a host assembly
@@ -456,13 +493,19 @@ func cmdRun(args []string) (runErr error) {
 	// when an interactive session is given the ynh-inbox server and can take a
 	// task delegated to its harness (docs/delegate-sessions.md).
 	sessionID, _ := sessions.NewID()
+	// YNH_SESSION_ID is this run's own id in every mode and on every vendor,
+	// never the id of the run that started it (ynh #1222): the vendor, its
+	// hooks and any delegate or nested run launched from its shell see it.
+	if sessionID != "" {
+		_ = os.Setenv(inboxSessionEnv, sessionID)
+	}
 	inboxWired := false
 	// Whether this session can take a task, and if not why (shown on the
 	// result of a task that went headless instead).
 	interactiveSession := !oneShot && !delegationNamesHarness(runDirName)
 	inboxWhy := ""
 	if interactiveSession {
-		inboxWhy = inboxRefusal(adapter.Name(), harnessID != "", p.MCPManualApproval, adapter.Name() != "codex" || workspaceTrusted(harnessID, loaded))
+		inboxWhy = inboxRefusal(adapter.Name(), harnessID != "", p.MCPManualApproval, adapter.Name() != "codex" || grantsFor(adm, adapter.Name(), false, false).Workspace)
 	}
 	inboxEligible := interactiveSession && inboxWhy == ""
 	decideWorkspace := func() error {
@@ -470,7 +513,7 @@ func cmdRun(args []string) (runErr error) {
 			return nil
 		}
 		wsDecided = true
-		g, err := workspaceGrantFor(loaded, harnessID, adapter.Name(), preassembled, ra.NoWorkspace, os.Stderr)
+		g, err := workspaceGrantFor(loaded, adm, adapter.Name(), preassembled, ra.NoWorkspace, os.Stderr)
 		wsGranted = g
 		return err
 	}
@@ -512,34 +555,9 @@ func cmdRun(args []string) (runErr error) {
 			}
 		}()
 		runDir = stagingDir
-		if err := assembler.AssembleTo(runDir, adapter, content); err != nil {
-			return fmt.Errorf("assembling config: %w", err)
-		}
-
-		// Check delegates against remote source allow-list
-		for _, del := range p.DelegatesTo {
-			if err := cfg.CheckSource(del.Git, p.Dir); err != nil {
-				return fmt.Errorf("delegate %q: %w", del.Git, err)
-			}
-		}
-
-		// Assemble delegate harnesses as agent files
-		delegateMCP, err := assembler.AssembleDelegates(runDir, adapter, p.DelegatesTo, p.Dir, assembler.DelegateOptions{Config: cfg, Launch: true, RootName: p.Name, RootTransport: p.Transport})
-		if err != nil {
-			return fmt.Errorf("assembling delegates: %w", err)
-		}
-
-		// A parent with A2A delegates reaches them with the a2a CLI: its skill
-		// and ynh's companion skill go in the vendor's skill folder.
-		if err := writeA2ACLISkills(p, adapter, runDir); err != nil {
-			return fmt.Errorf("assembling delegates: %w", err)
-		}
-
-		// Generate vendor-native hook config files, and copy in the scripts
-		// those hooks run from the harness. The hooks are the root's and
-		// those of the included harnesses that consented to them.
-		// An interactive session that can take a delegated task also gets ynh's
-		// own before_prompt and on_stop hooks, which tell it one is waiting.
+		// The A2A endpoints and ynh's own MCP servers depend on cmd/ynh's
+		// helpers and live endpoints, so they are built here and handed to
+		// Build as entries.
 		hookRoot := p
 		if action == "" && inboxEligible {
 			exe, exeErr := os.Executable()
@@ -548,28 +566,15 @@ func cmdRun(args []string) (runErr error) {
 			}
 			hookRoot = withInboxHooks(p, exe, runDirName, adapter.Name())
 		}
-		hookWarnings, err := assembler.WriteComposedSessionHooks(runDir, adapter, hookRoot, resolved, assembler.DelegateServerNames(delegateMCP)...)
-		if err != nil {
-			return err
+		if os.Getenv(delegationRecordEnv) != "" {
+			exe, exeErr := os.Executable()
+			if exeErr != nil {
+				return fmt.Errorf("finding the ynh binary: %w", exeErr)
+			}
+			hookRoot = withStopHooks(hookRoot, exe, adapter.Name())
 		}
-		warn.Print(os.Stderr, hookWarnings...)
-
-		// Generate vendor-native MCP config files. The servers are the
-		// root's and those of every included harness, composed.
-		//
-		// ynh is the client here in the Agent Plugins sense: it resolves
-		// the plugin's placeholders and ./ paths against where the package
-		// really is, and gives the package a data directory that outlives
-		// this run. The vendor CLI that launches the server sees only
-		// absolute paths.
-		dataDir := harness.PluginDataDir(p)
-		servers, _, expErr := harness.ComposeMCPServers(p, resolver.IncludedHarnesses(resolved), dataDir, os.LookupEnv)
-		if expErr != nil {
-			return expErr
-		}
-		// What the harness declares, before ynh adds its own servers.
-		declaredMCP = slices.Sorted(maps.Keys(servers))
-
+		var extraServers []assembler.ExtraServer
+		a2aFiles := func(dir string) error { return writeA2ACLISkills(p, adapter, dir) }
 		// A parent with A2A delegates gets ynh's own MCP server for them
 		// (docs/delegate-sessions.md). It needs the endpoints, which a launch
 		// opens, so they open here, before the config that names them is
@@ -585,39 +590,32 @@ func cmdRun(args []string) (runErr error) {
 			defer opened.close()
 			// The companion skill lists each delegate's card address, so the
 			// parent's command needs no variable.
-			if err := writeLiveA2ACLICompanion(adapter, runDir, opened.eps); err != nil {
-				return fmt.Errorf("assembling delegates: %w", err)
+			a2aFiles = func(dir string) error {
+				if err := writeA2ACLISkills(p, adapter, dir); err != nil {
+					return err
+				}
+				return writeLiveA2ACLICompanion(adapter, dir, opened.eps)
 			}
 			entry, eErr := delegateMCPEntry(opened.eps, parentIDOf(p, harnessID), endpointFolder, delegateQuestionsFor(p.DelegateQuestions, oneShot))
 			if eErr != nil {
 				return eErr
 			}
-			if entry != nil {
-				if _, taken := servers[delegateMCPServerName]; taken {
-					return fmt.Errorf("the harness declares an MCP server named %q, which ynh uses for its A2A delegates\n  Fix: rename the server", delegateMCPServerName)
-				}
-				if servers == nil {
-					servers = map[string]plugin.MCPServer{}
-				}
-				servers[delegateMCPServerName] = *entry
-			}
-		}
-		// A delegate session gets ynh's one tool for asking its parent a
-		// question (docs/delegate-sessions.md, "Questions from a delegate").
-		if action != "install" && action != "clean" {
+			extraServers = append(extraServers, assembler.ExtraServer{
+				Name:      delegateMCPServerName,
+				Entry:     entry,
+				Collision: fmt.Sprintf("the harness declares an MCP server named %q, which ynh uses for its A2A delegates\n  Fix: rename the server", delegateMCPServerName),
+			})
+			// A delegate session gets ynh's one tool for asking its parent a
+			// question (docs/delegate-sessions.md, "Questions from a delegate").
 			pentry, pErr := parentMCPEntry()
 			if pErr != nil {
 				return pErr
 			}
-			if pentry != nil {
-				if _, taken := servers[parentmcp.ServerName]; taken {
-					return fmt.Errorf("the harness declares an MCP server named %q, which ynh uses for a delegate's questions to its parent\n  Fix: rename the server", parentmcp.ServerName)
-				}
-				if servers == nil {
-					servers = map[string]plugin.MCPServer{}
-				}
-				servers[parentmcp.ServerName] = *pentry
-			}
+			extraServers = append(extraServers, assembler.ExtraServer{
+				Name:      parentmcp.ServerName,
+				Entry:     pentry,
+				Collision: fmt.Sprintf("the harness declares an MCP server named %q, which ynh uses for a delegate's questions to its parent\n  Fix: rename the server", parentmcp.ServerName),
+			})
 		}
 		// An interactive session of an installed harness gets ynh's inbox
 		// server, so a task another session delegates to this harness can be
@@ -629,124 +627,49 @@ func cmdRun(args []string) (runErr error) {
 			if iErr != nil {
 				return iErr
 			}
-			if _, taken := servers[inboxmcp.ServerName]; taken {
-				return fmt.Errorf("the harness declares an MCP server named %q, which ynh uses to take a delegated task in an interactive session\n  Fix: rename the server", inboxmcp.ServerName)
-			}
-			if servers == nil {
-				servers = map[string]plugin.MCPServer{}
-			}
-			servers[inboxmcp.ServerName] = *ientry
+			extraServers = append(extraServers, assembler.ExtraServer{
+				Name:      inboxmcp.ServerName,
+				Entry:     ientry,
+				Collision: fmt.Sprintf("the harness declares an MCP server named %q, which ynh uses to take a delegated task in an interactive session\n  Fix: rename the server", inboxmcp.ServerName),
+			})
 			inboxWired = true
 		}
-		if len(servers) > 0 {
-			if err := os.MkdirAll(dataDir, 0o755); err != nil {
-				return fmt.Errorf("creating plugin data dir: %w", err)
-			}
-			mcpFiles, err := adapter.GenerateMCPConfig(servers)
-			if err != nil {
-				return fmt.Errorf("generating MCP config: %w", err)
-			}
-			// The servers are expanded, so these files hold secrets: 0600 in 0700.
-			if err := vendor.WriteSecretFiles(runDir, mcpFiles); err != nil {
-				return fmt.Errorf("writing MCP config: %w", err)
-			}
-			if adapter.Name() == "codex" {
-				if err := vendor.WriteCodexEnvPassthrough(runDir, append(harness.ComposedEnvPassthrough(p, resolver.IncludedHarnesses(resolved)), inboxEnvNames(inboxWired)...)); err != nil {
-					return fmt.Errorf("writing env_passthrough names: %w", err)
+		// The per-run instructions go in before the seal, and not for a
+		// session that works in its own folder.
+		runtimeInstructions := ra.Instructions
+		if codexInFolder || cursorInProject {
+			runtimeInstructions = ""
+		}
+		var wsGrant func() ([]string, error)
+		if action != "install" && action != "clean" {
+			wsGrant = func() ([]string, error) {
+				if err := decideWorkspace(); err != nil {
+					return nil, err
 				}
+				return wsGranted, nil
 			}
 		}
-
-		// Generate vendor plugin manifest (after hooks/MCP so path pointers are accurate)
-		// The real manifest, not a synthesized one. h.Version is populated and
-		// correct here; hardcoding "0.0.0" made this path disagree with
-		// `ynd export` and with what actually ships, for the same harness.
-		pj := &plugin.HarnessJSON{
-			Name:        p.Name,
-			Version:     p.Version,
-			Description: p.Description,
-			Author:      p.Author,
-			Keywords:    p.Keywords,
+		built, err := assembler.Build(assembler.BuildOptions{
+			Dir:                 runDir,
+			Adapter:             adapter,
+			Harness:             p,
+			Resolved:            resolved,
+			Content:             content,
+			Config:              cfg,
+			HookRoot:            hookRoot,
+			A2AFiles:            a2aFiles,
+			ExtraServers:        extraServers,
+			CodexEnvExtra:       inboxEnvNames(inboxWired),
+			RuntimeInstructions: runtimeInstructions,
+			WorkspaceGrant:      wsGrant,
+		})
+		if err != nil {
+			return err
 		}
-		manifestFiles, mErr := adapter.GeneratePluginManifest(pj, runDir)
-		if mErr != nil {
-			return fmt.Errorf("writing plugin manifest: %w", mErr)
-		}
-		// The plugin the vendor loads is named from its own manifest. Without
-		// one the vendor falls back to the directory name, and the harness's
-		// MCP tools come out as plugin:.claude:<server>.
-		if namer, ok := adapter.(vendor.SessionPluginNamer); ok {
-			extra, nErr := namer.GenerateSessionPluginManifest(pj, runDir)
-			if nErr != nil {
-				return fmt.Errorf("writing plugin manifest: %w", nErr)
-			}
-			maps.Copy(manifestFiles, extra)
-		}
-		for relPath, content := range manifestFiles {
-			absPath := filepath.Join(runDir, relPath)
-			if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
-				return fmt.Errorf("creating manifest dir: %w", err)
-			}
-			if err := os.WriteFile(absPath, content, 0o644); err != nil {
-				return fmt.Errorf("writing manifest %s: %w", relPath, err)
-			}
-		}
-
-		// Codex runs in the run directory, so it never reads the project's own
-		// AGENTS.md: compose it in after the harness's (ynh #690).
-		if adapter.Name() == "codex" && !codexInFolder {
-			if cwd, cwdErr := os.Getwd(); cwdErr == nil {
-				pi, err := vendor.ComposeProjectInstructions(runDir, cwd)
-				if err != nil {
-					return err
-				}
-				if pi.Size > vendor.CodexProjectDocMaxBytes {
-					warn.Print(os.Stderr, warn.Warning{
-						Message: fmt.Sprintf("the composed AGENTS.md is %d bytes; Codex reads only the first %d (project_doc_max_bytes), so the end of the project's instructions will be cut off", pi.Size, vendor.CodexProjectDocMaxBytes),
-						Fix:     "shorten the project's AGENTS.md, or raise project_doc_max_bytes in Codex's config.toml",
-					})
-				}
-			}
-		}
-
-		// The per-run instructions are appended into the tree (Copilot,
-		// Cursor, OpenCode), so they go in before the seal: written into a
-		// shared, reused snapshot they would pile up across runs and leak
-		// into other sessions. They are part of the hash, so runs with
-		// different instructions get different snapshots.
-		if ra.Instructions != "" && !codexInFolder {
-			extraArgs, err := adapter.ApplyRuntimeInstructions(runDir, ra.Instructions)
-			if err != nil {
-				return fmt.Errorf("applying runtime instructions: %w", err)
-			}
-			vendorArgs = append(vendorArgs, extraArgs...)
-			instructionsApplied = true
-		}
-
-		// OpenCode's workspace grant is a rule appended to each agent file,
-		// so it is written into the tree before the seal, like the per-run
-		// instructions: it is part of the hash, and a later run that was not
-		// granted the folder (--no-workspace, a withdrawn grant) hashes to a
-		// different snapshot instead of reusing this one with the rule in it.
-		if action != "install" && action != "clean" && adapter.Name() == "opencode" {
-			if err := decideWorkspace(); err != nil {
-				return err
-			}
-			if len(wsGranted) > 0 {
-				if err := vendor.GrantOpenCodeWorkspace(runDir, wsGranted); err != nil {
-					return err
-				}
-			}
-		}
-
-		// Files a vendor writes at launch (OpenCode's session-start context
-		// and composed AGENTS.md) go in before the seal too, so a launch only
-		// reads the run dir.
-		if prep, ok := adapter.(vendor.LaunchPreparer); ok {
-			if err := prep.PrepareLaunch(runDir); err != nil {
-				return fmt.Errorf("preparing launch: %w", err)
-			}
-		}
+		declaredMCP = built.DeclaredMCP
+		composedMCP = built.ComposedMCP
+		vendorArgs = append(vendorArgs, built.InstructionsArgs...)
+		instructionsApplied = built.InstructionsApplied
 
 		// Seal the staged tree as a snapshot (or reuse the identical one) and
 		// swap <run>/<name> to it. From here the run dir is the snapshot's
@@ -773,7 +696,7 @@ func cmdRun(args []string) (runErr error) {
 
 	// Inject per-invocation instructions into the vendor's pipeline (a host
 	// assembly already did, before sealing).
-	if ra.Instructions != "" && !instructionsApplied && !codexInFolder {
+	if ra.Instructions != "" && !instructionsApplied && !codexInFolder && !cursorInProject {
 		extraArgs, err := adapter.ApplyRuntimeInstructions(runDir, ra.Instructions)
 		if err != nil {
 			return fmt.Errorf("applying runtime instructions: %w", err)
@@ -796,52 +719,30 @@ func cmdRun(args []string) (runErr error) {
 		}
 		return cmdCleanVendor(adapter, p.Name)
 	default:
-		// For vendors that need symlinks, check if they're installed in cwd.
-		// Not for a Codex delegate: nothing is planted in its parent's folder.
-		if adapter.NeedsSymlinks() && !codexInFolder {
-			projectDir, err := os.Getwd()
+		if codexSessionHome {
+			userHome, err := vendor.CodexUserHome()
 			if err != nil {
 				return err
 			}
-			log, err := symlink.LoadLog()
+			home, err := vendor.PrepareCodexSessionHome(filepath.Join(config.HomeDir(), "codex-homes"), runDir, userHome)
 			if err != nil {
 				return err
 			}
-			inst := log.FindInstallation(p.Name, adapter.Name(), projectDir)
-			if inst != nil && !symlinkIntact(inst) {
-				// Log says installed but symlinks are gone — clean up stale entry.
-				log.RemoveInstallation(p.Name, adapter.Name(), projectDir)
-				_ = log.Save()
-				inst = nil
+			defer home.Remove()
+			for _, name := range home.Clashes {
+				fmt.Fprintf(os.Stderr, "ynh: the skill %q of %s replaces your own Codex skill of the same name in this session\n", name, p.Name)
 			}
-			if inst == nil {
-				planned, err := vendor.PlanSymlinks(linkDir, projectDir, adapter.ConfigDir(), adapter.ArtifactDirs())
-				if err != nil {
-					return err
-				}
-				if len(planned) > 0 {
-					fmt.Printf("%s requires symlinks in your project directory.\n", adapter.Name())
-					fmt.Printf("The following symlinks will be created in %s:\n\n", projectDir)
-					for _, entry := range planned {
-						rel, _ := filepath.Rel(projectDir, entry.Link)
-						fmt.Printf("  %s -> %s\n", rel, entry.Target)
-					}
-					if !stdinIsTerminal() {
-						return symlinkConsentError(adapter.Name(), harnessRunRef(harnessID, harnessDir), len(planned))
-					}
-					fmt.Printf("\nInstall %d symlinks? [Y/n] ", len(planned))
-					reader := bufio.NewReader(os.Stdin)
-					answer, _ := reader.ReadString('\n')
-					answer = strings.TrimSpace(strings.ToLower(answer))
-					if answer == "" || answer == "y" || answer == "yes" {
-						if err := cmdInstallVendor(adapter, linkDir, p.Name); err != nil {
-							return err
-						}
-					}
-				}
+			codexHookState = vendor.CodexHomeHookState(userHome, home.Dir)
+			// The session home goes to the Codex process only (never os.Setenv:
+			// a delegate or a nested run would copy it).
+			if cx, ok := adapter.(*vendor.Codex); ok {
+				c := *cx
+				c.SessionHome, c.UserHome = home.Dir, userHome
+				adapter = &c
+			} else {
+				return fmt.Errorf("internal: Codex session home on a %s adapter", adapter.Name())
 			}
 		}
-
 		// MCP isolation: the harness's own declaration, or --isolated-mcp,
 		// which can only turn it on.
 		if p.MCPIsolation || ra.IsolatedMCP {
@@ -854,10 +755,10 @@ func cmdRun(args []string) (runErr error) {
 		// trusted harness: a folder run, or one not accepted, gets none and
 		// the vendor asks as it always did.
 		if a, ok := adapter.(vendor.MCPToolApprover); ok && oneShot && !p.MCPManualApproval {
-			if !trusted {
+			if !grant.MCPApprove {
 				// Say so only when there is something to approve.
 				if len(vendor.CodexMCP(runDir).Servers) > 0 {
-					fmt.Fprintf(os.Stderr, "ynh: MCP tools are not pre-approved for %s: a harness is pre-approved only when installed and accepted (ynh trust accept)\n", p.Name)
+					fmt.Fprintf(os.Stderr, "ynh: MCP tools are not pre-approved for %s: a harness is pre-approved only when installed and accepted, and unchanged since (ynh trust accept)\n", p.Name)
 				}
 			} else {
 				vendorArgs = append(a.ApproveMCPTools(runDir, vendorArgs, os.Stderr), vendorArgs...)
@@ -865,18 +766,19 @@ func cmdRun(args []string) (runErr error) {
 		}
 
 		// Claude Code ignores a project allow rule while the workspace is
-		// untrusted, so a delegate's one-shot session allows the tools of the
-		// servers its harness declares (docs/mcp.md, "Claude Code Format"). Only
-		// a delegate's: its trust gate holds, and a harness run directly has none.
-		// The record is inherited by every process of the delegate's session, so
-		// it must name this harness: another harness the delegate runs gets none.
+		// untrusted, so a one-shot session allows the tools of the servers its
+		// harness declares (docs/mcp.md, "Claude Code Format"), on the same
+		// terms as every vendor (grantsFor): the harness is trusted, the run is
+		// one-shot, and it does not set mcp_manual_approval.
 		isDelegateSession := delegationNamesHarness(runDirName)
 		if preassembled {
 			// A baked image's servers were composed at build time.
 			declaredMCP = mcpServerNames(runDir)
 		}
-		if rule := claudeDelegateMCPAllowRule(adapter.Name(), isDelegateSession, prompt != "" && !ra.Interactive, p.MCPManualApproval, p.Name, declaredMCP); rule != "" {
-			vendorArgs = append([]string{rule}, vendorArgs...)
+		if adapter.Name() == "claude" && grant.MCPApprove {
+			if rule := claudeOwnMCPAllowRule(p.Name, declaredMCP); rule != "" {
+				vendorArgs = append([]string{rule}, vendorArgs...)
+			}
 		}
 
 		// A delegate's one-shot session has no one to approve ask_parent
@@ -892,7 +794,9 @@ func cmdRun(args []string) (runErr error) {
 		// takes a delegated task with no prompt.
 		if inboxWired {
 			vendorArgs = append(inboxAllowArgs(adapter.Name(), p.Name), vendorArgs...)
-			_ = os.Setenv(inboxSessionEnv, sessionID)
+			// A task queued while the session sits idle at its prompt is told to
+			// the person at the terminal (bell, title, OS notification).
+			defer startIdleNotice(runDirName, sessionID)()
 		}
 
 		// Workspace folders the harness requested and the operator granted,
@@ -906,6 +810,44 @@ func cmdRun(args []string) (runErr error) {
 		}
 		vendorArgs = append(wsArgs, vendorArgs...)
 
+		// tools.deny: the tools the harness says its session must not have,
+		// in each vendor's own form (docs/tool-deny.md). A tool the vendor
+		// cannot deny stays available, so each is named on stderr.
+		// A per-server tools.deny joins it as mcp__server__tool; a per-server
+		// tools.allow is only Copilot's, so elsewhere it is named, not dropped.
+		// The servers are the composed ones the run launches, an included
+		// harness's among them; a baked image carries its own, composed at
+		// build time, so its root's declaration is all there is to read.
+		filtered := composedMCP
+		if filtered == nil {
+			filtered = p.MCPServers
+		}
+		// Claude Code names a harness's server tools mcp__plugin_<harness>_<server>__<tool>,
+		// so a rule in the plain form would match none of them (seen live).
+		var toolName func(server, tool string) string
+		if adapter.Name() == "claude" {
+			toolName = func(server, tool string) string { return vendor.ClaudePluginMCPTool(p.Name, server, tool) }
+		}
+		toolDeny := append(slices.Clone(p.ToolsDeny), plugin.MCPToolDenies(filtered, toolName)...)
+		if adapter.Name() != "copilot" {
+			for _, name := range slices.Sorted(maps.Keys(filtered)) {
+				if f := filtered[name].Tools; f != nil && len(f.Allow) > 0 {
+					fmt.Fprintf(os.Stderr, "ynh: mcp_servers.%s tools.allow is not enforced on %s: only Copilot CLI has a per-server tool allow list; use tools.deny\n", name, adapter.Name())
+				}
+			}
+		}
+		denial, denyErr := vendor.ToolDenyArgs(adapter.Name(), toolDeny)
+		if denyErr != nil {
+			return denyErr
+		}
+		if err := setMergedEnv(denial.Env); err != nil {
+			return err
+		}
+		for _, gap := range denial.Unsupported {
+			fmt.Fprintf(os.Stderr, "ynh: tools.deny %q is not enforced on %s: %s\n", gap.Tool, adapter.Name(), gap.Why)
+		}
+		vendorArgs = append(denial.Args, vendorArgs...)
+
 		// Codex hook and project trust, granted only for an accepted harness.
 		if codexInFolder {
 			// A session in a folder that is not the run directory (a delegate in
@@ -914,15 +856,17 @@ func cmdRun(args []string) (runErr error) {
 			// hooks go inline, the hooks only for an accepted harness, and the
 			// folder is never marked a trusted project (that would load its own
 			// .codex/ layer on the strength of this harness's acceptance).
-			hooksTrusted := codexHooksTrusted(loaded, harnessID, adapter.Name(), runDir, os.Stderr)
-			vendorArgs = append(vendor.CodexInlineArgs(runDir, hooksTrusted, codexInstructionsWithMarker(ra.Instructions, codexMarker)), vendorArgs...)
+			hooksTrusted := codexHooksTrusted(loaded, adm, adapter.Name(), runDir, os.Stderr)
+			vendorArgs = append(vendor.CodexInlineArgsWith(runDir, hooksTrusted, codexInstructionsWithMarker(ra.Instructions, codexMarker), codexHookState), vendorArgs...)
 		} else {
-			vendorArgs = append(codexHookTrustLaunchArgs(loaded, harnessID, adapter.Name(), runDir, os.Stderr), vendorArgs...)
+			vendorArgs = append(codexHookTrustLaunchArgs(loaded, adm, adapter.Name(), runDir, os.Stderr), vendorArgs...)
 		}
 		// Cursor's Workspace Trust, on the same terms: a snapshot is a new
 		// folder whenever the harness changes, and cursor-agent asks once per
 		// folder.
-		vendorArgs = append(cursorTrustLaunchArgs(loaded, harnessID, adapter.Name()), vendorArgs...)
+		if !cursorInProject {
+			vendorArgs = append(cursorTrustLaunchArgs(adm, adapter.Name()), vendorArgs...)
+		}
 
 		// The A2A endpoints of the delegates whose transport is a2a, open for
 		// as long as the session runs (docs/delegate-sessions.md).
@@ -944,7 +888,7 @@ func cmdRun(args []string) (runErr error) {
 		}
 		// The vendor's own telemetry, through a relay that lives as long as
 		// the session (the child ynh supervises).
-		stopRelay, relayArgs := startRunRelay(adapter.Name(), ra.Relay, ra.RelayEndpoint, runLabels, os.Stderr)
+		stopRelay, relayArgs := startRunRelay(adapter.Name(), ra.Relay, ra.RelayEndpoint, launchRec.relaySessionID(), runLabels, os.Stderr)
 		defer stopRelay()
 		vendorArgs = append(relayArgs, vendorArgs...)
 		vendorArgs = append(delegateQuietArgs(adapter.Name(), vendorArgs, os.Getenv(delegationHandleEnv)), vendorArgs...)
@@ -961,15 +905,30 @@ func cmdRun(args []string) (runErr error) {
 		// snap.Release holds the shared lock on the snapshot until the child
 		// has exited.
 		removeHook := vendor.OnChildStart(func() {
+			releaseWarnings()
 			unlockRun()
 			launchRec.markStarted()
 		})
 		defer removeHook()
-		endPresence := startPresence(sessionID, adapter.Name(), runDirName, prompt != "" && !ra.Interactive, isDelegateSession, inboxWired, inboxWhy)
+		endPresence := startPresence(sessionID, adapter.Name(), runDirName, prompt != "" && !ra.Interactive, isDelegateSession, inboxWired, inboxWhy, presenceEndpoints(endpoints))
 		defer endPresence()
 		if streamMode != "" {
-			removeStream := vendor.OnChildStdout(claudeStreamFilter(streamMode, os.Stdout))
+			removeStream := vendor.OnChildStdout(claudeStreamFilter(streamMode, streamLevel, os.Stdout))
 			defer removeStream()
+		}
+		if vendorStreamLevel != "" {
+			removeStream := vendor.OnChildStdout(vendorStreamFilter(adapter.Name(), vendorStreamLevel, os.Stdout))
+			defer removeStream()
+		}
+		nudgeFolder, _ := os.Getwd()
+		defer startNudge(os.Stderr, p.IdleNudge && interactiveSession, inboxWired, inboxWhy, runDirName, sessionID, harnessID, nudgeFolder)()
+		if cu, ok := adapter.(*vendor.Cursor); ok && cu.LaunchLog != "" && !ra.Resume {
+			// Note the launch so --resume can tell this run's chat from one the
+			// person started in the folder without ynh. A failure to note it
+			// costs only a later resume, so it is said, not fatal.
+			if err := vendor.NoteCursorLaunch(cu.LaunchLog, cu.WorkDir, time.Now()); err != nil {
+				fmt.Fprintf(os.Stderr, "ynh: could not note this Cursor launch (%v); --resume will not find this session\n", err)
+			}
 		}
 		launchErr := launchSessionFn(adapter, runDir, runDirName, ra, prompt, explicitPrompt, vendorArgs, os.Stderr)
 		return stoppedByOpenedModeCheck(stopFile, launchErr)
@@ -1104,6 +1063,13 @@ func launchSession(adapter vendor.Adapter, runDir, harnessKey string, ra runArgs
 			}
 			return launchResume(adapter, runDir, sessionID, explicitPrompt, ra.Interactive, vendorArgs)
 		}
+		if cu, ok := adapter.(*vendor.Cursor); ok && cu.WorkDir != "" && ra.ResumeID == "" {
+			sessionID, err := resolveProjectCursorSession(cu, harnessKey)
+			if err != nil {
+				return err
+			}
+			return launchResume(adapter, runDir, sessionID, explicitPrompt, ra.Interactive, vendorArgs)
+		}
 		if sn, ok := adapter.(vendor.SnapshotSessions); ok && sn.SessionsKeyedBySnapshot() && ra.ResumeID == "" {
 			sessionID, err := resolveSnapshotSession(adapter, harnessKey, stderr)
 			if err != nil {
@@ -1213,12 +1179,13 @@ func launchBound(adapter vendor.Adapter, binder vendor.SessionBinder, runDir, ha
 	return binder.LaunchWithSessionID(runDir, id, prompt, ra.Interactive, vendorArgs)
 }
 
-// resolveSnapshotSession is --resume for Cursor, and for Codex when it starts in
-// the snapshot (a harness with skills), which key their sessions by the
-// directory they started in, and a harness starts in a new snapshot folder
-// whenever it changes. A Codex run in the project resumes by marker instead
-// (resolveProjectCodexSession). It finds the newest session that started
-// in any snapshot of the harness; the caller resumes it in the newest snapshot.
+// resolveSnapshotSession is --resume for Codex and Cursor when they start in
+// the snapshot, which key their sessions by the directory they started in, and
+// a harness starts in a new snapshot folder whenever it changes. A person's own
+// run of either starts in the project and resumes there instead
+// (resolveProjectCodexSession, resolveProjectCursorSession). It finds the newest
+// session that started in any snapshot of the harness; the caller resumes it in
+// the newest snapshot.
 //
 // There is no fall back: a vendor's own "last session" could be another
 // project's, so when no session is found, or the store cannot be read, the run
@@ -1307,8 +1274,8 @@ func findPreassembledVendorDir(runDirName, bareName, vendorName string) (string,
 // older ynh point through the bare-name path; the alias keeps them
 // resolving after the id-keyed re-key. When several installs claim the
 // name the alias is removed instead — a bare-name path can't say which
-// install it means, and a dangling project link surfaces loudly (run
-// re-plants it, see symlinkIntact) where a silently re-bound one wouldn't.
+// install it means, and a dangling project link surfaces loudly where a
+// silently re-bound one wouldn't.
 // Best-effort: alias failures degrade to the dangling-link path, never
 // fail the run.
 func updateLegacyRunAlias(bareName, runDirName string) {
@@ -1593,19 +1560,6 @@ func parseRunArgs(args []string) runArgs {
 	return ra
 }
 
-// stdinIsTerminal reports whether stdin is a terminal a person can answer on.
-// A pipe, a file and /dev/null are not. A variable so tests can stand in.
-var stdinIsTerminal = func() bool {
-	fi, err := os.Stdin.Stat()
-	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	if null, err := os.Stat(os.DevNull); err == nil && os.SameFile(fi, null) {
-		return false
-	}
-	return true
-}
-
 // harnessRunRef returns the reference to print in a hint that tells the user
 // to run `ynh run <ref>`: the canonical id when the harness was run by id,
 // otherwise the harness directory's absolute path. A bare name is never
@@ -1629,11 +1583,45 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// symlinkConsentError is the refusal when a vendor needs symlinks in the
-// project and nobody can be asked: consent to write into a project is never
-// assumed from a closed or piped stdin.
-func symlinkConsentError(vendorName, ref string, n int) error {
-	return fmt.Errorf("%s needs %d symlinks in this project and there is no terminal to ask on; nothing was installed. "+
-		"Give consent explicitly by running `ynh run %s -v %s --install` once (it records the install, so later runs go ahead), or run from a terminal",
-		vendorName, n, ref, vendorName)
+// resolveModelArgs rewrites a --model <tier> or --model=<tier> in the vendor
+// passthrough arguments, where the value is a model tier word (fast, balanced
+// or deep), to the vendor's model, through the user's config, the harness's
+// model_tiers and the adapter's row. Any other value, and every other argument,
+// is left as it is. A tier with no cell on the vendor is a usage error, so the
+// vendor never starts.
+func resolveModelArgs(vendorName string, args []string, p *harness.Harness, cfg *config.Config) ([]string, error) {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--model" && i+1 < len(args) && modeltier.Is(args[i+1]):
+			m, err := vendor.ResolveModel(vendorName, args[i+1], p.ModelTiers(), cfg)
+			if err != nil {
+				return nil, fmt.Errorf("--model: %w", err)
+			}
+			if out == nil {
+				out = append([]string{}, args[:i]...)
+			}
+			out = append(out, a, m)
+			i++
+			continue
+		case strings.HasPrefix(a, "--model=") && modeltier.Is(strings.TrimPrefix(a, "--model=")):
+			m, err := vendor.ResolveModel(vendorName, strings.TrimPrefix(a, "--model="), p.ModelTiers(), cfg)
+			if err != nil {
+				return nil, fmt.Errorf("--model: %w", err)
+			}
+			if out == nil {
+				out = append([]string{}, args[:i]...)
+			}
+			out = append(out, "--model="+m)
+			continue
+		}
+		if out != nil {
+			out = append(out, a)
+		}
+	}
+	if out == nil {
+		return args, nil
+	}
+	return out, nil
 }

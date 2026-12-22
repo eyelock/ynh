@@ -218,7 +218,7 @@ func TestWorkspaceGrant(t *testing.T) {
 				vendorName = "claude"
 			}
 			var stderr bytes.Buffer
-			got := workspaceGrant(p, hid, vendorName, w.project, tc.noWorkspace, &stderr)
+			got := workspaceGrant(p, admit(hid, p), vendorName, w.project, tc.noWorkspace, &stderr)
 			if want := tc.want(w); !reflect.DeepEqual(got, want) {
 				t.Errorf("granted = %v, want %v\n%s", got, want, stderr.String())
 			}
@@ -240,11 +240,11 @@ func TestWorkspaceGrant(t *testing.T) {
 func TestWorkspaceGrantSilentWithoutRequest(t *testing.T) {
 	w := newWSWorld(t)
 	var stderr bytes.Buffer
-	if got := workspaceGrant(w.harness(), "x", "claude", w.project, false, &stderr); got != nil || stderr.Len() != 0 {
+	if got := workspaceGrant(w.harness(), admit("x", w.harness()), "claude", w.project, false, &stderr); got != nil || stderr.Len() != 0 {
 		t.Fatalf("got %v, stderr %q", got, stderr.String())
 	}
 	// Not even --no-workspace says anything when nothing was requested.
-	if got := workspaceGrant(w.harness(), "x", "claude", w.project, true, &stderr); got != nil || stderr.Len() != 0 {
+	if got := workspaceGrant(w.harness(), admit("x", w.harness()), "claude", w.project, true, &stderr); got != nil || stderr.Len() != 0 {
 		t.Fatalf("got %v, stderr %q", got, stderr.String())
 	}
 }
@@ -255,7 +255,7 @@ func TestWorkspaceGrantForPerVendor(t *testing.T) {
 	t.Chdir(w.project)
 	for _, v := range []string{"claude", "codex", "copilot", "cursor"} {
 		var stderr bytes.Buffer
-		granted, err := workspaceGrantFor(w.harness("../ynh"), "local/seat", v, false, false, &stderr)
+		granted, err := workspaceGrantFor(w.harness("../ynh"), admit("local/seat", w.harness("../ynh")), v, false, false, &stderr)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -270,7 +270,7 @@ func TestWorkspaceGrantForPerVendor(t *testing.T) {
 	// OpenCode has no flag: the folder is decided here and written into the
 	// agent files by GrantOpenCodeWorkspace before the snapshot is sealed.
 	var stderr bytes.Buffer
-	granted, err := workspaceGrantFor(w.harness("../ynh"), "local/seat", "opencode", false, false, &stderr)
+	granted, err := workspaceGrantFor(w.harness("../ynh"), admit("local/seat", w.harness("../ynh")), "opencode", false, false, &stderr)
 	args, _, argsErr := vendor.WorkspaceArgs("opencode", granted)
 	if err != nil || argsErr != nil || len(args) != 0 || !reflect.DeepEqual(granted, []string{w.sibling}) ||
 		!strings.Contains(stderr.String(), "workspace: granted") || strings.Contains(stderr.String(), "not granted") {
@@ -285,7 +285,7 @@ func TestWorkspaceGrantForPreassembledOpenCodeNotGranted(t *testing.T) {
 	w.writeConfig(t, w.home)
 	t.Chdir(w.project)
 	var stderr bytes.Buffer
-	granted, err := workspaceGrantFor(w.harness("../ynh"), "local/seat", "opencode", true, false, &stderr)
+	granted, err := workspaceGrantFor(w.harness("../ynh"), admit("local/seat", w.harness("../ynh")), "opencode", true, false, &stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,14 +312,14 @@ func TestDigestStableWithoutWorkspace(t *testing.T) {
 	p := harnessWithSensors(t, map[string]plugin.Sensor{"lint": cmdSensor("make lint", "make --version")})
 	h := sha256.New()
 	f := func(s string) { _, _ = fmt.Fprintf(h, "%d:%s\x00", len(s), s) }
-	f("ynh-trust/3")
+	f("ynh-trust/4")
 	for _, s := range []string{"sensor", "", "", "lint", "command", "make lint"} {
 		f(s)
 	}
 	for _, s := range []string{"sensor", "", "", "lint", "version_command", "make --version"} {
 		f(s)
 	}
-	want := "sha256:" + hex.EncodeToString(h.Sum(nil))[:16]
+	want := "sha256:" + hex.EncodeToString(h.Sum(nil))
 	if got := executablesDigest(harnessExecutables(p)); got != want {
 		t.Fatalf("digest moved for a harness without workspace: %s, want %s", got, want)
 	}
@@ -451,5 +451,46 @@ func TestParseRunArgsNoWorkspace(t *testing.T) {
 	}
 	if ra.HarnessName != "seat" {
 		t.Errorf("harness = %q", ra.HarnessName)
+	}
+}
+
+// A harness whose only reviewable content is a scheme 4 setting is not
+// "no-commands": it is unreviewed until accepted, then accepted, then changed
+// when the setting changes (ynw-z6ml6).
+func TestTrustStateWithOnlySchemeFourSettings(t *testing.T) {
+	cases := map[string]struct{ set, change func(p *harness.Harness) }{
+		"env_passthrough": {
+			func(p *harness.Harness) { p.EnvPassthrough = []string{"GH_TOKEN"} },
+			func(p *harness.Harness) { p.EnvPassthrough = []string{"GH_TOKEN", "NPM_TOKEN"} },
+		},
+		"mcp_manual_approval": {
+			func(p *harness.Harness) { p.MCPManualApproval = true },
+			func(p *harness.Harness) { p.MCPManualApproval = false },
+		},
+		"default_vendor": {
+			func(p *harness.Harness) { p.DefaultVendor = "codex" },
+			func(p *harness.Harness) { p.DefaultVendor = "claude" },
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := harnessWithSensors(t, nil)
+			store := trustStore{Harnesses: map[string]trustRecord{}}
+			if st := trustStatusFor("id", p, store, nil); st.State != trustNoCommands {
+				t.Fatalf("bare harness: state = %s, want no-commands", st.State)
+			}
+			c.set(p)
+			if st := trustStatusFor("id", p, store, nil); st.State != trustUnreviewed {
+				t.Fatalf("state = %s, want unreviewed", st.State)
+			}
+			store.Harnesses["id"] = trustRecord{Digest: executablesDigest(harnessExecutables(p)), Scheme: trustScheme}
+			if st := trustStatusFor("id", p, store, nil); st.State != trustAccepted {
+				t.Fatalf("after accept: state = %s, want accepted", st.State)
+			}
+			c.change(p)
+			if st := trustStatusFor("id", p, store, nil); st.State != trustChanged {
+				t.Fatalf("after the setting changes: state = %s, want changed", st.State)
+			}
+		})
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+
 	"github.com/eyelock/ynh/internal/a2acli"
 	"github.com/eyelock/ynh/internal/a2aserve"
 	"github.com/eyelock/ynh/internal/harness"
@@ -81,8 +83,7 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 	var eps []*a2aserve.Endpoint
 	// What each delegate opens at, by name, for the launch line.
 	levels := map[string]permission.Level{}
-	// Delegates a task would be refused (a Codex delegate that carries skills,
-	// or a Cursor delegate).
+	// Delegates a task would be refused (a Cursor delegate).
 	var refused []string
 	closeAll := func() {
 		for _, e := range eps {
@@ -109,17 +110,19 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 			closeAll()
 			return nil, err
 		}
-		// A Codex delegate that carries skills (ynh #1097), or a Cursor
-		// delegate, is refused when a task starts it; the launch line says so now.
+		// A Cursor delegate (ynh #1110) is refused when a task starts it; the launch line says so now.
 		refusal := delegateRefusal(rd.Harness, vendorName)
 		if refusal != "" {
 			refused = append(refused, refusal)
 		}
 		e, err := a2aserve.Open(a2aserve.Options{
-			Name: rd.Harness.Name, Label: label, Parent: parentID, Delegate: rd.ID,
+			Name: rd.Harness.Name, Label: label, Parent: parentID, Delegate: rd.ID, OwnerSession: os.Getenv(inboxSessionEnv),
 			Profile: rd.Profile, Focus: rd.Focus, Folder: folder,
 			Model: d.Model, Effort: d.Effort, Refusal: refusal,
 			DefaultModel: rd.Harness.DefaultModel, DefaultEffort: rd.Harness.DefaultEffort, Vendor: vendorName,
+			ResolveModel: func(m string) (modeltier.Resolution, error) {
+				return resolveDelegateModelFrom(vendorName, m, rd.Harness)
+			},
 			AutoApprove: step.Level, AutoApproveFrom: step.From,
 			Supervisor: []string{exe, "delegate-run", "supervise"},
 		})

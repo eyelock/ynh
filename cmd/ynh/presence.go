@@ -14,6 +14,7 @@ import (
 
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/presence"
+	"github.com/eyelock/ynh/internal/pslist"
 	"github.com/eyelock/ynh/internal/vendor"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -21,9 +22,9 @@ import (
 // startPresence records the session this run is about to launch and returns
 // the function that ends it. The record is best effort: a failure to write it
 // is reported on stderr and never stops the launch.
-func startPresence(id, vendorName, harness string, oneShot, isDelegate, acceptsTasks bool, noTasksWhy string) func() {
+func startPresence(id, vendorName, harness string, oneShot, isDelegate, acceptsTasks bool, noTasksWhy string, endpoints []presence.Endpoint) func() {
 	cwd, _ := os.Getwd()
-	rec := presence.Record{SessionID: id, Harness: harness, Vendor: vendorName, Cwd: cwd, Mode: presence.ModeInteractive, AcceptsTasks: acceptsTasks && !isDelegate && !oneShot}
+	rec := presence.Record{SessionID: id, Harness: harness, Vendor: vendorName, Cwd: cwd, Mode: presence.ModeInteractive, AcceptsTasks: acceptsTasks && !isDelegate && !oneShot, Endpoints: endpoints}
 	if !rec.AcceptsTasks && !isDelegate && !oneShot {
 		rec.NoTasksReason = noTasksWhy
 	}
@@ -31,6 +32,7 @@ func startPresence(id, vendorName, harness string, oneShot, isDelegate, acceptsT
 	case isDelegate:
 		rec.Mode = presence.ModeDelegate
 		rec.OwnerSession = ownerSession(os.Getenv(delegationRecordEnv))
+		rec.Bead, rec.Log = recordBeadAndLog(os.Getenv(delegationRecordEnv))
 	case oneShot:
 		rec.Mode = presence.ModeOneShot
 	}
@@ -46,7 +48,21 @@ func startPresence(id, vendorName, harness string, oneShot, isDelegate, acceptsT
 	}
 }
 
-// ownerSession names the live session that started a delegate: the newest
+// presenceEndpoints is what a run records of its open A2A endpoints: each
+// delegate's name and card address, never its token.
+func presenceEndpoints(o *openedEndpoints) []presence.Endpoint {
+	if o == nil {
+		return nil
+	}
+	var out []presence.Endpoint
+	for _, e := range o.eps {
+		out = append(out, presence.Endpoint{Name: e.Opts.Name, Delegate: e.Opts.Delegate, Card: e.CardURL})
+	}
+	return out
+}
+
+// ownerSession names the session that started a delegate: the one the record
+// names, else (a record made before it was recorded) the newest
 // non-delegate session of the parent harness in the folder the delegation
 // record names. Empty when the record or such a session cannot be found.
 func ownerSession(recordPath string) string {
@@ -57,95 +73,34 @@ func ownerSession(recordPath string) string {
 	if err != nil {
 		return ""
 	}
+	if rec.OwnerSession != "" {
+		return rec.OwnerSession
+	}
+	// An old record names no owner: guess it.
 	live, err := presence.List(false)
 	if err != nil {
 		return ""
 	}
 	owner := ""
 	for _, e := range live {
-		if e.Mode != presence.ModeDelegate && e.Cwd == rec.Folder && presenceHarnessMatches(e.Harness, rec.Parent) {
+		if e.Mode != presence.ModeDelegate && e.Cwd == rec.Folder && pslist.HarnessMatches(e.Harness, rec.Parent) {
 			owner = e.SessionID // List is oldest first, so the newest wins
 		}
 	}
 	return owner
 }
 
-func presenceHarnessMatches(recorded, parent string) bool {
-	return recorded != "" && (recorded == parent || strings.HasSuffix(parent, "/"+recorded))
-}
-
-// psSession is one session of `ynh ps`: its presence entry and the questions
-// its delegates have asked it that nobody has answered.
-type psSession struct {
-	presence.Entry
-	OpenQuestions []psQuestion `json:"open_questions,omitempty"`
-}
-
-// psQuestion is an open question from a delegate, with how long it has waited.
-type psQuestion struct {
-	Delegate       string `json:"delegate"`
-	Handle         string `json:"handle"`
-	Question       string `json:"question"`
-	AskedAt        string `json:"asked_at"`
-	WaitingSeconds int    `json:"waiting_seconds"`
-}
-
-// psResult is the JSON shape of `ynh ps --format json`.
-type psResult struct {
-	Sessions []psSession `json:"sessions"`
-}
-
-// listPresence is what `ynh ps` and the ynh_ps MCP tool return. A delegate's
-// open question is listed against the newest live non-delegate session of the
-// parent harness in the folder the delegation ran in: the session whose chat
-// it surfaces in.
-func listPresence(all bool) (psResult, error) {
-	es, err := presence.List(all)
-	res := psResult{Sessions: make([]psSession, len(es))}
-	for i, e := range es {
-		res.Sessions[i].Entry = e
+// recordBeadAndLog are the bead and the output log the delegation record at
+// path names; empty when there is none or the record cannot be read.
+func recordBeadAndLog(path string) (bead, log string) {
+	if path == "" {
+		return "", ""
 	}
+	rec, err := delegation.Load(path)
 	if err != nil {
-		return res, err
+		return "", ""
 	}
-	recs, lerr := delegation.ListAll()
-	if lerr != nil {
-		return res, nil // the questions are extra; the listing stands without them
-	}
-	now := time.Now()
-	for _, rec := range recs {
-		if rec.Status.Final() {
-			continue
-		}
-		var q *delegation.Question
-		for i := range rec.Questions {
-			if rec.Questions[i].Open() {
-				q = &rec.Questions[i]
-				break
-			}
-		}
-		if q == nil {
-			continue
-		}
-		owner := -1
-		for i, e := range es {
-			if e.Status == presence.StatusLive && e.Mode != presence.ModeDelegate && e.Cwd == rec.Folder && presenceHarnessMatches(e.Harness, rec.Parent) {
-				owner = i // oldest first, so the newest wins
-			}
-		}
-		if owner < 0 {
-			continue
-		}
-		name := rec.Delegate
-		if i := strings.LastIndex(name, "/"); i >= 0 {
-			name = name[i+1:]
-		}
-		res.Sessions[owner].OpenQuestions = append(res.Sessions[owner].OpenQuestions, psQuestion{
-			Delegate: name, Handle: rec.Handle, Question: q.Text,
-			AskedAt: q.AskedAt.UTC().Format(time.RFC3339), WaitingSeconds: int(now.Sub(q.AskedAt).Seconds()),
-		})
-	}
-	return res, nil
+	return rec.Bead, rec.Log
 }
 
 func cmdPs(args []string) error { return cmdPsTo(args, os.Stdout, os.Stderr) }
@@ -153,13 +108,22 @@ func cmdPs(args []string) error { return cmdPsTo(args, os.Stdout, os.Stderr) }
 func cmdPsTo(args []string, stdout, stderr io.Writer) error {
 	structured := detectJSONFormat(args)
 	format, all := "text", false
+	var name, owner string
 	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--json":
+		switch {
+		case args[i] == "--json":
 			format = "json"
-		case "--all":
+		case args[i] == "--all":
 			all = true
-		case "--format":
+		case args[i] == "--owner":
+			if i+1 >= len(args) {
+				return cliError(stderr, structured, errCodeInvalidInput, "--owner requires a session")
+			}
+			i++
+			owner = args[i]
+		case strings.HasPrefix(args[i], "--owner="):
+			owner = strings.TrimPrefix(args[i], "--owner=")
+		case args[i] == "--format":
 			if i+1 >= len(args) {
 				return cliError(stderr, structured, errCodeInvalidInput, "--format requires a value")
 			}
@@ -169,15 +133,51 @@ func cmdPsTo(args []string, stdout, stderr io.Writer) error {
 			if strings.HasPrefix(args[i], "-") {
 				return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("unknown flag: %s", args[i]))
 			}
-			return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("unexpected argument: %s", args[i]))
+			if name != "" {
+				return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("unexpected argument: %s", args[i]))
+			}
+			name = args[i]
 		}
+	}
+	if name != "" && (owner != "" || all) {
+		return cliError(stderr, structured, errCodeInvalidInput, "usage: ynh ps [--all] [--owner <session>] | ynh ps <session> (a named session is shown whatever its status, so no --all or --owner)")
 	}
 	if format != "text" && format != "json" {
 		return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("invalid --format value %q (want text or json)", format))
 	}
-	res, err := listPresence(all)
+	var ownerID string
+	if owner != "" {
+		own, err := presence.Find(owner)
+		if err != nil {
+			return cliError(stderr, structured, errCodeInvalidInput, err.Error())
+		}
+		ownerID = own.SessionID
+	}
+	res, err := pslist.List(all || name != "")
 	if err != nil {
 		return err
+	}
+	switch {
+	case name != "":
+		id := strings.TrimPrefix(name, "ynh:")
+		kept := []pslist.Session{}
+		for _, s := range res.Sessions {
+			if s.SessionID == id || s.Address == name {
+				kept = append(kept, s)
+			}
+		}
+		if len(kept) == 0 {
+			return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("no session %q (see `ynh ps --all`)", name))
+		}
+		res.Sessions = kept
+	case ownerID != "":
+		kept := []pslist.Session{}
+		for _, s := range res.Sessions {
+			if s.OwnerSession == ownerID {
+				kept = append(kept, s)
+			}
+		}
+		res.Sessions = kept
 	}
 	if format == "json" {
 		enc := json.NewEncoder(stdout)
@@ -185,14 +185,22 @@ func cmdPsTo(args []string, stdout, stderr io.Writer) error {
 		return enc.Encode(res)
 	}
 	if len(res.Sessions) == 0 {
+		if ownerID != "" {
+			if all {
+				_, _ = fmt.Fprintf(stdout, "%s owns no session.\n", presence.Address(ownerID))
+			} else {
+				_, _ = fmt.Fprintf(stdout, "%s owns no live session.\n", presence.Address(ownerID))
+			}
+			return nil
+		}
 		_, _ = fmt.Fprintln(stdout, "No live sessions.")
 		return nil
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "ADDRESS\tHARNESS\tVENDOR\tMODE\tSTATUS\tSTATE\tWRAPPER\tVENDOR PID\tSTARTED\tCWD")
+	_, _ = fmt.Fprintln(tw, "ADDRESS\tHARNESS\tVENDOR\tMODE\tSTATUS\tSTATE\tBEAD\tPARENT\tWRAPPER\tVENDOR PID\tSTARTED\tCWD")
 	for _, e := range res.Sessions {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%s\t%s\n", e.Address, e.Harness, e.Vendor, e.Mode,
-			e.Status, e.State, e.WrapperPID, e.VendorPID, e.StartedAt.Local().Format(time.DateTime), e.Cwd)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%s\t%s\n", e.Address, e.Harness, e.Vendor, e.Mode,
+			e.Status, e.State, dash(e.Bead), dash(e.Parent), e.WrapperPID, e.VendorPID, startedText(e.StartedAt), e.Cwd)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -259,4 +267,21 @@ func checkOnLive(runName, id, setting, flag string, stderr io.Writer) error {
 		Fix:     "pass --on-live=refuse, or set on_live to refuse in the harness, to stop this",
 	})
 	return nil
+}
+
+// dash is s, or "-" when empty, so an empty table column stays a column.
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// startedText is a start time for the table, "-" for a delegate known only
+// from its endpoint, which has none.
+func startedText(t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	return t.Local().Format(time.DateTime)
 }

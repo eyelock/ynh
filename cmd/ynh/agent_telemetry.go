@@ -17,6 +17,7 @@ import (
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/namespace"
 	"github.com/eyelock/ynh/internal/telemetry"
+	"github.com/eyelock/ynh/internal/warn"
 )
 
 // telemetryOptions tunes the spool. Production uses the format's defaults;
@@ -145,6 +146,23 @@ func (r runTelemetry) StartCall(_ string, turn int) ([]string, func(string, bool
 	return r.run.StartCall(telemetry.SpanCheck, telemetry.AttrRunTurn.Int(turn))
 }
 
+func (r runTelemetry) TurnEnded(turn int, u *agent.Usage) {
+	var attrs []attribute.KeyValue
+	if u != nil {
+		// As on the run: gen_ai.usage.input_tokens includes cached tokens.
+		attrs = append(attrs,
+			telemetry.AttrGenAIUsageInputTokens.Int64(u.InputTokens+u.CacheTokens+u.CacheCreationTokens),
+			telemetry.AttrGenAIUsageOutputTokens.Int64(u.OutputTokens))
+	}
+	r.run.TurnEnded(turn, attrs...)
+}
+
+func (r runTelemetry) SensorChecked(turn int, sensor, verdict string) {
+	r.run.SensorChecked(turn, sensor, verdict)
+}
+
+func (r runTelemetry) BudgetSpent(turn int, boundBy string) { r.run.BudgetSpent(turn, boundBy) }
+
 // The relay's bounds. Tests shorten them.
 var (
 	relayReadyTimeout = telemetry.RelayReadyTimeout
@@ -175,7 +193,10 @@ func telemetryRelaySetting(flag bool, stderr io.Writer) bool {
 		case "0", "false", "no", "off":
 			return false
 		}
-		_, _ = fmt.Fprintf(stderr, "ynh: %s=%q is not on or off; the telemetry relay stays off\n", telemetryRelayEnv, v)
+		warn.Print(stderr, warn.Warning{
+			Message: fmt.Sprintf("%s=%q is not on or off; the telemetry relay stays off", telemetryRelayEnv, v),
+			Fix:     fmt.Sprintf("set %s to on or off", telemetryRelayEnv),
+		})
 		return false
 	}
 	cfg, err := config.Load()
@@ -210,6 +231,10 @@ type runRelay struct {
 	// standing is a configured standing relay endpoint. When set, the vendor
 	// is pointed at it and no relay is started.
 	standing string
+	// sessionID is the launch's ynh.session.id, which a per-launch relay
+	// stamps on every record it writes (ynr's --resource-attr). Empty means
+	// none is passed. A standing relay gets nothing: it serves many seats.
+	sessionID string
 	// endpointURL is the standing endpoint once it has passed the checks.
 	endpointURL string
 
@@ -238,6 +263,10 @@ func (r *runRelay) endpoint(backend string) string {
 }
 
 func (r *runRelay) start(backend string) {
+	// OTEL_SDK_DISABLED=true: no relay, no standing endpoint, no note.
+	if telemetry.SDKDisabled() {
+		return
+	}
 	what := "the telemetry relay is on"
 	if r.standing != "" {
 		what = "a standing relay endpoint is set"
@@ -289,7 +318,7 @@ func (r *runRelay) start(backend string) {
 		skip("ynr is not on PATH")
 		return
 	}
-	relay, err := telemetry.StartRelayAfter(bin, r.tel.SpoolDir(), relayReadyTimeout, relayReadyAfter)
+	relay, err := r.startWithSession(bin)
 	if err != nil {
 		skip(err.Error())
 		return
@@ -297,6 +326,30 @@ func (r *runRelay) start(backend string) {
 	r.sigs = make(chan os.Signal, 1)
 	signal.Notify(r.sigs, syscall.SIGINT, syscall.SIGTERM)
 	r.relay = relay
+}
+
+// startWithSession starts the per-launch relay with the launch's session id
+// as a resource attribute, so every vendor record names the session. A ynr
+// that does not take the option (older than the release carrying ynr's
+// --resource-attr) refuses it, so the relay is started again without it, with
+// one note: the run never fails over it.
+func (r *runRelay) startWithSession(bin string) (*telemetry.Relay, error) {
+	if r.sessionID == "" {
+		return telemetry.StartRelayAfter(bin, r.tel.SpoolDir(), relayReadyTimeout, relayReadyAfter)
+	}
+	relay, err := telemetry.StartRelayAfter(bin, r.tel.SpoolDir(), relayReadyTimeout, relayReadyAfter,
+		"--resource-attr", string(telemetry.AttrSessionID)+"="+r.sessionID)
+	if err == nil {
+		return relay, nil
+	}
+	// Only a relay that starts without the option shows the note; one that
+	// fails either way is the run's one "continues without" note.
+	relay, rerr := telemetry.StartRelayAfter(bin, r.tel.SpoolDir(), relayReadyTimeout, relayReadyAfter)
+	if rerr != nil {
+		return nil, rerr
+	}
+	_, _ = fmt.Fprintf(r.stderr, "ynh: the telemetry relay would not take %s (%v); it started without, so the vendor's records do not name the session (ynr 0.5.0 or later takes it)\n", telemetry.AttrSessionID, err)
+	return relay, nil
 }
 
 // stop stops the relay, if one is running, within relayStopTimeout. It is

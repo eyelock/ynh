@@ -16,11 +16,12 @@ import (
 func TestDigestIgnoresUndeclaredAutoApprove(t *testing.T) {
 	sensors := map[string]plugin.Sensor{"lint": cmdSensor("golangci-lint run", "")}
 	p := harnessWithSensors(t, sensors)
-	// Pinned: the digest an earlier ynh recorded for this harness. It must
-	// not move, or every existing acceptance would read as changed.
-	const want = "sha256:8d0656778d8daf1d"
+	// Pinned: the digest this harness has under scheme 4, with no level
+	// declared. A level that is not declared adds nothing to it, so it must
+	// not move unless the scheme does.
+	const want = "sha256:8eb8729bfec3a6c92a083f01bda235a0ba3bd8ec6958c97e101819e81b9ba138"
 	if got := trustDigest(p); got != want {
-		t.Errorf("digest of a harness declaring no level = %s, want the pre-feature %s", got, want)
+		t.Errorf("digest of a harness declaring no level = %s, want the pinned %s", got, want)
 	}
 }
 
@@ -85,11 +86,11 @@ func TestOneShotRunOfUnacceptedNoCommandsHarnessIsRefused(t *testing.T) {
 	const id = "github.com/someone/skills-only"
 
 	// Interactive: still needs nothing.
-	if err := trustGate(id, p, nil); err != nil {
+	if err := gateErr(id, p, nil); err != nil {
 		t.Fatalf("an interactive run of a no-commands harness needs no acceptance: %v", err)
 	}
 	// One-shot: refused until accepted.
-	err := oneShotAcceptanceGate(id, p)
+	err := oneShotAcceptanceRefusal(admit(id, p))
 	if err == nil || !isUntrusted(err) {
 		t.Fatalf("a one-shot run must be refused, got %v", err)
 	}
@@ -102,19 +103,19 @@ func TestOneShotRunOfUnacceptedNoCommandsHarnessIsRefused(t *testing.T) {
 	if err := saveTrustStore(store); err != nil {
 		t.Fatal(err)
 	}
-	if err := oneShotAcceptanceGate(id, p); err != nil {
+	if err := oneShotAcceptanceRefusal(admit(id, p)); err != nil {
 		t.Errorf("accepted, the one-shot run is allowed: %v", err)
 	}
 
 	// Declaring a level voids the acceptance.
 	p.AutoApprove = "none"
-	if err := trustGate(id, p, nil); err == nil {
+	if err := gateErr(id, p, nil); err == nil {
 		t.Error("declaring a level must void an earlier acceptance")
 	}
 }
 
 func TestOneShotGateLeavesAFolderRunAlone(t *testing.T) {
-	if err := oneShotAcceptanceGate("", harnessWithSensors(t, nil)); err != nil {
+	if err := oneShotAcceptanceRefusal(admit("", harnessWithSensors(t, nil))); err != nil {
 		t.Errorf("folder runs are the folder route's: %v", err)
 	}
 }

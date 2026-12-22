@@ -21,11 +21,15 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eyelock/ynh/internal/warn"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 	lognoop "go.opentelemetry.io/otel/log/noop"
+	"go.opentelemetry.io/otel/metric"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.41.0"
@@ -54,12 +58,24 @@ const (
 // FlushTimeout bounds every flush to disk, including the one on exit.
 const FlushTimeout = 2 * time.Second
 
+// SDKDisabled reports whether OTEL_SDK_DISABLED is "true", the OpenTelemetry
+// standard switch (case-insensitive, as the specification has it). With it
+// set ynh writes no record, starts no relay and leaves the vendor's
+// environment as it found it. Any other value, including an unset or empty
+// one, leaves telemetry as it was.
+func SDKDisabled() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("OTEL_SDK_DISABLED")), "true")
+}
+
 // ChooseDestination applies the contract's order: the operator's
 // OTEL_EXPORTER_OTLP_* (an endpoint is set, or a setting the exporter cannot
 // honour, which is still the operator's choice), then YNR_SPOOL, then the laptop default
 // $XDG_STATE_HOME/ynr/spool/local if that folder exists, then nothing. It
 // returns the spool folder, made absolute, for DestinationSpool.
 func ChooseDestination() (Destination, string) {
+	if SDKDisabled() {
+		return DestinationNone, ""
+	}
 	if _, configured, unsupported := spool.HTTPOptionsFromEnv(os.Getenv); configured || unsupported != "" {
 		return DestinationOTLP, ""
 	}
@@ -128,6 +144,12 @@ type Options struct {
 	// Each becomes the resource attribute ynh.label.<key>, on every record
 	// ynh writes, so ynr can group by them (ynr ADR-006 rule 10).
 	Labels map[string]string
+	// NotLaunch marks a caller that is not a ynh run launch (ynh agent run).
+	// Only a launch puts its own ynh.session.id on the resource; a caller
+	// that is not one leaves the resource with whatever it inherited in
+	// OTEL_RESOURCE_ATTRIBUTES (or none), so its records still join to the
+	// launch they ran under.
+	NotLaunch bool
 }
 
 // Telemetry holds the providers for one process. It is safe for concurrent
@@ -137,6 +159,13 @@ type Telemetry struct {
 	opts    Options
 	stderr  io.Writer // for the one note about dropped operator labels; may be nil
 	errors  atomic.Int64
+	// sessionID is this launch's own ynh.session.id and parentID the one it
+	// inherited in OTEL_RESOURCE_ATTRIBUTES (the enclosing launch's), "" when
+	// none. Both are fixed when Setup starts, before any environment change,
+	// so the resource built from that environment names this launch and the
+	// parent stays only the parent link.
+	sessionID string
+	parentID  string
 	// abandoned is set once a flush has run out of time: the destination is
 	// stuck, so later flushes give up at once rather than wait again, and the
 	// process exits within one FlushTimeout in all.
@@ -154,6 +183,8 @@ type Telemetry struct {
 	logger       otellog.Logger
 	tp           *sdktrace.TracerProvider
 	lp           *sdklog.LoggerProvider
+	mp           *sdkmetric.MeterProvider
+	inst         instruments
 	writer       *spool.Writer
 	sender       *spool.HTTPSender
 	run          *Run
@@ -174,6 +205,19 @@ type Telemetry struct {
 // minute). An agent run can last an hour; a `ynr serve` started after it
 // still receives it. Shutdown stops the search.
 func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
+	if SDKDisabled() {
+		// Off: no destination, no search for a spool, no change to the
+		// environment.
+		return &Telemetry{
+			stderr:  stderr,
+			version: version,
+			opts:    opts,
+			dest:    DestinationNone,
+			tracer:  tracenoop.NewTracerProvider().Tracer(ScopeName),
+			logger:  lognoop.NewLoggerProvider().Logger(ScopeName),
+			inst:    newInstruments(metricnoop.NewMeterProvider().Meter(ScopeName)),
+		}
+	}
 	dest, dir := ChooseDestination()
 	if dest != DestinationNone {
 		// With no destination the process's environment is left exactly as
@@ -182,6 +226,8 @@ func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
 		stripOperatorLabels(stderr)
 	}
 	t := &Telemetry{
+		sessionID:    NewSessionID(),
+		parentID:     inheritedSessionID(os.Getenv(resourceEnv)),
 		stderr:       stderr,
 		version:      version,
 		opts:         opts,
@@ -189,6 +235,7 @@ func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
 		operatorOTLP: dest == DestinationOTLP,
 		tracer:       tracenoop.NewTracerProvider().Tracer(ScopeName),
 		logger:       lognoop.NewLoggerProvider().Logger(ScopeName),
+		inst:         newInstruments(metricnoop.NewMeterProvider().Meter(ScopeName)),
 	}
 	switch dest {
 	case DestinationOTLP:
@@ -202,15 +249,21 @@ func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
 			// (certificates, compression) still write nothing.
 			if name, ok := protocolUnsupported(os.Getenv); ok {
 				if dir := spoolFolder(); dir != "" {
-					_, _ = fmt.Fprintf(stderr, "ynh: %s is not http/json or http/protobuf, and ynh sends only OTLP/HTTP; writing this run to the spool instead\n", name)
+					warn.Print(stderr, warn.Warning{
+						Message: fmt.Sprintf("%s is not http/json or http/protobuf, and ynh sends only OTLP/HTTP; writing this run to the spool instead", name),
+						Fix:     fmt.Sprintf("set %s to http/json or http/protobuf to send it to the endpoint", name),
+					})
 					t.dest = DestinationSpool
 					t.activate(dir, nil)
 					break
 				}
-				_, _ = fmt.Fprintf(stderr, "ynh: %s is not http/json or http/protobuf, and ynh sends only OTLP/HTTP; there is no spool (YNR_SPOOL, or $XDG_STATE_HOME/ynr/spool/local), so nothing was recorded for this run\n", name)
+				warn.Print(stderr, warn.Warning{
+					Message: fmt.Sprintf("%s is not http/json or http/protobuf, and ynh sends only OTLP/HTTP; there is no spool (YNR_SPOOL, or $XDG_STATE_HOME/ynr/spool/local), so nothing was recorded for this run", name),
+					Fix:     fmt.Sprintf("set %s to http/json or http/protobuf, or set YNR_SPOOL", name),
+				})
 				break
 			}
-			_, _ = fmt.Fprintf(stderr, "ynh: %s; no telemetry is written for this run\n", unsupported)
+			warn.Print(stderr, warn.Warning{Message: fmt.Sprintf("%s; no telemetry is written for this run", unsupported)})
 		} else {
 			t.activate("", spool.NewHTTPSender(opts))
 		}
@@ -273,7 +326,10 @@ func stripOperatorLabels(stderr io.Writer) {
 	}
 	_ = os.Setenv(resourceEnv, kept)
 	if stderr != nil {
-		_, _ = fmt.Fprintf(stderr, "ynh: dropped %s from OTEL_RESOURCE_ATTRIBUTES: run labels are set with --label, YNH_LABELS, config.json or the manifest\n", strings.Join(dropped, ", "))
+		warn.Print(stderr, warn.Warning{
+			Message: fmt.Sprintf("dropped %s from OTEL_RESOURCE_ATTRIBUTES", strings.Join(dropped, ", ")),
+			Fix:     "set run labels with --label, YNH_LABELS, config.json or the manifest",
+		})
 	}
 }
 
@@ -323,6 +379,11 @@ func (t *Telemetry) activate(dir string, sender *spool.HTTPSender) {
 		semconv.ServiceVersion(t.version),
 		semconv.ServiceInstanceID(instanceID),
 	}
+	if !t.opts.NotLaunch {
+		// The launch's own id, not the parent's that the environment may
+		// carry: attributes given here win over resource.WithFromEnv.
+		attrs = append(attrs, AttrSessionID.String(t.sessionID))
+	}
 	// The labels are ynh's too. Only these were validated. The SDK merges
 	// the process environment into every provider's resource, so every
 	// operator ynh.label.* must be out of OTEL_RESOURCE_ATTRIBUTES before the
@@ -343,12 +404,14 @@ func (t *Telemetry) activate(dir string, sender *spool.HTTPSender) {
 		t.errors.Add(1)
 	}
 	var (
-		writer  *spool.Writer
-		traceEx *spool.TraceExporter
-		logEx   *spool.LogExporter
+		writer   *spool.Writer
+		traceEx  *spool.TraceExporter
+		logEx    *spool.LogExporter
+		metricEx *spool.MetricExporter
 	)
 	if sender != nil {
 		traceEx, logEx = spool.NewHTTPTraceExporter(sender), spool.NewHTTPLogExporter(sender)
+		metricEx = spool.NewHTTPMetricExporter(sender)
 	} else {
 		writer = spool.NewWriter(spool.Options{
 			Dir:          dir,
@@ -359,6 +422,7 @@ func (t *Telemetry) activate(dir string, sender *spool.HTTPSender) {
 			SyncTimeout:  FlushTimeout,
 		})
 		traceEx, logEx = spool.NewTraceExporter(writer), spool.NewLogExporter(writer)
+		metricEx = spool.NewMetricExporter(writer)
 	}
 
 	t.mu.Lock()
@@ -389,6 +453,13 @@ func (t *Telemetry) activate(dir string, sender *spool.HTTPSender) {
 			sdklog.WithExportInterval(time.Second),
 			sdklog.WithExportTimeout(FlushTimeout))),
 	)
+	t.mp = sdkmetric.NewMeterProvider(
+		sdkmetric.WithResource(res),
+		sdkmetric.WithReader(sdkmetric.NewPeriodicReader(metricEx,
+			sdkmetric.WithInterval(10*time.Second),
+			sdkmetric.WithTimeout(FlushTimeout))),
+	)
+	t.inst = newInstruments(t.mp.Meter(ScopeName, metric.WithInstrumentationVersion(t.version)))
 	t.tracer = t.tp.Tracer(ScopeName, trace.WithInstrumentationVersion(t.version))
 	t.logger = t.lp.Logger(ScopeName, otellog.WithInstrumentationVersion(t.version))
 	run := t.run
@@ -435,6 +506,7 @@ func (t *Telemetry) Active() bool {
 type state struct {
 	tracer   trace.Tracer
 	logger   otellog.Logger
+	inst     instruments
 	spoolDir string
 	active   bool
 }
@@ -442,7 +514,7 @@ type state struct {
 func (t *Telemetry) state() state {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return state{tracer: t.tracer, logger: t.logger, spoolDir: t.spoolDir, active: t.tp != nil}
+	return state{tracer: t.tracer, logger: t.logger, inst: t.inst, spoolDir: t.spoolDir, active: t.tp != nil}
 }
 
 // Errors counts what went wrong in telemetry: SDK errors plus the spool's
@@ -481,7 +553,7 @@ func (t *Telemetry) Dropped() int64 {
 // FlushTimeout.
 func (t *Telemetry) Flush() {
 	t.mu.Lock()
-	tp, lp, w := t.tp, t.lp, t.writer
+	tp, lp, mp, w := t.tp, t.lp, t.mp, t.writer
 	t.mu.Unlock()
 	if tp == nil {
 		return
@@ -489,6 +561,7 @@ func (t *Telemetry) Flush() {
 	t.bounded(func(ctx context.Context) {
 		_ = tp.ForceFlush(ctx)
 		_ = lp.ForceFlush(ctx)
+		_ = mp.ForceFlush(ctx)
 		if w != nil {
 			w.Sync()
 		}
@@ -506,7 +579,7 @@ func (t *Telemetry) Shutdown() {
 			close(t.stop)
 		}
 	}
-	tp, lp, w := t.tp, t.lp, t.writer
+	tp, lp, mp, w := t.tp, t.lp, t.mp, t.writer
 	t.mu.Unlock()
 	if tp == nil {
 		return
@@ -514,6 +587,7 @@ func (t *Telemetry) Shutdown() {
 	t.bounded(func(ctx context.Context) {
 		_ = tp.Shutdown(ctx)
 		_ = lp.Shutdown(ctx)
+		_ = mp.Shutdown(ctx)
 		if w != nil {
 			w.Close()
 		}

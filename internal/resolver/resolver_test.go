@@ -20,6 +20,7 @@ func TestNormalizeGitURL(t *testing.T) {
 		{"https://github.com/user/repo.git", "https://github.com/user/repo.git"},
 		{"git@github.com:user/repo.git", "git@github.com:user/repo.git"},
 		{"https://gitlab.com/user/repo", "https://gitlab.com/user/repo"},
+		{"ssh://git@github.com/user/repo.git", "ssh://git@github.com/user/repo.git"},
 		{"/tmp/local-repo", "/tmp/local-repo"},
 		{"./relative-repo", "./relative-repo"},
 	}
@@ -28,6 +29,35 @@ func TestNormalizeGitURL(t *testing.T) {
 		got := NormalizeGitURL(tt.input)
 		if got != tt.want {
 			t.Errorf("NormalizeGitURL(%q) = %q, want %q", tt.input, got, tt.want)
+		}
+	}
+}
+
+func TestNormalizeGitURL_SchemeCaseInsensitive(t *testing.T) {
+	for _, in := range []string{"HTTPS://github.com/user/repo", "SSH://git@github.com/user/repo.git"} {
+		if got := NormalizeGitURL(in); got != in {
+			t.Errorf("NormalizeGitURL(%q) = %q, want it unchanged", in, got)
+		}
+	}
+}
+
+func TestCheckGitURLScheme(t *testing.T) {
+	for _, u := range []string{
+		"https://github.com/user/repo", "HTTPS://github.com/user/repo",
+		"git@github.com:user/repo.git", "ssh://git@github.com/user/repo.git",
+		"github.com/user/repo", "file:///tmp/repo", "/tmp/local-repo", "./relative-repo",
+	} {
+		if err := CheckGitURLScheme(u); err != nil {
+			t.Errorf("CheckGitURLScheme(%q) = %v, want nil", u, err)
+		}
+	}
+	for _, u := range []string{
+		"http://github.com/user/repo", "HTTP://github.com/user/repo",
+		"git://github.com/user/repo.git", "ftp://github.com/user/repo",
+	} {
+		err := CheckGitURLScheme(u)
+		if err == nil || !strings.Contains(err.Error(), "not accepted") {
+			t.Errorf("CheckGitURLScheme(%q) = %v, want a refusal", u, err)
 		}
 	}
 }
@@ -950,5 +980,65 @@ func TestGitLabel(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("gitLabel(%q, %q) = %q, want %q", tt.url, tt.path, got, tt.want)
 		}
+	}
+}
+
+// The scheme check sits in the fetch path (ynh #1185), so every route that
+// fetches refuses http://, git:// and ftp:// before the cache is touched.
+func schemeTestRepo(t *testing.T) string {
+	t.Helper()
+	srcDir := t.TempDir()
+	runGit(t, srcDir, "init")
+	runGit(t, srcDir, "config", "user.email", "test@test.com")
+	runGit(t, srcDir, "config", "user.name", "Test")
+	if err := os.WriteFile(filepath.Join(srcDir, "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, srcDir, "add", ".")
+	runGit(t, srcDir, "commit", "-m", "init")
+	t.Setenv("YNH_HOME", t.TempDir())
+	return srcDir
+}
+
+func TestResolveGitSource_RefusesUnsafeSchemes(t *testing.T) {
+	schemeTestRepo(t)
+	for _, u := range []string{"http://github.com/o/r", "git://github.com/o/r", "ftp://github.com/o/r"} {
+		_, _, err := ResolveGitSource(harness.GitSource{Git: u}, "")
+		if err == nil || !strings.Contains(err.Error(), "is not accepted") {
+			t.Errorf("ResolveGitSource(%q) = %v, want the scheme refusal", u, err)
+		}
+	}
+	entries, _ := os.ReadDir(config.CacheDir())
+	if len(entries) != 0 {
+		t.Errorf("a refusal left %d cache entries", len(entries))
+	}
+}
+
+func TestResolveGitSource_AcceptsFileURL(t *testing.T) {
+	src := schemeTestRepo(t)
+	if _, _, err := ResolveGitSource(harness.GitSource{Git: "file://" + src}, ""); err != nil {
+		t.Errorf("file:// source refused: %v", err)
+	}
+}
+
+func TestResolve_ManifestURLRefusesUnsafeScheme(t *testing.T) {
+	schemeTestRepo(t)
+	p := &harness.Harness{
+		Name:     "test",
+		Includes: []harness.Include{{GitSource: harness.GitSource{Git: "git://example.com/o/r"}}},
+	}
+	if _, err := Resolve(p, nil); err == nil || !strings.Contains(err.Error(), "is not accepted") {
+		t.Errorf("Resolve with a git:// include = %v, want the scheme refusal", err)
+	}
+}
+
+func TestResolve_ManifestURLAcceptsFileURL(t *testing.T) {
+	src := schemeTestRepo(t)
+	p := &harness.Harness{
+		Name:     "test",
+		Includes: []harness.Include{{GitSource: harness.GitSource{Git: "file://" + src}}},
+	}
+	if _, err := Resolve(p, nil); err != nil {
+		t.Errorf("Resolve with a file:// include: %v", err)
 	}
 }

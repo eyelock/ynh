@@ -12,6 +12,7 @@
   * [Harness Manifest](/harnesses.md)
   * [Hooks](/hooks.md)
   * [Workspace Folders](/workspace.md)
+  * [Tool Deny](/tool-deny.md)
   * [MCP Servers](/mcp.md)
   * [Profiles](/profiles.md)
   * [Focus](/focus.md)
@@ -19,6 +20,7 @@
   * [Session Presence](/presence.md)
   * [Agent Loop](/agent.md)
   * [Telemetry](/telemetry.md)
+  * [Telemetry Spec (Spec 8)](/spec/telemetry.md)
   * [Namespacing](/namespacing.md)
   * [Vendor Support](/vendors.md)
   * [Vendor Feature Parity](/vendor-parity.md)
@@ -94,6 +96,7 @@
   * [28. Namespacing & Migration](/tutorial/namespacing-and-migration.md)
 
 * **Project**
+  * [Release notes: v0.19.0](/release-notes/v0.19.0.md)
   * [Release notes: v0.18.2](/release-notes/v0.18.2.md)
   * [Migrating to 0.2](/migration.md)
   * [Manual Test Plan](/tutorial/manual-test-plan.md)

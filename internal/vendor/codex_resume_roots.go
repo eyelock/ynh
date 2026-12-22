@@ -19,6 +19,9 @@ const codexWritableRootsKey = "sandbox_workspace_write.writable_roots"
 
 // codexUserConfigPath is the user's Codex config.toml: $CODEX_HOME, else ~/.codex.
 func codexUserConfigPath() string {
+	if h := os.Getenv(UserCodexHomeEnv); h != "" {
+		return filepath.Join(h, "config.toml")
+	}
 	if h := os.Getenv("CODEX_HOME"); h != "" {
 		return filepath.Join(h, "config.toml")
 	}

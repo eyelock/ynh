@@ -91,6 +91,9 @@ func TestTrustAcceptFolder_AcceptsFloatingIncludeAtItsCommit(t *testing.T) {
 		if !strings.HasPrefix(k, includeRecordPrefix) || !isFullSHA(rec.SHA) || len(rec.Floating) != 1 {
 			t.Errorf("record %s = %+v, want the include's commit and floating entry", k, rec)
 		}
+		if len(rec.Content) == 0 {
+			t.Errorf("record %s carries no content digests: a folder run's include records have a content tier", k)
+		}
 	}
 	if !strings.Contains(out.String(), "accepted at commit") {
 		t.Errorf("output does not say which commit:\n%s", out.String())
@@ -306,7 +309,7 @@ func TestFloatingNativeDelegate_RefusalShowAndAcceptAgree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gerr := trustGate("local/team", p, io.Discard)
+	gerr := gateErr("local/team", p, io.Discard)
 	if !isUntrusted(gerr) || !strings.Contains(gerr.Error(), "ynh trust accept local/team") {
 		t.Fatalf("gate: %v, want a refusal naming 'ynh trust accept local/team'", gerr)
 	}
@@ -321,7 +324,105 @@ func TestFloatingNativeDelegate_RefusalShowAndAcceptAgree(t *testing.T) {
 	if rec := store.Harnesses["local/team"]; len(rec.Floating) != 1 || rec.Floating[0].Commit != gitRevParse(t, deleg) {
 		t.Errorf("record = %+v, want the delegate's commit", rec)
 	}
-	if gerr := trustGate("local/team", p, io.Discard); gerr != nil {
+	if gerr := gateErr("local/team", p, io.Discard); gerr != nil {
 		t.Errorf("after accept the gate still refuses: %v", gerr)
+	}
+}
+
+// A folder run's include record digests the include within the folder's picks
+// for it: a change outside the picks leaves it unchanged, one inside moves it.
+func TestFolderIncludeRecordContentWithinPicks(t *testing.T) {
+	fakeHome(t)
+	root := t.TempDir()
+	remote := filepath.Join(root, "remote")
+	gitRepo(t, remote, "remote-sensor")
+	writeTree(t, remote, "skills/picked/SKILL.md", "picked v1")
+	writeTree(t, remote, "skills/other/SKILL.md", "other v1")
+	gitIn(t, remote, "add", ".")
+	gitIn(t, remote, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "skills")
+	sha := gitRevParse(t, remote)
+	folder := filepath.Join(root, "folder")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{"name":"fld","version":"0.1.0","default_vendor":"claude","includes":[{"git":"file://` + remote + `","ref":"` + sha + `","pick":["skills/picked"]}]}`
+	if err := writePluginJSONFile(folder, []byte(manifest)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolver.EnsureRepo("file://"+remote, sha); err != nil {
+		t.Fatal(err)
+	}
+	p, err := harness.LoadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := func() (string, string) {
+		rs, err := remoteIncludes(p, "run")
+		if err != nil || len(rs) != 1 || len(rs[0].Set.Content) != 1 {
+			t.Fatalf("remoteIncludes = %+v, %v", rs, err)
+		}
+		resolved, err := resolver.ResolveIncludesLocal(p, harness.Selection{})
+		if err != nil || len(resolved) == 0 {
+			t.Fatalf("resolve: %v", err)
+		}
+		return rs[0].Set.Content[0].Digest, resolved[0].Content.BasePath
+	}
+	before, base := digest()
+	writeTree(t, base, "skills/other/SKILL.md", "other v2")
+	if after, _ := digest(); after != before {
+		t.Errorf("a change outside the folder's picks moved the include's content digest")
+	}
+	writeTree(t, base, "skills/picked/SKILL.md", "picked v2")
+	if after, _ := digest(); after == before {
+		t.Errorf("a change inside the picks left the include's content digest unchanged")
+	}
+}
+
+// An unreadable file in an include's picks is not a refusal: the include keeps
+// its command record with no content digest (ynw-s5jwj).
+func TestFolderIncludeUnreadablePickDoesNotRefuse(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	fakeHome(t)
+	root := t.TempDir()
+	remote := filepath.Join(root, "remote")
+	gitRepo(t, remote, "remote-sensor")
+	writeTree(t, remote, "skills/picked/SKILL.md", "picked v1")
+	gitIn(t, remote, "add", ".")
+	gitIn(t, remote, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "skills")
+	sha := gitRevParse(t, remote)
+	folder := filepath.Join(root, "folder")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{"name":"fld","version":"0.1.0","default_vendor":"claude","includes":[{"git":"file://` + remote + `","ref":"` + sha + `","pick":["skills/picked"]}]}`
+	if err := writePluginJSONFile(folder, []byte(manifest)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolver.EnsureRepo("file://"+remote, sha); err != nil {
+		t.Fatal(err)
+	}
+	p, err := harness.LoadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := resolver.ResolveIncludesLocal(p, harness.Selection{})
+	if err != nil || len(resolved) == 0 {
+		t.Fatalf("resolve: %v", err)
+	}
+	file := filepath.Join(resolved[0].Content.BasePath, "skills/picked/SKILL.md")
+	if err := os.Chmod(file, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(file, 0o644) })
+	for _, verb := range []string{"run", "accept"} {
+		rs, err := remoteIncludes(p, verb)
+		if err != nil || len(rs) != 1 {
+			t.Fatalf("remoteIncludes(%s) = %+v, %v; an unreadable pick must not refuse", verb, rs, err)
+		}
+		if len(rs[0].Set.Content) != 0 {
+			t.Errorf("remoteIncludes(%s): content digest recorded for an unreadable pick: %+v", verb, rs[0].Set.Content)
+		}
 	}
 }

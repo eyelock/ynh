@@ -8,16 +8,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/eyelock/ynh/internal/modeltier"
 
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/baseline"
@@ -26,6 +30,7 @@ import (
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/labels"
 	"github.com/eyelock/ynh/internal/namespace"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/vendor"
@@ -50,6 +55,27 @@ func (e *ExitError) Error() string {
 	return fmt.Sprintf("agent loop exited with code %d", e.Code)
 }
 
+// Admission is the trust decision Admit returns: the refusal, and what an
+// acceptance unlocks on the run's backend (the CLI's grantsFor). The zero
+// value grants nothing.
+type Admission struct {
+	// Refusal, when non-nil, refuses the run.
+	Refusal error
+	// AutoApprove: --auto-approve is accepted.
+	AutoApprove bool
+	// MCPApprove: the tools of the harness's own MCP servers are approved on
+	// the backend. The run still withholds them when the harness's profile
+	// sets mcp_manual_approval, which only the run has resolved.
+	MCPApprove bool
+	// ContentNarrowed: what the harness tells the model changed since it was
+	// accepted, so the worker opens at level none whatever it declares or was
+	// asked for (ynh #1026, C1). The run still starts, except on a backend
+	// that cannot hold none (Cursor), which refuses it instead (decision A).
+	ContentNarrowed bool
+	// ContentLine is the one line printed when ContentNarrowed.
+	ContentLine string
+}
+
 // RunOptions configures a single agent loop session.
 type RunOptions struct {
 	// HarnessName is the qualified name of the harness to load and assemble.
@@ -68,6 +94,9 @@ type RunOptions struct {
 	// `ynh run --focus`. "namespace:name" names a focus of an included
 	// harness. Mutually exclusive with Task and Profile.
 	Focus string
+	// Instructions is per-run context added to the worker's own instructions,
+	// as `ynh run --instructions` does. Not restored on resume, like Model.
+	Instructions string
 	// Backend selects the worker backend ("claude", "codex", "cursor" or "opencode").
 	// Defaults to "claude", or on a resume to the checkpoint's backend, which
 	// it may repeat but not change.
@@ -129,20 +158,18 @@ type RunOptions struct {
 	// reports a refusal itself. Nil trusts nothing; the decision needs the
 	// operator's trust record, which this package does not read.
 	HookTrust func(h *harness.Harness, id, backend, configDir string) bool
-	// TrustGate decides whether the harness may run at all (ynh #950). It is
-	// handed the harness as loaded and the installed id ("" for a harness
-	// given by path) before anything is assembled or started, and a non-nil
-	// error refuses the run with exit 1 and error_code "untrusted". On
-	// --resume it is handed the harness the checkpoint names, and a
-	// checkpoint that names none is refused. Nil runs ungated, which only
+	// Admit is the one trust decision for the harness (ynh #950, #952, #1006).
+	// It is handed the harness as loaded and the installed id ("" for a
+	// harness given by path) and the backend the run resolved (the
+	// checkpoint's on --resume, claude when none is named), before anything
+	// is assembled or started. A
+	// non-nil Refusal refuses the run with exit 1 and error_code "untrusted".
+	// On --resume it is handed the harness the checkpoint names, and a
+	// checkpoint that names none is refused. --auto-approve is accepted, and
+	// the MCP tools of the harness's servers are approved, only as the
+	// returned Admission grants them. Nil runs ungated and trusts nothing, which only
 	// tests do: the CLI always sets it.
-	TrustGate func(h *harness.Harness, id string) error
-	// Trusted reports whether the harness passed the gate as trusted: an
-	// installed harness whose commands are accepted, never a folder run
-	// (ynh #952). Pre-approval follows it: the MCP tools of the harness's
-	// servers are approved, and --auto-approve is accepted, only when it
-	// reports true. Nil reports false.
-	Trusted func(h *harness.Harness, id string) bool
+	Admit func(h *harness.Harness, id, backend string) Admission
 
 	// EmitJSONL is the path for trajectory output. "-" writes to Stdout.
 	// If empty, trajectory events are discarded.
@@ -224,6 +251,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		Capabilities: config.CapabilitiesVersion,
 		YnhVersion:   config.Version,
 		ChangedFiles: []string{},
+		Warnings:     []warn.Warning{},
 	}
 	defer func() { result.finalise(err) }()
 
@@ -328,6 +356,9 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	if err := validateEffort(opts.Effort, opts.Backend); err != nil {
 		return result, err
 	}
+	if err := validateInstructions(opts.Instructions, opts.Backend); err != nil {
+		return result, err
+	}
 	if opts.WorktreeDir == "" {
 		var err error
 		opts.WorktreeDir, err = os.Getwd()
@@ -385,6 +416,10 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 
 	// ── Load and assemble harness ─────────────────────────────────────────────
 	var configPath string
+	// envPassthrough is the composed list from the assembly, which the worker
+	// environment and its trajectory record read.
+	var envPassthrough []string
+	var instructionsArgs []string
 	var harnessObj *harness.Harness
 	// reportedName is the harness as the trajectory and result name it: the
 	// id for an installed harness, the manifest name for one given by path,
@@ -397,11 +432,13 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	var gateProfile string
 	// workspaceDirs are the extra folders granted to the worker.
 	var workspaceDirs []string
+	// toolDeny is the harness's tools.deny in the backend vendor's form.
+	var toolDeny vendor.ToolDenial
 	// loadedHarness and loadedID are what the hook trust decision is made on:
 	// the harness as loaded, before any focus or profile, as for workspaces.
 	var loadedHarness *harness.Harness
 	var loadedID string
-	var harnessTrusted bool
+	var harnessTrusted, autoApproveGranted, contentNarrowed bool
 
 	if opts.HarnessName != "" {
 		// An installed id or a local harness directory, resolved exactly as
@@ -422,27 +459,44 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		if namespace.Classify(opts.HarnessName) == namespace.RefID {
 			loadedID = opts.HarnessName
 		}
-		if opts.TrustGate != nil {
-			if gerr := opts.TrustGate(harnessObj, loadedID); gerr != nil {
-				return result, &ExitError{Code: ExitRefused, ErrorCode: untrustedCode, Message: gerr.Error()}
+		if opts.Admit != nil {
+			adm := opts.Admit(harnessObj, loadedID, opts.Backend)
+			if adm.Refusal != nil {
+				return result, &ExitError{Code: ExitRefused, ErrorCode: untrustedCode, Message: adm.Refusal.Error()}
+			}
+			harnessTrusted, autoApproveGranted = adm.MCPApprove, adm.AutoApprove
+			contentNarrowed = adm.ContentNarrowed
+			if contentNarrowed && adm.ContentLine != "" && opts.Stderr != nil {
+				_, _ = fmt.Fprintln(opts.Stderr, adm.ContentLine)
 			}
 		}
-		harnessTrusted = opts.Trusted != nil && opts.Trusted(harnessObj, loadedID)
 		// --auto-approve widens what the harness's commands may do without
 		// asking, so a harness the gate did not vouch for does not get it
 		// (decision 5c).
-		if opts.TrustGate != nil && opts.AutoApprove != "" && !harnessTrusted {
+		if opts.Admit != nil && opts.AutoApprove != "" && !autoApproveGranted {
 			return result, &ExitError{Code: ExitRefused, ErrorCode: untrustedCode, Message: autoApproveRefusal(harnessObj, loadedID, opts.AutoApprove)}
 		}
 		// An accepted harness's worker opens at the harness's level (D7): its
 		// declared one, else all, narrowed by --auto-approve and by the
 		// session that called it (D6). A wider --auto-approve is refused.
-		if opts.TrustGate != nil && harnessTrusted {
+		if opts.Admit != nil && (harnessTrusted || contentNarrowed) {
 			step, lerr := agentHarnessStep(harnessObj, opts.AutoApprove)
 			if lerr != nil {
 				return result, &ExitError{Code: ExitRefused, Message: lerr.Error()}
 			}
+			if contentNarrowed {
+				step = step.Narrowed(permission.Step{Level: permission.None, From: permission.SourceContent})
+			}
 			opts.AutoApprove = string(step.Level)
+			if contentNarrowed {
+				// Fail closed, naming the content change: the caller passed
+				// no --auto-approve for the refusal to be about, so the
+				// vendor's own refusal is wrapped, not validateAutoApprove's
+				// flag-worded one (ynh #1026, K2).
+				if _, err := permission.For(opts.Backend, step.Level); err != nil {
+					return result, fmt.Errorf("the harness's content changed since it was accepted, so it would open at %s, which the %s backend cannot hold exactly; run ynh trust accept after reading the change: %w", step.Level, opts.Backend, err)
+				}
+			}
 			if err := validateAutoApprove(opts.AutoApprove, opts.Backend); err != nil {
 				return result, err
 			}
@@ -458,7 +512,13 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			workspaceDirs = opts.WorkspaceGrant(harnessObj, id, opts.Backend, opts.WorktreeDir)
 		}
 
-		// Resolve focus → prompt + bound profile. Mirrors `ynh run --focus`.
+		var denyErr error
+		toolDeny, denyErr = resolveToolsDeny(opts.Stderr, opts.Backend, harnessObj.ToolsDeny)
+		if denyErr != nil {
+			return result, &ExitError{Code: ExitWorkerError, Message: denyErr.Error()}
+		}
+
+		// Resolve focus → prompt + bound profile, as `ynh run` does.
 		sel := harness.Selection{Profile: opts.Profile, Included: opts.IncludedProfiles}
 		if opts.Focus != "" {
 			var selErr error
@@ -466,16 +526,12 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				return result, selErr
 			}
 		}
-		profileName := opts.Profile
+		profileName, focusPrompt, ferr := harness.ResolveFocus(harnessObj, sel, opts.Focus)
+		if ferr != nil {
+			return result, ferr
+		}
 		if opts.Focus != "" && sel.FocusNS == "" {
-			focus, ok := harnessObj.Focuses[opts.Focus]
-			if !ok {
-				return result, fmt.Errorf("focus %q not defined in harness", opts.Focus)
-			}
-			if focus.Profile != "" {
-				profileName = focus.Profile
-			}
-			opts.Task = focus.Prompt
+			opts.Task = focusPrompt
 		}
 
 		gateProfile = profileName
@@ -515,14 +571,18 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 
 		var nsFocus *plugin.Focus
-		configPath, nsFocus, err = assembleHarness(harnessObj, opts.Backend, sel)
+		configPath, nsFocus, envPassthrough, instructionsArgs, err = assembleHarness(harnessObj, opts.Backend, sel, workspaceDirs, opts.Instructions, opts.Stderr)
 		if err != nil {
 			return result, fmt.Errorf("assembling harness: %w", err)
 		}
 		if nsFocus != nil {
 			opts.Task = nsFocus.Prompt
 		}
-		defer func() { _ = os.RemoveAll(configPath) }()
+		defer func() {
+			_ = os.RemoveAll(configPath)
+			// Codex keeps its MCP secrets outside the config dir.
+			_ = config.RemoveMCPEnv(configPath)
+		}()
 	} else if opts.Focus != "" || opts.Profile != "" || len(opts.IncludedProfiles) > 0 {
 		return result, fmt.Errorf("--focus and --profile require --harness")
 	}
@@ -552,7 +612,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		// A resume re-checks the trust gate for the harness its checkpoint
 		// names (decision 13), so one that names none has nothing to check
 		// and is refused rather than run unchecked.
-		if opts.HarnessName == "" && opts.TrustGate != nil {
+		if opts.HarnessName == "" && opts.Admit != nil {
 			return result, &ExitError{Code: ExitRefused, ErrorCode: untrustedCode,
 				Message: "refusing to resume: the checkpoint names no harness, so there is nothing to check against what you accepted"}
 		}
@@ -566,6 +626,23 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			return result, fmt.Errorf("harness agent.effort: %w", err)
 		}
 		opts.Effort = harnessObj.Agent.Effort
+	}
+
+	// A model tier word (fast, balanced, deep) becomes the backend's model, or
+	// is refused with its reason before a worker starts; any other value passes
+	// through unchanged. model_requested keeps the word as given; the worker
+	// is started on, and reports, the resolved model.
+	modelAsGiven := opts.Model
+	if modeltier.Is(opts.Model) {
+		cfg, cfgErr := config.Load()
+		if cfgErr != nil {
+			return result, fmt.Errorf("loading config: %w", cfgErr)
+		}
+		resolved, mErr := vendor.ResolveModel(opts.Backend, opts.Model, harnessObj.ModelTiers(), cfg)
+		if mErr != nil {
+			return result, fmt.Errorf("--model: %w", mErr)
+		}
+		opts.Model = resolved
 	}
 
 	// ── Select backend ────────────────────────────────────────────────────────
@@ -644,6 +721,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		if reason, budgetKind, code := budget.Exceeded(); reason != "" {
 			result.BoundBy = string(budgetKind)
 			_ = traj.Emit(KindBudgetExceeded, budget.Turns(), BudgetExceededData{Budget: budgetKind, Reason: reason})
+			budgetSpent(opts.Telemetry, budget.Turns(), budgetKind)
 			_ = traj.Emit(KindSessionEnd, budget.Turns(), SessionEndData{ExitCode: code, Reason: reason, TotalTurns: budget.Turns(), TotalTokens: budget.Tokens()})
 			return result, &ExitError{Code: code, Message: reason}
 		}
@@ -664,7 +742,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			RestoredTokens:  budget.Tokens(),
 			PendingApproval: resumeCP.PendingApproval,
 			AutoApprove:     opts.AutoApprove,
-			ModelRequested:  opts.Model,
+			ModelRequested:  modelAsGiven,
 			EffortRequested: opts.Effort,
 		}); emitErr != nil {
 			return result, fmt.Errorf("writing trajectory: %w", emitErr)
@@ -675,7 +753,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			Harness:         harnessName,
 			Backend:         wb.Name(),
 			Task:            opts.Task,
-			ModelRequested:  opts.Model,
+			ModelRequested:  modelAsGiven,
 			EffortRequested: opts.Effort,
 			AutoApprove:     opts.AutoApprove,
 			YnhVersion:      config.Version,
@@ -702,7 +780,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	result.SessionID = sessionID
 	result.SessionDir = sessionDir
 	result.Backend = wb.Name()
-	result.ModelRequested = opts.Model
+	result.ModelRequested = modelAsGiven
 	result.EffortRequested = opts.Effort
 	result.AutoApprove = opts.AutoApprove
 	// reportedName, not harnessName: the latter is "(none)" for display in
@@ -736,7 +814,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		workerEnv = append(workerEnv, "YNH_AGENT_SESSION_DIR="+sessionDir)
 	}
 	if harnessObj != nil {
-		for _, name := range harnessObj.EnvPassthrough {
+		for _, name := range envPassthrough {
 			if v, ok := os.LookupEnv(name); ok {
 				workerEnv = append(workerEnv, name+"="+v)
 			}
@@ -765,7 +843,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	{
 		var declared, missing []string
 		if harnessObj != nil {
-			declared = harnessObj.EnvPassthrough
+			declared = envPassthrough
 			for _, name := range declared {
 				if _, ok := os.LookupEnv(name); !ok {
 					missing = append(missing, name)
@@ -829,20 +907,25 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		result.SandboxDenyRead = srtDenyRead
 	}
 	sess, err := wb.Start(ctx, StartOptions{
-		TrustedHooks:   trustedHooks,
-		TrustedHarness: harnessTrusted,
-		WorktreeDir:    opts.WorktreeDir,
-		Workspace:      workspaceDirs,
-		ConfigPath:     configPath,
-		Sandbox:        opts.Sandbox,
-		SrtDenyRead:    srtDenyRead,
-		SessionDir:     sessionDir,
-		AutoApprove:    opts.AutoApprove,
-		ProjectArgs:    opts.ProjectArgs,
-		ProjectMode:    opts.ProjectMode,
-		Model:          opts.Model,
-		Effort:         opts.Effort,
-		IsolatedMCP:    isolatedMCP,
+		TrustedHooks:     trustedHooks,
+		TrustedHarness:   harnessTrusted,
+		HarnessName:      loadedHarnessName(harnessObj),
+		WorktreeDir:      opts.WorktreeDir,
+		Workspace:        workspaceDirs,
+		ToolDenyArgs:     toolDeny.Args,
+		ToolDenyEnv:      toolDeny.Env,
+		ConfigPath:       configPath,
+		Instructions:     opts.Instructions,
+		InstructionsArgs: instructionsArgs,
+		Sandbox:          opts.Sandbox,
+		SrtDenyRead:      srtDenyRead,
+		SessionDir:       sessionDir,
+		AutoApprove:      opts.AutoApprove,
+		ProjectArgs:      opts.ProjectArgs,
+		ProjectMode:      opts.ProjectMode,
+		Model:            opts.Model,
+		Effort:           opts.Effort,
+		IsolatedMCP:      isolatedMCP,
 		// The profile's mcp_manual_approval is already resolved into harnessObj.
 		MCPManualApproval: harnessObj != nil && harnessObj.MCPManualApproval,
 		ResumeToken:       resumeToken,
@@ -1045,6 +1128,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			if reason, budgetKind, code := budget.Exceeded(); reason != "" {
 				result.BoundBy = string(budgetKind)
 				_ = traj.Emit(KindBudgetExceeded, 0, BudgetExceededData{Budget: budgetKind, Reason: reason})
+				budgetSpent(opts.Telemetry, 0, budgetKind)
 				_ = traj.Emit(KindSessionEnd, 0, SessionEndData{ExitCode: code, Reason: reason, TotalTokens: budget.Tokens()})
 				return result, &ExitError{Code: code, Message: reason}
 			}
@@ -1168,6 +1252,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		if reason, budgetKind, code := budget.Exceeded(); reason != "" {
 			result.BoundBy = string(budgetKind)
 			_ = traj.Emit(KindBudgetExceeded, budget.Turns(), BudgetExceededData{Budget: budgetKind, Reason: reason})
+			budgetSpent(opts.Telemetry, budget.Turns(), budgetKind)
 			_ = traj.Emit(KindSessionEnd, budget.Turns(), SessionEndData{ExitCode: code, Reason: reason, TotalTurns: budget.Turns(), TotalTokens: budget.Tokens()})
 			return &ExitError{Code: code, Message: reason}
 		}
@@ -1235,6 +1320,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		budget.RecordUsage(turn)
 		result.noteEffort(turn)
 		noteModel(turnN, turn)
+		turnEnded(opts.Telemetry, turnN, turn)
 		_ = traj.Emit(KindBudgetSnapshot, turnN, BudgetSnapshotData{
 			Turns:  budget.Turns(),
 			Tokens: budget.Tokens(),
@@ -1298,6 +1384,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				if !r.Ran() {
 					continue
 				}
+				sensorChecked(opts.Telemetry, turnN, r.Name, r.Status)
 				_ = traj.Emit(KindSensorResult, turnN, SensorResultData{
 					Name:        r.Name,
 					Kind:        r.Kind,
@@ -1769,25 +1856,45 @@ func fetchIncludes(h *harness.Harness) error {
 }
 
 // assembleHarness assembles the harness for the named vendor backend into
-// a temporary directory. The caller is responsible for os.RemoveAll on the
-// returned path.
+// a temporary directory, through assembler.Build as `ynh run` does. The caller
+// is responsible for os.RemoveAll on the returned path.
 //
 // sel carries the profiles and focus chosen for included harnesses. The focus
 // of an included harness comes back when sel names one, since only resolving
-// the includes finds it.
-func assembleHarness(h *harness.Harness, backendName string, sel harness.Selection) (string, *plugin.Focus, error) {
+// the includes finds it. workspace is the folders granted to OpenCode, which
+// has no flag for them.
+//
+// Like `ynh run`, it refuses a delegate whose transport the vendor cannot run
+// (CheckDelegateTransports) and applies the run's --instructions through Build
+// (ApplyRuntimeInstructions). It returns the composed env passthrough list and
+// the vendor arguments that asked for, which the worker passes on. Codex and
+// Cursor are the two it passes no text to Build for, as `ynh run` does for a
+// session in a folder that is not the run directory: the Codex worker runs in
+// the worktree, so its instructions go inline (StartOptions.Instructions, the
+// one function `ynh run` uses for a delegate session, ynh #987), and Cursor
+// reads no instructions from the run directory in a project.
+//
+// Two steps of `ynh run` are off: the A2A skills and servers, which `ynh agent
+// run` has never had, and composing the project's AGENTS.md for Codex, because
+// the Codex worker starts in the worktree and reads that file itself. The
+// folder is the run's own, never sealed or locked.
+func assembleHarness(h *harness.Harness, backendName string, sel harness.Selection, workspace []string, instructions string, stderr io.Writer) (string, *plugin.Focus, []string, []string, error) {
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil {
-		return "", nil, fmt.Errorf("loading config: %w", cfgErr)
+		return "", nil, nil, nil, fmt.Errorf("loading config: %w", cfgErr)
 	}
 	adapter, err := vendor.Get(backendName)
 	if err != nil {
-		return "", nil, fmt.Errorf("vendor %q: %w", backendName, err)
+		return "", nil, nil, nil, fmt.Errorf("vendor %q: %w", backendName, err)
+	}
+
+	if err := h.CheckDelegateTransports(backendName); err != nil {
+		return "", nil, nil, nil, err
 	}
 
 	dir, err := os.MkdirTemp("", "ynh-agent-")
 	if err != nil {
-		return "", nil, fmt.Errorf("creating temp dir: %w", err)
+		return "", nil, nil, nil, fmt.Errorf("creating temp dir: %w", err)
 	}
 
 	// Resolve includes exactly as `ynh run` does. Assembling from h.Dir alone
@@ -1802,7 +1909,7 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 	resolved, nsFocus, resErr := resolver.ResolveSelectedFromCache(h, cfg, sel)
 	if resErr != nil {
 		_ = os.RemoveAll(dir)
-		return "", nil, fmt.Errorf("resolving includes: %w", resErr)
+		return "", nil, nil, nil, fmt.Errorf("resolving includes: %w", resErr)
 	}
 	var content []resolver.ResolvedContent
 	for _, r := range resolved {
@@ -1810,105 +1917,31 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 	}
 	content = append(content, resolver.ResolvedContent{BasePath: h.Dir})
 
-	if err := assembler.AssembleTo(dir, adapter, content); err != nil {
-		_ = os.RemoveAll(dir)
-		return "", nil, fmt.Errorf("assembling harness: %w", err)
+	var grant func() ([]string, error)
+	if len(workspace) > 0 {
+		grant = func() ([]string, error) { return workspace, nil }
 	}
+	runtimeInstructions := instructions
+	if backendName == vendorCodex || backendName == vendorCursor {
+		runtimeInstructions = ""
+	}
+	// Build removes dir on any error.
+	res, err := assembler.Build(assembler.BuildOptions{
+		Dir:            dir,
+		Adapter:        adapter,
+		Harness:        h,
+		Resolved:       resolved,
+		Content:        content,
+		Config:         cfg,
+		WorkspaceGrant: grant,
 
-	// Assemble the delegates as agent files, as `ynh run` does, each with
-	// its own includes' skills and MCP servers.
-	for _, del := range h.DelegatesTo {
-		if chkErr := cfg.CheckSource(del.Git, h.Dir); chkErr != nil {
-			_ = os.RemoveAll(dir)
-			return "", nil, fmt.Errorf("delegate %q: %w", del.Git, chkErr)
-		}
-	}
-	delegateMCP, delErr := assembler.AssembleDelegates(dir, adapter, h.DelegatesTo, h.Dir, assembler.DelegateOptions{Config: cfg, Launch: true, RootName: h.Name, RootTransport: h.Transport})
-	if delErr != nil {
-		_ = os.RemoveAll(dir)
-		return "", nil, fmt.Errorf("assembling delegates: %w", delErr)
-	}
-
-	// Generate vendor-native hook config, and copy in the scripts those hooks
-	// run from the harness, and from the included harnesses that consented to
-	// their hooks.
-	hookWarnings, hookErr := assembler.WriteComposedSessionHooks(dir, adapter, h, resolved, assembler.DelegateServerNames(delegateMCP)...)
-	if hookErr != nil {
-		_ = os.RemoveAll(dir)
-		return "", nil, hookErr
-	}
-	warn.Print(os.Stderr, hookWarnings...)
-
-	// Generate vendor-native MCP config: the harness's own servers and those
-	// of its included harnesses, composed.
-	dataDir := harness.PluginDataDir(h)
-	servers, _, expErr := harness.ComposeMCPServers(h, resolver.IncludedHarnesses(resolved), dataDir, os.LookupEnv)
-	if expErr != nil {
-		_ = os.RemoveAll(dir)
-		return "", nil, expErr
-	}
-	if len(servers) > 0 {
-		if mkdirErr := os.MkdirAll(dataDir, 0o755); mkdirErr != nil {
-			_ = os.RemoveAll(dir)
-			return "", nil, mkdirErr
-		}
-		mcpFiles, err := adapter.GenerateMCPConfig(servers)
-		if err != nil {
-			_ = os.RemoveAll(dir)
-			return "", nil, fmt.Errorf("generating MCP config: %w", err)
-		}
-		// The servers are expanded, so these files hold secrets: 0600 in 0700.
-		if err := vendor.WriteSecretFiles(dir, mcpFiles); err != nil {
-			_ = os.RemoveAll(dir)
-			return "", nil, err
-		}
-		if adapter.Name() == "codex" {
-			if err := vendor.WriteCodexEnvPassthrough(dir, harness.ComposedEnvPassthrough(h, resolver.IncludedHarnesses(resolved))); err != nil {
-				_ = os.RemoveAll(dir)
-				return "", nil, err
-			}
-		}
-	}
-
-	// After hooks and MCP, so the manifest's pointers to them are accurate.
-	if err := writeSessionPluginManifest(dir, adapter, h); err != nil {
-		_ = os.RemoveAll(dir)
-		return "", nil, err
-	}
-
-	return dir, nsFocus, nil
-}
-
-// writeSessionPluginManifest writes the manifest of the plugin the worker
-// loads, as `ynh run` does. Claude Code names a plugin without a manifest
-// after its directory, so without it a Claude worker's MCP tools come out as
-// plugin:.claude:<server> instead of plugin:<harness>:<server>. Vendors that
-// do not load the run as a named plugin write nothing.
-func writeSessionPluginManifest(dir string, adapter vendor.Adapter, h *harness.Harness) error {
-	namer, ok := adapter.(vendor.SessionPluginNamer)
-	if !ok {
-		return nil
-	}
-	files, err := namer.GenerateSessionPluginManifest(&plugin.HarnessJSON{
-		Name:        h.Name,
-		Version:     h.Version,
-		Description: h.Description,
-		Author:      h.Author,
-		Keywords:    h.Keywords,
-	}, dir)
+		RuntimeInstructions: runtimeInstructions,
+	})
 	if err != nil {
-		return fmt.Errorf("writing plugin manifest: %w", err)
+		return "", nil, nil, nil, err
 	}
-	for relPath, data := range files {
-		absPath := filepath.Join(dir, relPath)
-		if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
-			return fmt.Errorf("creating manifest dir: %w", err)
-		}
-		if err := os.WriteFile(absPath, data, 0o644); err != nil {
-			return fmt.Errorf("writing manifest %s: %w", relPath, err)
-		}
-	}
-	return nil
+	warnMCPToolsNotApplied(stderr, backendName, res.ComposedMCP)
+	return dir, nsFocus, res.EnvPassthrough, res.InstructionsArgs, nil
 }
 
 // gitAutoCommit runs `git add -A && git commit` in the given directory.
@@ -2120,4 +2153,63 @@ func baseCommit(dir string) string {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// loadedHarnessName is the loaded harness's name, or "" when none was loaded.
+func loadedHarnessName(h *harness.Harness) string {
+	if h == nil {
+		return ""
+	}
+	return h.Name
+}
+
+// resolveToolsDeny renders the harness's tools.deny for the backend through
+// vendor.ToolDenyArgs, as `ynh run` does (docs/tool-deny.md). A tool the vendor
+// cannot deny stays available, so each is named on stderr: a deny is never
+// dropped silently.
+func resolveToolsDeny(w io.Writer, backend string, deny []string) (vendor.ToolDenial, error) {
+	denial, err := vendor.ToolDenyArgs(backend, deny)
+	if err != nil {
+		return denial, err
+	}
+	if w != nil {
+		for _, gap := range denial.Unsupported {
+			_, _ = fmt.Fprintf(w, "ynh: tools.deny %q is not enforced on %s: %s\n", gap.Tool, backend, gap.Why)
+		}
+	}
+	return denial, nil
+}
+
+// warnMCPToolsNotApplied names each per-server tools.deny tool, and each
+// server with a tools.allow, of the composed servers the worker is given:
+// agent run applies neither yet (docs/tool-deny.md), so the worker still has
+// them, and a deny is never dropped silently.
+func warnMCPToolsNotApplied(w io.Writer, backend string, servers map[string]plugin.MCPServer) {
+	if w == nil {
+		return
+	}
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		f := servers[name].Tools
+		if f == nil {
+			continue
+		}
+		for _, tool := range f.Deny {
+			_, _ = fmt.Fprintf(w, "ynh: mcp_servers.%s tools.deny %q is not enforced under agent run on %s: agent run does not apply tools.deny yet\n", name, tool, backend)
+		}
+		if len(f.Allow) > 0 {
+			_, _ = fmt.Fprintf(w, "ynh: mcp_servers.%s tools.allow is not enforced under agent run on %s: agent run does not apply tools.allow yet\n", name, backend)
+		}
+	}
+}
+
+// validateInstructions refuses a run's --instructions on a backend that has no
+// way to carry them, rather than running with the text silently gone. Cursor's
+// worker runs in the worktree and reads no instructions from the run folder,
+// so there is nowhere to put them.
+func validateInstructions(text, backend string) error {
+	if text != "" && backend == vendorCursor {
+		return fmt.Errorf("cursor reads no instructions from the run folder when the worker runs in the worktree, " +
+			"so --instructions cannot be honoured; run without --instructions, put the text in the task, or use a different backend")
+	}
+	return nil
 }

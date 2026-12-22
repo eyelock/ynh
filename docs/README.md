@@ -42,7 +42,7 @@ david -v codex                     # same harness, different vendor
 }
 ```
 
-**Nothing runs until you say so.** A harness can bring hooks, sensors and MCP servers: commands that run on your machine. ynh shows you every one of them and runs none until you accept the harness. Change a command, or install a new version, and ynh asks again.
+**You say what runs.** A harness can bring hooks, sensors and MCP servers: commands that run on your machine. For an installed harness, ynh shows you every one of them and runs none until you accept it. Change a command, or install a new version, and ynh asks again. A harness you run straight from a folder is treated as yours, and its own commands are not checked; the commands its remote includes bring need accepting, and a one-shot `ynh run` of a folder needs `--trust`. Two cases are [not checked](trust.md#folder-runs) ([ynh #1327](https://github.com/eyelock/ynh/issues/1327)): a native delegate that brings in commands from another repository, itself or through what it includes; and a remote include declared only in a profile. Read a folder's `delegates_to` and its profiles' `includes` before you run it, and each delegate in the folder's own tree too, with what it includes.
 
 ```bash
 ynh trust show local/david         # read every command it will run
@@ -99,11 +99,14 @@ echo '{"name":"david","version":"0.1.0","default_vendor":"claude"}' > david/.age
 # Install it
 ynh install ./david
 
+# default_vendor is a reviewed setting: accept it once
+ynh trust accept local/david
+
 # It's a command now
 david
 ```
 
-This harness runs no commands of its own, so it starts at once. Once you add a hook, a sensor or an MCP server, ynh asks you to accept it first: `ynh trust show local/david`, then `ynh trust accept local/david`.
+This harness sets `default_vendor`, which counts as something to review, so ynh refuses to start it until you accept it once: `ynh trust show local/david`, then `ynh trust accept local/david`. A harness that sets none of `env_passthrough`, `mcp_manual_approval` or `default_vendor` and runs no commands starts an interactive session at once; a one-shot run (`david "review this PR"`) still needs it accepted.
 
 Add skills, agents, rules, and commands to the harness directory. Pull from Git repos. Compose across sources. Switch vendors. Delegate to team harnesses.
 
@@ -119,6 +122,7 @@ Add skills, agents, rules, and commands to the harness directory. Pull from Git 
 - **[Delegates](delegate-sessions.md)** - Hand work to another harness, as its own session ([how-to](how-to/add-a-delegate.md), [reference](delegates-reference.md))
 - **[Vendor Support](vendors.md)** - Claude Code, Codex, Cursor, Copilot CLI, OpenCode - capabilities and launch strategies
 - **[Vendor Feature Parity](vendor-parity.md)** - what each vendor gets from a harness, and whose each gap is
+- **[Telemetry Spec (Spec 8)](spec/telemetry.md)** - The normative telemetry contract: what ynh emits, identity, labels, privacy, the spool and relay ([guide](telemetry.md))
 - **[ynd Developer Tools](ynd.md)** - CLI for scaffolding, linting, formatting, compressing, inspecting, exporting, and marketplace building
 - **[Marketplace & Distribution](marketplace.md)** - Cross-vendor marketplace systems, distribution formats, and ynh's marketplace builder
 - **[Docker](docker.md)** - Run harnesses in containers, build harness appliance images for CI/CD

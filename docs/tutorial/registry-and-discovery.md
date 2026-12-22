@@ -403,7 +403,7 @@ The `david`, `planner` and `tester` installs from earlier sections are still lis
 
 ```
 ID                                     KIND      VENDOR  SOURCE                                              ARTIFACTS  INCLUDES  ...
-local/codereview                       source    claude  /tmp/ynh-tutorial/sources/codereview                0          0         ...
+local/codereview                       source    claude  /tmp/ynh-tutorial/sources/codereview                0          -         ...
 ```
 
 ## Uninstall removes the source entry
@@ -432,8 +432,9 @@ ynh resolves the install argument in this order:
 | Pattern | Example | Interpretation |
 |---|---|---|
 | Starts with `.` or `/`, or is an existing relative path | `./my-harness`, `/tmp/foo`, `harnesses/x` (when the folder exists) | Local path |
-| Starts with `git@` | `git@github.com:user/repo.git` | Git SSH URL |
+| Starts with `git@` or `ssh://` | `git@github.com:user/repo.git`, `ssh://github.com/user/repo.git` | Git SSH URL |
 | Starts with `https://` | `https://github.com/user/repo` | Git HTTPS URL |
+| Starts with `http://`, `git://` or any other scheme | `http://github.com/user/repo` | Refused before anything is fetched |
 | Contains `@` | `david@my-registry` | Registry qualified name |
 | Contains `/` with a host (first segment has a `.` or `:`) | `github.com/user/repo` | Git URL shorthand |
 | Contains `/` with no host, not on disk | `harnesses/x` | Reported as a missing local path; use `./harnesses/x`, a host-qualified form (`github.com/org/repo`), or `git@alias:org/repo.git` for an SSH alias |

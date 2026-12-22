@@ -43,6 +43,10 @@ func (c *Copilot) Name() string        { return "copilot" }
 func (c *Copilot) DisplayName() string { return "GitHub Copilot CLI" }
 func (c *Copilot) CLIName() string     { return copilotCLI }
 
+// ModelTiers: Copilot has no built-in row yet (see Adapter.ModelTiers), so a
+// model tier word is refused on it unless the harness or the config sets the cell.
+func (c *Copilot) ModelTiers() map[string]string { return nil }
+
 func (c *Copilot) ConfigDir() string {
 	return ".copilot"
 }
@@ -668,6 +672,11 @@ func copilotMCPDocument(servers map[string]plugin.MCPServer) ([]byte, error) {
 			URL:     s.URL,
 			Headers: s.Headers,
 			Tools:   []string{"*"},
+		}
+		// A per-server allow list is Copilot's own "tools" field; a deny list
+		// is passed as --deny-tool by ToolDenyArgs.
+		if s.Tools != nil && len(s.Tools.Allow) > 0 {
+			cs.Tools = s.Tools.Allow
 		}
 		// Copilot's vocabulary: "local" for stdio, "http" for Streamable
 		// HTTP, "sse" for the legacy transport (see the vendor-adapters

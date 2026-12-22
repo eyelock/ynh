@@ -432,7 +432,7 @@ func cmdSensorsRun(args []string, stdout, stderr io.Writer) error {
 	// The trust gate, before any sensor command starts: this command runs the harness's own
 	// executable through /bin/sh, so it passes the gate `ynh run` and `ynh check` pass. A refusal
 	// exits 1 with code untrusted (ynh #1010).
-	if gerr := trustGate(gateRef(harnessName), loaded, stderr); gerr != nil {
+	if gerr := decideTrust(gateRef(harnessName), loaded, purposeSensors, stderr).err(); gerr != nil {
 		return cliError(stderr, structured, errCodeUntrusted, gerr.Error())
 	}
 	p, err := reshapeLoaded(loaded, "")

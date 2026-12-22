@@ -1,4 +1,4 @@
-<!-- How-to. Re-checked 2026-11-28 against a build of ynh develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus this pull request, in empty scratch YNH_HOMEs, with the harness and its delegate served over file:// and a stand-in vendor CLI on PATH. First checked against v0.18.0 (develop), 2026-11-27. Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. -->
+<!-- How-to. Install, one-shot and folder-run output re-run 2026-12-12 on a build of develop at d6b5a3b4 (ynh #1088 merged). Re-checked 2026-11-28 against a build of ynh develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus this pull request, in empty scratch YNH_HOMEs, with the harness and its delegate served over file:// and a stand-in vendor CLI on PATH. First checked against v0.18.0 (develop), 2026-11-27. Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. -->
 
 # Run a Harness on CI
 
@@ -63,9 +63,12 @@ The job then starts with no trust records, and accepts only what it pins itself.
      Location: <YNH_HOME>/harnesses/<reviewer id>
      Launcher: <YNH_HOME>/bin/reviewer
      Vendor:   claude
-   Accepted <reviewer id> (install --trust, with <id>): 1 command(s), sha256:abab6f64cd7a3573, opens at edits when run unattended
-   Accepted <id> (install --trust): 0 command(s), sha256:855db543ebead33f, opens at all when run unattended
+   Accepted <reviewer id> (install --trust, with <id>): 1 command(s), sha256:<64 hex>, opens at edits when run unattended
+   Accepted <id> (install --trust): 0 command(s), sha256:<64 hex>, opens at all when run unattended
+   ...
    ```
+
+   The lines cut here list [what the acceptance unlocks on each vendor](../trust-commands.md#output).
 
    Here team's entry narrows reviewer to `edits`. `<id>` is the harness's id, which `ynh ls` also
    prints. Every a2a delegate below the harness, nested ones included, gets a record of its own, all
@@ -97,7 +100,7 @@ The job then starts with no trust records, and accepts only what it pins itself.
 
    ```
    auto-approve: all (default)
-   Opened 1 A2A delegate endpoint(s): reviewer
+   Opened 1 A2A delegate endpoint(s): reviewer (opens at edits)
    Launching claude...
    ```
 
@@ -107,10 +110,12 @@ The job then starts with no trust records, and accepts only what it pins itself.
 
 The harness folder is part of the change the job tests, so its own hooks, MCP servers and sensors are
 reviewed with the rest of the pull request. ynh checks only what comes from elsewhere: the commands
-its remote includes bring, and its a2a delegates.
+its remote includes bring, and its a2a delegates. It does not check a native delegate that brings in commands
+from another repository, itself or through what it includes; or a remote include declared only in a profile ([Folder runs](../trust.md#folder-runs),
+[ynh #1327](https://github.com/eyelock/ynh/issues/1327)), so read the folder's `delegates_to` and its profiles' `includes` in that review too, and each delegate in the folder's own tree, with what it includes.
 
 **To start a session or the agent loop**, run the folder with `--trust`. It fetches each remote
-include and each delegate, accepts them, and runs, opening at the harness's level (`all` unless it
+include and each delegate, accepts the remote includes and the a2a delegates, and runs, opening at the harness's level (`all` unless it
 declares less), on every vendor:
 
 ```bash
@@ -128,15 +133,16 @@ Installed harness "reviewer"
   Location: <YNH_HOME>/harnesses/<reviewer id>
   Launcher: <YNH_HOME>/bin/reviewer
   Vendor:   claude
-Accepted <reviewer id> (run --trust, with local/team): 1 command(s), sha256:abab6f64cd7a3573, opens at edits when run unattended
+Accepted <reviewer id> (run --trust, with local/team): 1 command(s), sha256:<64 hex>, opens at edits when run unattended
 ynh: team runs from a folder, so its own commands are not trust-checked; the commands its remote includes bring are.
 auto-approve: all (default)
-Opened 1 A2A delegate endpoint(s): reviewer
+Opened 1 A2A delegate endpoint(s): reviewer (opens at edits)
 Launching claude...
 ```
 
-A remote include adds its own line first, such as
-`Accepted <include>//@957cf50c86d6637322df322d91765d21d7c7d123 (run --trust): 1 command(s)`.
+A remote include adds its own lines first, such as
+`Accepted <include>//@957cf50c86d6637322df322d91765d21d7c7d123 (run --trust): 1 command(s)`, what it
+executes, and a note that a folder run unlocks none of the per-vendor approvals.
 
 The same runs on Copilot CLI (`-v copilot`), at the same level.
 
@@ -156,7 +162,7 @@ ynh check local/<name>
 ```
 
 ```
-Accepted local/reviewer (install --trust): 2 command(s), sha256:b6a68a3387879e68
+Accepted local/reviewer (install --trust): 2 command(s), sha256:<64 hex>, opens at all when run unattended
 ...
   ✓  lint  pass  30ms
 

@@ -13,6 +13,7 @@ import (
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/telemetry"
+	"github.com/eyelock/ynh/internal/warn"
 )
 
 func cmdAgent(args []string) error {
@@ -69,6 +70,13 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 				return cliError(stderr, structured, errCodeIOError, err.Error())
 			}
 			opts.Task = task
+
+		case "--instructions":
+			i++
+			if i >= len(args) {
+				return cliError(stderr, structured, errCodeInvalidInput, "--instructions requires a value")
+			}
+			opts.Instructions = args[i]
 
 		case "--backend":
 			i++
@@ -249,7 +257,14 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 		}
 	}
 
-	sel, selErr := harness.ParseSelection(profileValues, opts.Focus)
+	// YNH_PROFILE is a fallback only for a run that names its harness and is
+	// not a resume: with no harness there is nothing to apply a profile to,
+	// and a resumed run keeps the profile its checkpoint recorded.
+	resolve := harness.ResolveFlagSelection
+	if opts.HarnessName != "" && opts.Resume == "" {
+		resolve = harness.ResolveSelection
+	}
+	sel, selErr := resolve(profileValues, opts.Focus)
 	if selErr != nil {
 		return cliError(stderr, structured, errCodeInvalidInput, selErr.Error())
 	}
@@ -260,10 +275,6 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	if opts.Focus != "" && opts.Task != "" {
 		return cliError(stderr, structured, errCodeInvalidInput,
 			"cannot use --focus and --task together (focus includes a prompt)")
-	}
-	if opts.Focus != "" && len(profileValues) > 0 {
-		return cliError(stderr, structured, errCodeInvalidInput,
-			"cannot use --focus and --profile together (focus includes a profile)")
 	}
 
 	// On --resume the task is restored from the checkpoint, so it need not be
@@ -287,6 +298,16 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	opts.Labels = runLabels
 	telemetryOpts := telemetryOptions
 	telemetryOpts.Labels = runLabels
+	// An agent run is not a launch: its resource keeps the ynh.session.id it
+	// inherited from the launch it ran under, if any.
+	telemetryOpts.NotLaunch = true
+
+	// With --format json the result repeats every warning the run printed, so
+	// a consumer reading stdout does not have to scrape stderr for them.
+	// Recording starts before telemetry, whose notices are warnings too.
+	if resultFormat == "json" {
+		defer warn.Record()()
+	}
 
 	// Telemetry starts only once the arguments are good: an argument error is
 	// not a run. With no destination this is a no-op and changes nothing.
@@ -303,8 +324,11 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	}
 	opts.Telemetry = rt
 
+	// The one trust decision of this run, made by Admit below and read by the
+	// grants that follow trust (workspace folders, Codex hook trust).
+	var adm Admission
 	opts.WorkspaceGrant = func(h *harness.Harness, id, backend, worktree string) []string {
-		return workspaceGrant(h, id, backend, worktree, false, stderr)
+		return workspaceGrant(h, adm, backend, worktree, false, stderr)
 	}
 
 	// --trust accepts a folder harness's full-SHA-pinned remote includes
@@ -318,21 +342,26 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 		}
 	}
 
-	opts.TrustGate = func(h *harness.Harness, id string) error {
-		if err := trustGate(id, h, stderr); err != nil {
-			return err
-		}
-		// An agent worker is always one-shot (ynh #1058, N2).
-		return oneShotAcceptanceGate(id, h)
+	purpose := purposeRun
+	if opts.Resume != "" {
+		purpose = purposeResume
+	}
+	// The grants are decided for the backend RunLoop resolved, which it hands
+	// to Admit: opts.Backend here is the raw flag, empty without --backend and
+	// not the checkpoint's on --resume.
+	opts.Admit = func(h *harness.Harness, id, backend string) agent.Admission {
+		adm = decideTrust(id, h, purpose, stderr)
+		return agentAdmission(adm, backend, h.MCPManualApproval, opts.AutoApprove)
 	}
 
-	opts.Trusted = func(h *harness.Harness, id string) bool { return gateTrusted(id, h) }
-
 	opts.HookTrust = func(h *harness.Harness, id, backend, configDir string) bool {
-		return codexHooksTrusted(h, id, backend, configDir, stderr)
+		return codexHooksTrusted(h, adm, backend, configDir, stderr)
 	}
 
 	result, err := agent.RunLoop(opts)
+	if resultFormat == "json" {
+		result.Warnings = warn.Recorded()
+	}
 	// The vendor has exited: let the relay drain what it sent, then stop it.
 	rt.relay.stop()
 	run.Finish(runOutcome(result.ExitCode), result.ExitCode == agent.ExitConverged, runEndAttributes(result)...)

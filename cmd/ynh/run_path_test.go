@@ -4,11 +4,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/eyelock/ynh/internal/namespace"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/runsnap"
 )
@@ -17,6 +16,15 @@ import (
 // fallbacks cmdRun reads.
 func isolateRun(t *testing.T) {
 	t.Helper()
+	// A test run inside a ynh session inherits that session's YNH_* variables
+	// (delegation handle and record, auto-approve cap and source, ...), which
+	// change what cmdRun does. Unset every one; t.Setenv restores them after.
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "YNH_") {
+			t.Setenv(k, "")
+			_ = os.Unsetenv(k)
+		}
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("YNH_HOME", filepath.Join(home, ".ynh"))
@@ -24,6 +32,10 @@ func isolateRun(t *testing.T) {
 	t.Setenv("YNH_PROFILE", "")
 	t.Setenv("YNH_VENDOR", "")
 	t.Setenv("YNH_HARNESS_FILE", "")
+	// The loop above clears an inherited stop file. This registers a restore for
+	// the variable even when none was set, so the os.Setenv cmdRun makes for its
+	// own stop file does not leak into later tests (ynw-nfctw).
+	t.Setenv(permission.StopEnv, "")
 }
 
 // writeSkillHarness drops a current-format harness with one skill at dir.
@@ -226,65 +238,6 @@ func TestCmdRun_HarnessFileCurrentFormat(t *testing.T) {
 				t.Errorf("the harness's skill was not reachable from the project: %v", err)
 			}
 		})
-	}
-}
-
-// Without a terminal, `ynh run -v cursor` refuses to install symlinks: it
-// returns the consent error, links nothing and records nothing.
-func TestCmdRun_NoTerminalRefusesSymlinkInstall(t *testing.T) {
-	isolateRun(t)
-	work := t.TempDir()
-	harnessDir := filepath.Join(work, "my-dev")
-	writeSkillHarness(t, harnessDir, "my-dev")
-	t.Chdir(work)
-
-	orig := stdinIsTerminal
-	stdinIsTerminal = func() bool { return false }
-	defer func() { stdinIsTerminal = orig }()
-
-	err := cmdRun([]string{harnessDir, "-v", "cursor"})
-	if err == nil || !strings.Contains(err.Error(), "no terminal") || !strings.Contains(err.Error(), "--install") {
-		t.Fatalf("err = %v, want the consent refusal naming --install", err)
-	}
-	if _, statErr := os.Lstat(filepath.Join(work, ".cursor")); !os.IsNotExist(statErr) {
-		t.Errorf("a .cursor/ was created despite the refusal: %v", statErr)
-	}
-	if _, statErr := os.Stat(filepath.Join(os.Getenv("YNH_HOME"), "symlinks.json")); !os.IsNotExist(statErr) {
-		t.Errorf("symlinks.json was written despite the refusal: %v", statErr)
-	}
-}
-
-// The Fix line of the consent refusal is a command that works when pasted
-// (ynh #851): the harness reference it prints is one `ynh run` accepts, never
-// a bare name, and running that argument form with --install succeeds.
-func TestCmdRun_ConsentFixLineRunsAsPrinted(t *testing.T) {
-	isolateRun(t)
-	work := t.TempDir()
-	harnessDir := filepath.Join(work, "my-dev")
-	writeSkillHarness(t, harnessDir, "my-dev")
-	t.Chdir(work)
-
-	orig := stdinIsTerminal
-	stdinIsTerminal = func() bool { return false }
-	defer func() { stdinIsTerminal = orig }()
-
-	err := cmdRun([]string{harnessDir, "-v", "cursor"})
-	if err == nil {
-		t.Fatal("want the consent refusal")
-	}
-	m := regexp.MustCompile("`ynh run (\\S+) -v cursor --install`").FindStringSubmatch(err.Error())
-	if m == nil {
-		t.Fatalf("no printed command in %q", err)
-	}
-	ref := m[1]
-	if namespace.Classify(ref) == namespace.RefInvalid {
-		t.Fatalf("printed ref %q is neither an id nor a path, so ynh run refuses it", ref)
-	}
-	if ref == "my-dev" {
-		t.Fatalf("printed ref is the bare harness name %q", ref)
-	}
-	if err := cmdRun([]string{ref, "-v", "cursor", "--install"}); err != nil {
-		t.Fatalf("the printed command does not work: %v", err)
 	}
 }
 

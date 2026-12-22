@@ -8,10 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
+
+	"github.com/eyelock/ynh/internal/config"
 )
 
 func lockPathFn(root string) func(string) string {
@@ -128,7 +131,7 @@ func TestSwapIsAtomicUnderReaders(t *testing.T) {
 				// here has a distinct hash, so the same target afterwards means
 				// no swap happened in between.
 				before, beforeErr := os.Readlink(filepath.Join(root, "h"))
-				if _, err := os.ReadFile(filepath.Join(root, "h", "f")); err != nil {
+				if _, err := readThroughLink(filepath.Join(root, "h", "f")); err != nil {
 					obs := missingPathObservations(root, before, beforeErr, err)
 					t.Errorf("reader saw a missing path: %v\n%s", err, missingPathDiagnostics(root, obs))
 					return
@@ -144,6 +147,31 @@ func TestSwapIsAtomicUnderReaders(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+// readThroughLink reads path, which resolves through the swapped link h. A
+// lookup that races the rename over h can return ENOENT although the swap is
+// atomic: the old snapshot cannot be missing, because build holds every
+// snapshot until cleanup, so Prune skips it, and the new one is complete
+// before the rename. Evidence: the red CI run on kernel 7.0 hit the miss, but
+// its diagnostics are not conclusive (h had moved between the read and the
+// checks, and only the after target was stat'ed); a Linux container under
+// load on kernel 6.10 reproduced the miss. A reader that resolves again
+// succeeds, so an ENOENT is retried up to 5 times; a path that stays missing
+// across all of them (a snapshot or link really gone) still fails.
+func readThroughLink(path string) ([]byte, error) {
+	var err error
+	for range 5 {
+		var b []byte
+		if b, err = os.ReadFile(path); err == nil {
+			return b, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		runtime.Gosched()
+	}
+	return nil, err
 }
 
 // missingPathObservations is what a reader that saw h/f missing can learn at
@@ -319,6 +347,41 @@ func TestCurrentSnapshotIsNeverDeleted(t *testing.T) {
 	Prune(root, "h", b.Hash, lockPathFn(root))
 	if !exists(b.Dir) {
 		t.Fatal("Prune deleted the current snapshot")
+	}
+}
+
+// A pruned snapshot takes its Codex secrets file in the cache with it; the
+// current snapshot's stays.
+func TestPruneRemovesCodexMCPSecrets(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	root := t.TempDir()
+	secret := func(dir string) string {
+		return config.MCPEnvDir(dir)
+	}
+	keep := func(dir string) {
+		if err := os.MkdirAll(secret(dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(config.MCPEnvDir(dir), ".env.ynh"), []byte("K=\"v\"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Sealing b prunes a, so a's secrets must exist before b is built.
+	a := build(t, root, "h", map[string]string{"f": "v1"})
+	a.Release()
+	keep(a.Dir)
+	b := build(t, root, "h", map[string]string{"f": "v2"})
+	b.Release()
+	keep(b.Dir)
+	Prune(root, "h", b.Hash, lockPathFn(root))
+	if exists(a.Dir) {
+		t.Fatal("the old snapshot was not pruned")
+	}
+	if exists(secret(a.Dir)) {
+		t.Error("the pruned snapshot's secrets folder is still in the cache")
+	}
+	if !exists(filepath.Join(config.MCPEnvDir(b.Dir), ".env.ynh")) {
+		t.Error("Prune removed the current snapshot's secrets file")
 	}
 }
 

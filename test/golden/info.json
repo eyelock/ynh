@@ -1,5 +1,5 @@
 {
-  "capabilities": "0.11.0",
+  "capabilities": "0.15.0",
   "schema_version": 3,
   "ynh_version": "0.3.1",
   "harness": {
@@ -8,6 +8,9 @@
     "kind": "local",
     "version_installed": "1.0.0",
     "default_vendor": "claude",
+    "default_model": "sonnet",
+    "default_model_tier": "balanced",
+    "default_model_table_from": "harness",
     "path": "/Users/example/.ynh/harnesses/local--demo",
     "is_pinned": false,
     "installed_from": {
@@ -17,7 +20,7 @@
     },
     "includes": [],
     "delegates_to": [
-      {"git": "github.com/eyelock/triager", "ref_installed": "3f2c9a1e0b7d4c5a6f8e9d0c1b2a3f4e5d6c7b8a", "is_pinned": true, "focus": "ci-failures", "transport": "a2a", "transport_from": "default", "model": "opus", "model_from": "entry", "effort": "low", "effort_from": "delegate_default"}
+      {"git": "github.com/eyelock/triager", "ref_installed": "3f2c9a1e0b7d4c5a6f8e9d0c1b2a3f4e5d6c7b8a", "is_pinned": true, "focus": "ci-failures", "transport": "a2a", "transport_from": "default", "model": "haiku", "model_from": "entry", "model_tier": "fast", "model_table_from": "builtin", "effort": "low", "effort_from": "delegate_default"}
     ],
     "mcp_servers": [
       {"name": "docs", "source": "root", "url": "https://docs.example.com/mcp"},

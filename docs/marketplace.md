@@ -35,7 +35,8 @@ indexes point at them in place:
 ### Committed, not generated
 
 `ynd marketplace build` has two inputs. Given a build config (`./marketplace.json`
-with typed entries) it produces a **standalone** marketplace: plugins copied into
+with typed entries, **read for this release only**: it warns, and `ynd migrate`
+folds it into the registry index) it produces a **standalone** marketplace: plugins copied into
 `./plugins/<name>/` with a generated README, ready to push as its own repository.
 That is the right tool for publishing a marketplace of harnesses you do not own,
 and the wrong one here: it would duplicate every skill in the repository into
@@ -46,6 +47,13 @@ no argument), it builds no content. It writes each vendor's index in place at th
 repository root, with each entry's source in the form that vendor takes
 ([ynd marketplace build](ynd.md#marketplace-build)). That is the layout a
 repository that is already the plugin needs.
+
+Only the index's `plugins` entries reach a vendor index. Its `harnesses` entries
+stay in the registry index for `ynh search` and `ynh install`: a harness is not a
+vendor plugin, so it has no place in a Claude, Cursor, Copilot or Codex index,
+and a harness whose source is a github repository with a path never makes the
+Copilot or Codex build refuse. An index with no plugins is refused by the build,
+which writes nothing, so a hand-kept vendor index is never overwritten with an empty one.
 
 ynh's own four indexes are still committed and hand-maintained, and
 `make check-marketplace` asserts they still agree with the plugin manifests: they
