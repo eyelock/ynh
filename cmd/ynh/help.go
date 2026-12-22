@@ -718,10 +718,12 @@ Flags:
   --sandbox none|srt          Wrap the worker in srt with ynh's network and
                               write allowlist (claude, codex, cursor; opencode
                               on Linux only, refused on macOS); none by default
-  --trust                     For a run from a folder only (--harness <path>):
-                              accept the commands its remote includes bring, if
-                              each is pinned to a full commit SHA. Refused for
-                              an installed harness
+  --trust                     For a run from a folder only (--harness <path>),
+                              which is refused without it, includes or none,
+                              on --resume too. Accepts the folder for this run,
+                              and the commands its remote includes bring; they
+                              and any a2a delegates must be pinned to a full
+                              commit SHA. Refused for an installed harness
   --auto-approve none|edits|all
                               Narrow the worker's permission level for this
                               run. With --harness the default is the harness's
