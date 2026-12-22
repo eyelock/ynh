@@ -8,7 +8,8 @@ Run ynh in a container with all vendor CLIs pre-installed. Designed for non-inte
 # Build the image
 docker compose build
 
-# Run a harness non-interactively
+# Run a harness non-interactively (install it and accept what it runs first:
+# docker compose run --rm ynh trust accept <id>)
 docker compose run --rm ynh run david "fix this bug"
 
 # List installed harnesses
@@ -43,15 +44,12 @@ Build a self-contained Docker image with a specific harness baked in using `ynh 
 # Build from an installed harness
 ynh image david --tag ghcr.io/org/harness-david:latest
 
-# Build from a Git source
-ynh image david --from github.com/org/harnesses --tag harness-david:latest
-
-# Build from a Git source whose harness has hooks, MCP servers or sensors:
-# --trust accepts them and bakes the record, and the source must be pinned
-ynh image david --from github.com/org/harnesses --ref <40-character-sha> --trust
+# Build from a Git source: --trust accepts what it runs and bakes the record,
+# and the source must be pinned
+ynh image david --from github.com/org/harnesses --ref <40-character-sha> --trust --tag harness-david:latest
 
 # Build from a monorepo subdirectory
-ynh image david --from github.com/org/monorepo --path harnesses/david
+ynh image david --from github.com/org/monorepo --path harnesses/david --ref <40-character-sha> --trust
 
 # Preview the generated Dockerfile without building
 ynh image david --dry-run
@@ -74,6 +72,9 @@ Dockerfile; pass `--base <image>` to build on a newer ynh image. A base that is 
 pulled is not checked, so the check never pulls or runs anything.
 
 **Trust.** `ynh image` refuses a harness you have not accepted, and an accepted harness's image carries its trust record, so its run passes the gate inside the image. The record is the acceptance of the host that built the image; the machine that runs the image is never asked, and an image is only as trustworthy as the host that built it (`ynh trust show --image <ref>` lets the running host look first: [Trust Reference](trust.md#inspecting-an-image)). See [Build an image that passes the trust gate](how-to/build-an-image-that-passes-the-trust-gate.md).
+
+Build on a base with ynh v0.19.0 or later: a v0.18 base refuses the trust record a v0.19.0 build bakes,
+and a v0.19.0 base refuses one baked by v0.18, so rebuild images you built earlier.
 
 A base whose ynh is older than 0.18.0 predates the [trust gate](trust.md#ynh-image):
 it runs the baked harness with no trust check. A build that bakes an acceptance
@@ -140,7 +141,11 @@ Everything after the image name becomes arguments to `ynh run <harness>`. Unreco
 docker run --rm -v $(pwd):/workspace -e ANTHROPIC_API_KEY \
   harness-david:latest --model claude-sonnet-4-5-20250514 -- "fix this"
 
-# Skip permissions (headless CI)
+# A one-shot run already opens at the harness's permission level; narrow it with
+docker run --rm -v $(pwd):/workspace -e ANTHROPIC_API_KEY \
+  harness-david:latest --auto-approve edits -- "fix this"
+
+# Skip permissions (Claude Code's own flag)
 docker run --rm -v $(pwd):/workspace -e ANTHROPIC_API_KEY \
   harness-david:latest --dangerously-skip-permissions -- "fix this"
 
@@ -246,16 +251,14 @@ docker compose run --rm ynh run david --model opus -- "explain this function"
 
 ## Claude Code Permissions
 
-Claude Code has a permission system that prompts for approval on tool use. In a headless container there is no TTY to approve prompts.
-
-Pass `--dangerously-skip-permissions` as a vendor flag when running non-interactively:
+Claude Code has a permission system that prompts for approval on tool use. In a headless container there is no TTY to approve prompts, so a one-shot `ynh run` opens at the harness's [permission level](permission-levels.md): `all` unless the harness declares less, and no vendor flag is needed. Narrow one run with `--auto-approve`:
 
 ```bash
 docker compose run --rm ynh run david \
-  --dangerously-skip-permissions -- "fix the failing test"
+  --auto-approve edits -- "fix the failing test"
 ```
 
-> **Security note:** This flag disables all permission checks. Only use it in trusted environments where the prompt and codebase are controlled.
+> **Security note:** At `all`, Claude Code runs with all permission checks off. Only use it in trusted environments where the prompt and codebase are controlled.
 
 ## ynd in Docker
 
@@ -347,7 +350,7 @@ anything:
 | `dev.ynh.harness.trust-digest` | Trust digest of the harness the image carries, on every image (the digest of a harness that executes nothing is still a digest). Pass it as `docker run -e YNH_EXPECT_TRUST_DIGEST=<digest>` and the image refuses to start, exit 1 with code `untrusted`, when the digest it computes differs, or when the value is not a full `sha256:` digest. `ynh image` prints it after "Harness image built", and `--format json` carries it as `trust_digest` |
 | `dev.ynh.harness.content-digest` | One digest over the per-source content digests the build host recorded (instructions, skills, agents, rules, commands). It moves when any source's content does. Informational: `ynh trust show --image` reports it, and the gate never reads it |
 | `dev.ynh.harness.trust-via` | How the build host accepted the harness (`image`), empty when no acceptance was baked. Informational: the gate never reads it |
-| `dev.ynh.harness.source` | Where the harness came from, empty for a local one. Informational |
+| `dev.ynh.harness.source` | Where the harness came from. Empty for a local `--from` folder; for an image of a harness installed from a folder it is that folder's path on the build machine. Informational |
 | `dev.ynh.entrypoint` | `run` or `agent` — see below |
 | `dev.ynh.assembled-by` | Version of ynh that built the image |
 
@@ -396,7 +399,7 @@ docker run -e YNH_IMAGE_DIGEST="$(docker inspect --format '{{index .RepoDigests 
 | ynh, ynd | Built from source (Go, static binary) |
 | Claude Code (`claude`) | `npm install -g @anthropic-ai/claude-code` (pinned) |
 | Codex (`codex`) | `npm install -g @openai/codex` (pinned) |
-| Cursor (`agent`) | `curl https://cursor.com/install` (latest) |
+| Cursor (`agent`) | Versioned release archive from `downloads.cursor.com`, checked against a pinned SHA-256 |
 | ynr (`ynr`) | The pinned release binary from `eyelock/ynr`, its `checksums.txt` verified against ynr's sigstore bundle (`cosign verify-blob`, identity pinned to ynr's release workflow at the tag) and the binary checked against that file; only the binary is copied in. Its version is the `dev.ynh.ynr.version` label. Having it starts nothing: the [telemetry relay](telemetry.md#vendor-telemetry-through-the-relay) runs only when asked |
 | Git, SSH, bash | Alpine packages |
 | tini | PID 1 signal handler |

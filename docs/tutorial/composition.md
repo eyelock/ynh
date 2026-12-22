@@ -57,6 +57,7 @@ cat > /tmp/ynh-tutorial/my-dev/.agents/harness/plugin.json << 'EOF'
 EOF
 
 ynh install /tmp/ynh-tutorial/my-dev
+ynh trust accept local/my-dev
 ```
 
 This demonstrates:
@@ -64,6 +65,8 @@ This demonstrates:
 - **`path`** — scope into a subdirectory (the assistants repo organizes skills under `skills/<category>/skills/`)
 - **`pick`** — cherry-pick specific skills (ynh's unique differentiator — no vendor supports this natively)
 - **Multiple includes** — skills from different categories in the same repo
+
+`ynh trust accept` records that you have reviewed the harness. Until then ynh refuses a one-shot run like the ones below, and refuses any run of a harness that declares `default_vendor`; `ynh trust show local/my-dev` shows what you are accepting (see [Trust](../trust.md)). Every harness on this page is accepted the same way after its install.
 
 During install, ynh fetches all included repos and caches them locally. You should see output like:
 
@@ -76,7 +79,7 @@ Fetching 3 include(s) and 0 delegate(s)...
 
 Run it once to trigger assembly, then verify only the picked skills are included:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-dev/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-dev/.../**) -p list your skills`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-dev/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-dev/.../**) -p list your skills --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 my-dev "list your skills"
 ```
@@ -118,10 +121,12 @@ cat > /tmp/ynh-tutorial/my-dev/.agents/harness/plugin.json << 'EOF'
 EOF
 
 ynh install /tmp/ynh-tutorial/my-dev
+ynh trust accept local/my-dev
 ```
 
 Run it once, then check that only the two skills picked from the checkout are there:
 
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--my-dev/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--my-dev/.../**) -p list your skills --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 my-dev "list your skills"
 ```
@@ -159,11 +164,12 @@ cat > /tmp/ynh-tutorial/with-anthropic/.agents/harness/plugin.json << 'EOF'
 EOF
 
 ynh install /tmp/ynh-tutorial/with-anthropic
+ynh trust accept local/with-anthropic
 ```
 
 Verify it works:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--with-anthropic/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--with-anthropic/.../**) -p what skills do you have?`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--with-anthropic/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--with-anthropic/.../**) -p what skills do you have? --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 with-anthropic "what skills do you have?"
 ```
@@ -192,11 +198,12 @@ cat > /tmp/ynh-tutorial/with-vercel/.agents/harness/plugin.json << 'EOF'
 EOF
 
 ynh install /tmp/ynh-tutorial/with-vercel
+ynh trust accept local/with-vercel
 ```
 
 Verify:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--with-vercel/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--with-vercel/.../**) -p what skills do you have?`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--with-vercel/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--with-vercel/.../**) -p what skills do you have? --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 with-vercel "what skills do you have?"
 ```
@@ -235,11 +242,12 @@ cat > /tmp/ynh-tutorial/full-stack/.agents/harness/plugin.json << 'EOF'
 EOF
 
 ynh install /tmp/ynh-tutorial/full-stack
+ynh trust accept local/full-stack
 ```
 
 Run it to trigger assembly, then verify all 5 skills from 2 repos are present:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--full-stack/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--full-stack/.../**) -p list your skills`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--full-stack/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--full-stack/.../**) -p list your skills --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 full-stack "list your skills"
 ```
@@ -282,11 +290,12 @@ cat > /tmp/ynh-tutorial/mixed/.agents/harness/plugin.json << 'EOF'
 EOF
 
 ynh install /tmp/ynh-tutorial/mixed
+ynh trust accept local/mixed
 ```
 
 Run it to trigger assembly, then verify both local and remote skills are present:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--mixed/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--mixed/.../**) -p what skills do you have?`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--mixed/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--mixed/.../**) -p what skills do you have? --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 mixed "what skills do you have?"
 ```
@@ -298,7 +307,7 @@ ls ~/.ynh/run/local--mixed/.claude/skills/
 
 For rapid iteration, keep the harness on disk and reinstall:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--mixed/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--mixed/.../**) -p what skills do you have?`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--mixed/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--mixed/.../**) -p what skills do you have? --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 # Edit locally, install, test, repeat
 ynh install /tmp/ynh-tutorial/mixed
@@ -342,11 +351,12 @@ cat > /tmp/ynh-tutorial/local-ref/.agents/harness/plugin.json << 'EOF'
 EOF
 
 ynh install /tmp/ynh-tutorial/local-ref
+ynh trust accept local/local-ref
 ```
 
 Run it, then verify:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--local-ref/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--local-ref/.../**) -p what skills do you have?`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--local-ref/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--local-ref/.../**) -p what skills do you have? --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 local-ref "what skills do you have?"
 ```
@@ -383,9 +393,10 @@ cat > /tmp/ynh-tutorial/with-bundled/.agents/harness/plugin.json << 'EOF'
 EOF
 
 ynh install /tmp/ynh-tutorial/with-bundled
+ynh trust accept local/with-bundled
 ```
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--with-bundled/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--with-bundled/.../**) -p what skills do you have?`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--with-bundled/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--with-bundled/.../**) -p what skills do you have? --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 with-bundled "what skills do you have?"
 ```
@@ -428,11 +439,12 @@ cat > /tmp/ynh-tutorial/pinned/.agents/harness/plugin.json << 'EOF'
 EOF
 
 ynh install /tmp/ynh-tutorial/pinned
+ynh trust accept local/pinned
 ```
 
 Verify:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--pinned/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--pinned/.../**) -p what skills do you have?`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--pinned/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--pinned/.../**) -p what skills do you have? --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 pinned "what skills do you have?"
 ```
@@ -554,7 +566,7 @@ EOF
 
 Now the same harness works:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--full-stack/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--full-stack/.../**) -p what skills do you have?`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--full-stack/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--full-stack/.../**) -p what skills do you have? --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 full-stack "what skills do you have?"
 # Expected: launches successfully with skills from both repos
@@ -579,7 +591,7 @@ Error: resolving includes: include "/tmp/ynh-tutorial/local-lib": source "/tmp/y
 
 The message says "source" rather than "remote source", and names the entry to add. Add it:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--local-ref/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--local-ref/.../**) -p what skills do you have?`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--local-ref/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--local-ref/.../**) -p what skills do you have? --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 ```bash
 cat > ~/.ynh/config.json << 'EOF'
 {

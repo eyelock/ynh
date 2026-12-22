@@ -52,7 +52,7 @@ After these steps `ynh run` assembles it into the parent's run dir.
 
 4. Confirm: `ynh info <parent's installed id>` prints `transport=native (entry)` or `(harness)`.
 
-A native delegate needs no installed harness and no `ynh trust accept` of its own, but its entry must be pinned to be accepted with the parent. `ynd export` exports it;
+A native delegate needs no installed harness and no `ynh trust accept` of its own; it is accepted with the parent, and only `--trust` needs its entry pinned. `ynd export` exports it;
 an `a2a` delegate is left out with one warning.
 
 ## Checked against

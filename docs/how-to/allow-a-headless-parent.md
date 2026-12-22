@@ -50,10 +50,11 @@ The parent has an `a2a` delegate that is installed and trusted ([Add a delegate]
 4. Run `ynh doctor` again. A rule given on a command line is still warned about; the check is only for
    settings files.
 
-   > **Watch out**: `ynh doctor` also counts a Claude Code rule in the project's `.claude/settings.json`
-   > or `.claude/settings.local.json`, whether or not Claude Code trusts the workspace, so it can pass
-   > while the parent's calls are still denied. Put the rule in `~/.claude/settings.json` or pass
-   > `--allowedTools`.
+   > **Watch out**: for the shell route's `Bash(a2a:*)` rule, `ynh doctor` counts the project's
+   > `.claude/settings.json` or `.claude/settings.local.json` whether or not Claude Code trusts the workspace,
+   > so it can pass while the parent's calls are still denied. Put the rule in `~/.claude/settings.json` or
+   > pass `--allowedTools`. For the `ynh-delegates` rule it warns when the only rule is in a project file of
+   > an untrusted workspace.
 
 > **Known issue.** A headless parent answers a delegate's question with its model, not a person
 > ([known limit](../vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
@@ -101,6 +102,8 @@ rule that Claude Code ignores a project allow rule in an untrusted workspace is 
 Step 2's Claude Code row and the `ynh doctor` panel in step 4, 2026-12-12, against develop `d6b5a3b4`:
 the places from the same [ynh #858](https://github.com/eyelock/ynh/issues/858) rule, and what `ynh doctor` reads from
 `a2aAllowSources` in `cmd/ynh/doctor_a2acli.go`. Not run on any vendor.
+Step 4's panel, 2026-12-22: `ynh doctor` run against develop `79325827` with both rules in a project settings
+file of an untrusted folder.
 The Codex exception in the known-issue panel, 2026-12-21: from the live runs on codex-cli 0.177.1 recorded in
 [limit L39](../vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person), not
 repeated for this page.

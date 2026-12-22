@@ -26,7 +26,8 @@ JSON error code `untrusted`. The steps are in
 | A harness that runs no commands first sets `env_passthrough`, `mcp_manual_approval` or `default_vendor` (digest scheme 4) | `unreviewed`, never `no-commands`: these settings count as something to review, so it is refused until accepted once | the `unreviewed` refusal | `ynh trust show <id>`, then `ynh trust accept <id>` |
 | `mcp_manual_approval` changes, at the top level or in a profile (scheme 4) | `changed` | the same | the same |
 | The harness's own `default_vendor` changes (scheme 4) | `changed` | the same | the same |
-| The harness was accepted under digest scheme 3, and ynh is now at scheme 4 | `changed` once, with a note | the `changed` refusal, then a note about `env_passthrough`, `mcp_manual_approval`, `default_vendor` and the full-length digest | the same |
+| The harness was accepted under digest scheme 3 (ynh v0.18), and ynh is now at scheme 4 (v0.19.0) | `changed` once, with a note | the `changed` refusal, then a note about `env_passthrough`, `mcp_manual_approval`, `default_vendor` and the full-length digest | the same |
+| A harness that runs no commands but declares `default_vendor` was never accepted, and ynh is upgraded from v0.18 to v0.19.0 | `unreviewed` | the `unreviewed` refusal | the same |
 | An include is missing from ynh's cache | `unavailable` | `refusing to run <id>: <id> cannot be reviewed yet: what it executes could not be read in full.` | `ynh update <id>` |
 | A script is a link that leads outside the harness, or a covered script is missing | refused, accepted or not | `a script its commands run cannot be read in full, so what runs cannot be reviewed:` and a `Fix:` line | make it a regular file inside the harness, as the `Fix:` line says; accepting does not help |
 
@@ -34,10 +35,17 @@ JSON error code `untrusted`. The steps are in
 
 | Event | State |
 |---|---|
-| Instructions, skills, agents, rules or commands change in a folder you installed | stays `accepted` |
+| Instructions, skills, agents, rules or commands change, in the harness, an include or a native delegate | stays `accepted`, and runs [without its approvals](#content-changes) until accepted again |
 | A run is given `-v <vendor>` or `YNH_VENDOR` | stays `accepted` |
 | Project code a hook or sensor runs changes, such as `scripts/wake.sh` or a sensor's `./lint.sh` | stays `accepted` |
 | A program found on `PATH` changes, such as `gofmt` or a package `npx` downloads | stays `accepted` |
+
+## Content changes
+
+A content change never refuses a run, except on Cursor when the run would open at `none`, which Cursor
+cannot hold. A one-shot run, `ynh agent run` and a delegate session open at `none` with no MCP
+pre-approval; an interactive run loses only pre-approval. The run names what changed, and
+`ynh trust accept <id>` restores it. See [Content digests](trust.md#content-digests).
 
 ## Delegates
 
@@ -66,7 +74,9 @@ own commands. It checks the commands its remote includes bring:
 |---|---|---|
 | `ynh image <id>` of a harness that is `unreviewed` or `changed` | `refusing to build an image of <id>: ...`, before Docker starts | accept it, then build |
 | `ynh image <name> --from <source>` of a harness with commands, without `--trust` | `refusing to build an image of <name> from <source>: ...` and a `Fix:` line | build with `--trust`, and `--ref <40-character-sha>` for a Git source |
-| A layer built on top of the image changes the harness | the image's run: `refusing to run local/<name>: what it executes or its settings differ from what you accepted on <date>.` | change the harness before the build, accept it, and build again |
+| `YNH_EXPECT_TRUST_DIGEST` is set and differs from the digest the image computes, or is not a full digest | `refusing to run local/<name>: its trust digest is not the one you expect.` or `... is not a full trust digest` | expect the digest of the harness you accept, or unset it |
+| The image was built with ynh v0.18 and runs a v0.19.0 base, or the other way round | the image's run: `refusing to run local/<name>: ...` | build with ynh v0.19.0 on a v0.19.0 base |
+| A layer built on top of the image changes the harness's commands or settings | the image's run: `refusing to run local/<name>: what it executes or its settings differ from what you accepted on <date>.` | change the harness before the build, accept it, and build again |
 
 ## Related
 

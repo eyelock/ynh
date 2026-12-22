@@ -71,7 +71,7 @@ david                              # interactive session
 david "explain what this function does"   # one-shot
 ```
 
-A harness that declares commands (sensors, hooks or MCP servers) or requests workspace folders is refused until you accept it: run `ynh trust show local/david` to read what it executes, then `ynh trust accept local/david`, or install it with `ynh install ./david --trust` to do both in one step. A harness with nothing to review runs at once. See [Trust](trust.md).
+A harness that declares commands (sensors, hooks or MCP servers), requests workspace folders, or sets `env_passthrough`, `mcp_manual_approval` or `default_vendor` (as this one does) is refused until you accept it: run `ynh trust show local/david` to read what it executes, then `ynh trust accept local/david`, or install it with `ynh install ./david --trust` to do both in one step. A harness with nothing to review starts an interactive session at once; a one-shot run of it still needs accepting, because it runs with nobody to approve. See [Trust](trust.md).
 
 ## Switch Vendors
 
@@ -129,6 +129,8 @@ david --verbose "fix this bug"                    # --verbose, prompt "fix this 
 david --verbose "fix this bug" --model=opus       # --verbose --model=opus, prompt "fix this bug"
 ```
 
+The one flag ynh reads is `--model`: a model tier word (`fast`, `balanced` or `deep`) is swapped for the vendor's model of that tier, and any other value is passed unchanged (see [Model tiers](delegates-reference.md#model-tiers)).
+
 Put the prompt after `--`, or write a value with `=`, whenever the last word would otherwise be read the wrong way. Before `--`, a word right after a passed-through flag is always that flag's value:
 
 ```bash
@@ -180,6 +182,8 @@ Use `--path` to install a harness from a subdirectory:
 ynh install github.com/org/assistants --path harnesses/david
 ynh install ./local-monorepo --path plugins/my-plugin
 ```
+
+A Git source installed without `--path` must hold a harness at its root. When it does not, ynh installs nothing and lists the harnesses it found, each with the `--path` command that installs it.
 
 ### Private Repositories
 
@@ -298,10 +302,12 @@ The key keeps the name `allowed_remote_sources` so existing configs keep working
 `ynh run` writes nothing into your project. If you want the harness's files there for a vendor without native plugin support, such as to use the vendor CLI on its own, plant symlinks with `--install`:
 
 ```bash
-david -v cursor --install     # creates .cursor/ symlinks
+david -v cursor --install     # creates .cursor/ symlinks: skills, agents, rules, commands
 david -v cursor               # runs in your project
 david -v cursor --clean       # removes symlinks
 ```
+
+`--install` links skills, agents, rules and commands only, not instructions, hooks or MCP servers. On Cursor that matters: a plain `david -v cursor` carries none of the harness into the session (see [Vendor Support](vendors.md#vendor-notes)).
 
 Use `ynh status` to see all symlink installations and `ynh prune` to clean up orphaned ones.
 

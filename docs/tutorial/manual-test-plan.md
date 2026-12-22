@@ -493,7 +493,8 @@ ynd export
 ```bash
 mkdir -p /tmp/ynh-edge/e9 && cd /tmp/ynh-edge/e9
 ynd marketplace build
-# Expected: Error: reading marketplace config: open marketplace.json: no such file or directory
+# Expected: a warning about the old build config form, then
+#   Error: reading marketplace config: open marketplace.json: no such file or directory
 
 cd /
 rm -rf /tmp/ynh-edge/e9
@@ -958,6 +959,7 @@ cat > .agents/harness/plugin.json << 'EOF'
 EOF
 ynd validate /tmp/ynh-edge/s1
 ynh install /tmp/ynh-edge/s1
+ynh trust accept local/sensor-test
 ynh sensors ls local/sensor-test
 ynh sensors run local/sensor-test build | jq '.exit_code, .output.stdout'
 ynh uninstall local/sensor-test
@@ -1072,19 +1074,19 @@ Confirm `SessionEnd` fires after `Stop`. `ynh run` sets `CLAUDE_CODE_SESSIONEND_
 
 ### L5: Cursor, print mode
 
-Cursor reads tool permissions from the project's `.cursor/cli.json`; allow `ls` and nothing else. Cursor's own workspace trust has to be granted, and `ynh run --trust` is not it: that flag is ynh's, and accepts a folder run's remote includes. Cursor's `--trust` is passed only for an installed harness that passed the gate, so install and accept the probe harness first (`ynh install /tmp/ynh-live/probe-harness --trust`, then run it by id):
+A person's own `ynh run -v cursor` carries no hooks into the session ([Vendor Notes](../vendors.md#vendor-notes)), so check Cursor's hooks through an exported plugin. Cursor reads tool permissions from the project's `.cursor/cli.json`; allow `ls` and nothing else. Grant Cursor's own workspace trust for the folder first, by starting `agent` there once.
 
 *Your output will differ: it shows what the model did.*
 
 ```bash
+ynd export /tmp/ynh-live/probe-harness -v cursor -o /tmp/ynh-live/exp-cursor
 cd /tmp/ynh-live/project
 mkdir -p .cursor && echo '{"permissions":{"allow":["Shell(ls)"],"deny":[]}}' > .cursor/cli.json
-ynh install /tmp/ynh-live/probe-harness --trust
-ynh run local/probe -v cursor -- "First read README.md if it exists. Then run the shell command: ls . Then reply with the single word done."
+agent -p --plugin-dir /tmp/ynh-live/exp-cursor/cursor "First read README.md if it exists. Then run the shell command: ls . Then reply with the single word done."
 cat /tmp/ynh-live/probe.log
 ```
 
-Confirm `sessionStart`, `sessionEnd`, `preToolUse` and `postToolUse` lines, hooks running in the project (a person's own run starts there), and the `Bash`-matched tool hooks never firing (Cursor calls its shell tool `Shell`; `ynh run` warns about the `Bash` matcher). To check a `Shell` matcher, change both matchers to `Shell` and rerun: they fire for the `ls` call only. `beforeSubmitPrompt` and `stop` do not fire in print mode, and `ynh run` must have printed a warning naming `before_prompt` and `on_stop`. Interactive CLI and IDE behaviour is not yet tested.
+Confirm `sessionStart` and `sessionEnd` lines, and that `beforeSubmitPrompt` and `stop` do not fire in print mode. The `Bash`-matched tool hooks never fire (Cursor calls its shell tool `Shell`). To check a `Shell` matcher, change both matchers to `Shell`, export again and rerun: `preToolUse` and `postToolUse` fire for the `ls` call. Interactive CLI and IDE behaviour is not yet tested.
 
 Clean up:
 

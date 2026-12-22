@@ -80,6 +80,8 @@ Exported for copilot → /tmp/ynh-tutorial/export-output/copilot (2 skills, 1 ag
 warning: copilot: plugins cannot carry instructions, so the harness's are not delivered to it
   Fix: use `ynh run`, or put the instructions in the project's own instructions file
 Exported for cursor → /tmp/ynh-tutorial/export-output/cursor (2 skills, 1 agents)
+warning: cursor: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 Exported for opencode → /tmp/ynh-tutorial/export-output/opencode (2 skills, 1 agents)
 ```
 
@@ -198,9 +200,9 @@ ynd export /tmp/ynh-tutorial/exportable -o /tmp/ynh-tutorial/export-merged-codex
 Expected:
 ```
 Exported for merged → /tmp/ynh-tutorial/export-merged-codex (2 skills, 1 agents)
-warning: codex: skipping 1 agents (not supported)
 warning: claude: plugins cannot carry instructions, so the harness's are not delivered to it
   Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: codex: skipping 1 agents (not supported)
 warning: codex: plugins cannot carry instructions, so the harness's are not delivered to it
   Fix: use `ynh run`, or put the instructions in the project's own instructions file
 ```
@@ -216,6 +218,14 @@ ynd export /tmp/ynh-tutorial/exportable -o /tmp/ynh-tutorial/agent-plugin --form
 Expected output:
 ```
 Exported Agent Plugin → /tmp/ynh-tutorial/agent-plugin (2 skills, 2 agents)
+warning: claude: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: codex: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: copilot: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: cursor: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 ```
 
 ```bash
@@ -265,6 +275,8 @@ ynd export /tmp/ynh-tutorial/exportable -o /tmp/ynh-tutorial/agent-plugin-cursor
 Expected output:
 ```
 Exported Agent Plugin → /tmp/ynh-tutorial/agent-plugin-cursor (2 skills, 0 agents)
+warning: cursor: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 warning: 1 agents not portable: no selected vendor (cursor) carries them in an Agent Plugin
 ```
 
@@ -302,10 +314,14 @@ ynh uninstall local/exportable
 ### Validate and install a package you did not write
 
 The same loader handles a package from anyone. The specification project
-publishes a reference package; validate it and install it exactly as above:
+publishes a reference package; validate it and install it exactly as above. The
+example now targets Agent Plugins 1.1.0, which ynh does not read, so check out
+its last 1.0.0 commit:
 
 ```bash
 git clone https://github.com/agentplugins/agent-plugins-example /tmp/ynh-tutorial/agent-plugins-example
+# the last 1.0.0 commit (a copy of the package without that history skips it)
+git -C /tmp/ynh-tutorial/agent-plugins-example checkout -q 5f3f5084a821aefa792e79500dd8f0462ab83473 2>/dev/null || true
 ynd validate /tmp/ynh-tutorial/agent-plugins-example
 ```
 
@@ -391,7 +407,7 @@ ls /tmp/ynh-tutorial/clean-test/
 Without `-y`, `--clean` prompts first (`-y` is also implied by `$YNH_YES` or CI):
 
 ```
---clean will permanently delete /tmp/ynh-tutorial/clean-test and its 4 entries.
+--clean will permanently delete /tmp/ynh-tutorial/clean-test and its 5 entries.
 Delete it? [y/N]
 ```
 

@@ -72,7 +72,7 @@ ynh trust accept local/david
 david
 ```
 
-This harness sets `default_vendor`, which counts as something to review, so ynh refuses to start it until you accept it once: `ynh trust show local/david`, then `ynh trust accept local/david`. A harness that sets none of `env_passthrough`, `mcp_manual_approval` or `default_vendor` and runs no commands starts at once.
+This harness sets `default_vendor`, which counts as something to review, so ynh refuses to start it until you accept it once: `ynh trust show local/david`, then `ynh trust accept local/david`. A harness that sets none of `env_passthrough`, `mcp_manual_approval` or `default_vendor` and runs no commands starts an interactive session at once; a one-shot run (`david "review this PR"`) still needs it accepted.
 
 Add skills, agents, rules, and commands to the harness directory. Pull from Git repos. Compose across sources. Switch vendors. Delegate to team harnesses.
 
@@ -98,7 +98,7 @@ Full docs at **[eyelock.github.io/ynh](https://eyelock.github.io/ynh)**:
 
 - **[Getting Started](https://eyelock.github.io/ynh/#/getting-started)** — Create and run your first harness
 - **[Harness Engineering](https://eyelock.github.io/ynh/#/harness-engineering)** — Why harness management matters
-- **[Tutorials](https://eyelock.github.io/ynh/#/tutorial/)** — 26 progressive tutorials from first harness to sensors
+- **[Tutorials](https://eyelock.github.io/ynh/#/tutorial/)** — 28 progressive tutorials from first harness to sensors
 - **[Artifacts Guide](https://eyelock.github.io/ynh/#/artifacts)** — Skills, agents, rules, commands
 - **[CLI Reference](https://eyelock.github.io/ynh/#/reference)** — Full command reference for ynh and ynd
 - **[Agent Skills Standard](https://eyelock.github.io/ynh/#/skills-standard)** — Cross-platform spec, discovery paths, catalog budget

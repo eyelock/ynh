@@ -368,9 +368,8 @@ does nothing.
 
 ## `ynh quarantine` — recover from broken installs
 
-If a harness install fails partway through, or a manifest is missing required
-fields, ynh moves the directory into a quarantine area instead of leaving a
-broken install on disk. Inspect the quarantine:
+When `ynh migrate --skip-broken` cannot move an entry to the new layout, it sets
+the entry aside in a quarantine area instead of stopping. Inspect the quarantine:
 
 ```bash
 ynh quarantine list
@@ -422,8 +421,8 @@ rm -rf /tmp/ynh-ns-tutorial
   refuses a legacy tree with that fix and leaves it untouched.
 - `ynh migrate` upgrades the `~/.ynh` home directory schema after a major
   ynh upgrade.
-- `ynh quarantine list/restore/drop` manages harnesses set aside because
-  their install was broken or their manifest was invalid.
+- `ynh quarantine list/restore/drop` manages harnesses that a home migration
+  set aside because it could not move them.
 
 See [docs/namespacing.md](../namespacing.md) for the full canonical-id
 reference and [docs/migration.md](../migration.md) for a complete 0.1 → 0.2

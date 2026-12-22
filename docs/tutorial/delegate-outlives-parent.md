@@ -180,6 +180,9 @@ Accepted local/team-lead (accept): 0 command(s), sha256:..., opens at all when r
   As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
 
+From v0.19.0, `ynh trust accept` also ends with a list headed `What this acceptance unlocks, by vendor`
+(left out above); see [What follows trust](../trust.md#what-follows-trust).
+
 Neither declares a level, so both open at `all`, the default for an accepted harness
 ([Permission levels](../permission-levels.md)). The `As root` line matters only if you run ynh as the root user
 ([Claude Code as root](../permission-levels.md#claude-code-as-root)). The team lead says so when it starts, on its first

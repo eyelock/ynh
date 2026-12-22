@@ -337,6 +337,9 @@ Accepted local/team-lead (accept): 0 command(s), sha256:..., opens at all when r
   As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
 
+From v0.19.0, `ynh trust accept` also ends with a list headed `What this acceptance unlocks, by vendor`
+(left out above and below); see [What follows trust](../trust.md#what-follows-trust).
+
 Two records: the reviewer, accepted `with local/team-lead`, and the team lead itself. The `sha256:` value of each is the one `ynh trust show` printed as `digest:`. It depends on your ynh's digest scheme as well as on the harness, so it is not shown here: it is `sha256:` followed by 64 hexadecimal characters. This trust is recorded in `/tmp/ynh-tutorial/home`, not in your usual ynh home.
 
 > **Note**: The last line is only about running as the root user. Unless you are root, it does not apply.
@@ -477,7 +480,8 @@ Hooks, executed by the vendor CLI with your environment:
     echo Librarian session started.
 ```
 
-then its permission level, as the team lead's record showed for the reviewer, and the names of the
+then what it shows for the harness's content and settings, its permission level, as the team lead's
+record showed for the reviewer, and the names of the
 environment variables the hook would inherit. It shows names, not values, but they can include tokens
 and keys from your own shell, which is why ynh shows them before you accept. It ends:
 
