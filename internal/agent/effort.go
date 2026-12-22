@@ -2,7 +2,8 @@ package agent
 
 import "fmt"
 
-// Effort levels for `ynh agent run --effort` and a harness's agent.effort.
+// Effort levels for `ynh agent run --effort` and a harness's default_effort
+// and agent.effort.
 //
 // They are neutral: each backend maps them to its own setting, and the
 // backends' wider sets (Claude Code's xhigh and max, Codex's minimal, xhigh

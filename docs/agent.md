@@ -803,7 +803,7 @@ Two fields keep what a run asked for apart from what ran:
 | Field | What it holds |
 |---|---|
 | `model` | The model the worker reported it ran on, in the backend's own words. An alias is resolved: `--model sonnet` on Claude Code reports `claude-sonnet-5-5`. Absent when the backend reported none. |
-| `model_requested` | What `--model` asked for, as given: a model tier word (`fast`, `balanced` or `deep`) stays the word, though the backend is started on the model it maps to, which `model` reports when the backend says. Absent when no model was pinned and the backend chose its default. |
+| `model_requested` | What `--model`, or else the harness's `default_model`, asked for, as given: a model tier word (`fast`, `balanced` or `deep`) stays the word, though the backend is started on the model it maps to, which `model` reports when the backend says. Absent when neither named one and the backend chose its default. |
 
 `model` is never filled in from `model_requested`. A run on the backend's
 default has only `model`; a backend that reports nothing has only
@@ -831,7 +831,7 @@ On `--resume`, `model` carries over from the checkpoint until the relaunched
 worker reports one, and is then that process's: when the model changes across
 a resume, the result names the latest. `--model` is not restored (see
 [Resume](#resume)), so `model_requested` is what the resume
-itself passed.
+itself passed, or else the harness's `default_model`.
 
 The trajectory's `session_start` carries `model_requested`, which with the
 harness SHA and base commit reproduces the request. It cannot carry the model
@@ -844,7 +844,8 @@ copy of `model_requested`. It is no longer written; read `model_requested`.
 ### Effort
 
 `--effort low|medium|high` asks the worker for a reasoning effort. A harness
-can carry its own in the `agent` block, and the flag wins over it:
+can carry its own, in `default_effort` or in the `agent` block. The flag wins,
+then `default_effort`, then `agent.effort`:
 
 ```json
 "agent": { "max_turns": 40, "effort": "low" }

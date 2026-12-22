@@ -46,9 +46,9 @@ type RunResult struct {
 	// none, which is never filled in from ModelRequested. After a resume it
 	// is the latest process's.
 	Model string `json:"model,omitempty"`
-	// ModelRequested is the model this process asked for with --model.
-	// Absent when none was pinned and the backend chose. A resume does not
-	// restore it, as it does not restore --model.
+	// ModelRequested is the model this process asked for, from --model or
+	// the harness's default_model. Absent when neither named one and the
+	// backend chose. A resume does not restore --model.
 	ModelRequested string `json:"model_requested,omitempty"`
 	// AutoApprove is the --auto-approve level the worker ran with. Absent
 	// means none.
@@ -64,9 +64,9 @@ type RunResult struct {
 	// never inferred from the model name.
 	Effort string `json:"effort,omitempty"`
 	// EffortRequested is the effort this process asked the worker for, from
-	// --effort or the harness's agent.effort. Absent when none was asked for.
-	// Effort stays what the backend reported, so a request the backend
-	// changed shows as the two disagreeing. A resume does not restore it.
+	// --effort, the harness's default_effort or its agent.effort. Absent when
+	// none was asked for. Effort stays what the backend reported, so a request the backend
+	// changed shows as the two disagreeing. A resume does not restore --effort.
 	EffortRequested string `json:"effort_requested,omitempty"`
 
 	Harness *RunHarness `json:"harness,omitempty"`

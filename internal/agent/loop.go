@@ -112,11 +112,12 @@ type RunOptions struct {
 	// mode narrowed AutoApprove (see StartOptions).
 	ProjectArgs []string
 	ProjectMode string
-	// Model overrides the worker's default model. Empty means backend default.
+	// Model overrides the worker's default model. Empty falls back to the
+	// harness's default_model, then the backend's default.
 	Model string
 	// Effort is the reasoning effort to ask the worker for: "low", "medium"
-	// or "high". Empty falls back to the harness's agent.effort, and then to
-	// asking for none. Not restored on resume, like Model.
+	// or "high". Empty falls back to the harness's default_effort, then its
+	// agent.effort, and then to asking for none. Not restored on resume, like Model.
 	Effort string
 	// Memory is the memory size for the worker: "small", "medium" or "large".
 	// Empty falls back to the harness's default_memory, and then to setting

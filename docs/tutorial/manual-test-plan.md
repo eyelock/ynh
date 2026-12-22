@@ -851,7 +851,8 @@ ynh run -v ollama/codex
 
 ynh vendors --format json | jq '.[] | select(.name=="ollama/claude")'
 # Expected: a row present (name, display_name, cli, config_dir, available, supports_initial_prompt,
-# supports_resume).
+# supports_resume, supports_agent_run (false for a backend row), supports_effort, key_env (empty for a
+# backend row), key_required).
 # No live Ollama server is required for this check: model discovery is best-effort — an
 # unreachable/unconfigured-type backend falls back to the bare "<backend>/<vendor>" row
 # instead of erroring the whole `ynh vendors` listing.
