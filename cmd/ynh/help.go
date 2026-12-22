@@ -138,7 +138,8 @@ Flags:
   --ref <ref>        Pin to a tag, branch or commit
   --trust            Accept what the harness executes as part of the install; only
                      at a full 40-character commit SHA, with every remote include
-                     that brings commands pinned to one too. Recorded as
+                     that brings commands and every native delegate from another
+                     repository pinned to one too. Recorded as
                      'install --trust'. Without it, the harness runs only after
                      'ynh trust accept'
   --allow-shadow     Install even when the harness's name matches a command on PATH
@@ -197,10 +198,11 @@ Flags:
   --instructions "<text>"  Inject per-invocation context after harness instructions
   --harness-file <path>    Load a harness from one manifest file, of any name
                            except a legacy .harness.json
-  --trust                  For a run from a folder only: accept the commands its
-                           remote includes bring, if each is pinned to a full
-                           commit SHA. An installed harness refuses it (accept
-                           it with 'ynh trust accept' or 'ynh install --trust')
+  --trust                  For a run from a folder only: accept the commands it
+                           brings from other repositories, if each source is
+                           pinned to a full commit SHA. An installed harness
+                           refuses it (accept it with 'ynh trust accept' or
+                           'ynh install --trust')
   --session-name <name>    Claude: bind --resume to this name's session (a fresh
                            launch starts a new one). Other vendors: a label
   --resume                 Continue the previous session in this directory
@@ -595,9 +597,10 @@ Flags:
   --calibrate           Run each sensor against its reference fixture instead
                         (not with --profile, --sensor-overlay or baseline flags)
   --sensor-overlay <j>  Substitute sensor declarations from a JSON object
-  --trust               For a folder: fetch each remote include missing from
-                        the cache (only at a full 40-character SHA) and
-                        accept it; not for an installed id
+  --trust               For a folder: fetch each remote include and native
+                        delegate missing from the cache (only at a full
+                        40-character SHA) and accept what they bring; not for
+                        an installed id
   --format text|json    Output format (default text)
 
 Exit codes:
@@ -621,9 +624,9 @@ are shown and covered by what you accept.
 
   ynh trust                      State of every installed harness
   ynh trust show <harness>       Every command it will run, with provenance
-  ynh trust show <dir>           A folder's remote includes that bring commands,
-                                 with each one's state, to review before
-                                 'ynh trust accept <dir>'
+  ynh trust show <dir>           What a folder brings from other repositories
+                                 that executes, with each one's state, to review
+                                 before 'ynh trust accept <dir>'
   ynh trust show --image <ref>   An image's trust labels, read without starting
                                  it; --full runs the image's own ynh (no
                                  network, no mounts) to list what it executes
@@ -650,11 +653,12 @@ starts: exit 1, with the error code untrusted under --format json. The refusal
 lists what the harness executes and names 'ynh trust show' and 'ynh trust
 accept'. A script the digest cannot read in full blocks the run even once
 accepted. A run from a folder ('ynh run ./dir', 'ynh check ./dir') does not
-check the folder's own commands, but refuses the commands its remote includes
-bring until you run 'ynh trust accept <dir>', or pass --trust to 'ynh run',
-'ynh check' or 'ynh agent run --harness' to fetch and accept them in the same
-step (each include pinned to a full SHA). Review them first with
-'ynh trust show <dir>'. A harness with nothing to review
+check the folder's own commands, but refuses the commands it brings from other
+repositories until you run 'ynh trust accept <dir>', or pass --trust to
+'ynh run', 'ynh check' or 'ynh agent run --harness' to fetch and accept them in
+the same step (each source pinned to a full SHA). Those are its remote
+includes, under every profile, and what its native delegates bring, themselves
+or through what they include. Review them first with 'ynh trust show <dir>'. A harness with nothing to review
 (no-commands: no commands, folders, focuses or settings such as default_vendor) needs no acceptance to run interactively; a one-shot run, a
 delegate session and 'ynh agent run' need it accepted, since acceptance covers
 the level they open at. 'ynh trust accept' of an installed harness
@@ -719,9 +723,9 @@ Flags:
                               write allowlist (claude, codex, cursor; opencode
                               on Linux only, refused on macOS); none by default
   --trust                     For a run from a folder only (--harness <path>):
-                              accept the commands its remote includes bring, if
-                              each is pinned to a full commit SHA. Refused for
-                              an installed harness
+                              accept the commands it brings from other
+                              repositories, if each source is pinned to a full
+                              commit SHA. Refused for an installed harness
   --auto-approve none|edits|all
                               Narrow the worker's permission level for this
                               run. With --harness the default is the harness's

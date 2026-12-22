@@ -312,13 +312,7 @@ func ResolveIncludesLocal(p *harness.Harness, sel harness.Selection) ([]ResolveR
 // ResolveSelectedFromCache does for a run. `ynh info` reads it to say which
 // profile that focus applied.
 func ResolveSelectedLocal(p *harness.Harness, sel harness.Selection) ([]ResolveResult, *plugin.Focus, error) {
-	return resolveSelected(p, nil, func(gs harness.GitSource, dir string) (string, *RepoResult, error) {
-		fetch := repoFunc(lookupOnlyRepo)
-		if IsOwnRepoSource(gs, dir) {
-			fetch = RefreshOwnRepo
-		}
-		return resolveGitSourceWith(gs, dir, fetch)
-	}, sel)
+	return resolveSelected(p, nil, localSource, sel)
 }
 
 // UnpinnedUncachedError is what WarmPinnedIncludes reports for a git include
@@ -344,16 +338,20 @@ func IsFullSHA(ref string) bool {
 }
 
 // WarmPinnedIncludes walks the includes of p, and of every harness they
-// reach, fetching each git include that is missing from the cache and is
-// pinned to a full commit SHA (ynh #993). A cached include is never refetched.
-// An uncached include that is not full-SHA pinned is not fetched and ends the
-// walk with an *UnpinnedUncachedError. It is the operator's explicit act
-// (`--trust` on a folder run); a check of the gate never calls it.
+// reach, under every profile, fetching each git include that is missing from
+// the cache and is pinned to a full commit SHA (ynh #993). A cached include is
+// never refetched. An uncached include that is not full-SHA pinned is not
+// fetched and ends the walk with an *UnpinnedUncachedError. It is the
+// operator's explicit act (`--trust` on a folder run); a check of the gate
+// never calls it.
 func WarmPinnedIncludes(p *harness.Harness, cfg *config.Config) error {
-	_, _, err := resolveSelected(p, cfg, func(gs harness.GitSource, dir string) (string, *RepoResult, error) {
-		return resolveGitSourceWith(gs, dir, warmFetch(gs, dir))
-	}, harness.Selection{})
+	_, err := resolveEveryProfile(p, cfg, warmSource)
 	return err
+}
+
+// warmSource resolves a source as warmFetch fetches it.
+func warmSource(gs harness.GitSource, dir string) (string, *RepoResult, error) {
+	return resolveGitSourceWith(gs, dir, warmFetch(gs, dir))
 }
 
 // warmFetch is the fetch of the warm walks: a cached source is read, an own-repo source refreshed,
@@ -374,29 +372,29 @@ func warmFetch(gs harness.GitSource, dir string) repoFunc {
 }
 
 // WarmPinnedDelegates is WarmPinnedIncludes for the native delegates of p, and of every delegate
-// they reach, with each delegate's own includes: it fetches what is missing from the cache and
-// pinned to a full SHA, held to the allow-list before any fetch, so `--trust` on a folder run can
-// judge and accept them with the parent (ynh #1058). An a2a delegate is its own session and is
-// not walked.
+// they reach, with each delegate's own includes under the profile its entry selects: it fetches
+// what is missing from the cache and pinned to a full SHA, held to the allow-list before any
+// fetch, so `--trust` on a folder run can judge and accept them with the parent (ynh #1058). An
+// a2a delegate is its own session and is not walked.
 func WarmPinnedDelegates(p *harness.Harness, cfg *config.Config) error {
-	_, _, err := FlattenDelegatesBy(p.DelegatesTo, p.Dir, p.Name, p.Transport, true, func(gs harness.GitSource, dir string) (string, error) {
+	flat, _, err := FlattenDelegatesBy(p.DelegatesTo, p.Dir, p.Name, p.Transport, true, func(gs harness.GitSource, dir string) (string, error) {
 		if cfg != nil && gs.Git != "" && !IsOwnRepoSource(gs, dir) {
 			if err := cfg.CheckSource(gs.Git, dir); err != nil {
 				return "", err
 			}
 		}
-		base, _, err := resolveGitSourceWith(gs, dir, warmFetch(gs, dir))
-		if err != nil {
-			return base, err
-		}
-		if l, lerr := harness.LoadDir(base); lerr == nil && len(l.Includes) > 0 {
-			if err := WarmPinnedIncludes(l, cfg); err != nil {
-				return base, err
-			}
-		}
-		return base, nil
+		base, _, err := warmSource(gs, dir)
+		return base, err
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	for _, fd := range flat {
+		if _, _, err := resolveSelected(fd.Harness, cfg, warmSource, harness.Selection{}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ResolveDelegateLocal resolves a delegate's source to its directory without

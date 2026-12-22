@@ -420,13 +420,12 @@ link out of the harness, to a device, dangling or looping, a link to a folder, o
 a missing script or script folder) blocks the run too, accepted or not, because
 accepting cannot make it reviewable; `ynh trust show` marks each such entry
 "this blocks a run". A run from a folder (`ynh run ./dir`) says on stderr that
-its own commands are not trust-checked and launches, but the commands a remote
-include of another repository brings are refused until `ynh trust accept <dir>`
-records them, per include and ref. A remote include declared only in a profile,
-and a native delegate that brings in commands from another repository,
-itself or through what it includes, are
-[not checked](trust.md#folder-runs). When the harness requests workspace folders
-and no allow-list is set, accepting is also what grants the folders.
+its own commands are not trust-checked and launches, but what it brings from
+another repository, through a remote include or a native delegate, is refused
+until `ynh trust accept <dir>` records it
+([what that is](trust.md#what-a-folder-brings-from-other-repositories)). When the
+harness requests workspace folders and no allow-list is set, accepting is also
+what grants the folders.
 
 The record lives in `$YNH_HOME/trust.json`, deliberately outside the harness
 directory. A harness carrying its own trust record would be authorising itself.
