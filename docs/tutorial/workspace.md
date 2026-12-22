@@ -46,6 +46,8 @@ Expected on stderr (paths shown are where they resolve; on macOS `/tmp` is `/pri
 
 ```
 Error: refusing to run local/seat: you have not accepted what it asks for.
+Its settings that widen what runs, or what runs without asking:
+  default_vendor: claude
 It requests workspace folders:
   ../ynh (resolves to /tmp/ynh-tutorial/ws/ynh)
   ../../elsewhere (resolves to /tmp/ynh-tutorial/elsewhere)
@@ -53,7 +55,7 @@ Review them: ynh trust show local/seat
 Then accept:  ynh trust accept local/seat
 ```
 
-The harness runs no commands, so what the refusal lists, and what there is to review, is the two folders it requests. An allow-list does not get past the gate either: `YNH_WORKSPACE_ROOTS=/tmp/ynh-tutorial/ws ynh run local/seat -- "hello"` is refused the same way. The allow-list decides which folders an accepted harness is granted, not whether it runs.
+The harness runs no commands, so what the refusal lists, and what there is to review, is the two folders it requests and its `default_vendor`. An allow-list does not get past the gate either: `YNH_WORKSPACE_ROOTS=/tmp/ynh-tutorial/ws ynh run local/seat -- "hello"` is refused the same way. The allow-list decides which folders an accepted harness is granted, not whether it runs.
 
 ## Review the request
 
@@ -86,7 +88,7 @@ ynh trust accept local/seat
 
 Expected output: `Accepted local/seat (accept): 0 command(s), 2 workspace folder(s), sha256:...`. It is the same review and acceptance you did in [Your First Trusted Harness](first-trusted-harness.md).
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--seat/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--seat/.../**) -p hello --add-dir .../ynh-tutorial/ws/ynh --add-dir .../ynh-tutorial/elsewhere`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--seat/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--seat/.../**) -p hello --add-dir .../ynh-tutorial/ws/ynh --add-dir .../ynh-tutorial/elsewhere --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 
 ```bash
 cd /tmp/ynh-tutorial/ws/project
@@ -96,6 +98,7 @@ ynh run local/seat -- "hello"
 Expected on stderr:
 
 ```
+auto-approve: all (default)
   workspace: granted /tmp/ynh-tutorial/ws/ynh (harness trust-accepted)
   workspace: granted /tmp/ynh-tutorial/elsewhere (harness trust-accepted)
 Launching claude...
@@ -107,7 +110,7 @@ No `--add-dir` is passed for ynh's own assembled directory: Claude Code reads it
 
 `YNH_WORKSPACE_ROOTS` (or `workspace_roots` in `~/.ynh/config.json`) is a boundary the operator draws. Once it is set, a requested folder is granted only when it resolves inside one of its roots, and one outside it is refused, even though the harness is accepted:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--seat/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--seat/.../**) -p hello --add-dir .../ynh-tutorial/ws/ynh`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--seat/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--seat/.../**) -p hello --add-dir .../ynh-tutorial/ws/ynh --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 
 ```bash
 cd /tmp/ynh-tutorial/ws/project
@@ -117,6 +120,7 @@ YNH_WORKSPACE_ROOTS=/tmp/ynh-tutorial/ws ynh run local/seat -- "hello"
 Expected on stderr:
 
 ```
+auto-approve: all (default)
   workspace: granted /tmp/ynh-tutorial/ws/ynh (inside the YNH_WORKSPACE_ROOTS allow-list)
 Launching claude...
 warning 1 of 1: workspace: "../../elsewhere" not granted: /tmp/ynh-tutorial/elsewhere is outside the YNH_WORKSPACE_ROOTS allow-list (/tmp/ynh-tutorial/ws)
@@ -168,7 +172,7 @@ Expected output includes `workspace "~" is never granted: is your home directory
 
 Each granted folder becomes the vendor's own flag. Codex takes `--add-dir` too:
 
-*This launches:* `codex exec --skip-git-repo-check --add-dir .../ynh-tutorial/ws/ynh hello`
+*This launches:* `codex exec --skip-git-repo-check -c developer_instructions=(ynh-harness: local--seat) --add-dir .../ynh-tutorial/ws/ynh --dangerously-bypass-approvals-and-sandbox hello`
 
 ```bash
 cd /tmp/ynh-tutorial/ws/project
@@ -177,7 +181,7 @@ YNH_WORKSPACE_ROOTS=/tmp/ynh-tutorial/ws ynh run local/seat -v codex -- "hello"
 
 Cursor takes `--add-dir` as well:
 
-*This launches:* `agent -p hello --trust --add-dir .../ynh-tutorial/ws/ynh`
+*This launches:* `agent -p hello --add-dir .../ynh-tutorial/ws/ynh --force`
 
 ```bash
 cd /tmp/ynh-tutorial/ws/project
@@ -192,7 +196,7 @@ OpenCode has no flag. ynh instead adds an `external_directory` allow rule for ea
 
 `--no-workspace` grants none of the requested folders for that run, and says so:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--seat/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--seat/.../**) -p hello`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--seat/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--seat/.../**) -p hello --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions`
 
 ```bash
 cd /tmp/ynh-tutorial/ws/project

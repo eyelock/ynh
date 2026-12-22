@@ -80,7 +80,8 @@ harness whose recorded source matches and runs the delegate as that harness. So 
 installed (`ynh install <source>`) and **trusted** first: `ynh trust accept <id>` records that you have read
 what the harness will run (its commands, hooks and MCP servers), which is explained under
 [What a command sensor can reach](sensors.md#what-a-command-sensor-can-reach). A delegate that runs
-nothing needs no accepting.
+nothing is matched without accepting, but its session is a one-shot run, which is refused until it is
+accepted; accepting the parent accepts it too.
 
 > **Watch out.** A delegate that is not installed, not trusted, changed since it was trusted, or unreadable
 > refuses the parent's whole run, before the vendor starts, with the command that fixes it. A parent must
@@ -119,7 +120,7 @@ and the MCP server's entry, never through a command. The variables and the task 
 ## Reaching a delegate over MCP
 
 `ynh run` adds one MCP server, ynh itself, to the parent's MCP config on every vendor, under the name
-`ynh-delegates`. It has one tool per delegate and five more for every parent, and it returns structured
+`ynh-delegates`. It has one tool per delegate and six more for every parent, and it returns structured
 results with a declared schema, because in a spike an OpenCode parent given plain text tried to read the
 task id off a string and started a stray task. Calls return at once and the parent polls, because the
 vendors' own MCP tool-call timeouts must never be held open by a long delegate. The server keeps no
@@ -346,8 +347,7 @@ the old behaviour, chosen with `"transport": "native"` on an entry or as the har
 
 ## Status and evidence
 
-> **Known issue.** Not built: remote delegates, continuing a delegate's session after it completes, and
-> `ynh run`'s own record of every launch ([ynh #746](https://github.com/eyelock/ynh/issues/746)). Not shown
+> **Known issue.** Not built: remote delegates, and continuing a delegate's session after it completes. Not shown
 > live: see [A2A delegates, not shown live](vendor-parity.md#l40-a2a-delegates-a-person-answering-a-baked-image-and-nesting-not-shown-live)
 > and [who answers a delegate's question](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)
 > on the parity page, which hold the evidence runs.

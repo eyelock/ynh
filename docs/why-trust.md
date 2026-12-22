@@ -39,15 +39,20 @@ The digest covers everything `ynh trust show` prints, for the harness and for ev
 - the **scripts** those commands run, when they live in the harness: the whole folder a script sits
   in, every file in it. That is why, in the tutorial, changing the body of `guard.sh` was noticed;
 - the workspace folders the harness asks for, its launch focus prompt, and the delegates it hands
-  work to, with the focus prompts it picks for them.
+  work to, with the focus prompts it picks for them;
+- the settings that widen what runs, or what runs without asking: `env_passthrough`,
+  `mcp_manual_approval` and `default_vendor`.
 
 The commands that included harnesses bring are covered as well, because they run in the same session.
-A harness that brings none of these needs no review, and runs at once.
+A harness that brings none of these needs no review to start an interactive session. A one-shot run
+still needs it accepted, because nobody is there to approve what the session does.
 
-What the review does not cover is the harness's words: its instructions, skills, agents, rules and
-commands. They steer the assistant, but they run nothing by themselves. For a harness installed from
-Git, though, your acceptance is also of the commit you reviewed, so an update to a new commit asks
-again whatever it changed.
+What the review does not block on is the harness's words: its instructions, skills, agents, rules and
+commands. They steer the assistant, but they run nothing by themselves. ynh still notices when they
+change: the harness runs, but [without the approvals it had](trust.md#content-digests) until you
+accept again, because words you have not read are now steering a session. For a harness installed from
+Git, your acceptance is also of the commit you reviewed, so an update to a new commit asks again
+whatever it changed.
 
 ## What it leaves to you
 

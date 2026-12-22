@@ -15,7 +15,7 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | `YNH_YES` | _(none)_ | `ynd compress/inspect` | `-y` flag |
 | `CI` | _(none)_ | `ynd compress/inspect` | (lowest priority skip-confirm) |
 | `YND_BACKUP_DIR` | `~/.ynd/backups` | `ynd compress` | — |
-| `YNR_SPOOL` | _(none)_ | `ynh agent run` | telemetry spool folder ([Telemetry](telemetry.md)) |
+| `YNR_SPOOL` | _(none)_ | `ynh run`, `ynh agent run` | telemetry spool folder ([Telemetry](telemetry.md)) |
 | `YNH_SESSION_ID` | _(none)_ | `ynh run` (set by ynh, per run) | the run's own session id, the one `ynh ps` lists for it, set on every run (interactive or one-shot, installed or not, any vendor); a delegate or a nested run gets its own, never the id of the run that started it. The `--session` flag of `ynh inbox-mcp` reads it |
 | `YNH_DELEGATES` | _(none)_ | `ynh run` (set by ynh, not read) | — |
 | `YNH_DELEGATE_MAX_WAIT` | 30 | `ynh run` (read when it writes the delegates' MCP server's entry, which passes it to `ynh delegate-mcp` as `--max-wait`) | — |
@@ -27,9 +27,9 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | `YNH_DELEGATE_<NAME>_CARD`, `YNH_DELEGATE_<NAME>_AUTH` | _(none)_ | `ynh run` (set by ynh, not read) | — |
 | `A2ACLI_AGENT_CARD`, `A2ACLI_AUTH` | _(none)_ | `ynh run` (set by ynh, only with exactly one A2A delegate) | — |
 | `A2ACLI_CREDENTIAL_HELPER` | _(none)_ | `ynh run` (set by ynh, with one or more A2A delegates: `127.0.0.1=<helper>`) | — |
-| `XDG_STATE_HOME` | `~/.local/state` | `ynh agent run` | telemetry goes to `$XDG_STATE_HOME/ynr/spool/local` when it exists |
-| `TRACEPARENT`, `TRACESTATE` | _(none)_ | `ynh agent run` | the trace a run joins |
-| `OTEL_EXPORTER_OTLP_*` | _(none)_ | `ynh agent run` | an OTLP endpoint, which wins over the spool; exported over OTLP/HTTP, see [Exporting to an OTLP endpoint](telemetry.md#exporting-to-an-otlp-endpoint) |
+| `XDG_STATE_HOME` | `~/.local/state` | `ynh run`, `ynh agent run` | telemetry goes to `$XDG_STATE_HOME/ynr/spool/local` when it exists |
+| `TRACEPARENT`, `TRACESTATE` | _(none)_ | `ynh run`, `ynh agent run` | the trace a run or launch joins |
+| `OTEL_EXPORTER_OTLP_*` | _(none)_ | `ynh run`, `ynh agent run` | an OTLP endpoint, which wins over the spool; exported over OTLP/HTTP, see [Exporting to an OTLP endpoint](telemetry.md#exporting-to-an-otlp-endpoint) |
 | `OTEL_RESOURCE_ATTRIBUTES` | _(none)_ | `ynh run`, `ynh agent run` | extra telemetry resource attributes; `ynh run` also reads an inherited `ynh.session.id` from it, which it records as `ynh.session.parent_id` and replaces with its own on ynh's resource; `ynh agent run` leaves an inherited one as it is |
 | `OTEL_SDK_DISABLED` | _(unset)_ | `ynh run`, `ynh agent run` | `true` (case-insensitive) turns ynh's telemetry and the relay off, a standing relay endpoint included; beats every flag, env var and config setting that turns them on ([telemetry](telemetry.md)) |
 | `YNH_WORKSPACE_ROOTS` | _(none)_ | `ynh run`, `ynh agent run` | colon-separated allow-list of folders a harness may be granted; replaces `workspace_roots` in `config.json` for the run ([Workspace Folders](workspace.md)) |
@@ -66,7 +66,7 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 |---------|-----------|
 | `ynh init` | Show the resolved ynh home and setup instructions; creates `~/.ynh` and its subdirectories if missing |
 | `ynh install <source>` | `--path <subdir>`, `--ref <ref>`, `--allow-shadow`, `--trust` (accept at install, only at full SHAs; recorded as `install --trust`) (there is no `-v`) ; fetches top-level and profile includes, and refuses a sensor declared by two of them ([sensors](sensors.md#the-same-include-twice-is-one-source)) |
-| `ynh run [harness-id\|path]` | (a bare run wakes with the manifest's [`launch_focus`](focus.md#launch-focus)) `-v`, `--profile`, `--focus`, `--harness-file <file>`, `--trust` (folder runs only: accept the remote includes' commands at full SHAs), `--isolated-mcp`, `--install`, `--clean`, `--resume[=<id>]`, `--on-live refuse|allow` (what to do when a session of the harness is [already live](presence.md#when-a-session-of-the-harness-is-already-live)), `--no-workspace` (grant none of the harness's requested [workspace folders](workspace.md)), `--auto-approve none|edits|all` (narrow a one-shot run's [permission level](permission-levels.md); on an interactive session, cap the delegates it starts; it may only narrow), `--label <key:value>` (repeatable; `key:` removes a [run label](telemetry.md#run-labels)), `--telemetry-relay` (see [telemetry](telemetry.md#vendor-telemetry-through-the-relay)), `--telemetry-relay-endpoint <url>` (see [A standing relay](telemetry.md#a-standing-relay)), `--session-name <name>` (see [Resuming a Session](focus.md#resuming-a-session); on Claude the name binds `--resume` to that name's session) |
+| `ynh run [harness-id\|path]` | (a bare run wakes with the manifest's [`launch_focus`](focus.md#launch-focus)) `-v`, `--profile`, `--focus`, `--interactive`, `--instructions <text>`, `--harness-file <file>`, `--trust` (folder runs only: accept the remote includes' commands at full SHAs), `--isolated-mcp`, `--install`, `--clean`, `--resume[=<id>]`, `--on-live refuse|allow` (what to do when a session of the harness is [already live](presence.md#when-a-session-of-the-harness-is-already-live)), `--no-workspace` (grant none of the harness's requested [workspace folders](workspace.md)), `--auto-approve none|edits|all` (narrow a one-shot run's [permission level](permission-levels.md); on an interactive session, cap the delegates it starts; it may only narrow), `--label <key:value>` (repeatable; `key:` removes a [run label](telemetry.md#run-labels)), `--telemetry-relay` (see [telemetry](telemetry.md#vendor-telemetry-through-the-relay)), `--telemetry-relay-endpoint <url>` (see [A standing relay](telemetry.md#a-standing-relay)), `--session-name <name>` (see [Resuming a Session](focus.md#resuming-a-session); on Claude the name binds `--resume` to that name's session) |
 | `ynh uninstall <harness>...` | |
 | `ynh update <harness>` | `--trust` (accept the harness again after the update, only at full SHAs; recorded as `update --trust`) |
 | `ynh fork <name>` | `--to <path>`, `--name <new>`, `--format <text\|json>` |
@@ -94,7 +94,7 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 | `ynh profile mcp add <harness> <profile> <name>` | `--command`, `--url`, `--type`, `--arg`, `--env`, `--cwd`, `--header`, `--null` |
 | `ynh profile mcp remove <harness> <profile> <name>` | |
 | `ynh profile mcp update <harness> <profile> <name>` | `--command`, `--url`, `--type`, `--arg`, `--env`, `--cwd`, `--header`, `--clear-args`, `--clear-env`, `--clear-headers` |
-| `ynh profile include add <harness> <profile> <url\|path>` | `--path`, `--ref`, `--git`, `--replace` |
+| `ynh profile include add <harness> <profile> <url\|path>` | `--path`, `--ref`, `--git`, `--hooks`, `--replace` |
 | `ynh profile include remove <harness> <profile> <url>` | `--path` |
 | `ynh profile include update <harness> <profile> <url>` | `--from-path`, `--path`, `--ref` |
 | `ynh hook add <harness> <event> <command>` | `--matcher`, `--timeout <seconds>` (1 to 3600); top-level harness hook |
@@ -108,7 +108,7 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 | `ynh sensors run <harness-id\|path> <name>` (refuses an installed harness that is not accepted; see [Trust](trust.md#the-gate)) | `--cwd <dir>`, `--no-content`, `--sensor-overlay-json <json>` |
 | `ynh check <harness-id\|path>` (refuses an installed harness that is not accepted; see [Trust](trust.md#the-gate)) | `--only <a,b>`, `--profile <name>` (flag only; `YNH_PROFILE` is not read), `--cwd <dir>`, `--trust` (a folder only: fetch and accept its full-SHA remote includes and native delegates, as `ynh run <folder> --trust`), `--update-baseline`, `--no-baseline`, `--sensor-overlay <json>`, `--format <text\|json>` |
 | `ynh trust [ls\|show\|accept] [harness]` | `--format <text\|json>`; `show` and `accept` also take a folder: `show` lists the commands its remote includes bring (or says it has none), `accept` accepts those includes; `show --image <ref>` reads an image's trust labels without starting it, and `--full` also lists what the image executes, from its own ynh. See [Trust](trust.md#inspecting-an-image) |
-| `ynh agent run` | refuses an installed harness that is not accepted (see [Trust](trust.md#the-gate)). `--harness <id\|path>`, `--trust` (a folder run only; see [Trust](trust.md#the-full-sha-rule-and-trust-flags)); refuses `--auto-approve` for a harness that is not trusted (see [what follows trust](trust.md#what-follows-trust)), `--task`, `--focus`, `--profile`, `--backend`, `--model`, `--effort`, `--convergence-sensor`, `--sensor-overlay`, `--worktree`, `--sandbox`, `--auto-approve`, `--auto-commit`, `--interactive`, `--no-plan`, `--max-turns`, `--max-tokens`, `--max-wall`, `--max-plan-iterations`, `--emit-jsonl`, `--resume`, `--label`, `--telemetry-relay`. See [Agent Loop](agent.md) |
+| `ynh agent run` | refuses an installed harness that is not accepted (see [Trust](trust.md#the-gate)). `--harness <id\|path>`, `--trust` (a folder run only; see [Trust](trust.md#the-full-sha-rule-and-trust-flags)); refuses `--auto-approve` for a harness that is not trusted (see [what follows trust](trust.md#what-follows-trust)), `--task`, `--focus`, `--profile`, `--backend`, `--model`, `--instructions`, `--effort`, `--convergence-sensor`, `--sensor-overlay`, `--worktree`, `--sandbox`, `--auto-approve`, `--auto-commit`, `--interactive`, `--no-plan`, `--max-turns`, `--max-tokens`, `--max-wall`, `--max-plan-iterations`, `--emit-jsonl`, `--resume`, `--label`, `--telemetry-relay`, `--format <text\|json>`. See [Agent Loop](agent.md) |
 | `ynh sources add <path>` | `--name`, `--description` |
 | `ynh sources list` | `--format <text\|json>` |
 | `ynh sources remove <name>` | |
@@ -122,7 +122,7 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 | `ynh image <name>` (refuses a harness that is not accepted and bakes the accepted record; see [Trust](trust.md#ynh-image)) | `--tag`, `--base`, `--from`, `--ref`, `--path`, `--trust`, `--entrypoint <run\|agent>`, `--dry-run`, `--format text\|json` |
 | `ynh paths` | `--format <text\|json>` |
 | `ynh telemetry registry` | `--format <text\|json>`. See [Telemetry: The registry](telemetry.md#the-registry) |
-| `ynh status` | |
+| `ynh status` | `--format <text\|json>` |
 | `ynh ps` | `[<session>]`, `--all`, `--owner <session>` (only the sessions that session started, including endpoint-only delegates, which `ynh stop --owner` does not stop), `--format <text\|json>` or `--json`. `ynh ps <session>` shows one session, whatever its status. Lists, with `bead` and `parent` columns, live, orphaned and unreachable sessions, and delegates known only from an A2A endpoint (idle, or live while a task runs); see [Session presence](presence.md) |
 | `ynh logs` | `<address>` (id or `ynh:<id>`) and `--follow` / `-f`. Prints a running delegate session's output, and with `--follow` keeps printing until it ends; see [Reading a delegate's output](presence.md#reading-a-delegate-s-output) |
 | `ynh stop` | `[--grace <seconds>] <session>` (id or `ynh:<id>`) or `--owner <session>` (`ynh ps --owner <session>` lists those sessions, plus endpoint-only delegates, which it does not stop). A delegate is told to finish and hand back, and killed only after the grace period (default five minutes, `YNH_STOP_GRACE`). Stops a live session, or every live session that session started; see [Stopping sessions](presence.md#stopping-sessions) |
@@ -157,8 +157,8 @@ The harness source defaults to `.` (CWD) for `validate`, `lint`, and `fmt`. For 
 | `ynd inspect` | `-v`, `-y`, `-o` |
 | `ynd preview <source>` | `-v`, `-o`, `--harness`, `--profile`, `--focus` |
 | `ynd diff <source>` | `-v`, `--harness`, `--profile`, `--focus` |
-| `ynd export <source>` | `-v`, `-o`, `--harness`, `--profile`, `--focus`, `--path`, `--merged`, `--clean` |
-| `ynd marketplace build` | `-v`, `-o`, `--clean` |
+| `ynd export <source>` | `-v`, `-o`, `--harness`, `--profile`, `--focus`, `--path`, `--merged`, `--format <vendor\|agent-plugin>`, `--clean`, `-y` |
+| `ynd marketplace build` | `-v`, `-o`, `--format <vendor\|agent-plugin>` and `--clean` (build config only), `-y` |
 | `ynd migrate <path>` | `-n`/`--dry-run`, `-y`/`--yes`. Moves a harness to the current manifest layout in place, and folds a root build config into the registry index (refuses a name conflict, or a harness outside `metadata.harnessRoot`, changing nothing) |
 | `ynd validate-output` | `--schema <name\|path>`, JSON on stdin. Validates a response against a CLI schema |
 | `ynd version` | `--format <text\|json>` |

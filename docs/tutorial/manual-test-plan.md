@@ -846,7 +846,8 @@ export YNH_HOME=$(mktemp -d)
 echo '{"backends":{"ollama":{"vendors":{"claude":{"base_url":"http://localhost:11434","auth_token":"ollama"}}}}}' > "$YNH_HOME/config.json"
 
 ynh run -v ollama/codex
-# Expected: Error: backend "ollama" has no config for vendor "codex" (add backends.ollama.vendors.codex to ~/.ynh/config.json)
+# Expected: a note that backend-edge runs from a folder, so is not trust-checked, then
+#   Error: backend "ollama" has no config for vendor "codex" (add backends.ollama.vendors.codex to ~/.ynh/config.json)
 
 ynh vendors --format json | jq '.[] | select(.name=="ollama/claude")'
 # Expected: a row present (name, display_name, cli, config_dir, available, supports_initial_prompt,
@@ -908,6 +909,7 @@ cd project
 
 ynh run ../my-dev -v cursor --install
 ls .cursor/skills
+# Each run of a folder below first prints a note that my-dev is not trust-checked.
 # Expected: hello. `ynh ls` lists nothing: running a path installs nothing
 
 ynh run --harness-file /tmp/ynh-edge/e28/my-dev/.agents/harness/plugin.json -v cursor --clean
@@ -958,6 +960,7 @@ cat > .agents/harness/plugin.json << 'EOF'
 EOF
 ynd validate /tmp/ynh-edge/s1
 ynh install /tmp/ynh-edge/s1
+ynh trust accept local/sensor-test
 ynh sensors ls local/sensor-test
 ynh sensors run local/sensor-test build | jq '.exit_code, .output.stdout'
 ynh uninstall local/sensor-test
@@ -970,11 +973,66 @@ Expected: `valid`, sensor listed in ls output, run result with `exit_code: 0` an
 
 ### S2: focus-source sensor returns resolved payload
 
-Re-run S1 with a focus-source sensor and verify `ynh sensors run` returns the resolved focus declaration plus a note that ynh does not invoke the agent runtime.
+A sensor whose source is a focus is not run by ynh: `ynh sensors run` returns the resolved focus declaration, with a note that ynh does not invoke the agent runtime.
+
+```bash
+mkdir -p /tmp/ynh-edge/s2 && cd /tmp/ynh-edge/s2
+mkdir -p .agents/harness
+cat > .agents/harness/plugin.json << 'EOF'
+{
+  "$schema": "https://eyelock.github.io/ynh/schema/plugin.schema.json",
+  "name": "sensor-focus-test",
+  "version": "0.1.0",
+  "default_vendor": "claude",
+  "focuses": { "review": { "prompt": "Review the diff" } },
+  "sensors": {
+    "review": {
+      "category": "maintainability",
+      "source": { "focus": "review" },
+      "output": { "format": "text" }
+    }
+  }
+}
+EOF
+ynh install /tmp/ynh-edge/s2
+ynh trust accept local/sensor-focus-test
+ynh sensors run local/sensor-focus-test review | jq .
+ynh uninstall local/sensor-focus-test
+
+cd /
+rm -rf /tmp/ynh-edge/s2
+```
+
+Expected: JSON whose `kind` is `focus`, whose `output.focus` is the `review` focus with its prompt, and whose `output.note` reads `ynh resolves the focus declaration; the loop driver invokes the agent runtime`.
 
 ### S3: Validation rejects two-source declaration
 
-`source` with both `command` and `files` set must error: `sensor "X": source must have exactly one of files, command, focus, github_status, github_check`.
+`source` with both `command` and `files` set must error.
+
+```bash
+mkdir -p /tmp/ynh-edge/s3 && cd /tmp/ynh-edge/s3
+mkdir -p .agents/harness
+cat > .agents/harness/plugin.json << 'EOF'
+{
+  "$schema": "https://eyelock.github.io/ynh/schema/plugin.schema.json",
+  "name": "sensor-bad",
+  "version": "0.1.0",
+  "sensors": {
+    "build": {
+      "category": "maintainability",
+      "source": { "command": "make build", "files": ["report.txt"] },
+      "output": { "format": "text" }
+    }
+  }
+}
+EOF
+ynd validate /tmp/ynh-edge/s3
+
+cd /
+rm -rf /tmp/ynh-edge/s3
+```
+
+Expected: `INVALID`, with the error `sensor "build": source must have exactly one of files, command, focus, github_status, github_check` among the lines.
 
 ---
 
@@ -1072,19 +1130,19 @@ Confirm `SessionEnd` fires after `Stop`. `ynh run` sets `CLAUDE_CODE_SESSIONEND_
 
 ### L5: Cursor, print mode
 
-Cursor reads tool permissions from the project's `.cursor/cli.json`; allow `ls` and nothing else. Cursor's own workspace trust has to be granted, and `ynh run --trust` is not it: that flag is ynh's, and accepts a folder run's remote includes. Cursor's `--trust` is passed only for an installed harness that passed the gate, so install and accept the probe harness first (`ynh install /tmp/ynh-live/probe-harness --trust`, then run it by id):
+A person's own `ynh run -v cursor` carries no hooks into the session ([Vendor Notes](../vendors.md#vendor-notes)), so check Cursor's hooks through an exported plugin. Cursor reads tool permissions from the project's `.cursor/cli.json`; allow `ls` and nothing else. Grant Cursor's own workspace trust for the folder first, by starting `agent` there once.
 
 *Your output will differ: it shows what the model did.*
 
 ```bash
+ynd export /tmp/ynh-live/probe-harness -v cursor -o /tmp/ynh-live/exp-cursor
 cd /tmp/ynh-live/project
 mkdir -p .cursor && echo '{"permissions":{"allow":["Shell(ls)"],"deny":[]}}' > .cursor/cli.json
-ynh install /tmp/ynh-live/probe-harness --trust
-ynh run local/probe -v cursor -- "First read README.md if it exists. Then run the shell command: ls . Then reply with the single word done."
+agent -p --plugin-dir /tmp/ynh-live/exp-cursor/cursor "First read README.md if it exists. Then run the shell command: ls . Then reply with the single word done."
 cat /tmp/ynh-live/probe.log
 ```
 
-Confirm `sessionStart`, `sessionEnd`, `preToolUse` and `postToolUse` lines, hooks running in the project (a person's own run starts there), and the `Bash`-matched tool hooks never firing (Cursor calls its shell tool `Shell`; `ynh run` warns about the `Bash` matcher). To check a `Shell` matcher, change both matchers to `Shell` and rerun: they fire for the `ls` call only. `beforeSubmitPrompt` and `stop` do not fire in print mode, and `ynh run` must have printed a warning naming `before_prompt` and `on_stop`. Interactive CLI and IDE behaviour is not yet tested.
+Confirm `sessionStart` and `sessionEnd` lines, and that `beforeSubmitPrompt` and `stop` do not fire in print mode. The `Bash`-matched tool hooks never fire (Cursor calls its shell tool `Shell`). To check a `Shell` matcher, change both matchers to `Shell`, export again and rerun: `preToolUse` and `postToolUse` fire for the `ls` call. Interactive CLI and IDE behaviour is not yet tested.
 
 Clean up:
 

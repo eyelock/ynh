@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -314,5 +316,18 @@ func TestBuildConfigFold_ApplyNeverOverwritesAnIndexItDidNotPlanFor(t *testing.T
 	}
 	if _, err := os.Stat(filepath.Join(root, "marketplace.json")); err != nil {
 		t.Errorf("the build config was removed: %v", err)
+	}
+}
+
+// With no config there is nothing to deprecate: only the error (ynh #1316).
+func TestMarketplaceBuild_NoConfigDoesNotWarn(t *testing.T) {
+	t.Chdir(t.TempDir())
+	var stderr bytes.Buffer
+	err := cmdMarketplaceBuild(nil, &stderr)
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want a missing marketplace.json", err)
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("stderr = %q, want nothing", stderr.String())
 	}
 }

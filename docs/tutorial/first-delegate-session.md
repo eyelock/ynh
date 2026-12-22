@@ -85,7 +85,7 @@ rm -rf /tmp/ynh-tutorial
 Make the tutorial folder, and give this terminal a ynh home of its own inside it. Run these three
 lines exactly:
 
-```sh
+```bash
 mkdir -p /tmp/ynh-tutorial
 export YNH_HOME=/tmp/ynh-tutorial/home
 export PATH=/tmp/ynh-tutorial/home/bin:$PATH
@@ -93,7 +93,7 @@ export PATH=/tmp/ynh-tutorial/home/bin:$PATH
 
 Check it took:
 
-```sh
+```bash
 echo $YNH_HOME
 ```
 
@@ -103,7 +103,7 @@ echo $YNH_HOME
 
 Check which ynh you have:
 
-```sh
+```bash
 ynh version
 ```
 
@@ -337,6 +337,9 @@ Accepted local/team-lead (accept): 0 command(s), sha256:..., opens at all when r
   As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
 ```
 
+From v0.19.0, `ynh trust accept` also ends with a list headed `What this acceptance unlocks, by vendor`
+(left out above and below); see [What follows trust](../trust.md#what-follows-trust).
+
 Two records: the reviewer, accepted `with local/team-lead`, and the team lead itself. The `sha256:` value of each is the one `ynh trust show` printed as `digest:`. It depends on your ynh's digest scheme as well as on the harness, so it is not shown here: it is `sha256:` followed by 64 hexadecimal characters. This trust is recorded in `/tmp/ynh-tutorial/home`, not in your usual ynh home.
 
 > **Note**: The last line is only about running as the root user. Unless you are root, it does not apply.
@@ -345,6 +348,7 @@ Two records: the reviewer, accepted `with local/team-lead`, and the team lead it
 
 Ask again:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-tutorial/home/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/.../local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p Ask the reviewer to review README.md --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions --allowedTools=mcp__plugin_team-lead_ynh-delegates`
 ```bash
 team-lead \
   --allowedTools=mcp__plugin_team-lead_ynh-delegates \
@@ -394,6 +398,7 @@ Start a review and ask it to stop at once. Cancelling is a request first: the re
 its step and hand back, and is killed only if it has not ended when the grace period (five minutes by
 default) is over. The call holds for up to 30 seconds while it waits:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-tutorial/home/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/.../local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p Start the reviewer on README.md, cancel it at once, and say its state. --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions --allowedTools=mcp__plugin_team-lead_ynh-delegates`
 ```bash
 team-lead \
   --allowedTools=mcp__plugin_team-lead_ynh-delegates \
@@ -418,6 +423,7 @@ the stop is final; what differs is whether the reviewer got to hand back. The
 
 Each delegation is recorded, so a later session of the team lead can see the earlier ones:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-tutorial/home/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/.../local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p List your delegations and their states. --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions --allowedTools=mcp__plugin_team-lead_ynh-delegates`
 ```bash
 team-lead \
   --allowedTools=mcp__plugin_team-lead_ynh-delegates \
@@ -477,7 +483,8 @@ Hooks, executed by the vendor CLI with your environment:
     echo Librarian session started.
 ```
 
-then its permission level, as the team lead's record showed for the reviewer, and the names of the
+then what it shows for the harness's content and settings, its permission level, as the team lead's
+record showed for the reviewer, and the names of the
 environment variables the hook would inherit. It shows names, not values, but they can include tokens
 and keys from your own shell, which is why ynh shows them before you accept. It ends:
 
@@ -555,6 +562,7 @@ ynh trust accept local/team-lead
 It prints an `Accepted` line for the reviewer, the librarian and the team lead, the last ending
 `opens at all when run unattended`. Ask the new delegate something:
 
+*This launches:* `claude --plugin-dir /tmp/ynh-tutorial/home/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/.../local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p Ask the librarian delegate what a harness is. --output-format stream-json --verbose --include-hook-events --settings ... --permission-mode bypassPermissions --allowedTools=mcp__plugin_team-lead_ynh-delegates`
 ```bash
 team-lead \
   --allowedTools=mcp__plugin_team-lead_ynh-delegates \

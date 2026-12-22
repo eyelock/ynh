@@ -36,10 +36,11 @@ ynh agent run --resume <session-dir> [flags]
 | `--convergence-sensor <name>` | Sensor added to the convergence verifiers, consulted once all blocking sensors pass |
 | `--sensor-overlay <json>` | Per-run sensor overrides |
 | `--worktree <dir>` | Directory the agent works in and sensors run against |
+| `--trust` | For a harness given by path only: accept the commands its remote includes bring, if each is pinned to a full commit SHA. Refused for an installed harness (see [the trust gate](trust.md#the-gate)) |
 | `--format <text\|json>` | `json` prints the run result as one object when the run ends |
 | `--sandbox <mode>` | Sandbox mode passed to the backend |
 | `--auto-approve <none\|edits\|all>` | Narrow the worker's permission level for this run. With `--harness`, the default is the harness's level (`all` unless it declares less); without it, no level. See [Permissions](#permissions-and-auto-approve) |
-| `--auto-commit` | Commit after each converged turn |
+| `--auto-commit` | Commit the worktree (`git add -A`) after each act turn, before the gate runs, whether or not it then passes |
 | `--interactive` | Pause for approval at turn boundaries |
 | `--no-plan` | Skip the plan phase and act immediately |
 | `--max-turns <n>` | Cap on act-phase turns |
@@ -158,6 +159,12 @@ vendor is asked which servers it would load under the worker's environment,
 which is smaller than ynh's, so pass `CODEX_HOME` or `XDG_CONFIG_HOME` in
 `env_passthrough` if the worker should see your config at all. See
 [Running with only the harness's servers](mcp.md#running-with-only-the-harness-s-servers).
+
+The harness's [`tools.deny`](tool-deny.md) is passed to the worker on every
+turn, as `ynh run` passes it, and a tool the backend cannot deny is named on
+stderr. A server's own
+[`tools` allow and deny lists](tool-deny.md#narrowing-one-mcp-server) are **not**
+applied to a worker yet: the run names them on stderr as not enforced.
 
 **Codex and the harness's instructions.** A `codex` worker runs in the
 worktree, and Codex reads `AGENTS.md` only from there and from `~/.codex`, not
@@ -894,6 +901,7 @@ a run without parsing terminal output.
 |---|---|
 | `session_start` | Run begins. Carries the model requested (`model_requested`), the effort requested (`effort_requested`), ynh version, harness version, base commit, the `--auto-approve` level, and the resolved budgets with their sources |
 | `session_resumed` | Resumed run begins, before the first new turn. Carries this process's `--auto-approve` level, model requested and effort requested |
+| `worker_env` | Names of the environment variables passed to the worker, those declared, and those declared but not set; never values |
 | `worker_model` | The worker reported the model it runs on: once per worker process, and again if it reports another |
 | `plan` / `plan_revised` | Plan produced or revised |
 | `plan_approval_required` | Plan phase is waiting for approval |
@@ -924,7 +932,9 @@ A convergence verifier's `sensor_result` has the same shape, with
 `ynh agent run` emits OpenTelemetry when it has somewhere to write it: a
 `ynh.run.started` event as the run begins, and one `ynh.run` span and a
 `ynh.run.finished` event as it ends, with the outcome, exit code, turns, tokens,
-cost, model and harness, and a child span for each `ynh check` between turns.
+cost, model and harness, and a child span for each `ynh check` between turns. It
+also writes an event as each turn ends, for each sensor verdict and when a budget
+is spent, with [counters](telemetry.md#metrics) for each.
 It writes into a spool folder named by `YNR_SPOOL` or the laptop default, joins
 the trace in `TRACEPARENT`, passes the trace and the spool on to the worker and
 the sensors, and never carries the

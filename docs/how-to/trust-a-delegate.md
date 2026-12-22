@@ -63,6 +63,9 @@ Whatever the delegate's transport, accept the **parent**. Its acceptance covers 
      As root, Claude Code opens 'all' only when IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP is set; otherwise ynh refuses a Claude Code run at 'all' as root. Other vendors are unaffected.
    ```
 
+   From v0.19.0 the output ends with a list headed `What this acceptance unlocks, by vendor`, left out
+   above; see [What follows trust](../trust.md#what-follows-trust).
+
    The `It is accepted at commit` line appears only when the parent was installed from a branch or
    tag rather than a full commit SHA. The `As root` line appears for a harness at `all`; see
    [Claude Code as root](../permission-levels.md#claude-code-as-root).

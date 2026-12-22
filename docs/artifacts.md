@@ -190,7 +190,7 @@ the vendor's own file — there is no `AGENTS.md` to import, and no import.
 | Copilot | Yes | `AGENTS.md` | none: a Copilot plugin cannot carry instructions, so the export writes no `AGENTS.md` and warns |
 | OpenCode | Yes (`AGENTS.md` only; its `instructions` key is ignored) | `.opencode/AGENTS.md`, composed at launch from the instructions, the rules and the runtime context | `AGENTS.md` |
 
-Verified by running both commands per vendor, not read from the adapters.
+Verified by running both commands per vendor, not read from the adapters. The Cursor cell of the third column is what `ynd preview` writes: a person's own `ynh run` on Cursor starts in the project and delivers none of the harness's artifacts or instructions ([Vendors](vendors.md#vendor-notes)).
 
 So a reader who follows the export description and then inspects a *previewed*
 harness will look for an import that is not there. Check which command produced

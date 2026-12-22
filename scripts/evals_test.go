@@ -29,7 +29,10 @@ func TestEvalsExitStatus(t *testing.T) {
 		verdict string
 		want    int
 	}{
-		{"consistent pass", "EVALS: PASS (28 tutorials: 27 executed, 1 structure-checked, 0 failures)", 0},
+		{"consistent pass", "EVALS: PASS (28 tutorials: 28 executed, 0 structure-checked, 0 failures)", 0},
+		{"pass with none executed", "EVALS: PASS (28 tutorials: 0 executed, 28 structure-checked, 0 failures)", 2},
+		{"pass with one not executed", "EVALS: PASS (28 tutorials: 27 executed, 1 structure-checked, 0 failures)", 2},
+		{"fail with some not executed", "EVALS: FAIL (28 tutorials: 2 executed, 26 structure-checked, 1 failure)", 1},
 		{"fail", "EVALS: FAIL (28 tutorials: 28 executed, 0 structure-checked, 3 failures)", 1},
 		{"fail with one failure", "EVALS: FAIL (1 tutorials: 1 executed, 0 structure-checked, 1 failure)", 1},
 		{"pass with failures", "EVALS: PASS (28 tutorials: 28 executed, 0 structure-checked, 3 failures)", 2},

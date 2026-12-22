@@ -105,8 +105,9 @@ Expected:
 | Flag | Purpose |
 |------|---------|
 | `--path <subdir>` | Scope into a subdirectory of the repo |
-| `--pick <items>` | Comma-separated artifact paths in `type/name` form: `skills/<name>`, `agents/<name>.md`, `rules/<name>.md`, `commands/<name>.md`, or the name alone of a top-level skill folder in a repository with no `skills/` directory (see [Skills at the top level of a repository](../harnesses.md#skills-at-the-top-level-of-a-repository)). All others excluded. |
+| `--pick <items>` | Comma-separated artifact paths in `type/name` form: `skills/<name>`, `agents/<name>.md`, `rules/<name>.md`, `commands/<name>.md`, or the name alone of a top-level skill folder in a repository with no `skills/` directory (see [Skills at the top level of a repository](../harnesses.md#skills-at-the-top-level-of-a-repository)). All others excluded. The form is the same whether the repository keeps its artifacts at its root or under `.agents/`. |
 | `--ref <ref>` | Pin to a branch, tag, or commit SHA |
+| `--hooks` | Let the included harness's [hooks](../hooks.md#hooks-from-included-harnesses) run (off by default) |
 | `--as <alias>` | Namespace for the included harness's focuses and profiles (`--profile <alias>:<name>`), instead of its own name |
 
 ## Duplicate add → error
@@ -456,6 +457,7 @@ The `<harness>` argument is classified lexically:
 
 ```bash
 # Filesystem path (must contain .agents/harness/plugin.json)
+cd /tmp/ynh-tutorial-includes
 ynh include add ./my-harness github.com/example-org/tools
 ynh include add /tmp/ynh-tutorial-includes/my-harness github.com/example-org/tools
 
@@ -480,7 +482,7 @@ rm -rf /tmp/ynh-tutorial-includes
 - `ynh include add <harness> <url>` — adds a Git include; accepts `--path`, `--pick`, `--ref`, `--replace`
 - `ynh include remove <harness> <url>` — removes an include; uses `--path` to disambiguate monorepo entries
 - `ynh include update <harness> <url>` — updates specific fields; only supplied flags change; uses `--from-path` to target one of multiple entries from the same URL; `--path` changes the path value
-- `<harness>` is a **name** (installed harness) or a **path** (local directory); paths take a `/` or `.` prefix
+- `<harness>` is a **canonical id** (installed harness) or a **path** (local directory); paths take a `/` or `.` prefix
 - Installed harnesses are pre-fetched after `add` or `update` so `ynh run` works immediately — no separate `ynh update` needed
 - `--pick` values must use the canonical `type/name` form (`skills/<name>`, `agents/<name>.md`, `rules/<name>.md`, `commands/<name>.md`), or name a top-level folder whose `SKILL.md` is at its root; validated against the fetched repo before the manifest is touched
 - If a bare basename or mistyped pick resolves to existing canonical entries, the error leads with a "Did you mean …?" hint (`--pick foo` → `did you mean skills/foo or agents/foo.md?`); otherwise the full available list is shown

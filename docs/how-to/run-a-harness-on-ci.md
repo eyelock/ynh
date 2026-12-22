@@ -65,7 +65,10 @@ The job then starts with no trust records, and accepts only what it pins itself.
      Vendor:   claude
    Accepted <reviewer id> (install --trust, with <id>): 1 command(s), sha256:<64 hex>, opens at edits when run unattended
    Accepted <id> (install --trust): 0 command(s), sha256:<64 hex>, opens at all when run unattended
+   ...
    ```
+
+   The lines cut here list [what the acceptance unlocks on each vendor](../trust-commands.md#output).
 
    Here team's entry narrows reviewer to `edits`. `<id>` is the harness's id, which `ynh ls` also
    prints. Every a2a delegate below the harness, nested ones included, gets a record of its own, all
@@ -135,8 +138,9 @@ Opened 1 A2A delegate endpoint(s): reviewer (opens at edits)
 Launching claude...
 ```
 
-A remote include adds its own line first, such as
-`Accepted <include>//@957cf50c86d6637322df322d91765d21d7c7d123 (run --trust): 1 command(s)`.
+A remote include adds its own lines first, such as
+`Accepted <include>//@957cf50c86d6637322df322d91765d21d7c7d123 (run --trust): 1 command(s)`, what it
+executes, and a note that a folder run unlocks none of the per-vendor approvals.
 
 The same runs on Copilot CLI (`-v copilot`), at the same level.
 
@@ -156,7 +160,7 @@ ynh check local/<name>
 ```
 
 ```
-Accepted local/reviewer (install --trust): 2 command(s), sha256:<64 hex>
+Accepted local/reviewer (install --trust): 2 command(s), sha256:<64 hex>, opens at all when run unattended
 ...
   ✓  lint  pass  30ms
 

@@ -24,16 +24,17 @@ A harness reads `changed` when:
 - you upgrade ynh and it now covers more of what the harness runs
 
 > After an upgrade, nothing in the harness need have moved: the refusal says your acceptance predates
-> the newer check, for example:
+> the newer check. Upgrading from v0.18 to v0.19.0 does this to every harness you had accepted:
 >
 > ```
-> Your acceptance predates the digest covering the contents of the scripts that
-> hooks and sensors run (it covered only the command text), so this
-> harness reads as changed even if nothing in it has. Review the scripts above,
-> then accept again.
+> Your acceptance predates the digest covering env_passthrough, mcp_manual_approval
+> and default_vendor, and a full-length digest, so this harness reads as changed
+> even if nothing in it has. Review them in ynh trust show, then accept again.
 > ```
 >
 > Review, then accept again. `ynh trust` lists every harness; each one to do reads `changed`.
+> A harness that runs no commands but declares `default_vendor` needed no acceptance before and does
+> now: it reads `unreviewed`.
 
 The steps below get it running again, whatever changed it; the sections after them say what to expect
 after an update, an include change and an edit to a folder you installed.
@@ -69,7 +70,8 @@ after an update, an include change and an edit to a folder you installed.
    ```
 
    ```
-   Accepted <harness> (accept): 2 command(s), sha256:<64 hex>
+   Accepted <harness> (accept): 2 command(s), sha256:<64 hex>, opens at all when run unattended
+   ...
    ```
 
 4. Run it, or check it without starting a vendor if it has sensors:
@@ -113,7 +115,7 @@ ynh include add local/<name> https://github.com/<org>/<repo> --ref <40-character
 
 ```
 Added include "https://github.com/<org>/<repo>"
-Accepted local/<name> (include --trust): 3 command(s), sha256:<64 hex>
+Accepted local/<name> (include --trust): 3 command(s), sha256:<64 hex>, opens at all when run unattended
 It executes:
   ...
 ```
@@ -123,6 +125,18 @@ It executes:
 `ynh install ./<folder>` does not copy the folder: the installed harness `local/<name>` *is* that folder.
 Editing a hook, a script, a sensor or an MCP server in it makes `local/<name>` read `changed` at once.
 Follow the steps above after each edit you want to run.
+
+## When it runs, but without its approvals
+
+If only instructions, skills, agents, rules or commands changed, the harness is not refused. The run
+says so and opens without pre-approval, at `none` for a one-shot run:
+
+```
+local/notes: its content changed since you accepted it on <date> (harness), so it opens at none, with no MCP pre-approval. ynh trust accept local/notes restores it.
+```
+
+Read what changed, then run `ynh trust accept <harness>`. On Cursor, which cannot hold `none`, the
+one-shot run is refused until you do.
 
 ## When the refusal is not "changed"
 
