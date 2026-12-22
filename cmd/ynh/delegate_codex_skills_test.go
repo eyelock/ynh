@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eyelock/ynh/internal/delegation"
+	"github.com/eyelock/ynh/internal/delegation/delegationtest"
 )
 
 // addSkill gives the harness at dir a skill of its own.
@@ -44,19 +44,13 @@ func delegateRunSetup(t *testing.T, skills bool) {
 func TestDelegateRunStartDoesNotRefuseACodexDelegateWithNoSkills(t *testing.T) {
 	delegateRunSetup(t, false)
 	t.Setenv("YNH_DELEGATE_TEST_SUPERVISOR", "")
+	// Whatever it started is stopped, supervisor included, before the temp folders go.
+	t.Cleanup(func() { delegationtest.StopAll(t) })
 	var out bytes.Buffer
 	err := cmdDelegateRunTo([]string{"start", "--parent", "local/parent", "--entry", "0", "--task", "go", "--folder", t.TempDir()}, &out)
 	if err != nil && strings.Contains(err.Error(), "skill") {
 		t.Fatalf("a Codex delegate with no skills was refused: %v", err)
 	}
-	// Whatever it started is stopped before the temp folders go.
-	t.Cleanup(func() {
-		if es, _ := filepath.Glob(filepath.Join(delegation.Dir(), "*", "*", "*.json")); len(es) > 0 {
-			for _, p := range es {
-				_, _ = delegation.Cancel(p)
-			}
-		}
-	})
 }
 
 func TestEndpointLaunchDoesNotRefuseACodexDelegateWithSkills(t *testing.T) {
