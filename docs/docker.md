@@ -95,6 +95,8 @@ The harness image pre-assembles vendor layouts for all five vendors (Claude, Cod
 
 That includes workspace folders on OpenCode. OpenCode has no flag to add a directory; ynh grants one by editing the agent files in the run directory, and ynh does not edit a pre-assembled one. A run from an image reports each requested folder once on stderr as `not granted: opencode: a pre-assembled run directory is not edited; bake the folder into the image`, and never as `granted`. Put the folder in the image at build time.
 
+> **Known issue:** a person's own `ynh run -v cursor`, from the image too, starts `agent` in the working directory and gives it none of the harness: no instructions, rules, skills, agents, commands, MCP servers, hooks or session-start context. A focus's prompt and granted workspace folders are still passed. Use another vendor when the run needs the harness. See limit [L50](vendor-parity.md#l50-a-person-s-own-cursor-run-gets-no-harness) and [ynh #1295](https://github.com/eyelock/ynh/issues/1295).
+
 ### Includes in the image
 
 The image carries the include cache. Every git include the harness resolves, and
@@ -241,9 +243,6 @@ docker run --rm \
 ```bash
 # Use Codex
 docker compose run --rm ynh run david -v codex "refactor auth"
-
-# Use Cursor
-docker compose run --rm ynh run david -v cursor "review changes"
 
 # Pass vendor-specific flags
 docker compose run --rm ynh run david --model opus -- "explain this function"
