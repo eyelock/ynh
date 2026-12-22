@@ -44,8 +44,8 @@ JSON error code `untrusted`. The steps are in
 
 A content change never refuses a run, except on Cursor when the run would open at `none`, which Cursor
 cannot hold. A one-shot run, `ynh agent run` and a delegate session open at `none` with no MCP
-pre-approval; an interactive run loses only pre-approval. The run names what changed, and
-`ynh trust accept <id>` restores it. See [Content digests](trust.md#content-digests).
+pre-approval; an interactive run loses only pre-approval. The run names what changed, `ynh trust ls`
+shows an accepted harness as `accepted (content changed)`, and `ynh trust accept <id>` restores it. See [Content digests](trust.md#content-digests).
 
 ## Delegates
 
