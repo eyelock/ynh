@@ -225,7 +225,7 @@ belongs to, with its age, and `delegate_list` shows `asked_at` and `waiting_seco
 > question is possible but not guaranteed. Codex cancels ynh's own question prompt without showing it, and
 > ynh's result then tells the parent's model to answer with `delegate_reply`. The model may ask the person
 > first, or answer in their place. Setting `delegate_questions` to `client` does not change this
-> ([ynh #1297](https://github.com/eyelock/ynh/issues/1297), planned for v0.20.0;
+> ([ynh #1297](https://github.com/eyelock/ynh/issues/1297), planned for v0.21.0;
 > [known limit](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
 
 ### Naming the session that owns a delegate
