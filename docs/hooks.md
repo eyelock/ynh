@@ -145,7 +145,7 @@ warning 1 of 2: hook matcher "Bash" on before_tool is written to Cursor as-is, b
 warning 2 of 2: hook event on_stop: Cursor's CLI does not run stop hooks in print mode (confirmed live), so those hooks will not fire this session
 ```
 
-Cursor's print-mode hooks above are one adapter launch warning. The ones that are not in the batch: a warning raised after the vendor's process has started, and the plain notes ynh prints as it goes ("ynh: ... runs from a folder", "auto-approve: ...", the `session:` notes), which are not warnings and print where they happen. The telemetry and relay notices are warnings too: `ynh run` raises them during setup, so it holds them and they join the numbered batch. Under `ynh agent run` they are not held: each prints as it is raised and is also listed in the result's `warnings` (see [Agent](agent.md)). A run that stops before it launches prints what it held, still numbered, as it ends.
+Cursor's print-mode hooks above are one adapter launch warning. The ones that are not in the batch: a warning raised after the vendor's process has started, and the plain notes ynh prints as it goes ("ynh: ... runs from a folder", "auto-approve: ...", the `session:` notes, a tool a vendor cannot deny, the telemetry relay's own notes), which are not warnings and print where they happen. The telemetry notices, and the notice about a relay setting that is neither on nor off, are warnings: `ynh run` raises them during setup, so it holds them and they join the numbered batch. Under `ynh agent run` they are not held: each prints as it is raised and is also listed in the result's `warnings` (see [Agent](agent.md)). A run that stops before it launches prints what it held, still numbered, as it ends.
 
 ## Manifest Format
 

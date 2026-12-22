@@ -36,7 +36,7 @@ ynh agent run --resume <session-dir> [flags]
 | `--convergence-sensor <name>` | Sensor added to the convergence verifiers, consulted once all blocking sensors pass |
 | `--sensor-overlay <json>` | Per-run sensor overrides |
 | `--worktree <dir>` | Directory the agent works in and sensors run against |
-| `--trust` | For a harness given by path only: accept the commands its remote includes bring, if each is pinned to a full commit SHA. Refused for an installed harness (see [the trust gate](trust.md#the-gate)) |
+| `--trust` | For a harness given by path only: accept the commands its remote includes bring, if each is pinned to a full commit SHA ([two cases are not checked](trust.md#folder-runs)). Refused for an installed harness (see [the trust gate](trust.md#the-gate)) |
 | `--format <text\|json>` | `json` prints the run result as one object when the run ends |
 | `--sandbox <mode>` | Sandbox mode passed to the backend |
 | `--auto-approve <none\|edits\|all>` | Narrow the worker's permission level for this run. With `--harness`, the default is the harness's level (`all` unless it declares less); without it, no level. See [Permissions](#permissions-and-auto-approve) |

@@ -59,7 +59,10 @@ shows an accepted harness as `accepted (content changed)`, and `ynh trust accept
 ## Runs from a folder
 
 A folder run (`ynh run ./<folder>`, `ynh agent run --harness ./<folder>`) does not check the folder's
-own commands. It checks the commands its remote includes bring:
+own commands. It checks the commands its remote includes bring, but not those of a remote include declared only in
+a profile, and not those of a native delegate that brings in commands from another
+repository, itself or through what it includes ([Folder runs](trust.md#folder-runs),
+[ynh #1327](https://github.com/eyelock/ynh/issues/1327)). The rows below are about the includes it does check:
 
 | Event | What you see | What restores trust |
 |---|---|---|

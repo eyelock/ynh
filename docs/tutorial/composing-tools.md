@@ -537,8 +537,8 @@ ynh: my-team runs from a folder, so its own commands are not trust-checked; the 
 
 A run with a prompt is one-shot: nobody is there to approve, so it opens at a
 [permission level](../permission-levels.md), `all` unless the harness declares less. ynh runs a
-folder that way only when you pass `--trust`, which accepts what comes from elsewhere (here nothing:
-every include is a local folder). Without it the run is refused:
+folder that way only when you pass `--trust`, which accepts what the folder's remote includes and a2a
+delegates bring (here nothing: every include is a local folder). Without it the run is refused:
 
 ```
 Error: refusing to run my-team one-shot from a folder: it opens at all with nobody to approve, and a folder is not trust-checked.
