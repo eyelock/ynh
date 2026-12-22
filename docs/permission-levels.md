@@ -144,9 +144,11 @@ The mapping is pinned by `TestFor_Golden` in `internal/permission/permission_tes
 (`--sandbox read-only` with the approval policy below). Shown live on codex-cli 0.177.1, 2026-12-15:
 `ynh run local/<harness> -v codex --auto-approve none -- "<task>"` asked to run `ls -a` returned the
 listing, and asked to run `touch` was refused ([ynh #1233](https://github.com/eyelock/ynh/issues/1233)).
-A Codex delegate at `none`, and `ynh agent run --backend codex --auto-approve none`, use the same
-mapping (`permission.For` in `internal/permission/`) and are expected to behave the same; neither has
-been run live yet, so for a delegate this section is intended, not shown.
+A Codex delegate at `none` behaved the same, shown live on 2026-12-21 (develop `3bf12f83`, codex-cli
+0.177.1): `ls -a` ran and `touch` was refused. That was one run of each, a headless delegate from a
+Claude Code parent, with no skills; a file edit was not run. `ynh agent run --backend codex
+--auto-approve none` uses the same mapping (`permission.For` in `internal/permission/`) and is
+expected to behave the same, but has not been run live.
 
 This is documented as it is for v0.19.0 (decided 2026-12-21 on
 [ynh #1233](https://github.com/eyelock/ynh/issues/1233)). Finding a Codex setting that refuses every

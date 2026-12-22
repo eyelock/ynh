@@ -54,10 +54,6 @@ type BuildOptions struct {
 	// RuntimeInstructions is the per-run text appended before the seal; empty
 	// applies none.
 	RuntimeInstructions string
-	// NoPluginManifest leaves out the vendor's plugin manifest (`ynh agent
-	// run` writes none today); the session manifest a vendor names its plugin
-	// from is still written.
-	NoPluginManifest bool
 	// WorkspaceGrant returns the folders granted to OpenCode; nil grants none.
 	WorkspaceGrant func() ([]string, error)
 
@@ -216,12 +212,9 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 		Author:      p.Author,
 		Keywords:    p.Keywords,
 	}
-	manifestFiles := map[string][]byte{}
-	if !o.NoPluginManifest {
-		manifestFiles, err = adapter.GeneratePluginManifest(pj, runDir)
-		if err != nil {
-			return res, fmt.Errorf("writing plugin manifest: %w", err)
-		}
+	manifestFiles, err := adapter.GeneratePluginManifest(pj, runDir)
+	if err != nil {
+		return res, fmt.Errorf("writing plugin manifest: %w", err)
 	}
 	// The plugin the vendor loads is named from its own manifest. Without one
 	// the vendor falls back to the directory name, and the harness's MCP tools

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/eyelock/ynh/internal/delegation"
+	"github.com/eyelock/ynh/internal/mcpwire"
 )
 
 // ServerName is the name of the MCP server in the delegate's config. The
@@ -270,7 +271,7 @@ func (s *Server) info() map[string]any {
 }
 
 func (s *Server) handle(ctx context.Context, req rpc) {
-	reply := func(v any) { s.send(rpc{ID: req.ID, Result: v}) }
+	reply := func(v map[string]any) { s.send(rpc{ID: req.ID, Result: mcpwire.Shape(req.Method, req.Params, v)}) }
 	switch req.Method {
 	case "initialize":
 		var p struct {
@@ -279,7 +280,7 @@ func (s *Server) handle(ctx context.Context, req rpc) {
 		_ = json.Unmarshal(req.Params, &p)
 		reply(map[string]any{"protocolVersion": p.ProtocolVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": s.info()})
 	case "server/discover":
-		reply(map[string]any{"supportedVersions": []string{"2026-07-28"}, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": s.info()})
+		reply(map[string]any{"supportedVersions": []string{mcpwire.ProtocolVersion}, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": s.info()})
 	case "ping":
 		reply(map[string]any{})
 	case "tools/list":

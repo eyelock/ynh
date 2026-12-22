@@ -46,7 +46,6 @@ const (
 	whyInbox    = "ynh run adds ynh-inbox to an interactive session of an installed harness (inboxMCPEntry, run.go:648); agent run and preview never do"
 	whyInboxHk  = "ynh run adds the inbox's before_prompt and on_stop hooks (withInboxHooks, run.go:569); agent run and preview do not"
 	whyStopHk   = "ynh run adds the delegate stop hooks (withStopHooks, run.go:571) to a delegate session, so a stop message reaches the run; agent run and preview do not"
-	whyPlugin   = "ynh run writes the plugin manifest as well as the session one (run.go:691-699); agent run writes only the session one, because it sets BuildOptions.NoPluginManifest (assembleHarness in internal/agent/loop.go)"
 	whySession  = "preview writes the plugin manifest but not the session one the vendor loads (assembler.BuildOptions.SkipSessionPlugin); ynh run writes both"
 	whyRuntime  = "ynh run appends --instructions into the tree (ApplyRuntimeInstructions, run.go:738) and agent run does the same through assembler.Build; preview is given no --instructions"
 	whyNoLaunch = "preview assembles delegates without Launch (assembler.BuildOptions.SkipDelegateLaunch): the native delegate's MCP servers are inline in its agent file, and no launch file or env file is written"
@@ -67,7 +66,6 @@ var expected = map[string][]drift{
 		both("run-only", ".claude/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".claude/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
 		[]drift{
-			{"agent", "run-only", ".claude-plugin/plugin.json", whyPlugin},
 			{"preview", "run-only", ".claude/.claude-plugin/plugin.json", whySession},
 			{"preview", "run-only", ".ynh-delegate-agents.json", whyNoLaunch},
 			{"preview", "run-only", "delegates/ndel/.env.ynh", whyNoLaunch},
@@ -83,7 +81,6 @@ var expected = map[string][]drift{
 		both("run-only", ".claude/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".claude/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
 		[]drift{
-			{"agent", "run-only", ".claude-plugin/plugin.json", whyPlugin},
 			{"preview", "run-only", ".claude/.claude-plugin/plugin.json", whySession},
 			{"preview", "run-only", ".ynh-delegate-agents.json", whyNoLaunch},
 			{"preview", "run-only", "delegates/ndel/.env.ynh", whyNoLaunch},
@@ -98,7 +95,6 @@ var expected = map[string][]drift{
 		both("run-only", ".codex/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".codex/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
 		[]drift{
-			{"agent", "run-only", ".codex-plugin/plugin.json", whyPlugin},
 			{"preview", "run-only", ".ynh-env-passthrough.json", whyPassthru},
 		},
 	),
@@ -112,7 +108,6 @@ var expected = map[string][]drift{
 		both("run-only", ".codex/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
 		[]drift{
 			{"agent", "differs", ".ynh-env-passthrough.json", whyRunStart},
-			{"agent", "run-only", ".codex-plugin/plugin.json", whyPlugin},
 			{"preview", "run-only", ".ynh-env-passthrough.json", whyPassthru},
 		},
 	),
@@ -126,9 +121,6 @@ var expected = map[string][]drift{
 		both("run-only", ".cursor/skills/a2a-cli/LICENSE", whyA2ASkill),
 		both("run-only", ".cursor/skills/a2a-cli/SKILL.md", whyA2ASkill),
 		both("run-only", ".cursor/skills/ynh-a2a-delegates/SKILL.md", whyA2ASkill),
-		[]drift{
-			{"agent", "run-only", ".cursor-plugin/plugin.json", whyPlugin},
-		},
 	),
 	"opencode": rows(
 		both("differs", ".opencode/plugins/ynh-hooks.ts", whyStopHk),
