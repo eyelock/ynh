@@ -29,6 +29,15 @@ import (
 // idleNoticePoll is how often the mailbox is looked at.
 const idleNoticePoll = 2 * time.Second
 
+// The notice borrows the window title and gives it back through xterm's title
+// stack. A terminal without the stack ignores both sequences, so the title is
+// also emptied before the pop: there it ends up cleared rather than keeping a
+// notice that no longer holds.
+const (
+	titleSave    = "\033[22;0t"
+	titleRestore = "\033]0;\a\033[23;0t"
+)
+
 // Activity values the inbox hooks record per session.
 const (
 	activityBusy = "busy"
@@ -131,17 +140,16 @@ func idleNoticeLine(run string, es []delegation.InboxEntry) string {
 
 // idleNoticeStep is one look at the mailbox. announced is the set of tasks the
 // person has been told of; it returns the updated set. A session that is busy,
-// or an inbox with nothing new, says nothing; an emptied inbox clears the title
-// the notice set.
+// or an inbox with nothing new, says nothing; an emptied inbox hands the title
+// back. The title is saved once, when announced goes from empty, so each save
+// has one restore.
 func idleNoticeStep(run, session string, announced map[string]bool, tty io.Writer, notify func(title, body string)) map[string]bool {
 	es, err := delegation.Inbox(run)
 	if err != nil {
 		return announced
 	}
 	if len(es) == 0 {
-		if len(announced) > 0 && tty != nil {
-			_, _ = io.WriteString(tty, "\033]0;\a") // hand the title back to the terminal
-		}
+		restoreTitle(announced, tty)
 		return map[string]bool{}
 	}
 	if readActivity(session) == activityBusy {
@@ -160,6 +168,9 @@ func idleNoticeStep(run, session string, announced map[string]bool, tty io.Write
 	}
 	line := idleNoticeLine(run, es)
 	if tty != nil {
+		if len(announced) == 0 {
+			_, _ = io.WriteString(tty, titleSave)
+		}
 		_, _ = io.WriteString(tty, "\033]0;"+line+"\a\a") // the title, then the bell
 	}
 	if notify != nil {
@@ -168,12 +179,24 @@ func idleNoticeStep(run, session string, announced map[string]bool, tty io.Write
 	return next
 }
 
+// restoreTitle hands the window title back if a notice holds it, which is when
+// any task has been announced.
+func restoreTitle(announced map[string]bool, tty io.Writer) {
+	if len(announced) > 0 && tty != nil {
+		_, _ = io.WriteString(tty, titleRestore)
+	}
+}
+
 // startIdleNotice watches the harness's mailbox for the session and returns the
-// function that stops it.
+// function that stops it. Stopping hands back a title a notice still holds.
 func startIdleNotice(run, session string) (stop func()) {
 	tty := idleNoticeTTY()
 	done := make(chan struct{})
 	finished := make(chan struct{})
+	var w io.Writer
+	if tty != nil {
+		w = tty
+	}
 	go func() {
 		defer close(finished)
 		announced := map[string]bool{}
@@ -182,12 +205,9 @@ func startIdleNotice(run, session string) (stop func()) {
 		for {
 			select {
 			case <-done:
+				restoreTitle(announced, w)
 				return
 			case <-t.C:
-				var w io.Writer
-				if tty != nil {
-					w = tty
-				}
 				announced = idleNoticeStep(run, session, announced, w, idleNoticeNotify)
 			}
 		}
