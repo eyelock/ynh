@@ -310,11 +310,12 @@ func Update(path string, fn func(*Record)) (*Record, error) {
 	if err != nil {
 		return nil, err
 	}
-	before := r.Status
+	before, asked := r.Status, len(r.Questions)
 	fn(r)
 	if r.Status != before {
 		r.History = append(r.History, Change{Status: r.Status, At: time.Now().UTC()})
 	}
+	postNotices(path, r, before, asked)
 	if err := write(path, r); err != nil {
 		return nil, err
 	}

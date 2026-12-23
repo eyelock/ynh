@@ -74,17 +74,16 @@ type HarnessJSON struct {
 	OnLive string `json:"on_live,omitempty"`
 	// DelegateQuestions says where a delegate's question to this harness
 	// goes: "model" returns it in the tool result for the harness's
-	// model to put to the person, naming the asker; "client" puts it to the
-	// client's own prompts first (elicitation, Claude Code Tasks), where the
-	// client has them. Absent, it is auto by session: client for an
-	// interactive parent, model for a headless one. A launch concern, like
-	// OnLive.
+	// model, naming the asker; "client" puts it to the client's own prompts
+	// first (elicitation, Claude Code Tasks), where the client has them.
+	// Absent, it is "model" in every session. A launch concern, like OnLive.
 	DelegateQuestions string `json:"delegate_questions,omitempty"`
 	// IdleNudge makes `ynh run` own the vendor's terminal and type a one-line
-	// nudge into the session when it is idle and a task waits in its inbox
-	// (docs/delegate-sessions.md, "The typed nudge"). Off by default. A launch
-	// concern, like OnLive.
-	IdleNudge bool `json:"idle_nudge,omitempty"`
+	// nudge into the session when it is idle and a task or a delegate's notice
+	// waits (docs/delegate-sessions.md, "The typed nudge"). Absent, it is on
+	// for a harness with A2A delegates and off otherwise. A launch concern,
+	// like OnLive.
+	IdleNudge *bool `json:"idle_nudge,omitempty"`
 	// Agent carries loop defaults a harness can set once rather than every
 	// caller passing flags.
 	Agent *AgentConfig `json:"agent,omitempty"`

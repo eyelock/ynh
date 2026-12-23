@@ -78,11 +78,14 @@ type Config struct {
 	// Version is reported as the server's version.
 	Version string
 	// Questions is where a delegate's question goes: QuestionsModel (the
-	// default of this server on its own) leaves it in the tool result for the
-	// parent's model to put to the person; QuestionsClient first puts it to a
-	// client that offers elicitation or Tasks. `ynh run` always passes one,
-	// resolving an unset delegate_questions by session.
+	// default) leaves it in the tool result for the parent's model;
+	// QuestionsClient first puts it to a client that offers elicitation or
+	// Tasks.
 	Questions string
+	// Session is the parent run's session id (YNH_SESSION_ID). When that
+	// session reads notices (delegation.OpenNotices), a read of a delegation's
+	// state clears its notice.
+	Session string
 }
 
 // Where a delegate's question goes (Config.Questions, the harness's
@@ -92,8 +95,8 @@ const (
 	QuestionsClient = "client"
 )
 
-// ValidQuestions reports whether v is a delegate_questions value; empty is auto
-// by session, which `ynh run` resolves to model or client before it gets here.
+// ValidQuestions reports whether v is a delegate_questions value; empty is
+// model, which `ynh run` passes by name.
 func ValidQuestions(v string) bool { return v == "" || v == QuestionsModel || v == QuestionsClient }
 
 // Server is the MCP server.
@@ -412,6 +415,10 @@ func (s *Server) delegateName(rec *delegation.Record) string {
 	return id
 }
 
+// notified reports whether this server's session is told when a delegate asks
+// or finishes.
+func (s *Server) notified() bool { return delegation.NoticesOpen(s.cfg.Session) }
+
 func (s *Server) resultOf(rec *delegation.Record) Result {
 	r := Result{TaskID: rec.Handle, State: stateOf(rec), Delegate: s.delegateName(rec), Route: rec.Route, Session: rec.Session, Cwd: rec.SessionCwd, RouteReason: rec.RouteReason,
 		Model: rec.Model, ModelFrom: rec.ModelFrom, ModelTier: rec.ModelTier, ModelTableFrom: rec.ModelTableFrom, Effort: rec.Effort, EffortFrom: rec.EffortFrom,
@@ -421,6 +428,8 @@ func (s *Server) resultOf(rec *delegation.Record) Result {
 		r.ContextID = t.contextID
 	}
 	s.mu.Unlock()
+	// Every result goes to the model, so it has now read this state.
+	delegation.SeenNotices(s.cfg.Session, rec)
 	switch r.State {
 	case "completed":
 		r.Result = rec.Result
@@ -445,6 +454,9 @@ func (s *Server) resultOf(rec *delegation.Record) Result {
 		r.WaitingSeconds = int(time.Since(q.AskedAt).Seconds())
 	default:
 		r.Message = "still running: call delegate_status or delegate_result with this task_id, with a wait if you want to hold the call"
+		if s.notified() {
+			r.Message = "still running: ynh tells this session when it asks a question or finishes, so there is no need to poll. delegate_status or delegate_result with this task_id shows where it is, with a wait to hold the call"
+		}
 		if delegation.StopRequested(rec) && rec.StopGraceUntil != nil {
 			r.StopDeadline = rec.StopGraceUntil.UTC().Format(time.RFC3339)
 			r.Message = "asked to stop and finishing its step: it has until " + r.StopDeadline + " to end itself, then it is killed. Call delegate_status or delegate_result with a wait to follow it"
@@ -488,7 +500,11 @@ func (s *Server) tools() []any {
 	names := make([]Delegate, len(s.cfg.Delegates))
 	copy(names, s.cfg.Delegates)
 	sort.Slice(names, func(i, j int) bool { return names[i].Name < names[j].Name })
-	waitProp := map[string]any{"type": "integer", "minimum": 0, "description": fmt.Sprintf("seconds to hold the call for the delegate to finish or ask something, at most %d (with none the call returns at once; a client that offers MCP Tasks is given a task at once whatever the wait)", int(s.cfg.MaxWait.Seconds()))}
+	atOnce := "with none the call returns at once"
+	if s.cfg.Questions == QuestionsClient {
+		atOnce += "; a client that offers MCP Tasks is given a task at once whatever the wait"
+	}
+	waitProp := map[string]any{"type": "integer", "minimum": 0, "description": fmt.Sprintf("seconds to hold the call for the delegate to finish or ask something, at most %d (%s)", int(s.cfg.MaxWait.Seconds()), atOnce)}
 	handleProp := map[string]any{"type": "string", "description": "the task_id of a delegation"}
 	tool := func(name, desc string, props map[string]any, required []string) map[string]any {
 		schema := map[string]any{"type": "object", "properties": props}
@@ -497,9 +513,16 @@ func (s *Server) tools() []any {
 		}
 		return map[string]any{"name": name, "description": desc, "inputSchema": schema, "outputSchema": resultSchema}
 	}
+	follow := "Poll with delegate_status or delegate_result, answer a question with delegate_reply."
+	switch {
+	case s.cfg.Questions == QuestionsClient:
+		follow = "A client that offers MCP Tasks (Claude Code interactive) is given a task at once and wait is not used: hold with delegate_status and a wait instead. " + follow
+	case s.notified():
+		follow = "ynh tells this session when the delegate asks a question or finishes, so there is no need to poll: read it with delegate_status and answer a question with delegate_reply."
+	}
 	for _, d := range names {
 		out = append(out, tool(ToolName(d.Name),
-			fmt.Sprintf("Give the delegate %q a task. If a live interactive session of it is open and accepts tasks, the task is queued in front of that session (state submitted, route live) and nothing starts; otherwise a session of its own starts (state working, route headless); on_live chooses. With no wait it returns at once with a task_id; with a wait it holds the call for that long, at most the server's limit. A client that offers MCP Tasks (Claude Code interactive) is given a task at once and wait is not used: hold with delegate_status and a wait instead. Poll with delegate_status or delegate_result, answer a question with delegate_reply.", d.Name),
+			fmt.Sprintf("Give the delegate %q a task. If a live interactive session of it is open and accepts tasks, the task is queued in front of that session (state submitted, route live) and nothing starts; otherwise a session of its own starts (state working, route headless); on_live chooses. With no wait it returns at once with a task_id; with a wait it holds the call for that long, at most the server's limit. %s", d.Name, follow),
 			map[string]any{"task": map[string]any{"type": "string", "description": "what the delegate is to do"}, "wait": waitProp,
 				"on_live":      map[string]any{"type": "string", "enum": []string{"queue", "headless"}, "description": "when a live interactive session of the delegate is open and accepts tasks: queue (the default) puts the task in front of that session and starts nothing, headless starts a session of its own. The result's route, session and cwd say which one got it"},
 				"bead":         map[string]any{"type": "string", "description": "optional: the bead (work item) this task is for. It is recorded on the delegation and shown in the bead column of ynh ps"},

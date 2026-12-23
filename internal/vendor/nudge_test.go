@@ -1,6 +1,7 @@
 package vendor
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -63,7 +64,7 @@ func TestInputGuardIgnoresTerminalReplies(t *testing.T) {
 func TestInputGuardWaitsForVendorOutput(t *testing.T) {
 	t0 := time.Unix(1000, 0)
 	g := newInputGuard(t0.Add(-time.Hour))
-	g.output(t0)
+	g.output(nil, t0)
 	if g.clear(t0.Add(NudgeOutputQuiet - time.Millisecond)) {
 		t.Error("vendor wrote a moment ago: want held")
 	}
@@ -89,5 +90,31 @@ func TestOnChildNudgeRegisters(t *testing.T) {
 	remove()
 	if currentNudgeSource() != nil {
 		t.Error("not removed")
+	}
+}
+
+func TestInputGuardNudgeBytes(t *testing.T) {
+	const bare, pasted = "a line", "\x1b[200~a line\x1b[201~"
+	cases := []struct {
+		name   string
+		output []string
+		want   string
+	}{
+		{"never asked", []string{"hello"}, bare},
+		{"asked", []string{"x\x1b[?2004hy"}, pasted},
+		{"asked then withdrawn", []string{"\x1b[?2004h", "\x1b[?2004l"}, bare},
+		{"withdrawn then asked in one write", []string{"\x1b[?2004l\x1b[?2004h"}, pasted},
+		{"split across writes", []string{"abc\x1b[?20", "04hdef"}, pasted},
+		{"split byte by byte", strings.Split("\x1b[?2004h", ""), pasted},
+		{"stays on through other output", []string{"\x1b[?2004h", "a long screenful of text", ""}, pasted},
+	}
+	for _, c := range cases {
+		g := newInputGuard(time.Now())
+		for _, o := range c.output {
+			g.output([]byte(o), time.Now())
+		}
+		if got := string(g.nudgeBytes("a line")); got != c.want {
+			t.Errorf("%s: nudgeBytes = %q, want %q", c.name, got, c.want)
+		}
 	}
 }
