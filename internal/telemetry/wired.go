@@ -12,6 +12,24 @@ import (
 // as the operator's.
 const RelayWiredEnv = "YNH_TELEMETRY_RELAY_WIRED"
 
+// RelaySetupEnv is set by `ynh run` beside the settings it adds to its own
+// environment for a relay, as "<kind>:<vendor>". A ynh process that inherits
+// it can take the vendor's settings out again. A per-launch relay
+// (RelayPerLaunch) stamps its run's session id on whatever it receives; a
+// standing relay (RelayStanding) stamps nothing.
+const (
+	RelaySetupEnv  = "YNH_TELEMETRY_RELAY_SETUP"
+	RelayPerLaunch = "per-launch"
+	RelayStanding  = "standing"
+)
+
+// EndpointEnv reports whether name is one of the endpoint variables ynh sets
+// for a relay.
+func EndpointEnv(name string) bool {
+	_, ok := wiredEndpoints[name]
+	return ok
+}
+
 // wiredEndpoints are the endpoint variables ynh sets for a relay, each with
 // the path it appends to the relay's endpoint.
 var wiredEndpoints = map[string]string{

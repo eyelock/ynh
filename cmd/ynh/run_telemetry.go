@@ -81,6 +81,10 @@ func standingRelayEndpoint(flag string, stderr io.Writer) string {
 //     YNH_TELEMETRY_RELAY or config.json), ynh starts its own per-launch relay
 //     for the vendor's lifetime.
 //
+// When it wires none, an enclosing run's per-launch relay settings are taken
+// out of the environment (dropPerLaunchRelay), so this launch's vendor does
+// not send its telemetry to a relay that would credit it to that run.
+//
 // Either way it applies only to a vendor ynh configures under `ynh run`
 // (agent.SupportsRunRelay), and an operator's OTEL_EXPORTER_OTLP_* wins over
 // both. With neither route on, nothing changes and nothing starts: ynr being
@@ -96,6 +100,7 @@ func startRunRelay(backend string, flag bool, endpointFlag, sessionID string, ru
 	}
 	standing := standingRelayEndpoint(endpointFlag, stderr)
 	if standing == "" && !telemetryRelaySetting(flag, stderr) {
+		dropPerLaunchRelay()
 		return func() {}, nil
 	}
 	dest, dir := telemetry.ChooseDestination()
@@ -108,26 +113,76 @@ func startRunRelay(backend string, flag bool, endpointFlag, sessionID string, ru
 	}
 	endpoint := r.endpoint(backend)
 	if endpoint == "" {
+		dropPerLaunchRelay()
 		return func() {}, nil
 	}
-	// An enclosing run's relay endpoints this wiring does not overwrite would
-	// no longer match the marker, and so would read as the operator's.
-	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); telemetry.WiredByYnh(name) {
-			_ = os.Unsetenv(name)
-		}
-	}
+	// An enclosing run's relay settings this wiring does not overwrite would
+	// otherwise stay, and its endpoints would no longer match the marker, so
+	// would read as the operator's.
+	dropInheritedRelay()
 	for _, name := range agent.RunRelayUnset(backend) {
 		_ = os.Unsetenv(name)
 	}
-	for _, kv := range agent.RunRelayEnv(backend, endpoint) {
+	settings := agent.RunRelayEnv(backend, endpoint)
+	for _, kv := range settings {
 		_ = os.Setenv(kv[0], kv[1])
+	}
+	// Codex takes its settings on its command line, so puts nothing here.
+	if len(settings) > 0 {
+		kind := telemetry.RelayPerLaunch
+		if standing != "" {
+			kind = telemetry.RelayStanding
+		}
+		_ = os.Setenv(telemetry.RelaySetupEnv, kind+":"+backend)
 	}
 	// The run's labels ride on the vendor's own records too, as resource
 	// attributes, so ynr can group them by Wheelhouse or batch. Only now:
 	// with no relay endpoint the environment is left exactly as it was.
 	_ = os.Setenv(resourceAttributesEnv, telemetry.WithLabels(os.Getenv(resourceAttributesEnv), runLabels))
 	return r.stop, agent.RunRelayArgs(backend, endpoint)
+}
+
+// dropPerLaunchRelay is dropInheritedRelay for a launch that wires no relay
+// of its own. An inherited standing relay is left as it is: it stamps nothing,
+// so this launch's vendor records keep this launch's own session id.
+func dropPerLaunchRelay() {
+	if kind, _, _ := strings.Cut(os.Getenv(telemetry.RelaySetupEnv), ":"); kind == telemetry.RelayPerLaunch {
+		dropInheritedRelay()
+	}
+}
+
+// dropInheritedRelay removes from the environment what an enclosing run put
+// there to point its vendor at its relay: each endpoint still pointing at the
+// relay and, unless the operator has since set an endpoint of their own, the
+// vendor's other settings. Without them a vendor switched on to export with no
+// endpoint would post to the OTLP default, localhost:4318.
+func dropInheritedRelay() {
+	relay := os.Getenv(telemetry.RelayWiredEnv)
+	if relay == "" {
+		return
+	}
+	_, parent, _ := strings.Cut(os.Getenv(telemetry.RelaySetupEnv), ":")
+	var names []string
+	operators := false
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		switch {
+		case telemetry.WiredByYnh(name):
+			names = append(names, name)
+		case telemetry.EndpointEnv(name) && value != "":
+			operators = true
+		}
+	}
+	if !operators {
+		for _, kv := range agent.RunRelayEnv(parent, relay) {
+			if os.Getenv(kv[0]) == kv[1] {
+				names = append(names, kv[0])
+			}
+		}
+	}
+	for _, name := range append(names, telemetry.RelayWiredEnv, telemetry.RelaySetupEnv) {
+		_ = os.Unsetenv(name)
+	}
 }
 
 // launchRecord is `ynh run`'s own record of one launch, whichever vendor runs

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -32,7 +33,7 @@ func launchTelemetryEnv(t *testing.T, spool bool) string {
 			_ = os.Unsetenv(name)
 		}
 	}
-	for _, name := range []string{"YNR_SPOOL", "TRACEPARENT", "TRACESTATE", "YNH_LABELS", telemetry.RelayWiredEnv} {
+	for _, name := range []string{"YNR_SPOOL", "TRACEPARENT", "TRACESTATE", "YNH_LABELS", telemetry.RelayWiredEnv, telemetry.RelaySetupEnv} {
 		t.Setenv(name, "")
 		_ = os.Unsetenv(name)
 	}
@@ -290,6 +291,196 @@ func TestLaunchRecord_NestedWiringDropsTheParentsEndpoints(t *testing.T) {
 	}
 	if traces != "" || endpoint != "http://127.0.0.1:42000" {
 		t.Errorf("traces endpoint %q, endpoint %q", traces, endpoint)
+	}
+}
+
+// vendorRelayEnv is every variable a relay wiring puts in the environment.
+func vendorRelayEnv() []string {
+	names := []string{telemetry.RelayWiredEnv, telemetry.RelaySetupEnv, "OTEL_RESOURCE_ATTRIBUTES"}
+	for _, v := range []string{"claude", "copilot"} {
+		for _, kv := range agent.RunRelayEnv(v, "") {
+			names = append(names, kv[0])
+		}
+	}
+	return names
+}
+
+// wireParentRelay wires a parent run's relay into this process, as `ynh run`
+// does before it starts a delegate: a per-launch relay (a stub ynr), or the
+// standing endpoint when one is given. It returns the relay's endpoint.
+func wireParentRelay(t *testing.T, vendorName, standing, sessionID string) string {
+	t.Helper()
+	// The wiring uses os.Setenv; registering each name has t restore it.
+	for _, name := range vendorRelayEnv() {
+		t.Setenv(name, "")
+		_ = os.Unsetenv(name)
+	}
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "ynh.session.id="+sessionID)
+	var stderr bytes.Buffer
+	stop, _ := startRunRelay(vendorName, standing == "", standing, sessionID, nil, &stderr)
+	t.Cleanup(stop)
+	relay := os.Getenv(telemetry.RelayWiredEnv)
+	if relay == "" {
+		t.Fatalf("the parent wired no relay: %s", stderr.String())
+	}
+	return relay
+}
+
+// A delegate that wires no relay of its own takes the parent's per-launch
+// relay out of its vendor's environment: that relay would credit whatever it
+// got to the parent (ynr's --resource-attr).
+func TestLaunchRecord_NoRelayDropsTheParentsPerLaunchRelay(t *testing.T) {
+	const parent = "0123456789abcdef0123456789abcdef"
+	cases := []struct {
+		name   string
+		vendor string
+		args   []string
+		env    map[string]string
+		ynr    string // the delegate's stub ynr, "" to keep the parent's
+		spool  bool
+	}{
+		{name: "relay off", vendor: "claude", spool: true},
+		{name: "unsupported vendor", vendor: "opencode", args: []string{"--telemetry-relay"}, spool: true},
+		{name: "no spool", vendor: "claude", args: []string{"--telemetry-relay"}},
+		{name: "relay fails to start", vendor: "claude", args: []string{"--telemetry-relay"}, ynr: "exit", spool: true},
+		{name: "relay off by variable", vendor: "copilot", env: map[string]string{"YNH_TELEMETRY_RELAY": "off"}, spool: true},
+	}
+	for _, parentVendor := range []string{"claude", "copilot"} {
+		for _, tc := range cases {
+			t.Run(parentVendor+" parent/"+tc.name, func(t *testing.T) {
+				launchTelemetryEnv(t, true)
+				installStubYnr(t, "serve")
+				wireParentRelay(t, parentVendor, "", parent)
+				if !tc.spool {
+					t.Setenv("YNR_SPOOL", "")
+					_ = os.Unsetenv("YNR_SPOOL")
+				}
+				if tc.ynr != "" {
+					installStubYnr(t, tc.ynr)
+				}
+				for k, v := range tc.env {
+					t.Setenv(k, v)
+				}
+				left := map[string]string{}
+				if err := launchWith(t, tc.vendor, func() error {
+					for _, name := range vendorRelayEnv() {
+						if v, ok := os.LookupEnv(name); ok && name != "OTEL_RESOURCE_ATTRIBUTES" {
+							left[name] = v
+						}
+					}
+					return nil
+				}, tc.args...); err != nil {
+					t.Fatal(err)
+				}
+				if len(left) != 0 {
+					t.Errorf("the parent's relay settings reached the vendor: %v", left)
+				}
+			})
+		}
+	}
+}
+
+// An endpoint the operator set since the parent wired its relay stays, with
+// the vendor's switches, so their endpoint still receives the telemetry.
+func TestLaunchRecord_NoRelayKeepsTheOperatorsEndpoint(t *testing.T) {
+	launchTelemetryEnv(t, true)
+	installStubYnr(t, "serve")
+	wireParentRelay(t, "claude", "", "0123456789abcdef0123456789abcdef")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
+	var endpoint, traces, enabled string
+	if err := launchWith(t, "claude", func() error {
+		endpoint = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+		traces = os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
+		enabled = os.Getenv("CLAUDE_CODE_ENABLE_TELEMETRY")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if endpoint != "http://127.0.0.1:1" || traces != "" || enabled != "1" {
+		t.Errorf("endpoint %q, traces %q, enabled %q", endpoint, traces, enabled)
+	}
+}
+
+// An inherited standing relay stamps nothing, so it is left: the delegate's
+// vendor records carry the delegate's own session id.
+func TestLaunchRecord_NoRelayLeavesAnInheritedStandingRelay(t *testing.T) {
+	const parent = "0123456789abcdef0123456789abcdef"
+	dir := launchTelemetryEnv(t, true)
+	relay := wireParentRelay(t, "claude", "http://127.0.0.1:4318", parent)
+	var endpoint, resource string
+	if err := launchWith(t, "claude", func() error {
+		endpoint = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+		resource = os.Getenv("OTEL_RESOURCE_ATTRIBUTES")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	for _, r := range readSpoolRecords(t, dir) {
+		if r.name == telemetry.SpanSession {
+			id, _ = r.attrs[string(telemetry.AttrSessionID)].(string)
+		}
+	}
+	if endpoint != relay || id == "" || resource != "ynh.session.id="+id {
+		t.Errorf("endpoint %q, resource %q, own id %q", endpoint, resource, id)
+	}
+}
+
+// OTEL_SDK_DISABLED=true leaves the environment untouched, an inherited
+// per-launch relay included.
+func TestLaunchRecord_SDKDisabledLeavesTheParentsRelay(t *testing.T) {
+	launchTelemetryEnv(t, true)
+	installStubYnr(t, "serve")
+	relay := wireParentRelay(t, "claude", "", "0123456789abcdef0123456789abcdef")
+	t.Setenv("OTEL_SDK_DISABLED", "true")
+	var endpoint string
+	if err := launchWith(t, "claude", func() error {
+		endpoint = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if endpoint != relay {
+		t.Errorf("endpoint %q, want it untouched, %q", endpoint, relay)
+	}
+}
+
+// A delegate with the relay on, under a parent's per-launch relay, gets a
+// relay of its own that stamps its own id, not the parent's.
+func TestLaunchRecord_NestedPerLaunchRelayIsTheDelegatesOwn(t *testing.T) {
+	const parent = "0123456789abcdef0123456789abcdef"
+	for _, parentVendor := range []string{"claude", "copilot"} {
+		for _, childVendor := range []string{"claude", "copilot"} {
+			t.Run(parentVendor+" parent/"+childVendor, func(t *testing.T) {
+				dir := launchTelemetryEnv(t, true)
+				installStubYnr(t, "serve")
+				wireParentRelay(t, parentVendor, "", parent)
+				own := installStubYnr(t, "serve")
+				var endpoint, setup string
+				var args []byte
+				if err := launchWith(t, childVendor, func() error {
+					endpoint = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+					setup = os.Getenv(telemetry.RelaySetupEnv)
+					own.pidValue(t)
+					args, _ = os.ReadFile(own.args)
+					return nil
+				}, "--telemetry-relay"); err != nil {
+					t.Fatal(err)
+				}
+				var id string
+				for _, r := range readSpoolRecords(t, dir) {
+					if r.name == telemetry.SpanSession {
+						id, _ = r.attrs[string(telemetry.AttrSessionID)].(string)
+					}
+				}
+				if id == "" || !strings.Contains(string(args), "ynh.session.id="+id) || strings.Contains(string(args), parent) {
+					t.Errorf("relay arguments %q, own id %q", args, id)
+				}
+				if endpoint != relayStubEndpoint || setup != telemetry.RelayPerLaunch+":"+childVendor {
+					t.Errorf("endpoint %q, setup %q", endpoint, setup)
+				}
+			})
+		}
 	}
 }
 

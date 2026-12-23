@@ -520,6 +520,33 @@ prints something other than a loopback endpoint) or dies during the run costs
 the run only the vendor's telemetry, with one note on stderr. The run's
 result, output and exit code are the same as without the relay.
 
+### Under an enclosing relay
+
+A delegate's `ynh run`, or a `ynh run` started inside a session, can inherit
+the relay settings of the run above it. What its vendor then does:
+
+- **It wires a relay of its own** (per-launch or standing): the inherited
+  settings are replaced, and its vendor's telemetry goes to its own relay.
+- **It wires none, and the inherited relay is per-launch:** ynh removes the
+  inherited settings before the vendor starts, so the vendor's telemetry is not
+  sent there. That relay would write it under the other run's
+  `ynh.session.id`. This covers every reason for wiring none: the relay is off,
+  ynh does not configure the vendor (Cursor, OpenCode), there is no spool or no
+  `ynr`, or the relay fails to start. A relay switched on by
+  `--telemetry-relay` alone is not inherited, so a delegate then needs
+  `YNH_TELEMETRY_RELAY` or `telemetry_relay` in `config.json` for its vendor to
+  have one.
+- **It wires none, and the inherited relay is standing:** the settings stay. A
+  standing relay stamps nothing, so the vendor's records keep this run's own
+  `ynh.session.id`.
+
+An `OTEL_EXPORTER_OTLP_*` endpoint you set since stays, with the vendor's other
+settings. With `OTEL_SDK_DISABLED=true` ynh leaves the environment as it found
+it.
+
+`ynh run` marks what it sets with `YNH_TELEMETRY_RELAY_SETUP`, the kind of
+relay and the vendor, such as `per-launch:claude`.
+
 ### What Claude Code receives
 
 The same settings reach Claude Code under `ynh agent run` and under `ynh run`; the difference is how. Under `ynh agent run` ynh builds the worker's environment. Under `ynh run` ynh adds them to its own environment, which Claude Code inherits, after removing any variable the settings own that was already there (an inherited `OTEL_LOG_USER_PROMPTS=1`, say), and passes the same settings as `--settings` JSON, so a user's `~/.claude/settings.json` cannot undo them. A `--settings` the operator passes to Claude Code through ynh comes after ynh's.
@@ -537,6 +564,7 @@ endpoints:
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `_METRICS_ENDPOINT`, `_LOGS_ENDPOINT` | the relay with each signal's OTLP/HTTP path: `/v1/traces`, `/v1/metrics`, `/v1/logs` |
 | `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA` | `1`; without it Claude Code sends no spans |
 | `YNH_TELEMETRY_RELAY_WIRED` | the relay; it tells a nested ynh the endpoints above are not the operator's |
+| `YNH_TELEMETRY_RELAY_SETUP` | under `ynh run`, the kind of relay and the vendor ([Under an enclosing relay](#under-an-enclosing-relay)) |
 | `TRACEPARENT` | the run's span, as for every run with telemetry on |
 
 The per-signal endpoints repeat the generic one because Claude Code uses a
@@ -705,6 +733,7 @@ environment, which Copilot inherits (`copilot help monitoring`, Copilot CLI 1.0.
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | the relay |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/json` |
 | `YNH_TELEMETRY_RELAY_WIRED` | the relay; it tells a nested ynh the endpoint is not the operator's |
+| `YNH_TELEMETRY_RELAY_SETUP` | the kind of relay and `copilot` ([Under an enclosing relay](#under-an-enclosing-relay)) |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` | `NO_CONTENT`, so no prompt, response or tool argument |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `false` |
 
