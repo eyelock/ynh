@@ -33,6 +33,13 @@ ynh chooses when the run starts, in this order:
    resource and the same 2-second bound on every flush as the spool, and writes
    nothing to the spool. Settings that name no endpoint, such as a lone
    `OTEL_EXPORTER_OTLP_TIMEOUT`, ask for nothing, and the order goes on.
+   The endpoints ynh itself set to point a vendor at a
+   [relay](#vendor-telemetry-through-the-relay) are not the operator's: ynh
+   sets `YNH_TELEMETRY_RELAY_WIRED` to the relay beside them, and a ynh
+   process that inherits both (a delegate's `ynh run`, or one started from the
+   session's shell) reads each endpoint that still points there as unset, so
+   it records where a launch from your own shell would. An endpoint you set
+   to anything else is still yours.
 2. **The spool.** `YNR_SPOOL` names a spool folder, or the laptop default
    `$XDG_STATE_HOME/ynr/spool/local` exists (`~/.local/state/ynr/spool/local`
    when `XDG_STATE_HOME` is unset). ynh writes OTLP JSON lines into it.
@@ -527,6 +534,7 @@ endpoints:
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | the relay, such as `http://127.0.0.1:41234` |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `_METRICS_ENDPOINT`, `_LOGS_ENDPOINT` | the relay with each signal's OTLP/HTTP path: `/v1/traces`, `/v1/metrics`, `/v1/logs` |
 | `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA` | `1`; without it Claude Code sends no spans |
+| `YNH_TELEMETRY_RELAY_WIRED` | the relay; it tells a nested ynh the endpoints above are not the operator's |
 | `TRACEPARENT` | the run's span, as for every run with telemetry on |
 
 The per-signal endpoints repeat the generic one because Claude Code uses a
@@ -694,6 +702,7 @@ environment, which Copilot inherits (`copilot help monitoring`, Copilot CLI 1.0.
 | `COPILOT_OTEL_EXPORTER_TYPE` | `otlp-http` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | the relay |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/json` |
+| `YNH_TELEMETRY_RELAY_WIRED` | the relay; it tells a nested ynh the endpoint is not the operator's |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` | `NO_CONTENT`, so no prompt, response or tool argument |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `false` |
 

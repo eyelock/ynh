@@ -3,6 +3,8 @@ package agent
 import (
 	"os"
 	"strings"
+
+	"github.com/eyelock/ynh/internal/telemetry"
 )
 
 // SupportsRunRelay reports whether ynh points backend's own telemetry at a
@@ -52,6 +54,7 @@ func RunRelayEnv(backend, endpoint string) [][2]string {
 		{"COPILOT_OTEL_ENABLED", "true"},
 		{"COPILOT_OTEL_EXPORTER_TYPE", "otlp-http"},
 		{"OTEL_EXPORTER_OTLP_ENDPOINT", endpoint},
+		{telemetry.RelayWiredEnv, endpoint},
 		{"OTEL_EXPORTER_OTLP_PROTOCOL", "http/json"},
 		{"OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT", "NO_CONTENT"},
 		{"OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "false"},

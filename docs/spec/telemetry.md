@@ -220,6 +220,10 @@ count; ynr's behaviour is ynr's vector]`
 
 `[V-DEST-1]`
 
+An endpoint ynh itself set to point a vendor at a relay is not the operator's. ynh MUST NOT
+read one inherited from an enclosing ynh run (a delegate's or a nested run's parent) as the
+operator's choice.
+
 6.2. With neither, ynh MUST write nothing, open no connection and leave the vendor's
 environment exactly as it found it, and SHOULD look again for a spool once a minute.
 `[V-DEST-2]`

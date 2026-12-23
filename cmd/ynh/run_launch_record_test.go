@@ -4,11 +4,14 @@ package main
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 
@@ -29,7 +32,7 @@ func launchTelemetryEnv(t *testing.T, spool bool) string {
 			_ = os.Unsetenv(name)
 		}
 	}
-	for _, name := range []string{"YNR_SPOOL", "TRACEPARENT", "TRACESTATE", "YNH_LABELS"} {
+	for _, name := range []string{"YNR_SPOOL", "TRACEPARENT", "TRACESTATE", "YNH_LABELS", telemetry.RelayWiredEnv} {
 		t.Setenv(name, "")
 		_ = os.Unsetenv(name)
 	}
@@ -210,6 +213,83 @@ func TestLaunchRecord_RecordsTheParentSession(t *testing.T) {
 	}
 	if want := "deployment.environment.name=dev,ynh.session.id=" + id; resource != want {
 		t.Errorf("vendor OTEL_RESOURCE_ATTRIBUTES = %q, want %q", resource, want)
+	}
+}
+
+// A delegate inherits the environment of a session ynh pointed at a relay.
+// The relay's endpoints are ynh's, so its record goes where an interactive
+// launch's would (here the spool); an endpoint the operator set, even in that
+// session, is still theirs.
+func TestLaunchRecord_ParentRelaySettingsAreNotTheOperators(t *testing.T) {
+	for _, parentVendor := range []string{"claude", "copilot"} {
+		for _, operators := range []bool{false, true} {
+			name := parentVendor + "/ynh's endpoints"
+			if operators {
+				name = parentVendor + "/operator's endpoint"
+			}
+			t.Run(name, func(t *testing.T) {
+				dir := launchTelemetryEnv(t, true)
+				var relayPosts, operatorPosts atomic.Int32
+				count := func(n *atomic.Int32) string {
+					srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { n.Add(1) }))
+					t.Cleanup(srv.Close)
+					return srv.URL
+				}
+				relay := count(&relayPosts)
+				for _, kv := range agent.RunRelayEnv(parentVendor, relay) {
+					t.Setenv(kv[0], kv[1])
+				}
+				if operators {
+					t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", count(&operatorPosts))
+				}
+				const parent = "0123456789abcdef0123456789abcdef"
+				t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "ynh.session.id="+parent)
+				if err := launchWith(t, "claude", func() error { return nil }); err != nil {
+					t.Fatal(err)
+				}
+				if relayPosts.Load() != 0 {
+					t.Errorf("%d posts to the parent's relay", relayPosts.Load())
+				}
+				if operators {
+					if operatorPosts.Load() == 0 {
+						t.Error("nothing posted to the operator's endpoint")
+					}
+					return
+				}
+				seen := map[string]bool{}
+				for _, r := range readSpoolRecords(t, dir) {
+					seen[r.name] = true
+					if r.name == telemetry.EventSessionStarted && r.attrs[string(telemetry.AttrSessionParentID)] != parent {
+						t.Errorf("parent_id %v", r.attrs[string(telemetry.AttrSessionParentID)])
+					}
+				}
+				for _, n := range []string{telemetry.EventSessionStarted, telemetry.EventSessionFinished} {
+					if !seen[n] {
+						t.Errorf("no %s record in the spool", n)
+					}
+				}
+			})
+		}
+	}
+}
+
+// A nested run that wires its own vendor removes the enclosing run's relay
+// endpoints it does not overwrite, which would otherwise no longer match the
+// marker and read as the operator's to anything started under it.
+func TestLaunchRecord_NestedWiringDropsTheParentsEndpoints(t *testing.T) {
+	launchTelemetryEnv(t, true)
+	for _, kv := range agent.RunRelayEnv("claude", "http://127.0.0.1:41000") {
+		t.Setenv(kv[0], kv[1])
+	}
+	var traces, endpoint string
+	if err := launchWith(t, "copilot", func() error {
+		traces, endpoint = os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"), os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+		return nil
+	}, "--telemetry-relay-endpoint", "http://127.0.0.1:42000"); err != nil {
+		t.Fatal(err)
+	}
+	if traces != "" || endpoint != "http://127.0.0.1:42000" {
+		t.Errorf("traces endpoint %q, endpoint %q", traces, endpoint)
 	}
 }
 

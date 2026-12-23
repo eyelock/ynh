@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"syscall"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -108,6 +109,13 @@ func startRunRelay(backend string, flag bool, endpointFlag, sessionID string, ru
 	endpoint := r.endpoint(backend)
 	if endpoint == "" {
 		return func() {}, nil
+	}
+	// An enclosing run's relay endpoints this wiring does not overwrite would
+	// no longer match the marker, and so would read as the operator's.
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); telemetry.WiredByYnh(name) {
+			_ = os.Unsetenv(name)
+		}
 	}
 	for _, name := range agent.RunRelayUnset(backend) {
 		_ = os.Unsetenv(name)
