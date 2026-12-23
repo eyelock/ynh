@@ -245,6 +245,27 @@ func Pinned(runRoot, name, label string) bool {
 	return err == nil
 }
 
+// PinnedNames is the run-dir names that have a pin folder.
+func PinnedNames(runRoot string) []string {
+	entries, _ := os.ReadDir(filepath.Join(runRoot, pinsDirName))
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// PinsDir is the folder that holds name's pins.
+func PinsDir(runRoot, name string) string {
+	return filepath.Join(runRoot, pinsDirName, name)
+}
+
+// RemovePins removes every pin of name, so that project links planted through
+// them stop resolving. The snapshots they held go at the next Prune.
+func RemovePins(runRoot, name string) error {
+	return os.RemoveAll(PinsDir(runRoot, name))
+}
+
 // pin points name's pin for label at the snapshot key, making it if needed.
 // Prune keeps a pinned snapshot.
 func pin(runRoot, name, label, key string) error {

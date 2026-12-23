@@ -631,7 +631,8 @@ the vendor CLI as its child.
    vendor exits ([ynh #745](https://github.com/eyelock/ynh/issues/745)).
 5. The run launches the vendor on the snapshot's real path, never the stable link.
 6. The run deletes each snapshot that is not current, pinned or locked. A pin is the link
-   `$YNH_HOME/run/.pins/<name>/<vendor>`: `--install` makes it, and each later run of that vendor moves it on.
+   `$YNH_HOME/run/.pins/<name>/<vendor>`: `--install` makes it, and each later run of that vendor moves it on. `ynh uninstall` removes a
+   harness's pins, and `ynh prune` those of a harness no longer installed.
 
 A baked image's pre-assembled run dir is used as it is. Limit: Codex project symlinks (planted by `--install`) point through
 the Codex pin, so they show the newest snapshot made for Codex, not the session's. A person's own Codex run starts in the

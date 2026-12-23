@@ -522,7 +522,8 @@ func TestInstalledLinksSurviveARunWithAnotherVendor(t *testing.T) {
 		t.Errorf("a claude run changed the cursor links: %q", got)
 	}
 
-	run("-v", "cursor", "--install")
+	// A plain run, with no --install, moves them on.
+	run("-v", "cursor")
 	if got := read(); !strings.Contains(got, "changed") {
 		t.Errorf("a later cursor run did not move the links on: %q", got)
 	}

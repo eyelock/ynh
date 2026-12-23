@@ -11,6 +11,7 @@ import (
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/plugin"
+	"github.com/eyelock/ynh/internal/runsnap"
 )
 
 // Every path these tests hand to cmdUninstall lives under t.TempDir(): the
@@ -336,5 +337,51 @@ func TestCmdUninstall_ClearsTrustRecord(t *testing.T) {
 	}
 	if _, ok := got.Harnesses["local/b"]; !ok {
 		t.Error("another harness's trust record was removed")
+	}
+}
+
+// --install's project links stop resolving when their harness goes, by
+// uninstall or, with the record removed by hand, by prune (ynh #1330).
+func TestInstalledLinksGoWithTheHarness(t *testing.T) {
+	for name, remove := range map[string]func() error{
+		"uninstall": func() error { return cmdUninstall([]string{"local/my-dev"}) },
+		"prune": func() error {
+			if err := harness.RemovePointerByID("local/my-dev"); err != nil {
+				return err
+			}
+			if err := harness.RemovePointer("my-dev"); err != nil {
+				return err
+			}
+			return cmdPrune()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			isolateRun(t)
+			harnessDir := filepath.Join(t.TempDir(), "my-dev")
+			writeSkillHarness(t, harnessDir, "my-dev")
+			project := t.TempDir()
+			t.Chdir(project)
+			stubLaunch(t, func(string, runArgs) error { return nil })
+			if err := cmdInstall([]string{harnessDir, "--trust"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmdRun([]string{"local/my-dev", "-v", "cursor", "--install"}); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(project, ".cursor", "skills", "hello", "SKILL.md")
+			if _, err := os.Stat(link); err != nil {
+				t.Fatalf("the installed link does not resolve: %v", err)
+			}
+
+			if err := remove(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(link); !os.IsNotExist(err) {
+				t.Errorf("the link still resolves: err=%v", err)
+			}
+			if _, err := os.Lstat(runsnap.PinsDir(config.RunDir(), "local--my-dev")); !os.IsNotExist(err) {
+				t.Errorf("the pins remain: err=%v", err)
+			}
+		})
 	}
 }
