@@ -260,12 +260,12 @@ var grantRows = []struct {
 
 // agentAdmission is what `ynh agent run` hands the loop: the refusal, or the
 // grants of a one-shot run on the backend the loop resolved.
-func agentAdmission(adm Admission, backend string, manualApproval bool, requested string) agent.Admission {
+func agentAdmission(adm Admission, backend string, manualApproval bool, requested string, folderTrusted bool) agent.Admission {
 	if err := adm.err(); err != nil {
 		return agent.Admission{Refusal: err}
 	}
 	// An agent worker is always one-shot (ynh #1058, N2).
-	if err := oneShotAcceptanceRefusal(adm); err != nil {
+	if err := oneShotRefusal(adm, folderTrusted); err != nil {
 		return agent.Admission{Refusal: err}
 	}
 	g := grantsFor(adm, backend, true, manualApproval)

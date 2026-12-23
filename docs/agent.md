@@ -25,7 +25,8 @@ ynh agent run --resume <session-dir> [flags]
 
 | Flag | Meaning |
 |---|---|
-| `--harness <id\|path>` | Harness whose sensors, artifacts and hooks drive the run. Takes an installed id (`local/demo`) or a path to a harness directory (`.`, `./my-harness`, an absolute path), exactly as `ynh check` does. A path needs no prior install, which matters while you are still authoring the harness |
+| `--harness <id\|path>` | Harness whose sensors, artifacts and hooks drive the run. Takes an installed id (`local/demo`) or a path to a harness directory (`.`, `./my-harness`, an absolute path), exactly as `ynh check` does. A path needs no prior install, which matters while you are still authoring the harness, but it needs `--trust` |
+| `--trust` | With `--harness <path>`: accept the folder for this run. A worker is always one-shot and a folder has no trust record, so without it the run is refused ([Folder runs](trust.md#folder-runs)) |
 | `--task "<text>"` | What the agent is being asked to do |
 | `--focus <name>` | Use a declared focus for the task and its profile. `namespace:name` takes a focus of an included harness |
 | `--profile <name>` | Apply a profile overlay, including its [sensor overrides](sensors.md#profiles-change-severity-not-observation); the gate between turns gets the same profile (also via a `--focus` bound to one). Repeatable: one unqualified value for the harness and one `namespace:name` per included harness (see [Profiles of included harnesses](profiles.md#profiles-and-focuses-of-included-harnesses)) |
@@ -530,6 +531,18 @@ To continue, pass the folder to `--resume`:
 ynh agent run --resume runs/tidy
 ```
 
+That is enough for an installed harness, such as `local/demo` above. A session
+started with `--harness <folder>` needs the folder and `--trust` again, because
+a folder run is accepted for one run only:
+
+```bash
+ynh agent run --resume runs/tidy --harness ./my-harness --trust
+```
+
+`--resume` alone on such a session is refused. The refusal says "Run it with
+--trust", but `--trust` without `--harness` is also refused, with
+`--trust needs --harness <folder>`: pass both.
+
 On resume the trajectory is appended to `<dir>/trajectory.jsonl`. Name the
 file `trajectory.jsonl` in the first place, as above, or pass the same
 `--emit-jsonl` again. Otherwise the resumed events land in a second file.
@@ -573,7 +586,8 @@ counts against `--max-wall`, but the cap itself comes from the flag, the
 harness or the default.
 
 A harness given as a path is checkpointed as its absolute path, so `--resume`
-finds the same harness from any directory. In the trajectory and the JSON
+finds the same harness from any directory. Finding it does not accept it: see
+above for the flags a folder session needs. In the trajectory and the JSON
 result the harness is named by its manifest name rather than the path, and a
 path never reaches telemetry.
 

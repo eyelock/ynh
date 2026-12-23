@@ -388,7 +388,7 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	// checkpoint's.
 	opts.Admit = func(h *harness.Harness, id, backend string) agent.Admission {
 		adm = decideTrust(id, h, purpose, stderr)
-		return agentAdmission(adm, backend, h.MCPManualApproval, opts.AutoApprove)
+		return agentAdmission(adm, backend, h.MCPManualApproval, opts.AutoApprove, trustFlag)
 	}
 
 	opts.HookTrust = func(h *harness.Harness, id, backend, configDir string) bool {

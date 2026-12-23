@@ -253,13 +253,13 @@ func TestAgentAdmissionFollowsResolvedBackend(t *testing.T) {
 	for _, v := range grantVendors {
 		t.Run(v.name, func(t *testing.T) {
 			want := v.name == "claude" || v.name == "codex" || v.name == "copilot"
-			if a := agentAdmission(trusted, v.name, false, ""); a.Refusal != nil || a.MCPApprove != want || !a.AutoApprove {
+			if a := agentAdmission(trusted, v.name, false, "", false); a.Refusal != nil || a.MCPApprove != want || !a.AutoApprove {
 				t.Errorf("trusted: %+v, want MCPApprove %v", a, want)
 			}
-			if a := agentAdmission(trusted, v.name, true, ""); a.MCPApprove {
+			if a := agentAdmission(trusted, v.name, true, "", false); a.MCPApprove {
 				t.Errorf("mcp_manual_approval: MCP approved: %+v", a)
 			}
-			if a := agentAdmission(Admission{}, v.name, false, ""); a.Refusal == nil || a.MCPApprove {
+			if a := agentAdmission(Admission{}, v.name, false, "", false); a.Refusal == nil || a.MCPApprove {
 				t.Errorf("zero Admission: %+v, want a refusal", a)
 			}
 		})

@@ -292,15 +292,12 @@ func cmdRun(args []string) (runErr error) {
 	if line := adm.contentLine(oneShot, ra.AutoApprove); line != "" && action == "" {
 		fmt.Fprintln(os.Stderr, line)
 	}
+	// A one-shot run opens at its level with nobody to approve, so it needs
+	// more than an interactive one (oneShotRefusal), on every vendor.
 	if action == "" && oneShot {
-		if err := oneShotAcceptanceRefusal(adm); err != nil {
+		if err := oneShotRefusal(adm, ra.Trust); err != nil {
 			return err
 		}
-	}
-	// A one-shot run opens at its level with nobody to approve, so a folder
-	// run needs --trust (S8) and is otherwise refused, on every vendor.
-	if action == "" && oneShot && !adm.Trusted && (harnessID != "" || !ra.Trust) {
-		return oneShotFolderRefusal(harnessID, loaded)
 	}
 	// Run-dir naming uses the canonical id's fs name ("local/foo" →
 	// "local--foo") so same-named installs with distinct canonical ids get

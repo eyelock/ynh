@@ -210,7 +210,7 @@ A **folder run** is a run named by a path, not an installed id: `ynh run ./dir`,
 
 The two share the records of what the folder [brings from other repositories](#what-a-folder-brings-from-other-repositories), in one direction. Accepting `local/<name>`, by `ynh install ./dir --trust`, `ynh trust accept local/<name>`, `ynh update local/<name> --trust` or `ynh include add|update|remove local/<name> <url> --trust`, also records each remote include and native delegate that brings commands, as `ynh trust accept ./dir` would, so a run of the folder by path then needs no further accept. Accepting the folder alone (`ynh trust accept ./dir` or `ynh run ./dir --trust`) records only those: `local/<name>` stays refused until you accept it by its id.
 
-- A **one-shot run** of a folder (with a prompt, `-- "<task>"` or a focus) has nobody to approve and opens at the harness's [permission level](permission-levels.md), so it runs only with `--trust`; without it the run is refused, exit 1, naming `--trust`. An interactive folder run needs no `--trust`.
+- A **one-shot run** of a folder (`ynh run` with a prompt, `-- "<task>"` or a focus, and every `ynh agent run`, `--resume` included) has nobody to approve and opens at the harness's [permission level](permission-levels.md), so it runs only with `--trust`; without it the run is refused, exit 1, naming `--trust`. An interactive folder run needs no `--trust`.
 - The folder's **own commands run unchecked**, and ynh says so once on stderr: `ynh: <name> runs from a folder, so its own commands are not trust-checked; the commands it brings from other repositories are.`
 - The commands the folder **brings from other repositories** are refused unless accepted: see [below](#what-a-folder-brings-from-other-repositories).
 - **A run checks the gate offline.** Without `--trust` it never reaches the network: a remote include or native delegate that is not in the cache is refused, and the Fix line says to run it again with `--trust`, once it is pinned to a full SHA.
@@ -307,13 +307,15 @@ An installed harness you have not accepted is refused by the gate before any of 
 
 Every command that accepts a harness (`trust accept`, `install --trust`, `update --trust`, `include --trust`, `image --from --trust`) prints this table's rows for each vendor right after its `Accepted` line, and `trust accept --format json` carries them as `unlocks`; see [Output](trust-commands.md#output). A folder run's `--trust` prints that it unlocks none of them.
 
-A one-shot Copilot run of a folder harness, and `--auto-approve` on one, as ynh prints them:
+A one-shot Copilot run of a folder harness, as ynh prints it:
 
 ```
 ynh: acme runs from a folder, so its own commands are not trust-checked; the commands it brings from other repositories are.
 Error: refusing to run acme one-shot on copilot: a run from a folder is not trust-checked, and copilot's one-shot mode approves every tool.
 Install it and accept what it executes (ynh install <folder>, then ynh trust accept local/acme), run it interactively, or use another vendor.
 ```
+
+`--auto-approve` on a folder harness, as `ynh agent run --harness <folder> --trust --auto-approve edits` prints it (without `--trust` the run is refused first, as a one-shot run from a folder):
 
 ```
 ynh: acme runs from a folder, so its own commands are not trust-checked; the commands it brings from other repositories are.

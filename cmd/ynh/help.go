@@ -733,8 +733,10 @@ Flags:
   --sandbox none|srt          Wrap the worker in srt with ynh's network and
                               write allowlist (claude, codex, cursor; opencode
                               on Linux only, refused on macOS); none by default
-  --trust                     For a run from a folder only (--harness <path>):
-                              accept the commands it brings from other
+  --trust                     For a run from a folder only (--harness <path>),
+                              which is refused without it, includes or none,
+                              on --resume too. Accepts the folder for this run,
+                              and the commands it brings from other
                               repositories, if each source is pinned to a full
                               commit SHA. Refused for an installed harness
   --auto-approve none|edits|all
