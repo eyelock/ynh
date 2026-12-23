@@ -74,7 +74,7 @@ The image flags themselves are in [Docker: Harness Images](../docker.md#harness-
 
    `--trust` accepts what the source runs and bakes that acceptance into the image. Without it, a
    harness with hooks, MCP servers, sensors, workspace folders or
-   [settings to accept](../trust.md#what-counts-as-something-to-review) (`env_passthrough`,
+   [settings to accept](../trust.md#the-gate) (`env_passthrough`,
    `mcp_manual_approval`, `default_vendor`) is refused at build time, exit 1, and the refusal lists those settings.
    While a remote include is not in this machine's include cache yet (the usual case the first time),
    ynh cannot read what it executes, and says so:
