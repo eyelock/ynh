@@ -500,13 +500,18 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 // period (delegation.StopGrace) is over. The task ends canceled.
 func (x *executor) Cancel(ctx context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
 	return func(yield func(a2a.Event, error) bool) {
+		var note *a2a.Message
 		if p := x.path(ec.TaskID); p != "" {
-			if _, err := delegation.Stop(ctx, p, 0, -1); err != nil {
+			rec, err := delegation.Stop(ctx, p, 0, -1)
+			if err != nil {
 				yield(nil, err)
 				return
 			}
+			// This event races Execute's own for the task's final status, so
+			// both must carry the questions for a person.
+			note = humanMessage(ec, rec)
 		}
-		yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCanceled, nil), nil)
+		yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCanceled, note), nil)
 	}
 }
 

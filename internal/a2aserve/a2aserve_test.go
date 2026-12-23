@@ -64,7 +64,11 @@ func TestMain(m *testing.M) {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
 			}
-			time.Sleep(2 * time.Second)
+			stay := 2 * time.Second
+			if os.Getenv("A2ASERVE_STAY") != "" {
+				stay = time.Minute
+			}
+			time.Sleep(stay)
 			fmt.Println("went on without it")
 			os.Exit(0)
 		}
@@ -835,5 +839,30 @@ func TestAQuestionForAPersonIsOnTheCompletedTask(t *testing.T) {
 	}
 	if err := Answer(path, "yes"); err == nil || !strings.Contains(err.Error(), "needs a person") {
 		t.Errorf("Answer = %v", err)
+	}
+}
+
+// A cancel writes the task's final status from two places at once, and either
+// may win: the words about a person's question must be there both ways.
+func TestACanceledTaskKeepsTheQuestionForAPerson(t *testing.T) {
+	t.Setenv(delegation.StopGraceEnv, "1")
+	t.Setenv("A2ASERVE_STAY", "1") // the run is still going when it is canceled
+	folder := setup(t)
+	e := open(t, folder, "reviewer")
+	c, ctx := client(t, e, e.Token)
+	task := send(t, c, ctx, "", "ask:person:may I spend it?", true)
+	waitState(t, c, ctx, task.ID, a2a.TaskStateWorking)
+	waitRecord(t, func(r *delegation.Record) bool {
+		return r.Status == delegation.StatusRunning && len(r.HumanQuestions()) > 0
+	})
+	canceled, err := c.CancelTask(ctx, &a2a.CancelTaskRequest{ID: task.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range []*a2a.Task{canceled, waitState(t, c, ctx, task.ID, a2a.TaskStateCanceled)} {
+		if got.Status.State != a2a.TaskStateCanceled || got.Status.Message == nil ||
+			!strings.Contains(messageText(got.Status.Message), "may I spend it?") {
+			t.Fatalf("got %s %+v", got.Status.State, got.Status.Message)
+		}
 	}
 }
