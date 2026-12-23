@@ -3,6 +3,8 @@ package agent
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/eyelock/ynh/internal/telemetry"
 )
 
 // SupportsTelemetryRelay reports whether ynh knows how to point backend's own
@@ -36,6 +38,8 @@ func withBackendRelayEnv(backend string, env []string, endpoint string) []string
 func claudeTelemetrySettings(endpoint string) [][2]string {
 	return [][2]string{
 		{"CLAUDE_CODE_ENABLE_TELEMETRY", "1"},
+		// Says the endpoints below are ynh's, not the operator's.
+		{telemetry.RelayWiredEnv, endpoint},
 		{"OTEL_TRACES_EXPORTER", "otlp"},
 		{"OTEL_METRICS_EXPORTER", "otlp"},
 		{"OTEL_LOGS_EXPORTER", "otlp"},
