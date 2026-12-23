@@ -161,6 +161,35 @@ delegate, and neither the parent's call nor its `delegates_to` entry names one. 
 default. `default_model` may be a model tier word (`fast`, `balanced` or `deep`; see [model_tiers](#model-tiers-optional)). They apply to a delegate session only, not to a plain `ynh run`. See
 [Model and effort](delegates-reference.md#model-and-effort).
 
+### default_memory (optional)
+
+The memory size a run of this harness asks for: `small`, `medium` or `large`; any other value is refused
+when the harness is installed or loaded.
+
+```json
+{
+  "default_memory": "medium"
+}
+```
+
+ynh passes the size to the session as the `AGENT_MEMORY_SIZE` environment variable, for its hooks to read.
+ynh does not call a memory tool or check that one is there, and no memory tool is required: a session with
+nothing that reads the variable behaves as before. A profile cannot change it, and it is the root
+harness's value that counts, never an included harness's.
+
+For each run, in this order:
+
+1. `--memory small|medium|large` on `ynh run` or `ynh agent run`.
+2. The harness's `default_memory`.
+3. Neither: ynh sets nothing. `ynh run` leaves an `AGENT_MEMORY_SIZE` already in your environment as it is.
+   `ynh agent run` starts its worker from a [restricted environment](agent.md), which carries the variable
+   only if `env_passthrough` names it.
+
+An [`a2a` delegate](#transport) never gets its parent's size: ynh removes `AGENT_MEMORY_SIZE` from the
+environment of the delegate's `ynh run`, so the delegate's own `default_memory` applies, or nothing is set.
+A `native` delegate is a subagent of the parent's session: it gets the parent's `AGENT_MEMORY_SIZE`, and its
+own `default_memory` is not read.
+
 ### auto_approve (optional)
 
 The [permission level](permission-levels.md) a session of this harness opens at when it runs with

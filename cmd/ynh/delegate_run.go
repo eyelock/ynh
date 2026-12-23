@@ -201,8 +201,9 @@ func delegateRunRecord(args []string, stdout io.Writer, cancel bool) error {
 // (so the run is non-interactive) and the model passed through to the vendor.
 // The environment keeps the parent's, minus the launch selectors the parent's
 // own session may carry, which would otherwise pick the delegate's focus,
-// and YNH_EXPECT_TRUST_DIGEST, which pins the parent's digest and would refuse
-// the delegate's own.
+// YNH_EXPECT_TRUST_DIGEST, which pins the parent's digest and would refuse the
+// delegate's own, and AGENT_MEMORY_SIZE, the parent's size: the delegate's own
+// default_memory, or nothing, applies.
 func delegateLauncher(rec *delegation.Record) *exec.Cmd {
 	exe, err := os.Executable()
 	if err != nil {
@@ -210,7 +211,8 @@ func delegateLauncher(rec *delegation.Record) *exec.Cmd {
 	}
 	cmd := exec.Command(exe, delegateRunArgs(rec)...)
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "YNH_FOCUS=") || strings.HasPrefix(kv, "YNH_HARNESS_FILE=") || strings.HasPrefix(kv, expectTrustDigestEnv+"=") || strings.HasPrefix(kv, permission.SourceEnv+"=") {
+		if strings.HasPrefix(kv, "YNH_FOCUS=") || strings.HasPrefix(kv, "YNH_HARNESS_FILE=") || strings.HasPrefix(kv, expectTrustDigestEnv+"=") || strings.HasPrefix(kv, permission.SourceEnv+"=") ||
+			strings.HasPrefix(kv, harness.MemorySizeEnv+"=") {
 			continue
 		}
 		cmd.Env = append(cmd.Env, kv)
