@@ -343,38 +343,52 @@ func TestCmdPermissionCheck(t *testing.T) {
 }
 
 // The delegate's own run writes the level it opened at back to its record, so
-// delegate_status reports it after the project's narrowing (ynw-id091).
-func TestRun_DelegateWritesTheOpenedLevelBackToItsRecord(t *testing.T) {
-	isolateRun(t)
-	work := t.TempDir()
-	t.Chdir(work)
-	t.Setenv(permission.CapEnv, "")
-	t.Setenv(delegationHandleEnv, "dlg-test")
-	if err := os.MkdirAll(filepath.Join(work, ".claude"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(work, ".claude", "settings.json"), []byte(`{"permissions":{"defaultMode":"plan"}}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	recPath := filepath.Join(t.TempDir(), "rec.json")
-	rec := delegation.Record{Handle: "dlg-test", Parent: "local/p", Delegate: "local/h", Folder: work, Status: delegation.StatusRunning, AutoApprove: "all", AutoApproveFrom: "default"}
-	data, _ := json.Marshal(rec)
-	if err := os.WriteFile(recPath, data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv(delegationRecordEnv, recPath)
-	dir := filepath.Join(t.TempDir(), "h")
-	writeSkillHarness(t, dir, "h")
-	stubLaunchArgs(t, func([]string) error { return nil })
-	if err := cmdRun([]string{dir, "-v", "claude", "--trust", "--", "hi"}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := delegation.Load(recPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.AutoApprove != "none" || got.AutoApproveFrom != "project" {
-		t.Errorf("record shows %s (%s), want none (project)", got.AutoApprove, got.AutoApproveFrom)
+// delegate_status reports it after the project's narrowing (ynw-id091). A run
+// of another harness from the delegate's shell inherits the record's path and
+// leaves it as it was (ynh #1329).
+func TestRun_OnlyTheDelegatesOwnRunWritesTheOpenedLevelToItsRecord(t *testing.T) {
+	for _, tc := range []struct {
+		name, delegate, level, from string
+	}{
+		{"the delegate's own run", "h", "none", "project"},
+		{"a nested run of another harness", "outer", "all", "default"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateRun(t)
+			work := t.TempDir()
+			t.Chdir(work)
+			t.Setenv(permission.CapEnv, "")
+			id := installTrustedTestHarness(t, os.Getenv("YNH_HOME"), "h", `{"name":"h","version":"0.1.0","default_vendor":"claude"}`)
+			delegate := id
+			if tc.delegate != "h" {
+				delegate = "local/" + tc.delegate
+			}
+			t.Setenv(delegationHandleEnv, "dlg-test")
+			if err := os.MkdirAll(filepath.Join(work, ".claude"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(work, ".claude", "settings.json"), []byte(`{"permissions":{"defaultMode":"plan"}}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			recPath := filepath.Join(t.TempDir(), "rec.json")
+			rec := delegation.Record{Handle: "dlg-test", Parent: "local/p", Delegate: delegate, Folder: work, Status: delegation.StatusRunning, AutoApprove: "all", AutoApproveFrom: "default"}
+			data, _ := json.Marshal(rec)
+			if err := os.WriteFile(recPath, data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv(delegationRecordEnv, recPath)
+			stubLaunchArgs(t, func([]string) error { return nil })
+			if err := cmdRun([]string{id, "--", "hi"}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := delegation.Load(recPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.AutoApprove != tc.level || got.AutoApproveFrom != tc.from {
+				t.Errorf("record shows %s (%s), want %s (%s)", got.AutoApprove, got.AutoApproveFrom, tc.level, tc.from)
+			}
+		})
 	}
 }
 
