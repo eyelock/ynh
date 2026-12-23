@@ -287,6 +287,17 @@ func cmdRun(args []string) (runErr error) {
 	if action == "" && oneShot && !adm.Trusted && (harnessID != "" || !ra.Trust) {
 		return oneShotFolderRefusal(harnessID, loaded)
 	}
+	// Run-dir naming uses the canonical id's fs name ("local/foo" →
+	// "local--foo") so same-named installs with distinct canonical ids get
+	// distinct run dirs and can't clobber each other's live sessions.
+	// A local directory, an inline manifest and a discovered harness have no
+	// canonical id and use a hash-based name instead.
+	runDirName := namespace.IDToFSName(harnessID)
+	if harnessID == "" {
+		// Inline/discovered harness: use a hash-based stable dir name
+		h := fmt.Sprintf("%x", hashString(harnessDir))
+		runDirName = "_inline-" + h[:8]
+	}
 	// The level this run opens at (D1-D6): a one-shot run is passed the
 	// vendor's arguments for it; an interactive one is unchanged, and with
 	// --auto-approve only caps its delegates (S4).
@@ -310,8 +321,9 @@ func cmdRun(args []string) (runErr error) {
 		}
 		vendorArgs = append(append([]string{}, rp.Args...), vendorArgs...)
 		// A delegate's record shows the level the session actually opens at,
-		// after its own project narrowing (D5).
-		if path := os.Getenv(delegationRecordEnv); path != "" {
+		// after its own project narrowing (D5). Another harness run from the
+		// delegate's shell inherits the record's path and leaves it alone.
+		if path := os.Getenv(delegationRecordEnv); delegationNamesHarness(runDirName) {
 			if _, err := delegation.Update(path, func(r *delegation.Record) {
 				r.AutoApprove, r.AutoApproveFrom = string(rp.Level), string(rp.From)
 			}); err != nil {
@@ -394,17 +406,6 @@ func cmdRun(args []string) (runErr error) {
 	// temp dir: the config outlives this process for project symlinks and
 	// resumed sessions, and snapshots are kept for later runs to reuse.
 	//
-	// Run-dir naming uses the canonical id's fs name ("local/foo" →
-	// "local--foo") so same-named installs with distinct canonical ids get
-	// distinct run dirs and can't clobber each other's live sessions.
-	// A local directory, an inline manifest and a discovered harness have no
-	// canonical id and use a hash-based name instead.
-	runDirName := namespace.IDToFSName(harnessID)
-	if harnessID == "" {
-		// Inline/discovered harness: use a hash-based stable dir name
-		h := fmt.Sprintf("%x", hashString(harnessDir))
-		runDirName = "_inline-" + h[:8]
-	}
 	// A Codex session works in the folder it was started in, and reads its
 	// harness from the sealed snapshot through inline -c overrides
 	// (vendor.CodexInlineArgs), writing nothing into the folder: no project
