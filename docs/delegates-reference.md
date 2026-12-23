@@ -396,7 +396,7 @@ Every result carries the task and context ids. A non-blocking send returns at on
 
 `<NAME>` is the delegate's harness name upper-cased, every character outside A-Z and 0-9 turned into `_`.
 Two entries that map to the same `<NAME>` are refused at run, naming both. A delegate session does not
-inherit its parent's `YNH_DELEGATE*`, `A2ACLI_*` or [`AGENT_MEMORY_SIZE`](harnesses.md#default_memory-optional);
+inherit its parent's `YNH_DELEGATE*`, `A2ACLI_*` or [`AGENT_MEMORY_SIZE`](harnesses.md#default-memory-optional);
 it gets `YNH_DELEGATION_RECORD`, which marks it as a delegate's session. `YNH_DELEGATE_MAX_WAIT` and `YNH_PARENT_ASK_MAX_WAIT` are below. Also in the
 [CLI reference](reference.md).
 
