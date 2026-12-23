@@ -120,7 +120,7 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 		for {
 			n, err := ptmx.Read(buf)
 			if n > 0 {
-				g.output(time.Now())
+				g.output(buf[:n], time.Now())
 				_, _ = stdout.Write(buf[:n])
 			}
 			if err != nil {
@@ -144,7 +144,7 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 					continue
 				}
 				text = oneLine(text)
-				if _, err := ptmx.Write([]byte(text)); err != nil {
+				if _, err := ptmx.Write(g.nudgeBytes(text)); err != nil {
 					return
 				}
 				time.Sleep(NudgeEnterDelay)

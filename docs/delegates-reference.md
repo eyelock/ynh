@@ -89,7 +89,8 @@ On `a2a`, the delegate's `ynh run` passes the resolved values to its vendor CLI:
 `--effort`; Codex gets `--model` and `-c model_reasoning_effort="<level>"`. A delegate on a vendor with no
 effort setting (Copilot CLI, Cursor, OpenCode) is refused an effort from any layer, with the delegation
 `failed` and the reason in its message; an effort is never dropped quietly. A model is passed to every vendor, after any model tier word in it is resolved, and a tier word the vendor has no model for is refused.
-`default_model` and `default_effort` apply to a delegate session, not to a plain `ynh run` of that harness.
+`default_model` and `default_effort` apply to a delegate session and, from v0.20.0, to
+[`ynh agent run`](agent.md#choosing-the-vendor-model-and-effort), not to a plain `ynh run` of that harness.
 
 On `native` there is no call layer: the parent's own vendor starts the subagent. Layers 2 to 4 are written into
 the subagent's definition: on Claude Code its `model` and `effort` frontmatter (or the same keys in the
@@ -396,8 +397,8 @@ Every result carries the task and context ids. A non-blocking send returns at on
 
 `<NAME>` is the delegate's harness name upper-cased, every character outside A-Z and 0-9 turned into `_`.
 Two entries that map to the same `<NAME>` are refused at run, naming both. A delegate session does not
-inherit its parent's `YNH_DELEGATE*` or `A2ACLI_*`; it gets `YNH_DELEGATION_RECORD`, which marks it as a
-delegate's session. `YNH_DELEGATE_MAX_WAIT` and `YNH_PARENT_ASK_MAX_WAIT` are below. Also in the
+inherit its parent's `YNH_DELEGATE*`, `A2ACLI_*` or [`AGENT_MEMORY_SIZE`](harnesses.md#default-memory-optional);
+it gets `YNH_DELEGATION_RECORD`, which marks it as a delegate's session. `YNH_DELEGATE_MAX_WAIT` and `YNH_PARENT_ASK_MAX_WAIT` are below. Also in the
 [CLI reference](reference.md).
 
 ## The `ynh-delegates` MCP server
@@ -477,8 +478,8 @@ the delegate: the handle is in the record, and `delegate_list` finds it again (s
 build of [ynh #832](https://github.com/eyelock/ynh/pull/832): Claude Code with `MCP_TOOL_TIMEOUT=5000`, Codex
 with `tool_timeout_sec=5`).
 
-**MCP Tasks.** A client that offers the Tasks extension (`io.modelcontextprotocol/tasks`) gets a task at
-once from a delegate's tool, and `tasks/get`, `tasks/update` and `tasks/cancel` map onto the delegation; the
+**MCP Tasks.** Under [`delegate_questions: client`](harnesses.md#delegate-questions-optional), a client that
+offers the Tasks extension (`io.modelcontextprotocol/tasks`) gets a task at once from a delegate's tool, and `tasks/get`, `tasks/update` and `tasks/cancel` map onto the delegation; the
 task id is the handle. Of the five vendors, only Claude Code's interactive mode offered Tasks in the spike of
 2026-11-03. The Go MCP SDK has no Tasks extension ([go-sdk #626](https://github.com/modelcontextprotocol/go-sdk/issues/626)),
 so ynh writes this server's JSON-RPC itself.
@@ -565,17 +566,17 @@ that name is refused at run.
 `ask_parent` (`question`, optional `wait`) writes the question to the delegation record and waits, at most 45
 seconds (`YNH_PARENT_ASK_MAX_WAIT`, in seconds). The record puts the delegate's A2A task into
 `input-required`, with the bare question as its A2A status message (what `a2a task get` shows); ynh's `delegate_status` reports it as `<delegate> asks: <question>`. The parent sees it by its route. By default
-the route follows the session ([`delegate_questions`](harnesses.md#delegate-questions-optional) absent): an
-interactive parent gets the two client routes below, where its client offers them, and a headless parent
-gets the result route. A harness that sets `delegate_questions` to `model` gets the result route whatever
-its client offers, and one that sets `client` gets the client routes in a headless parent too, where the
+([`delegate_questions`](harnesses.md#delegate-questions-optional) absent) it is the result route in every
+session, and an interactive session is told of the question, and of the run's end, in its
+[ynh inbox](delegate-sessions.md#notices-to-the-owning-session). A harness that sets `delegate_questions` to
+`client` gets the two client routes below, where its client offers them, in a headless parent too, where the
 client answers them:
 
 | Route | What the parent sees | How it answers |
 |---|---|---|
 | MCP, with Tasks (Claude Code interactive) | the task moves to `input_required` with an `elicitation/create` in `inputRequests` | `tasks/update`; a declined elicitation is recorded as `(the parent declined to answer)` and the delegate's tool says `declined` |
 | MCP, elicitation but no Tasks (interactive Codex, Copilot CLI, OpenCode) | during a call that waits, a server-initiated `elicitation/create`, once per question | the elicitation, or `delegate_reply` (then the elicitation's answer is dropped). A client that refuses, declines or cancels has not answered: Cursor's CLI refuses without asking, Copilot CLI's `-p` declines at once, and interactive Codex (codex-cli 0.177.1) cancels without showing the question, which leaves its model to ask the person itself or answer in their place ([ynh #1297](https://github.com/eyelock/ynh/issues/1297)) |
-| MCP, `delegate_questions` `model`, a headless parent by default (`claude -p`, `codex exec`, `copilot -p`, `opencode run`) | state `input-required`, `message` is `<delegate> asks: <question>`, with `asked_at` and `waiting_seconds` | `delegate_reply` on the same task: the model answers, not a person ([a headless parent's model answers a delegate's question](vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)) |
+| MCP, `delegate_questions` `model` (the default), any parent | state `input-required`, `message` is `<delegate> asks: <question>`, with `asked_at` and `waiting_seconds`; in an interactive session, a line in its inbox | `delegate_reply` on the same task: the model answers, not a person, unless it puts the question to one ([a parent's model answers a delegate's question](vendor-parity.md#l39-a-parent-s-model-answers-a-delegate-s-question-not-a-person)) |
 | `a2a` CLI | `a2a task get` shows `input-required` with the question as the status message | `a2a send --task-id <id> "<answer>"` |
 
 `ask_parent` returns `answered`, `declined`, `unanswered`, `withdrawn`, `ended` (the delegation was
@@ -625,15 +626,17 @@ the vendor CLI as its child.
    into; rebuilt it` when it was replaced, or `ynh: snapshot <key> of <name> had been written into and could
    not be removed (<err>); using a new one` when it could not be removed. With no snapshot at that hash, the folder is renamed to
    `$YNH_HOME/run/.snapshots/<name>/<hash>`.
-3. `$YNH_HOME/run/<name>` is a symlink, swapped to the snapshot atomically. Existing project symlinks and the
-   legacy bare-name alias keep resolving.
+3. `$YNH_HOME/run/<name>` is a symlink, swapped to the snapshot atomically. The legacy bare-name alias keeps
+   resolving, and so do project symlinks planted before the pins below.
 4. The run takes a shared lock on its snapshot's lock file (under `cache/run-locks/`), and holds it until the
    vendor exits ([ynh #745](https://github.com/eyelock/ynh/issues/745)).
 5. The run launches the vendor on the snapshot's real path, never the stable link.
-6. The run deletes each snapshot that is neither current nor locked.
+6. The run deletes each snapshot that is not current, pinned or locked. A pin is the link
+   `$YNH_HOME/run/.pins/<name>/<vendor>`: `--install` makes it, and each later run of that vendor moves it on. `ynh uninstall` removes a
+   harness's pins, and `ynh prune` those of a harness no longer installed.
 
 A baked image's pre-assembled run dir is used as it is. Limit: Codex project symlinks (planted by `--install`) point through
-the stable link, so they show the newest snapshot, not the session's. A person's own Codex run starts in the
+the Codex pin, so they show the newest snapshot made for Codex, not the session's. A person's own Codex run starts in the
 project, not a snapshot, so its `--resume` looks for the harness's marker line in sessions that started in that
 folder ([Vendor Notes](vendors.md#vendor-notes)). A person's own Cursor run never starts in a snapshot: from v0.19.0 it starts
 in the project, never gets `--trust` (Cursor asks for Workspace Trust itself), and `--resume` finds the newest

@@ -124,7 +124,7 @@ Expected:
 ```
 Installed 1 symlinks for my-harness (cursor) in /tmp/ynh-tutorial/project:
 
-  .cursor/skills/ping -> /Users/<you>/.ynh/run/local--my-harness/.cursor/skills/ping
+  .cursor/skills/ping -> /Users/<you>/.ynh/run/.pins/local--my-harness/cursor/.cursor/skills/ping
 ```
 
 ### Verify symlinks
@@ -133,7 +133,7 @@ Installed 1 symlinks for my-harness (cursor) in /tmp/ynh-tutorial/project:
 ls -la .cursor/skills/
 ```
 
-Symlinks point back to `~/.ynh/run/local--my-harness/`.
+Symlinks point back to `~/.ynh/run/.pins/local--my-harness/cursor/`, a link that follows the newest snapshot made for Cursor.
 
 ### Check installation status
 
@@ -176,7 +176,7 @@ my-harness -v claude --clean
 
 ## Prune orphaned installations
 
-If a project directory is deleted while symlinks are still registered, `ynh prune` cleans up the stale entries. It also removes stale launcher scripts from `~/.ynh/bin/` and stale run directories from `~/.ynh/run/` when their harness no longer exists.
+If a project directory is deleted while symlinks are still registered, `ynh prune` cleans up the stale entries. It also removes stale launcher scripts from `~/.ynh/bin/` and stale run directories and pins from `~/.ynh/run/` when their harness no longer exists.
 
 ### Prune orphaned symlinks
 
@@ -240,10 +240,11 @@ Expected:
 Removed stale launcher: /Users/<you>/.ynh/bin/my-harness
 Removed stale run dir: /Users/<you>/.ynh/run/local--my-harness
 Removed stale run dir: /Users/<you>/.ynh/run/my-harness
+Removed stale run pins: /Users/<you>/.ynh/run/.pins/local--my-harness
 ```
 
 The assembled run directories under `~/.ynh/run/` belong to the harness too, so
-prune clears them along with the launcher.
+prune clears them along with the launcher, and the pins the project symlinks went through.
 
 Verify the launcher was removed:
 
@@ -261,7 +262,7 @@ ls ~/.ynh/bin/ynh ~/.ynh/bin/ynd
 
 ## Clean up
 
-The prune above already removed everything `local/my-harness` left in `~/.ynh`: its install record, launcher and run directories. There is nothing left to uninstall:
+The prune above already removed everything `local/my-harness` left in `~/.ynh`: its install record, launcher, run directories and pins. There is nothing left to uninstall:
 
 ```bash
 cd /
@@ -277,7 +278,7 @@ rm -rf /tmp/ynh-tutorial
 - Codex and Cursor have no plugin loading; `ynh run` writes nothing into your project, and `--install` adds symlinks to ynh's staging area
 - `--install` and `--clean` manage symlinks explicitly without launching
 - `ynh status` shows all symlink installations across projects
-- `ynh prune` cleans orphaned symlink entries, stale launcher scripts and stale run directories
+- `ynh prune` cleans orphaned symlink entries, stale launcher scripts, stale run directories and stale pins
 
 ## Next
 

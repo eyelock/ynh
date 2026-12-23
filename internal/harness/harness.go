@@ -204,6 +204,9 @@ type Harness struct {
 	// delegate when neither the call nor the parent's entry names one.
 	DefaultModel  string
 	DefaultEffort string
+	// DefaultMemory is the memory size a run passes on when it names none, as
+	// written ("" when unset).
+	DefaultMemory string
 	Namespace     string // e.g. "eyelock/assistants"; empty for local/unqualified installs
 	Dir           string // absolute path to the harness directory, the base for relative local includes
 	Includes      []Include
@@ -230,10 +233,11 @@ type Harness struct {
 	// live: "refuse", "allow" or empty to warn (on_live).
 	OnLive string
 	// DelegateQuestions is where a delegate's question goes: "model", "client" or
-	// empty, which is auto by session (delegate_questions).
+	// empty, which is "model" (delegate_questions).
 	DelegateQuestions string
-	// IdleNudge types a nudge into an idle live session (idle_nudge).
-	IdleNudge bool
+	// IdleNudge types a nudge into an idle live session (idle_nudge); nil is
+	// unset (see Nudge).
+	IdleNudge *bool
 	// Workspace is the manifest's requested workspace folders, as written.
 	Workspace []string
 	// ToolsDeny is tools.deny: tools the vendor session must not have.
@@ -773,6 +777,7 @@ func loadDirWithProvenance(contentDir string, ins *plugin.InstalledJSON) (*Harne
 	}
 	p.DefaultVendor = hj.DefaultVendor
 	p.DefaultModel, p.DefaultEffort = hj.DefaultModel, hj.DefaultEffort
+	p.DefaultMemory = hj.DefaultMemory
 	p.Namespace = inferNamespace(dir)
 	if abs, err := filepath.Abs(dir); err == nil {
 		p.Dir = abs
@@ -1117,6 +1122,7 @@ func LoadFile(path string) (*Harness, error) {
 		Author: hj.Author, Keywords: hj.Keywords, Manifest: hj}
 	p.DefaultVendor = hj.DefaultVendor
 	p.DefaultModel, p.DefaultEffort = hj.DefaultModel, hj.DefaultEffort
+	p.DefaultMemory = hj.DefaultMemory
 
 	includes, err := includesOf(hj)
 	if err != nil {

@@ -27,6 +27,27 @@ func (h *Harness) TransportOf(d Delegate) string {
 	return TransportA2A
 }
 
+// HasA2ADelegates reports whether any delegates_to entry goes over A2A.
+func (h *Harness) HasA2ADelegates() bool {
+	for _, d := range h.DelegatesTo {
+		if h.TransportOf(d) == TransportA2A {
+			return true
+		}
+	}
+	return false
+}
+
+// Nudge says whether an interactive session of this harness is to be typed a
+// nudge (idle_nudge; unset, on when it has A2A delegates), and whether the
+// harness asked for it itself, which is when a session that cannot be nudged
+// is told why.
+func (h *Harness) Nudge() (want, asked bool) {
+	if h.IdleNudge != nil {
+		return *h.IdleNudge, *h.IdleNudge
+	}
+	return h.HasA2ADelegates(), false
+}
+
 // The places a resolved transport can come from (TransportOrigin).
 const (
 	TransportFromEntry   = "entry"
@@ -78,6 +99,9 @@ func (h *Harness) CheckDelegateTransports(vendorName string) error {
 	}
 	if err := h.CheckDelegateSettings(); err != nil {
 		return fmt.Errorf("%s: %w", h.Name, err)
+	}
+	if err := CheckMemorySize(h.DefaultMemory); err != nil {
+		return fmt.Errorf("%s: default_memory: %w", h.Name, err)
 	}
 	if err := h.CheckAutoApprove(); err != nil {
 		// CheckNativeAutoApprove's message already names the harness.

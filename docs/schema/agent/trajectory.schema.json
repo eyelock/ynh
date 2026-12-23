@@ -82,12 +82,12 @@
             },
             "model_requested": {
               "type": "string",
-              "description": "The model the run asked for with --model, as given (an alias such as `sonnet` stays an alias). With the harness SHA and base commit, this is what reproduces the request. Absent when none was pinned and the backend chose. What actually ran is recorded by the `worker_model` event, since the worker reports it only after this header is written."
+              "description": "The model the run asked for, from --model or the harness's default_model, as given (an alias such as `sonnet` stays an alias). With the harness SHA and base commit, this is what reproduces the request. Absent when neither named one and the backend chose. What actually ran is recorded by the `worker_model` event, since the worker reports it only after this header is written."
             },
             "effort_requested": {
               "type": "string",
               "enum": ["low", "medium", "high"],
-              "description": "The reasoning effort the run asked for, from --effort or the harness's agent.effort. Absent when none was asked for and the backend used its default."
+              "description": "The reasoning effort the run asked for, from --effort, the harness's default_effort or its agent.effort. Absent when none was asked for and the backend used its default."
             },
             "auto_approve": {
               "type": "string",
@@ -178,12 +178,12 @@
             },
             "model_requested": {
               "type": "string",
-              "description": "The model this resumed process asked for with --model. Not restored from the checkpoint, so it can differ from the model the session started with. Absent when none was pinned."
+              "description": "The model this resumed process asked for, from its own --model or the harness's default_model. A --model is not restored from the checkpoint, so it can differ from the model the session started with. Absent when neither named one."
             },
             "effort_requested": {
               "type": "string",
               "enum": ["low", "medium", "high"],
-              "description": "The reasoning effort this resumed process asked for, from --effort or the harness's agent.effort. Not restored from the checkpoint. Absent when none was asked for."
+              "description": "The reasoning effort this resumed process asked for, from its own --effort, the harness's default_effort or its agent.effort. An --effort is not restored from the checkpoint. Absent when none was asked for."
             }
           },
           "required": [

@@ -220,8 +220,18 @@ count; ynr's behaviour is ynr's vector]`
 
 `[V-DEST-1]`
 
+An endpoint ynh itself set to point a vendor at a relay is not the operator's. ynh MUST NOT
+read one inherited from an enclosing ynh run (a delegate's or a nested run's parent) as the
+operator's choice. `[V-DEST-4]`
+
+A `ynh run` that wires no relay of its own MUST NOT leave an inherited per-launch relay in
+its vendor's environment: that relay stamps another run's session id on what it receives. It
+SHOULD leave an inherited standing relay, which stamps nothing. It MUST keep an endpoint the
+operator set, and with `OTEL_SDK_DISABLED=true` MUST change nothing (6.5). `[V-DEST-5]`
+
 6.2. With neither, ynh MUST write nothing, open no connection and leave the vendor's
-environment exactly as it found it, and SHOULD look again for a spool once a minute.
+environment exactly as it found it, except that it MUST remove an inherited per-launch
+relay's settings (`[V-DEST-5]`). It SHOULD look again for a spool once a minute.
 `[V-DEST-2]`
 
 6.3. ynh does not speak grpc: a grpc endpoint MUST go to the spool with one note on stderr.
@@ -329,7 +339,7 @@ Written under H2. Each is a fixture launch with the stub vendor.
 | `V-ITEM-1` | the registry declares the `ynh.item.*` events and `ynh.item.key` |
 | `V-PRIV-1` | planted prompt and credential never reach a record |
 | `V-VENDOR-1` | content switches forced off in the environment ynh builds |
-| `V-DEST-1` … `V-DEST-3` | destination order; nothing without a destination; grpc and unsupported settings |
+| `V-DEST-1` … `V-DEST-5` | destination order; nothing without a destination; grpc and unsupported settings; an inherited relay endpoint is not the operator's, and an inherited per-launch relay gets no other launch's vendor telemetry |
 | `V-OFF-1` | `OTEL_SDK_DISABLED=true` |
 | `V-BOUND-1` | telemetry never changes a run's result or exit code |
 | `V-SPOOL-1`, `V-SPOOL-2` | relative `XDG_STATE_HOME` ignored; file naming |

@@ -13,7 +13,7 @@
 // Every function here that changes <run>/<name> or .snapshots/<name> must be
 // called under the caller's assembly lock (assembler.LockRunDir) for that
 // name. Seal ends by deleting every snapshot that is neither the one it just
-// made current nor held: a session holds its snapshot's shared lock for the
+// made current, pinned (PinPath) nor held: a session holds its snapshot's shared lock for the
 // child vendor's whole life, so a snapshot that can be locked exclusively
 // without waiting has no live session. Stale staging folders, which no one
 // else can hold under the assembly lock, are cleared too.
@@ -38,6 +38,11 @@ const SnapshotsDirName = ".snapshots"
 
 const stagingPrefix = ".staging-"
 
+// pinsDirName is the folder under the run directory that holds the links Seal
+// pins, <run>/.pins/<name>/<label>. It is apart from the snapshot store, where
+// every folder is a snapshot.
+const pinsDirName = ".pins"
+
 // Snapshot is a sealed run directory.
 type Snapshot struct {
 	Name   string // the run-dir name, as in <run>/<name>
@@ -58,8 +63,8 @@ func (s *Snapshot) Release() {
 }
 
 // IsSnapshotsDir reports whether a run-directory entry name is the snapshot
-// store rather than a harness.
-func IsSnapshotsDir(name string) bool { return name == SnapshotsDirName }
+// store, or its pins, rather than a harness.
+func IsSnapshotsDir(name string) bool { return name == SnapshotsDirName || name == pinsDirName }
 
 // Stage makes an empty staging folder (0700) for name's next assembly, first
 // clearing staging folders an earlier, interrupted run left behind. The caller
@@ -147,7 +152,7 @@ var Stderr io.Writer = os.Stderr
 // session: left alone, and the next sibling <hash>.<n> is tried. Different and
 // unheld: replaced, or, when it cannot be removed, passed over like a held one. One line on Stderr says so for each snapshot discarded.
 // On error nothing is left locked and the staging folder is removed.
-func Seal(runRoot, name, staging string, lockPath func(key string) string) (*Snapshot, error) {
+func Seal(runRoot, name, staging string, lockPath func(key string) string, pins ...string) (*Snapshot, error) {
 	fail := func(err error) (*Snapshot, error) {
 		_ = os.RemoveAll(staging)
 		return nil, err
@@ -206,6 +211,13 @@ func Seal(runRoot, name, staging string, lockPath func(key string) string) (*Sna
 		release()
 		return nil, err
 	}
+	// Before Prune, so the snapshot a moved pin leaves behind goes now.
+	for _, label := range pins {
+		if err := pin(runRoot, name, label, key); err != nil {
+			release()
+			return nil, err
+		}
+	}
 	Prune(runRoot, name, key, lockPath)
 	return &Snapshot{Name: name, Hash: hash, Dir: dest, Link: link, Reused: reused, release: release}, nil
 }
@@ -220,8 +232,65 @@ func sealInto(staging, dest string) error {
 	return nil
 }
 
-// Prune deletes every snapshot of name except current that no session holds:
-// one whose lock can be taken exclusively without waiting. Its lock file goes
+// PinPath is the stable path of name's pin for label: it resolves to the
+// snapshot the last Seal given that label made, whatever <run>/<name> has been
+// swapped to since (ynh #1330).
+func PinPath(runRoot, name, label string) string {
+	return filepath.Join(runRoot, pinsDirName, name, label)
+}
+
+// Pinned reports whether name has a pin for label.
+func Pinned(runRoot, name, label string) bool {
+	_, err := os.Lstat(PinPath(runRoot, name, label))
+	return err == nil
+}
+
+// PinnedNames is the run-dir names that have a pin folder.
+func PinnedNames(runRoot string) []string {
+	entries, _ := os.ReadDir(filepath.Join(runRoot, pinsDirName))
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// PinsDir is the folder that holds name's pins.
+func PinsDir(runRoot, name string) string {
+	return filepath.Join(runRoot, pinsDirName, name)
+}
+
+// RemovePins removes every pin of name, so that project links planted through
+// them stop resolving. The snapshots they held go at the next Prune.
+func RemovePins(runRoot, name string) error {
+	return os.RemoveAll(PinsDir(runRoot, name))
+}
+
+// pin points name's pin for label at the snapshot key, making it if needed.
+// Prune keeps a pinned snapshot.
+func pin(runRoot, name, label, key string) error {
+	link := PinPath(runRoot, name, label)
+	if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
+		return fmt.Errorf("creating pin dir: %w", err)
+	}
+	return swapLink(link, filepath.Join("..", "..", SnapshotsDirName, name, key))
+}
+
+// pinnedKeys is the snapshots name's pins point at.
+func pinnedKeys(runRoot, name string) map[string]bool {
+	keys := map[string]bool{}
+	dir := filepath.Join(runRoot, pinsDirName, name)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if target, err := os.Readlink(filepath.Join(dir, e.Name())); err == nil {
+			keys[filepath.Base(target)] = true
+		}
+	}
+	return keys
+}
+
+// Prune deletes every snapshot of name except current, and those pinned, that
+// no session holds: one whose lock can be taken exclusively without waiting. Its lock file goes
 // with it. A snapshot it cannot lock, or cannot remove, is left for the next
 // run. The caller must hold the assembly lock for name, which is what stops a
 // run from taking a shared lock between the check and the removal.
@@ -231,9 +300,10 @@ func Prune(runRoot, name, current string, lockPath func(key string) string) {
 	if err != nil {
 		return
 	}
+	pinned := pinnedKeys(runRoot, name)
 	for _, e := range entries {
 		hash := e.Name()
-		if hash == current || strings.HasPrefix(hash, stagingPrefix) || !e.IsDir() {
+		if hash == current || pinned[hash] || strings.HasPrefix(hash, stagingPrefix) || !e.IsDir() {
 			continue
 		}
 		unlock, ok := tryLockExclusive(lockPath(hash))

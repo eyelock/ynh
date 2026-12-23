@@ -20,7 +20,7 @@ If `~/.ynh/config.json` declares any [local model backends](#local-model-backend
 
 ## Feature Parity
 
-What each vendor receives from a harness under `ynh run`, `ynh agent run` and `ynd export`, and whose each gap is, is in [Vendor Feature Parity](vendor-parity.md). This page covers how each vendor is launched and where its files go.
+What each vendor receives from a harness under `ynh run`, `ynh agent run` and `ynd export`, and whose each gap is, is in [Vendor Feature Parity](vendor-parity.md). What each receives for a model, an effort and a memory size is in [Model, effort, context and memory](levers.md). This page covers how each vendor is launched and where its files go.
 
 ## Launch Strategies
 
@@ -63,7 +63,7 @@ david -v cursor               # launches normally
 david -v cursor --clean       # removes symlinks
 ```
 
-`--install` links the harness's skills, agents, rules and commands (on Codex, commands as skills). It writes no instructions, hooks or MCP servers into the project.
+`--install` links the harness's skills, agents, rules and commands (on Codex, commands as skills). It writes no instructions, hooks or MCP servers into the project. The links keep resolving when the harness is run with another vendor, and show what the last run with their own vendor assembled. Links planted by v0.19.1 or earlier go through a path every run moves; run `--install` again to replace them.
 
 Codex reads a project's custom agents only as TOML files in `.codex/agents/` ([Codex's subagent docs](https://learn.chatgpt.com/docs/agent-configuration/subagents)), so a harness's own agents are written there as `<name>.toml`, not linked as Markdown. Each sets the three fields a custom agent must: `name` and `description` from the agent's frontmatter (the file name, and a description naming the agent, when it has none) and `developer_instructions` from its body. An `effort` of `low`, `medium` or `high` becomes `model_reasoning_effort` at the same level, the mapping `ynh agent run --effort` uses for Codex ([Effort](agent.md#effort)); `xhigh` and `max` are dropped, as ynh maps only those three. Codex has no tool allowlist, so `tools` and `disallowedTools` cannot carry over: the run prints a warning naming the agent for each of them it declares, such as `warning: agent "reviewer": Codex custom agents cannot restrict tools, so its tools list is dropped`. When `tools` leaves out `Bash` (whole, or as `Bash(...)` for some commands), the agent file sets `features.shell_tool = false`, so the agent has no shell tool, and the warning says so; whether a custom agent honours that setting has not been checked live. No other frontmatter field carries over: Claude Code's `model` names are not Codex models, and a custom agent inherits the session's permissions and MCP servers. Codex refuses an MCP tool call on a one-shot run, so `ynh run` one-shot and every `ynh agent run --backend codex` turn approve the harness's own MCP servers' tools unless the manifest sets `mcp_manual_approval` ([Codex Format](mcp.md#codex-format)). Codex registers custom agents only from enabled config layers, and a project's `.codex/` is enabled only when the project is trusted. So on every Codex launch, `ynh run` (interactive, one-shot, with a first prompt, or resumed) and `ynh agent run` register each agent file they wrote in the run directory with `-c agents.<name>.config_file="<absolute path>"` and `-c agents.<name>.description=...`. Codex treats those flags as a config layer that is always enabled, so no trust is needed, whatever Codex's working directory. Codex splits a `-c` key on every `.`, so an agent whose `name` holds anything but letters, digits, `-` and `_` (a `.`, for instance) is not registered, and the run prints a warning naming it. OBSERVED live on codex-cli 0.166.0 (2026-10-31, ynw-t7i): through `ynh run` one-shot and resumed, and through `ynh agent run --backend codex`, a `spawn_agent` call naming the agent or delegate as its `agent_type` succeeded, and Codex's session log for the subagent records it under that agent role. The interactive `codex` has not been run live. A Codex export carries no agents, since Codex plugins have none.
 
@@ -97,9 +97,9 @@ david -v codex
 
 Resolution order: **CLI flag (`-v`) > `YNH_VENDOR` env var > harness default > global config**.
 
-`YNH_VENDOR` is honored by both `ynh` commands (`ynh run`) and `ynd` commands (`preview`, `export`, `create`, `compress`, `inspect`, `marketplace`).
+`YNH_VENDOR` is honored by both `ynh` commands (`ynh run`, `ynh agent run`) and `ynd` commands (`preview`, `export`, `create`, `compress`, `inspect`, `marketplace`).
 
-Any of these — the flag, the env var, or either `default_vendor` — also accepts a **backend-redirected spec** instead of a plain vendor name, to run that vendor against a local model instead of its cloud API. See [Local Model Backends](#local-model-backends) below.
+Any of these — the flag, the env var, or either `default_vendor` — also accepts a **backend-redirected spec** instead of a plain vendor name, to run that vendor against a local model instead of its cloud API. See [Local Model Backends](#local-model-backends) below. `ynh agent run` follows the same order but refuses a backend spec: it drives only `claude`, `codex`, `cursor` and `opencode` (see [Agent](agent.md)).
 
 ## Local Model Backends
 
@@ -173,7 +173,9 @@ With no backend segment (`-v claude`), behavior is unchanged — the vendor talk
 Each vendor's connection is applied differently:
 
 - **`claude`** — sets `ANTHROPIC_BASE_URL` to `base_url` verbatim, sets `ANTHROPIC_AUTH_TOKEN` to `auth_token`, and clears `ANTHROPIC_API_KEY` so no real key leaks to the local server. The model segment becomes the `ANTHROPIC_MODEL` env var, not a `--model` CLI flag — Claude Code treats `--model`/`/model` as an explicit user choice and persists it to `~/.claude/settings.json` as the default for *all future sessions*, which would leak a backend's model (e.g. `qwen3`) into unrelated, non-redirected launches. `ANTHROPIC_MODEL` only affects the current process.
-- **`codex`** — writes a `[model_providers.<backend>]` block into `~/.codex/config.toml` with `base_url` verbatim and `wire_api = "responses"`, then passes `-c model_provider=<backend>` and `-c model=<model>`.
+- **`codex`** — writes a `[model_providers.<provider>]` block into `~/.codex/config.toml` with `base_url` verbatim and `wire_api = "responses"`, then passes `-c model_provider=<provider>` and `-c model=<model>`. `<provider>` is the backend name, except for the names Codex reserves (`openai`, `ollama`, `lmstudio`, `amazon-bedrock`), which ynh writes as `ynh-<backend>`: the `ollama` backend becomes `ynh-ollama`.
+
+An earlier ynh wrote `[model_providers.ollama]`, which newer Codex refuses to load (`model_providers contains reserved built-in provider IDs`), inside ynh or not. The next `ynh run` against any Codex backend removes that block if it holds only what ynh wrote. To fix it by hand, or if you have added to the block, delete `[model_providers.ollama]` and its lines from `~/.codex/config.toml`.
 
 An `env` map on a `backends.<name>.vendors.<vendor>` entry is an escape hatch for anything backend-specific beyond these fields.
 

@@ -42,6 +42,8 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 	resultFormat := "text"
 	relayFlag := false
 	trustFlag := false
+	// --vendor (-v) and --backend are one choice in two spellings.
+	var vendorFlag, backendFlag string
 	var profileValues []string // --profile repeats, one per harness
 	var labelFlags []string    // --label repeats; key: removes a label
 	opts := agent.RunOptions{
@@ -78,12 +80,19 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 			}
 			opts.Instructions = args[i]
 
+		case "--vendor", "-v":
+			i++
+			if i >= len(args) {
+				return cliError(stderr, structured, errCodeInvalidInput, arg+" requires a value")
+			}
+			vendorFlag = args[i]
+
 		case "--backend":
 			i++
 			if i >= len(args) {
 				return cliError(stderr, structured, errCodeInvalidInput, "--backend requires a value")
 			}
-			opts.Backend = args[i]
+			backendFlag = args[i]
 
 		case "--profile":
 			i++
@@ -126,6 +135,16 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 				return cliError(stderr, structured, errCodeInvalidInput, "--effort requires a value (low, medium or high)")
 			}
 			opts.Effort = args[i]
+
+		case "--memory":
+			i++
+			if i >= len(args) || args[i] == "" {
+				return cliError(stderr, structured, errCodeInvalidInput, "--memory requires a value (small, medium or large)")
+			}
+			if err := harness.CheckMemorySize(args[i]); err != nil {
+				return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("--memory: %v", err))
+			}
+			opts.Memory = args[i]
 
 		case "--max-turns":
 			i++
@@ -257,6 +276,16 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 		}
 	}
 
+	if vendorFlag != "" && backendFlag != "" && vendorFlag != backendFlag {
+		return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf(
+			"--vendor %s and --backend %s name different vendors; --backend is the older spelling of --vendor, so give one",
+			vendorFlag, backendFlag))
+	}
+	opts.Backend = vendorFlag
+	if opts.Backend == "" {
+		opts.Backend = backendFlag
+	}
+
 	// YNH_PROFILE is a fallback only for a run that names its harness and is
 	// not a resume: with no harness there is nothing to apply a profile to,
 	// and a resumed run keeps the profile its checkpoint recorded.
@@ -296,6 +325,14 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 		return cliError(stderr, structured, errCodeInvalidInput, err.Error())
 	}
 	opts.Labels = runLabels
+	// With no flag the vendor is chosen as `ynh run` chooses it. A resume is
+	// left alone: it keeps its checkpoint's. A named harness that did not load
+	// is left too, for RunLoop to refuse.
+	if opts.Backend == "" && opts.Resume == "" && (root != nil || opts.HarnessName == "") {
+		if opts.Backend, err = agentDefaultVendor(root); err != nil {
+			return cliError(stderr, structured, errCodeInvalidInput, err.Error())
+		}
+	}
 	telemetryOpts := telemetryOptions
 	telemetryOpts.Labels = runLabels
 	// An agent run is not a launch: its resource keeps the ynh.session.id it
@@ -347,8 +384,8 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 		purpose = purposeResume
 	}
 	// The grants are decided for the backend RunLoop resolved, which it hands
-	// to Admit: opts.Backend here is the raw flag, empty without --backend and
-	// not the checkpoint's on --resume.
+	// to Admit: on --resume opts.Backend here is only the flag, not the
+	// checkpoint's.
 	opts.Admit = func(h *harness.Harness, id, backend string) agent.Admission {
 		adm = decideTrust(id, h, purpose, stderr)
 		return agentAdmission(adm, backend, h.MCPManualApproval, opts.AutoApprove, trustFlag)
@@ -396,6 +433,36 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 		return &exitCodeError{code: result.ExitCode, err: err}
 	}
 	return nil
+}
+
+// agentDefaultVendor is the vendor a new run with no --vendor drives:
+// resolveVendor's order (YNH_VENDOR, the harness's default_vendor, the user's
+// configured default), then claude. h is nil for a run with no harness. A
+// vendor the loop cannot drive is refused, never swapped for another.
+func agentDefaultVendor(h *harness.Harness) (string, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return "", fmt.Errorf("loading config: %w", err)
+	}
+	if h == nil {
+		h = &harness.Harness{}
+	}
+	spec, err := resolveVendor("", h, cfg)
+	if err != nil {
+		return "claude", nil // nothing names one
+	}
+	if agent.SupportsBackend(spec) {
+		return spec, nil
+	}
+	source := "the configured default_vendor"
+	switch {
+	case os.Getenv("YNH_VENDOR") != "":
+		source = "YNH_VENDOR"
+	case h.DefaultVendor != "":
+		source = "the harness's default_vendor"
+	}
+	return "", fmt.Errorf("%s is %q, which ynh agent run cannot drive (supported: %s); pass --vendor",
+		source, spec, strings.Join(agent.Backends(), ", "))
 }
 
 // exitCodeError ends the process with code. Its message has already been

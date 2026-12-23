@@ -251,6 +251,13 @@ func cmdInstall(args []string) error {
 		}
 	}
 
+	// Refused here, before anything is removed or written, as the transport
+	// check below is. Only install and `ynd validate` refuse: an install made
+	// by an earlier ynh still loads.
+	if issues := plugin.ToolFilterIssues(p.ToolsDeny, p.MCPServers, p.Profiles); len(issues) > 0 {
+		return fmt.Errorf("invalid tool filter: %s", strings.Join(issues, "; "))
+	}
+
 	// A delegate set to transport: native needs a vendor with subagents; the
 	// vendor checked is the one a plain run would use. This runs before
 	// anything is removed or written, so a refused install leaves an existing

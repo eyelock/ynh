@@ -69,6 +69,19 @@ func TestDelegateLauncherDropsTheParentsSelectors(t *testing.T) {
 	}
 }
 
+// The parent's memory size is not the delegate's: its own default_memory, or
+// nothing, applies.
+func TestDelegateLauncherDropsTheParentsMemorySize(t *testing.T) {
+	t.Setenv(harness.MemorySizeEnv, "small")
+	t.Setenv("YNH_HOME", t.TempDir())
+	rec := &delegation.Record{Handle: "dlg-1", Parent: "local/p", Delegate: "local/d", Folder: "/x", Task: "t"}
+	for _, kv := range delegateLauncher(rec).Env {
+		if strings.HasPrefix(kv, harness.MemorySizeEnv+"=") {
+			t.Errorf("the delegate inherits %s", kv)
+		}
+	}
+}
+
 // The delegate is a `ynh run` of its own; it learns who its parent is from the
 // parent's ynh.session.id, which rides in OTEL_RESOURCE_ATTRIBUTES. The
 // launcher must keep that variable.

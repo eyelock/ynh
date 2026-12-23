@@ -101,44 +101,34 @@ func TestDelegatesFromEnv(t *testing.T) {
 	}
 }
 
-// delegate_questions unset is auto by session: an interactive parent's
-// client gets the question, a headless parent's model does; a harness that
-// sets one keeps it in either session.
-func TestDelegateQuestionsFor_AutoBySession(t *testing.T) {
-	for _, tt := range []struct {
-		name     string
-		declared string
-		oneShot  bool
-		want     string
-	}{
-		{"interactive, unset: client", "", false, "client"},
-		{"headless, unset: model", "", true, "model"},
-		{"interactive, forced model", "model", false, "model"},
-		{"headless, forced client", "client", true, "client"},
-		{"interactive, forced client", "client", false, "client"},
-		{"headless, forced model", "model", true, "model"},
-	} {
-		if got := delegateQuestionsFor(tt.declared, tt.oneShot); got != tt.want {
-			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
+// delegate_questions unset is model in every session: a delegate's question
+// goes to the parent's model, interactive or headless. A harness that sets one
+// keeps it.
+func TestDelegateQuestionsFor_UnsetIsModel(t *testing.T) {
+	for declared, want := range map[string]string{"": "model", "model": "model", "client": "client"} {
+		if got := delegateQuestionsFor(declared); got != want {
+			t.Errorf("%q: got %q, want %q", declared, got, want)
 		}
 	}
 }
 
-// The entry `ynh run` writes carries the resolved route, so the server gets
-// client in an interactive session and model in a headless one.
-func TestDelegateMCPEntry_ResolvedBySession(t *testing.T) {
+// The entry `ynh run` writes carries the resolved route and the run's session
+// id, which is whose notices a read of a delegation clears.
+func TestDelegateMCPEntry_CarriesRouteAndSession(t *testing.T) {
 	parent, store := endpointSetup(t, "a2a")
 	t.Setenv(delegateMaxWaitEnv, "")
+	t.Setenv(inboxSessionEnv, "s-42")
 	o, err := openEndpointsWith(parent, "local/parent", t.TempDir(), &store, &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer o.close()
-	for oneShot, want := range map[bool]string{false: "--questions client", true: "--questions model"} {
-		e, err := delegateMCPEntry(o.eps, "local/parent", "/work", delegateQuestionsFor("", oneShot))
-		if err != nil || !strings.HasSuffix(strings.Join(e.Args, " "), want) {
-			t.Errorf("oneShot=%v: args = %v, err %v, want ...%s", oneShot, e, err, want)
-		}
+	e, err := delegateMCPEntry(o.eps, "local/parent", "/work", delegateQuestionsFor(""))
+	if err != nil || !strings.HasSuffix(strings.Join(e.Args, " "), "--questions model") {
+		t.Fatalf("args = %v, err %v", e, err)
+	}
+	if e.Env[inboxSessionEnv] != "s-42" {
+		t.Errorf("env = %v", e.Env)
 	}
 }
 

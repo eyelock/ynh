@@ -127,7 +127,7 @@ func TestStartIdleNotice_StopRestoresTheTitle(t *testing.T) {
 	idleNoticeTTY = func() io.WriteCloser { return tty }
 	t.Cleanup(func() { idleNoticeTTY = prev })
 
-	stop := startIdleNotice(run, "s-stop")
+	stop := startIdleNotice(run, "s-stop", nil)
 	deadline := time.Now().Add(5 * idleNoticePoll)
 	for !strings.Contains(tty.String(), "1 task from") && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)

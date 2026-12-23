@@ -2,7 +2,8 @@ package agent
 
 import "fmt"
 
-// Effort levels for `ynh agent run --effort` and a harness's agent.effort.
+// Effort levels for `ynh agent run --effort` and a harness's default_effort
+// and agent.effort.
 //
 // They are neutral: each backend maps them to its own setting, and the
 // backends' wider sets (Claude Code's xhigh and max, Codex's minimal, xhigh
@@ -24,6 +25,9 @@ const (
 	EffortHigh   = "high"
 )
 
+// SupportsEffort reports whether the named vendor takes a reasoning effort.
+func SupportsEffort(vendorName string) bool { return vendorName == "claude" || vendorName == "codex" }
+
 // validateEffort rejects an effort level that is not one of the neutral
 // three, or that the backend has no setting for. A backend that cannot honour
 // a level refuses the run before it starts; it never silently ignores it.
@@ -35,9 +39,10 @@ func validateEffort(level, backend string) error {
 	default:
 		return fmt.Errorf("unknown effort level %q (supported: low, medium, high)", level)
 	}
-	switch backend {
-	case "claude", "codex":
+	if SupportsEffort(backend) {
 		return nil
+	}
+	switch backend {
 	case "cursor":
 		// cursor-agent has no effort flag. Some models take an effort
 		// parameter in the model name itself ('<model>[effort=high]'), which

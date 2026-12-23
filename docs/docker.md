@@ -76,9 +76,13 @@ pulled is not checked, so the check never pulls or runs anything.
 Build on a base with ynh v0.19.0 or later: a v0.18 base refuses the trust record a v0.19.0 build bakes,
 and a v0.19.0 base refuses one baked by v0.18, so rebuild images you built earlier.
 
-A base whose ynh is older than 0.18.0 predates the [trust gate](trust.md#ynh-image):
-it runs the baked harness with no trust check. A build that bakes an acceptance
-record warns about that too, with the same `--base` fix.
+A build that bakes a trust record checks it with the image's own ynh before the image takes its tag.
+It builds the image untagged, runs `ynh trust show` in it with no network, and fails with exit 1
+(`untrusted` under `--format json`), naming both versions, unless that ynh reads the harness as
+accepted under the digest the host computed. This covers a base docker had to pull, a base with no
+version label and a base older than the [trust gate](trust.md#ynh-image). A refused image is not
+tagged, so an image the tag already named stays as it was. The usual cause is a stale cached
+`latest`: run `docker pull` on the base, or pass `--base <image>`.
 
 ### What goes into the image
 

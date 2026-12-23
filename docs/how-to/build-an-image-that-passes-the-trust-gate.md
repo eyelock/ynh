@@ -19,7 +19,9 @@ The image flags themselves are in [Docker: Harness Images](../docker.md#harness-
 - Docker.
 - A base image with ynh v0.19.0 or later, when you build with ynh v0.19.0. The image runs its base's
   ynh, not the ynh that builds it, and a v0.18 base refuses the record a v0.19.0 build bakes.
-  The default base is `ghcr.io/eyelock/ynh:latest`; pass another with `--base <image>`.
+  The default base is `ghcr.io/eyelock/ynh:latest`; pass another with `--base <image>`. A cached
+  `latest` is used as it is, so `docker pull` it first. The build checks the image with its own ynh
+  and fails, naming both versions, when that ynh does not read the harness as accepted.
 - For a Git source: the 40-character commit SHA to build, and every remote include that brings hooks,
   MCP servers or sensors pinned to a full SHA in the manifest.
 
@@ -73,7 +75,9 @@ The image flags themselves are in [Docker: Harness Images](../docker.md#harness-
    For a local folder, leave out `--ref`; its remote includes still need full SHAs.
 
    `--trust` accepts what the source runs and bakes that acceptance into the image. Without it, a
-   harness with hooks, MCP servers, sensors or workspace folders is refused at build time, exit 1.
+   harness with hooks, MCP servers, sensors, workspace folders or
+   [settings to accept](../trust.md#the-gate) (`env_passthrough`,
+   `mcp_manual_approval`, `default_vendor`) is refused at build time, exit 1, and the refusal lists those settings.
    While a remote include is not in this machine's include cache yet (the usual case the first time),
    ynh cannot read what it executes, and says so:
 
@@ -83,7 +87,7 @@ The image flags themselves are in [Docker: Harness Images](../docker.md#harness-
    Fix: review it, then build with 'ynh image reviewer --from <source> --trust', which fetches its includes (each remote include must be pinned to a 40-character commit SHA).
    ```
 
-   Once its includes are cached, or when it has no remote includes, it lists what it executes:
+   Once its includes are cached, or when it has no remote includes, it lists what it executes, and any settings to accept:
 
    ```
    Error: refusing to build an image of reviewer from <source>: you have not accepted what it executes.

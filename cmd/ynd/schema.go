@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 
@@ -99,7 +100,22 @@ func walkSchemaError(file string, ve *jsonschema.ValidationError, out *[]lintIss
 		*out = append(*out, lintIssue{File: file, Message: msg})
 		return
 	}
+	_, oneOf := ve.ErrorKind.(*kind.OneOf)
 	for _, cause := range ve.Causes {
+		// "T or null" (an mcp_servers entry): a value that is not null is
+		// explained by the T branch, so "want null" only misleads.
+		if oneOf && len(ve.Causes) > 1 && wantsNull(cause) {
+			continue
+		}
 		walkSchemaError(file, cause, out)
 	}
+}
+
+// wantsNull reports whether ve failed only because the value is not null.
+func wantsNull(ve *jsonschema.ValidationError) bool {
+	for len(ve.Causes) == 1 {
+		ve = ve.Causes[0]
+	}
+	t, ok := ve.ErrorKind.(*kind.Type)
+	return ok && len(t.Want) == 1 && t.Want[0] == "null"
 }

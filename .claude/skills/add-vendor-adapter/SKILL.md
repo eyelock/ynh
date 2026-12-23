@@ -180,6 +180,9 @@ warnings at all from `HookWarnings`.
   `""`); exactly one is non-empty. Add the vendor to `workspaceDeclarations`
   in `internal/vendor/workspace.go`; `ynh run` and `ynh agent run` render
   granted folders through `vendor.WorkspaceArgs`.
+- [ ] Key variables: add the vendor to `vendorKeyEnv` in
+  `cmd/ynh/vendors.go` (an empty slice when it has no fixed variable), which
+  `ynh vendors --format json` reports as `key_env`.
 
 ### Schema
 
@@ -227,17 +230,19 @@ both in the same PR since they share research.
 - [ ] Render `StartOptions.Workspace` with `workspaceArgs(<vendor>,
   opts.Workspace)` (`worker.go`, which calls `vendor.WorkspaceArgs`), as the
   Claude and Codex backends do. Never spell the flag in the backend.
-- [ ] `internal/agent/loop.go`: `validateBackend` (accepted names and the
+- [ ] `internal/agent/loop.go`: `Backends()` (the list `ynh agent run` and
+  `ynh vendors` read), `validateBackend` (accepted names and the
   "supported" error text) and `selectBackend` (construction and its error
   text).
 - [ ] `internal/agent/effort.go`: does the backend accept a reasoning effort?
-  Return nil, or an error that says why and what to do instead.
+  If so, add it to `SupportsEffort`; if not, give `validateEffort` an error
+  that says why and what to do instead.
 - [ ] `internal/agent/autoapprove.go`: which of `edits` and `all` the backend
   can honour. Refuse a level it cannot enforce; never widen it silently.
 - [ ] The `Backend` doc comments in `worker.go` and `loop.go` that list the
   backends.
 - [ ] `cmd/ynh/help.go`: the `ynh agent run` help lists the backends under
-  `--backend`, says which accept `--effort`, and which honour
+  `--vendor`, says which accept `--effort`, and which honour
   `--auto-approve`. Update all three.
 
 ### ynd

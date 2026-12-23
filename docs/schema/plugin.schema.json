@@ -57,10 +57,15 @@
       ]
     },
     "default_model": {
-      "description": "The model this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one. Passed to the vendor as --model. Unset leaves the vendor's own default. Applies to delegate sessions only, not to a plain ynh run.",
+      "description": "The model this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one, and under ynh agent run when --model is not given. Passed to the vendor as --model; a tier word (fast, balanced, deep) is refused under ynh agent run where the vendor has no model for it. Unset leaves the vendor's own default. Not read by a plain ynh run.",
       "type": "string",
       "minLength": 1,
       "pattern": "^[^\\s-][^\\s]*$"
+    },
+    "default_memory": {
+      "description": "The memory size a run of this harness passes to its session as AGENT_MEMORY_SIZE when the run names none with --memory: small, medium or large. ynh only passes the value; it calls no memory tool and needs none installed. Unset chooses nothing. Applies to ynh run and ynh agent run.",
+      "type": "string",
+      "enum": ["small", "medium", "large"]
     },
     "model_tiers": {
       "description": "Overrides for the model tier table, per vendor and per tier: which vendor model the reserved words fast, balanced and deep stand for. A layer between the vendor adapter's built-in row and the user's config model_tiers (which wins). For a delegate it is the delegate harness's own table; for a native delegate, the parent's. Not part of the trust digest.",
@@ -76,7 +81,7 @@
       }
     },
     "default_effort": {
-      "description": "The reasoning effort this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one: low, medium or high. Honoured on Claude Code and Codex; a delegate on another vendor refuses to start with one. Unset leaves the vendor's own default. Applies to delegate sessions only, not to a plain ynh run.",
+      "description": "The reasoning effort this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one, and under ynh agent run when --effort is not given (it wins over agent.effort): low, medium or high. Honoured on Claude Code and Codex; a delegate or an agent run on another vendor refuses to start with one. Unset leaves agent.effort under ynh agent run, else the vendor's own default. Not read by a plain ynh run.",
       "type": "string",
       "enum": ["low", "medium", "high"]
     },
@@ -111,7 +116,7 @@
         "effort": {
           "type": "string",
           "enum": ["low", "medium", "high"],
-          "description": "Reasoning effort the worker is asked to run with, mapped to each backend's own setting (claude --effort, codex model_reasoning_effort). A backend with no effort control (cursor) refuses the run rather than ignoring it. --effort wins over this."
+          "description": "Reasoning effort the worker is asked to run with, mapped to each backend's own setting (claude --effort, codex model_reasoning_effort). A backend with no effort control (cursor) refuses the run rather than ignoring it. --effort and then the harness's default_effort win over this."
         }
       }
     },
@@ -181,11 +186,11 @@
       "enum": ["refuse", "allow"]
     },
     "delegate_questions": {
-      "description": "Where a question from one of this harness's delegates goes. Absent, it is auto by session: an interactive parent gets `client` and a headless parent (`claude -p`, `codex exec`, `copilot -p`, `opencode run`) gets `model`. `model`: the question comes back in the delegate tool's result, naming the delegate that asked, and the harness's model answers it: in an interactive parent it may put it to the person in the parent's chat or answer itself; a headless parent has no person, so its model answers. `client`: ynh first puts it to the client's own question prompts, for a client that has them (Claude Code's Tasks, and elicitation in the interactive UIs of Copilot CLI and OpenCode); a client with none, or one that declines or cancels, falls back to the result. An interactive Codex parent (0.177.1) cancels the prompt without showing it, so there its model decides: it may ask the person itself or answer in their place. Set either to force it whatever the session. A launch-time setting; it does not change an export.",
+      "description": "Where a question from one of this harness's delegates goes. Absent, it is `model` in every session. `model`: the harness's model gets it: an interactive session is told in its ynh inbox, reads it with delegate_status and answers with delegate_reply; it may answer itself, ask another delegate, or put it to the person in the parent's chat, and no dialog is raised. `client`: ynh first puts it to the client's own question prompts, for a client that has them (Claude Code's Tasks, and elicitation in the interactive UIs of Copilot CLI and OpenCode); a client with none, or one that declines or cancels, falls back to the result. An interactive Codex parent (0.177.1) cancels the prompt without showing it, so there its model decides. A launch-time setting; it does not change an export.",
       "enum": ["model", "client"]
     },
     "idle_nudge": {
-      "description": "Make `ynh run` own the vendor's terminal and type a one-line nudge into the session when it is idle and a delegated task waits in its inbox, so the session takes the task without a person prompting it. Default false: nothing is typed and the vendor keeps the terminal. It acts only on an interactive session that takes tasks (Claude Code, Codex, Copilot CLI), with the vendor's own idle signal from ynh's inbox hooks; it holds while a person is typing or has unsent text. If the session takes no tasks or the platform is unsupported, `ynh run` says why no nudge will be typed; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output are silent and the vendor keeps the terminal. macOS and Linux; on another platform ynh warns and leaves the terminal alone. A Wheelhouse sets it on every seat. A launch-time setting; it does not change an export.",
+      "description": "Make `ynh run` own the vendor's terminal and type a one-line nudge into the session when it is idle and a delegated task, or a notice from one of its own delegates, waits in its inbox. Absent: true for a harness with A2A delegates, otherwise false. It acts only on an interactive session that takes tasks (Claude Code, Codex, Copilot CLI), with the vendor's own idle signal from ynh's inbox hooks; it holds while a person is typing or has unsent text. If the session takes no tasks or the platform is unsupported, a harness that sets true is told why no nudge will be typed; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output are silent and the vendor keeps the terminal. macOS and Linux. With it on, Ctrl-Z does not suspend the session. A Wheelhouse sets it on every seat. A launch-time setting; it does not change an export.",
       "type": "boolean"
     },
     "profiles": {

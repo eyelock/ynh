@@ -64,7 +64,7 @@
     },
     "model_requested": {
       "type": "string",
-      "description": "The model this run asked for with --model, as given. Absent when none was pinned and the backend chose its default. Not restored by --resume, as --model is not."
+      "description": "The model this run asked for, from --model or the harness's default_model, as given. Absent when neither named one and the backend chose its default. A --model is not restored by --resume."
     },
     "auto_approve": {
       "type": "string",
@@ -88,7 +88,7 @@
     "effort_requested": {
       "type": "string",
       "enum": ["low", "medium", "high"],
-      "description": "The reasoning effort this run asked the worker for, from --effort or the harness's agent.effort. Absent when none was asked for. Compare with `effort`: a backend that applied another level shows as the two disagreeing. Not restored by --resume."
+      "description": "The reasoning effort this run asked the worker for, from --effort, the harness's default_effort or its agent.effort. Absent when none was asked for. Compare with `effort`: a backend that applied another level shows as the two disagreeing. An --effort is not restored by --resume."
     },
     "harness": {
       "type": "object",

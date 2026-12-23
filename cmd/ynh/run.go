@@ -18,6 +18,7 @@ import (
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/backend"
 	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/delegatemcp"
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/inboxmcp"
@@ -40,6 +41,12 @@ func cmdRun(args []string) (runErr error) {
 	}
 
 	ra := parseRunArgs(args)
+	if ra.MemoryFlag && ra.Memory == "" {
+		return fmt.Errorf("--memory requires a value (small, medium or large)")
+	}
+	if err := harness.CheckMemorySize(ra.Memory); err != nil {
+		return fmt.Errorf("--memory: %w", err)
+	}
 
 	// Every warning the setup raises waits, and prints together, numbered, as
 	// the last thing before the vendor starts: the child-start hook below
@@ -234,6 +241,14 @@ func cmdRun(args []string) (runErr error) {
 
 	prompt := ra.Prompt
 
+	// The memory size for the session's hooks. With none chosen, a value the
+	// caller's environment already holds is left alone.
+	if size := harness.ResolveMemorySize(ra.Memory, loaded); size != "" && action == "" {
+		if err := os.Setenv(harness.MemorySizeEnv, size); err != nil {
+			return err
+		}
+	}
+
 	// A model tier word given as --model (fast, balanced, deep) becomes the
 	// vendor's model before anything starts; another value passes unchanged.
 	if vendorArgs, err = resolveModelArgs(vendorName, vendorArgs, p, cfg); err != nil {
@@ -284,6 +299,17 @@ func cmdRun(args []string) (runErr error) {
 			return err
 		}
 	}
+	// Run-dir naming uses the canonical id's fs name ("local/foo" →
+	// "local--foo") so same-named installs with distinct canonical ids get
+	// distinct run dirs and can't clobber each other's live sessions.
+	// A local directory, an inline manifest and a discovered harness have no
+	// canonical id and use a hash-based name instead.
+	runDirName := namespace.IDToFSName(harnessID)
+	if harnessID == "" {
+		// Inline/discovered harness: use a hash-based stable dir name
+		h := fmt.Sprintf("%x", hashString(harnessDir))
+		runDirName = "_inline-" + h[:8]
+	}
 	// The level this run opens at (D1-D6): a one-shot run is passed the
 	// vendor's arguments for it; an interactive one is unchanged, and with
 	// --auto-approve only caps its delegates (S4).
@@ -307,8 +333,9 @@ func cmdRun(args []string) (runErr error) {
 		}
 		vendorArgs = append(append([]string{}, rp.Args...), vendorArgs...)
 		// A delegate's record shows the level the session actually opens at,
-		// after its own project narrowing (D5).
-		if path := os.Getenv(delegationRecordEnv); path != "" {
+		// after its own project narrowing (D5). Another harness run from the
+		// delegate's shell inherits the record's path and leaves it alone.
+		if path := os.Getenv(delegationRecordEnv); delegationNamesHarness(runDirName) {
 			if _, err := delegation.Update(path, func(r *delegation.Record) {
 				r.AutoApprove, r.AutoApproveFrom = string(rp.Level), string(rp.From)
 			}); err != nil {
@@ -391,17 +418,6 @@ func cmdRun(args []string) (runErr error) {
 	// temp dir: the config outlives this process for project symlinks and
 	// resumed sessions, and snapshots are kept for later runs to reuse.
 	//
-	// Run-dir naming uses the canonical id's fs name ("local/foo" →
-	// "local--foo") so same-named installs with distinct canonical ids get
-	// distinct run dirs and can't clobber each other's live sessions.
-	// A local directory, an inline manifest and a discovered harness have no
-	// canonical id and use a hash-based name instead.
-	runDirName := namespace.IDToFSName(harnessID)
-	if harnessID == "" {
-		// Inline/discovered harness: use a hash-based stable dir name
-		h := fmt.Sprintf("%x", hashString(harnessDir))
-		runDirName = "_inline-" + h[:8]
-	}
 	// A Codex session works in the folder it was started in, and reads its
 	// harness from the sealed snapshot through inline -c overrides
 	// (vendor.CodexInlineArgs), writing nothing into the folder: no project
@@ -465,10 +481,10 @@ func cmdRun(args []string) (runErr error) {
 		}
 	}
 	var runDir string // the snapshot, or a baked image's vendor dir
-	// The stable path of the run dir: the link <run>/<name> that always
-	// resolves to the newest snapshot. Project symlinks are planted through
-	// it, so a project shows the newest snapshot, not the first one it met.
-	// For a baked image it is the image's own dir.
+	// The stable path project symlinks are planted through: for a vendor that
+	// needs them, its pin, which resolves to the newest snapshot made for that
+	// vendor, so a project shows the newest one, not the first it met. For a
+	// baked image it is the image's own dir.
 	linkDir := ""
 	// Held from the clean of the run dir to the last read or write of it
 	// before the vendor takes over (see the launch below); a no-op for a baked
@@ -593,7 +609,7 @@ func cmdRun(args []string) (runErr error) {
 				}
 				return writeLiveA2ACLICompanion(adapter, dir, opened.eps)
 			}
-			entry, eErr := delegateMCPEntry(opened.eps, parentIDOf(p, harnessID), endpointFolder, delegateQuestionsFor(p.DelegateQuestions, oneShot))
+			entry, eErr := delegateMCPEntry(opened.eps, parentIDOf(p, harnessID), endpointFolder, delegateQuestionsFor(p.DelegateQuestions))
 			if eErr != nil {
 				return eErr
 			}
@@ -673,9 +689,18 @@ func cmdRun(args []string) (runErr error) {
 		// real path. ynh stays the parent of the vendor process, so the
 		// deferred Release holds the shared lock on the snapshot for the
 		// child's whole life, and the snapshot is never deleted under it.
+		// Project symlinks go through a link of the vendor's own, since a run
+		// with another vendor swaps <run>/<name> to a tree without this
+		// vendor's files (ynh #1330). Once installed, every later run with
+		// this vendor moves it on, so the project still shows the newest.
+		var pins []string
+		if label := adapter.Name(); adapter.NeedsSymlinks() &&
+			(action == "install" || runsnap.Pinned(config.RunDir(), runDirName, label)) {
+			pins = []string{label}
+		}
 		snap, err := runsnap.Seal(config.RunDir(), runDirName, stagingDir, func(hash string) string {
 			return filepath.Join(config.CacheDir(), "run-locks", runDirName, hash+".lock")
-		})
+		}, pins...)
 		if err != nil {
 			return fmt.Errorf("sealing run snapshot: %w", err)
 		}
@@ -683,6 +708,9 @@ func cmdRun(args []string) (runErr error) {
 		defer snap.Release()
 		runDir = snap.Dir
 		linkDir = filepath.Join(config.RunDir(), runDirName)
+		if len(pins) > 0 {
+			linkDir = runsnap.PinPath(config.RunDir(), runDirName, pins[0])
+		}
 
 		// Keep the legacy bare-name run path resolving for project symlinks
 		// planted before run dirs were keyed by canonical id.
@@ -791,9 +819,23 @@ func cmdRun(args []string) (runErr error) {
 		// takes a delegated task with no prompt.
 		if inboxWired {
 			vendorArgs = append(inboxAllowArgs(adapter.Name(), p.Name), vendorArgs...)
-			// A task queued while the session sits idle at its prompt is told to
-			// the person at the terminal (bell, title, OS notification).
-			defer startIdleNotice(runDirName, sessionID)()
+			// A delegate's questions and finishes are put in this session's
+			// inbox, on the model route only: under client they are dialogs and
+			// MCP Tasks.
+			var settle func()
+			if p.HasA2ADelegates() && delegateQuestionsFor(p.DelegateQuestions) == delegatemcp.QuestionsModel {
+				closeNotices, nErr := delegation.OpenNotices(sessionID)
+				if nErr != nil {
+					fmt.Fprintf(os.Stderr, "ynh: this session is not told when a delegate asks or finishes: %v\n", nErr)
+				} else {
+					defer closeNotices()
+					settle = func() { delegation.SettleOwned(sessionID) }
+				}
+			}
+			// A task or a notice that arrives while the session sits idle at its
+			// prompt is told to the person at the terminal (bell, title, OS
+			// notification).
+			defer startIdleNotice(runDirName, sessionID, settle)()
 		}
 
 		// Workspace folders the harness requested and the operator granted,
@@ -842,6 +884,9 @@ func cmdRun(args []string) (runErr error) {
 		}
 		for _, gap := range denial.Unsupported {
 			fmt.Fprintf(os.Stderr, "ynh: tools.deny %q is not enforced on %s: %s\n", gap.Tool, adapter.Name(), gap.Why)
+		}
+		for _, w := range denial.Widened {
+			fmt.Fprintf(os.Stderr, "ynh: tools.deny %q is widened on %s: %s is denied\n", w.Tool, adapter.Name(), w.Denied)
 		}
 		vendorArgs = append(denial.Args, vendorArgs...)
 
@@ -918,7 +963,9 @@ func cmdRun(args []string) (runErr error) {
 			defer removeStream()
 		}
 		nudgeFolder, _ := os.Getwd()
-		defer startNudge(os.Stderr, p.IdleNudge && interactiveSession, inboxWired, inboxWhy, runDirName, sessionID, harnessID, nudgeFolder)()
+		nudge, nudgeAsked := p.Nudge()
+		defer startNudge(os.Stderr, nudge && interactiveSession, nudgeAsked, inboxWired, inboxWhy, runDirName, sessionID, parentIDOf(p, harnessID), nudgeFolder,
+			delegateQuestionsFor(p.DelegateQuestions) == delegatemcp.QuestionsClient)()
 		if cu, ok := adapter.(*vendor.Cursor); ok && cu.LaunchLog != "" && !ra.Resume {
 			// Note the launch so --resume can tell this run's chat from one the
 			// person started in the folder without ynh. A failure to note it
@@ -1343,7 +1390,7 @@ func resolveVendor(flag string, p *harness.Harness, cfg *config.Config) (string,
 // parseRunArgs separates ynh's own flags from vendor pass-through args and the prompt.
 //
 // ynh flags consumed:
-//   - -v <vendor>   : override vendor. Also accepts a backend-redirected
+//   - -v, --vendor <vendor> : override vendor. Also accepts a backend-redirected
 //     spec — "<backend>/<vendor>" or "<backend>/<vendor>/<model>" — to
 //     launch that vendor against a local model backend (e.g. Ollama)
 //     instead of its normal cloud API. See docs/vendors.md.
@@ -1396,6 +1443,8 @@ type runArgs struct {
 	IsolatedMCP   bool     // --isolated-mcp: run with only the harness's MCP servers
 	Resume        bool     // --resume: continue a previous session
 	ResumeID      string   // --resume=<id>: continue one specific session
+	Memory        string   // --memory small|medium|large; not forwarded
+	MemoryFlag    bool     // --memory was given, so an empty value is refused
 	OnLive        string   // --on-live=refuse|allow: what to do when a session of the harness is live; not forwarded
 	NoWorkspace   bool     // --no-workspace: grant none of the harness's workspace folders; not forwarded
 	Labels        []string // --label key:value, repeatable; key: removes a label; not forwarded
@@ -1408,10 +1457,10 @@ type runArgs struct {
 // ynhValueFlags are ynh's own run flags that take the next argument as their
 // value. parseRunArgs handles each one in its switch.
 var ynhValueFlags = map[string]bool{
-	"-v": true, "--profile": true, "--focus": true,
+	"-v": true, "--vendor": true, "--profile": true, "--focus": true,
 	"--harness-file": true, "--session-name": true, "--instructions": true,
 	"--label": true, "--on-live": true, "--telemetry-relay-endpoint": true,
-	"--auto-approve": true,
+	"--auto-approve": true, "--memory": true,
 }
 
 func parseRunArgs(args []string) runArgs {
@@ -1460,7 +1509,7 @@ func parseRunArgs(args []string) runArgs {
 		prevPassthrough := afterPassthrough
 		afterPassthrough = false
 		switch {
-		case flagArgs[i] == "-v" && i+1 < len(flagArgs):
+		case (flagArgs[i] == "-v" || flagArgs[i] == "--vendor") && i+1 < len(flagArgs):
 			ra.VendorFlag = flagArgs[i+1]
 			i++
 		case flagArgs[i] == "--profile" && i+1 < len(flagArgs):
@@ -1486,6 +1535,15 @@ func parseRunArgs(args []string) runArgs {
 		case strings.HasPrefix(flagArgs[i], "--resume="):
 			ra.Resume = true
 			ra.ResumeID = strings.TrimPrefix(flagArgs[i], "--resume=")
+		case flagArgs[i] == "--memory":
+			ra.MemoryFlag = true
+			if i+1 < len(flagArgs) {
+				ra.Memory = flagArgs[i+1]
+				i++
+			}
+		case strings.HasPrefix(flagArgs[i], "--memory="):
+			ra.MemoryFlag = true
+			ra.Memory = strings.TrimPrefix(flagArgs[i], "--memory=")
 		case flagArgs[i] == "--on-live" && i+1 < len(flagArgs):
 			ra.OnLive = flagArgs[i+1]
 			i++

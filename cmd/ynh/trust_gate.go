@@ -90,7 +90,7 @@ func oneShotRefusal(adm Admission, folderTrusted bool) error {
 func oneShotFolderRefusal(id string, p *harness.Harness) error {
 	if id == "" {
 		return untrustedf("refusing to run %s one-shot from a folder: it opens at %s with nobody to approve, and a folder is not trust-checked.\n"+
-			"Run it with --trust (its remote includes and a2a delegates must be pinned at a full SHA), or install it and accept it (ynh install <folder>, then ynh trust accept local/%s).", p.Name, p.AutoApproveOf(), p.Name)
+			"Run it with --trust (its remote includes, a2a delegates and native delegates from other repositories must be pinned at a full SHA), or install it and accept it (ynh install <folder>, then ynh trust accept local/%s).", p.Name, p.AutoApproveOf(), p.Name)
 	}
 	return untrustedf("refusing to run %s one-shot: you have not accepted what %s executes.\n"+
 		"Accept it: ynh trust accept %s", id, id, id)

@@ -32,6 +32,24 @@ A tool a vendor cannot deny is never dropped silently: it stays available and `y
 
 `ynh agent run` passes the same deny through the same function (`vendor.ToolDenyArgs`), for each worker backend (Claude Code, Codex, Cursor and OpenCode; there is no Copilot backend), and names a tool the vendor cannot deny on stderr in the same line as `ynh run`. A worker started with a deny is passed the vendor's flag on every turn, and on OpenCode the deny is merged after the `--auto-approve` level, so the level never widens it. A tool the vendor cannot deny stays available to the worker: on Codex every tool but `Bash`, and on Cursor every tool, as the table above shows. A per-server `tools` block of a composed server is not applied by `ynh agent run` yet: it prints one stderr line per denied tool, and per server `allow`, saying so.
 
+## Scoped entries
+
+A scoped entry, such as `Bash(git push:*)` or `Read(.env)`, names part of a tool. Only Claude Code is passed every scope as written. Where a vendor can deny the tool but cannot express the scope, it denies more than was asked:
+
+| Vendor | What happens to a scoped entry |
+|---|---|
+| Claude Code | passed as written |
+| Copilot CLI | the scope is kept for `Bash`. It is dropped for `Read` (every read is denied), for `Write`, `Edit`, `MultiEdit` and `NotebookEdit` (every write is denied) and for an MCP tool (every call of the tool is denied) |
+| OpenCode | the scope is dropped from every entry it can deny, so the whole action is denied: `Bash(git push:*)` denies all of `bash` |
+| Codex | a scoped `Bash` denies the whole shell tool. Other names, scoped or not, cannot be denied |
+| Cursor | nothing can be denied, scoped or not |
+
+For each scoped entry a vendor widens, `ynh run` and `ynh agent run` print one line on stderr naming the entry, the vendor and what is denied instead:
+
+```
+ynh: tools.deny "Bash(git push:*)" is widened on codex: the whole shell tool is denied
+```
+
 ## Narrowing one MCP server
 
 `tools.deny` names a tool for the whole session. To narrow one MCP server, put a `tools` block on its entry in `mcp_servers` (names are the server's own, with no `mcp__` prefix):
@@ -49,7 +67,7 @@ A tool a vendor cannot deny is never dropped silently: it stays available and `y
 
 - `deny` is joined to `tools.deny` as `mcp__github__merge_pull_request` (on Claude Code, in that vendor's own name for a harness's server, `mcp__plugin_<harness>_github__merge_pull_request`), so it reaches each vendor in the forms in the table above: Claude Code (`--disallowedTools`) and Copilot CLI (`--deny-tool github(merge_pull_request)`). OpenCode, Codex and Cursor name each tool on stderr as not enforced.
 - `allow` keeps only the named tools. Only Copilot CLI has a field for it (the server's `tools` in its MCP document); on every other vendor `ynh run` prints one stderr line per server saying it is not enforced. To keep a server's read tools elsewhere, list the tools to remove under `deny`.
-- Do not name a tool in both lists. `ynd validate` and `ynh install` do not refuse that today. An empty name is invalid, and `ynd validate` reports it for `tools.deny`.
+- `ynd validate` and `ynh install` refuse a tool named in both lists, and an empty name in either list or in the top-level `tools.deny`. They check the harness's own manifest, profiles included, not the servers an included harness declares. A harness installed by an earlier ynh keeps running.
 - It needs no `ynh trust accept`, as it only narrows.
 - Neither is applied by `ynh agent run` yet: it names each denied tool, and each server with an `allow`, on stderr as not enforced.
 - The filter on a server an included harness declares counts the same as one on the root's own: both `ynh run` and `ynh agent run` read the composed servers.

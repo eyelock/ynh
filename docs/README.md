@@ -120,6 +120,7 @@ Add skills, agents, rules, and commands to the harness directory. Pull from Git 
 - **[Harness Reference](harnesses.md)** - Harness manifest, includes, delegates, profiles
 - **[Trust](tutorial/first-trusted-harness.md)** - What a harness will run, accepting it, and when ynh asks again ([why](why-trust.md), [reference](trust.md))
 - **[Delegates](delegate-sessions.md)** - Hand work to another harness, as its own session ([how-to](how-to/add-a-delegate.md), [reference](delegates-reference.md))
+- **[Model, effort, context and memory](levers.md)** - what each vendor receives for each, where to set it, and which setting wins
 - **[Vendor Support](vendors.md)** - Claude Code, Codex, Cursor, Copilot CLI, OpenCode - capabilities and launch strategies
 - **[Vendor Feature Parity](vendor-parity.md)** - what each vendor gets from a harness, and whose each gap is
 - **[Telemetry Spec (Spec 8)](spec/telemetry.md)** - The normative telemetry contract: what ynh emits, identity, labels, privacy, the spool and relay ([guide](telemetry.md))

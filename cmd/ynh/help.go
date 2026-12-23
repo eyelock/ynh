@@ -186,7 +186,7 @@ whose only manifest is a legacy .harness.json is refused with the
 'ynd migrate' fix.
 
 Flags:
-  -v <vendor>              Override vendor (` + strings.Join(vendor.Available(), ", ") + `), or
+  -v, --vendor <vendor>    Override vendor (` + strings.Join(vendor.Available(), ", ") + `), or
                            "<backend>/<vendor>[/<model>]" to redirect at a local
                            model backend (see: ynh backend)
   --focus <name>           Load a named focus (sets prompt and profile; implies
@@ -209,6 +209,11 @@ Flags:
   --resume=<id>            Continue one specific session by id
                            A trailing prompt is sent to the resumed session,
                            a --focus prompt is not; some vendors refuse it
+  --memory small|medium|large
+                           How much memory the session should load: set as
+                           AGENT_MEMORY_SIZE for its hooks. Without it the
+                           harness's default_memory applies; unset, the
+                           caller's AGENT_MEMORY_SIZE is left as it is
   --on-live refuse|allow   When a session of the harness is already live (ynh ps):
                            refuse stops this run, allow starts it quietly. Without
                            it the harness's on_live applies; unset, ynh warns
@@ -697,22 +702,28 @@ Flags:
   --task <text|@file>         The task to work on
   --focus <name>              Load a named focus instead of a task
   --profile <name>            Apply a named profile overlay
-  --backend <name>            Worker backend: claude (default), codex, cursor,
-                              opencode.
+  --vendor, -v <name>         Vendor: claude, codex, cursor or opencode. Default:
+                              YNH_VENDOR, the harness's default_vendor, your
+                              configured default_vendor, then claude.
+                              --backend is the older spelling.
                               On --resume, the session's own backend is
                               used; naming a different one is refused.
   --model <name>              Model override: a backend model, or a model tier
                               word (fast, balanced, deep) resolved to the
                               backend's model, or refused with a reason when it
-                              has none
+                              has none. Default: the harness's default_model
   --instructions <text>       Per-run context added to the worker's instructions
                               (claude, codex, opencode; not cursor).
   --effort low|medium|high    Reasoning effort, mapped to the backend's own
                               setting (claude, codex; refused on cursor and
                               opencode).
-                              Overrides the harness's agent.effort. Not
-                              restored on --resume.
+                              Default: the harness's default_effort, then its
+                              agent.effort. Not restored on --resume.
   --worktree <path>          Run against a specific worktree
+  --memory small|medium|large How much memory the worker should load: set as
+                              AGENT_MEMORY_SIZE for it. Without it the
+                              harness's default_memory applies; unset, ynh sets
+                              none. Not restored on --resume.
   --max-turns <n>             Stop after n turns
   --max-wall <duration>       Stop after a wall-clock budget
   --max-tokens <n>            Stop after a token budget
