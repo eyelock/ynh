@@ -429,7 +429,7 @@ there is the handle, not the A2A task id the CLI used. A task started with the C
 Every tool returns `structuredContent` with a declared `outputSchema`, and the same JSON as text. A
 delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, `working`, `input-required`, `completed`,
 `failed`, `canceled` or `rejected`), `route` (`live` or `headless`), `route_reason` (why the task went headless although a live session of the delegate was open: that session takes no tasks, and why), `session` and `cwd` (the live session that got the task, or the one started for it), `message`, `reason` and `resets_at` when a delegate [stopped on a usage limit](#a-delegate-stopped-on-a-usage-limit-v0-19-0), and `result` once completed or `log_tail` once failed; `asked_at` and
-`waiting_seconds` while `input-required`; `model`, `model_from`, `model_tier`, `model_table_from`, `effort` and `effort_from` ([Model and effort](#model-and-effort), from v0.18.1; the tier fields from capabilities 0.12.0); `auto_approve` and `auto_approve_from` ([Permission level](#permission-level)). `delegate_list` returns them as a list under `delegations`, and
+`waiting_seconds` while `input-required`; `needs_human` once finished, when the delegate raised [questions for a person](#questions-from-a-delegate); `model`, `model_from`, `model_tier`, `model_table_from`, `effort` and `effort_from` ([Model and effort](#model-and-effort), from v0.18.1; the tier fields from capabilities 0.12.0); `auto_approve` and `auto_approve_from` ([Permission level](#permission-level)). `delegate_list` returns them as a list under `delegations`, and
 `ynh_ps` returns `sessions`.
 
 | Tool | Does |
@@ -440,7 +440,7 @@ delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, 
 | `delegate_status` (`task_id`, optional `wait`) | The state. When `input-required`, `message` is `<delegate> asks: <question>`. |
 | `delegate_result` (`task_id`, optional `wait`) | The result once completed; the state for one still going. |
 | `delegate_cancel` (`task_id`, optional `grace`, optional `wait`) | Stops a delegation in two steps ([Stopping a delegate](delegate-sessions.md#stopping-a-delegate)): a stop message first (finish the current step, record where it got to, hand back), then a kill only if the delegate has not ended when the grace period is over. `grace` is the period in seconds (default 300, or `YNH_STOP_GRACE`); `wait` is how long the call holds (at most the wait limit). The result carries `ended`: `finished_on_request` when the delegate ended itself (the state is then `completed` or `failed`, with the delegate's own hand-back as `result`), or `killed_after_grace` (state `canceled`). A delegate still finishing when the call returns has state `working` and `stop_deadline`; it is killed at the deadline even if nobody asks again and the parent session has ended, because the delegate's own supervisor process (`ynh delegate-run`) holds the deadline. A delegation with nothing running yet (queued at a live session, or not started) is cancelled at once. |
-| `delegate_reply` (`task_id`, `message`, optional `wait`) | A message on the same task: the answer to a question. A reply when no question is open (already answered, withdrawn, or the task finished) is a tool error; a withdrawn question counts, where the reply used to be dropped without an error. |
+| `delegate_reply` (`task_id`, `message`, optional `wait`) | A message on the same task: the answer to a question. A reply when no question is open (already answered, withdrawn, raised for a person with `needs_human`, or the task finished) is a tool error; a withdrawn question counts, where the reply used to be dropped without an error. |
 
 **A refused delegation.** When the delegate's session is refused before it starts (a loop, the depth limit,
 a bad `YNH_DELEGATION_MAX_DEPTH`, a Cursor delegate
@@ -563,7 +563,7 @@ A delegate's session gets `ask_parent` from an MCP server named `ynh-parent` (`y
 `ynh run` on every vendor, only when `YNH_DELEGATION_RECORD` is set. A harness that declares an MCP server of
 that name is refused at run.
 
-`ask_parent` (`question`, optional `wait`) writes the question to the delegation record and waits, at most 45
+`ask_parent` (`question`, optional `wait`, optional `needs_human`) writes the question to the delegation record and waits, at most 45
 seconds (`YNH_PARENT_ASK_MAX_WAIT`, in seconds). The record puts the delegate's A2A task into
 `input-required`, with the bare question as its A2A status message (what `a2a task get` shows); ynh's `delegate_status` reports it as `<delegate> asks: <question>`. The parent sees it by its route. By default
 ([`delegate_questions`](harnesses.md#delegate-questions-optional) absent) it is the result route in every
@@ -579,14 +579,24 @@ client answers them:
 | MCP, `delegate_questions` `model` (the default), any parent | state `input-required`, `message` is `<delegate> asks: <question>`, with `asked_at` and `waiting_seconds`; in an interactive session, a line in its inbox | `delegate_reply` on the same task: the model answers, not a person, unless it puts the question to one ([a parent's model answers a delegate's question](vendor-parity.md#l39-a-parent-s-model-answers-a-delegate-s-question-not-a-person)) |
 | `a2a` CLI | `a2a task get` shows `input-required` with the question as the status message | `a2a send --task-id <id> "<answer>"` |
 
-`ask_parent` returns `answered`, `declined`, `unanswered`, `withdrawn`, `ended` (the delegation was
+With `needs_human: true` the call records a question only a person can answer and returns at once with state
+`needs_human`; it takes no `question_id` or `withdraw`, and `wait` is not used. The question never puts the
+task into `input-required`, so none of the routes above applies, and `ynh ps` does not list it as open. When
+the delegation ends, the result's `needs_human` lists each one (`question_id`, `question`, `asked_at`) and
+`message` tells the parent's model to put them to the person and not answer in their place (advisory: ynh
+cannot enforce it). A `completed` or `canceled` A2A task carries the same words as its status message, and a
+`failed` one after its failure text. `delegate_reply` refuses an answer while the task
+runs and after it ends, and `a2a send --task-id` refuses one while it runs; a task left `input-required` by a withdrawn
+question instead drops the message and follows the run. In every case the person's answer starts a new task.
+
+`ask_parent` returns `needs_human`, `answered`, `declined`, `unanswered`, `withdrawn`, `ended` (the delegation was
 cancelled while it waited) or `stop` (the parent asked the delegate to stop: the question is left as it is, and
 the message says to finish the current step, write down where it got to and end), with `question_id`, the `answer` when answered, and a `message` on what to do
 next. When the wait runs out it returns `unanswered` and the question stays open; the delegate may call
 `ask_parent` again with `question_id` to keep waiting, with `question_id` and `withdraw` to close it, or
 carry on. A delegation that has ended shows its final state, whatever it left open. A task on the CLI route
 left `input-required` stays so until it is next spoken to. Each answer is recorded against the question it was
-given for; a late elicited answer for a question already answered is dropped. `delegate_reply` refuses a reply once no question is open, a withdrawn one included. `a2a send --task-id` is not checked against the record this way: on a withdrawn question the endpoint drops the message and returns the run's state, with no error.
+given for; a late elicited answer for a question already answered is dropped. `delegate_reply` refuses a reply once no question is open, a withdrawn one included. `a2a send --task-id` is not checked against the record this way: on a withdrawn question the endpoint drops the message and returns the run's state, with no error, also when the delegate has since raised a question for a person.
 
 **Allowing `ask_parent`.** Codex's `ynh run` approves it with the harness's own servers; Copilot CLI's
 `--allow-all-tools` and OpenCode need nothing. For Claude Code, `ynh run` adds

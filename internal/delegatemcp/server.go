@@ -384,8 +384,18 @@ type Result struct {
 	// auto_approve_from "interactive": a person approves each action there.
 	AutoApprove     string `json:"auto_approve,omitempty"`
 	AutoApproveFrom string `json:"auto_approve_from,omitempty"`
+	// NeedsHuman lists, on a finished delegation, the questions only a person
+	// can answer.
+	NeedsHuman []HumanQuestion `json:"needs_human,omitempty"`
 	// record is the state this result was built from (Server.reply).
 	record *delegation.Record
+}
+
+// HumanQuestion is a question the delegate raised for a person.
+type HumanQuestion struct {
+	ID       string `json:"question_id"`
+	Question string `json:"question"`
+	AskedAt  string `json:"asked_at"`
 }
 
 // ListResult is delegate_list's structured result.
@@ -419,6 +429,9 @@ var resultSchema = map[string]any{
 		"model_table_from":  map[string]any{"type": "string", "enum": []string{modeltier.FromBuiltin, modeltier.FromHarness, modeltier.FromUser}, "description": "which layer of the model tier table set the cell the tier resolved through: the vendor adapter's built-in row, the delegate harness's model_tiers or the user's config; absent with model_tier"},
 		"effort":            map[string]any{"type": "string", "enum": []string{"low", "medium", "high"}, "description": "the reasoning effort the delegate was started with; absent when none was named"},
 		"effort_from":       map[string]any{"type": "string", "enum": delegation.Froms, "description": "where the effort came from: this call, the parent's delegates_to entry, the delegate harness's default_effort, the vendor's own default, or live_session (a task queued at a live session runs with that session's own effort, which is not known, so no effort is given)"},
+		"needs_human": map[string]any{"type": "array", "description": "on a finished delegation, the delegate's questions that need a person: put them to the person and do not answer in their place; delegate_reply refuses them, and the answer starts a new task", "items": map[string]any{"type": "object",
+			"properties": map[string]any{"question_id": map[string]any{"type": "string"}, "question": map[string]any{"type": "string"}, "asked_at": map[string]any{"type": "string"}},
+			"required":   []string{"question_id", "question", "asked_at"}}},
 	},
 	"required": []string{"task_id", "state", "message"},
 }
@@ -517,6 +530,19 @@ func (s *Server) resultOf(rec *delegation.Record) Result {
 	case delegation.StopKilled:
 		r.Ended = rec.StopOutcome
 		r.Message = "killed after the grace period: the delegate did not end itself within it"
+	}
+	if r.final() {
+		for _, q := range rec.HumanQuestions() {
+			r.NeedsHuman = append(r.NeedsHuman, HumanQuestion{ID: q.ID, Question: q.Text, AskedAt: q.AskedAt.UTC().Format(time.RFC3339)})
+		}
+		if note := rec.HumanNote(); note != "" {
+			if r.State == "failed" {
+				// The message may end with the log tail: start a new line.
+				r.Message += "\n" + note
+			} else {
+				r.Message = strings.TrimSuffix(r.Message, ".") + ". " + note
+			}
+		}
 	}
 	return r
 }
@@ -942,7 +968,7 @@ func (s *Server) replyTo(ctx context.Context, handle, message string, wait time.
 		return Result{}, err
 	}
 	if a2aserve.OpenQuestion(rec) == nil {
-		return Result{}, errors.New("the delegate has no open question: a message on a task is an answer, and this task is not asking")
+		return Result{}, a2aserve.NoQuestion(rec)
 	}
 	s.mu.Lock()
 	t, known := s.a2a[handle]

@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/eyelock/ynh/internal/config"
@@ -95,6 +96,10 @@ type Question struct {
 	// without an answer. A lapsed question is no longer open: the delegation
 	// is back to working.
 	LapsedAt *time.Time `json:"lapsed_at,omitempty"`
+	// NeedsHuman marks a question only a person can answer. Nobody waits for
+	// it, so it is never open: the run goes on, the final result lists it, and
+	// the person's answer goes to a new task.
+	NeedsHuman bool `json:"needs_human,omitempty"`
 }
 
 // DeclinedAnswer is the answer recorded when the parent (or the human behind
@@ -103,7 +108,34 @@ type Question struct {
 const DeclinedAnswer = "(the parent declined to answer)"
 
 // Open reports whether the question still waits for an answer.
-func (q Question) Open() bool { return q.Answer == nil && q.LapsedAt == nil }
+func (q Question) Open() bool { return !q.NeedsHuman && q.Answer == nil && q.LapsedAt == nil }
+
+// HumanQuestions are the questions the delegate raised for a person.
+func (r *Record) HumanQuestions() []Question {
+	var out []Question
+	for _, q := range r.Questions {
+		if q.NeedsHuman {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// HumanNote tells whoever reads a run's final result which questions need a
+// person, "" when there are none. ynh cannot enforce what it asks of the
+// parent's model.
+func (r *Record) HumanNote() string {
+	qs := r.HumanQuestions()
+	if len(qs) == 0 {
+		return ""
+	}
+	parts := make([]string, len(qs))
+	for i, q := range qs {
+		parts[i] = fmt.Sprintf("%s: %q", q.ID, q.Text)
+	}
+	return "The delegate has questions that need a person (" + strings.Join(parts, "; ") + "). " +
+		"Do not answer them in the person's place: put them to the person. They cannot be answered on this task; start a new task with the person's answer."
+}
 
 // Record is the delegation record. Every field is written by this package
 // except Questions, which the delegate's ask tool fills (package parentmcp) and the parent's side answers.

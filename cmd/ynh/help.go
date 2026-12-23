@@ -80,8 +80,9 @@ ynh run writes the entry that calls this; it is not meant to be typed.`,
 
 Internal. The MCP server a vendor starts over stdio for a delegate session: one
 tool, ask_parent, which puts a question to the parent that started the delegate
-and waits for the answer (docs/delegate-sessions.md, "Questions from a
-delegate"). The question goes on the delegation record at --record.
+and waits for the answer, or, with needs_human, records it for a person and
+returns at once (docs/delegate-sessions.md, "Questions from a delegate"). The
+question goes on the delegation record at --record.
 
   --record <path>      The delegation record of this session.
   --max-wait <seconds> The longest one call may be held (45, or YNH_PARENT_ASK_MAX_WAIT).

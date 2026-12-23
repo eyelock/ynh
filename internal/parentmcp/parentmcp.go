@@ -10,6 +10,10 @@
 // and records the answer. The tool waits for that answer a bounded time. A
 // question nobody answers stays open, and a parent that comes back later
 // collects it; the delegate may wait on it again, or withdraw it and go on.
+//
+// A question marked needs_human is recorded for a person instead: it is never
+// open, nothing waits for an answer, and the tool returns at once. The parent
+// is told of it when the delegation has finished.
 package parentmcp
 
 import (
@@ -49,6 +53,8 @@ const (
 	// StateStop: the parent asked the delegate to stop. The question is left
 	// as it is; the delegate finishes its step and ends.
 	StateStop = "stop"
+	// StateNeedsHuman: the question is recorded for a person; nobody waits.
+	StateNeedsHuman = "needs_human"
 )
 
 // Outcome is the structured result of the tool.
@@ -146,8 +152,27 @@ func Ask(ctx context.Context, path, text, questionID string, withdraw bool, wait
 	}
 }
 
+// AskPerson records a question only a person can answer and returns at once.
+// The run's final result lists it (delegation.Record.HumanNote).
+func AskPerson(path, text string) (Outcome, error) {
+	if strings.TrimSpace(text) == "" {
+		return Outcome{}, errors.New("question is required: it is what the person is asked")
+	}
+	var id string
+	if _, err := delegation.Update(path, func(r *delegation.Record) {
+		id = fmt.Sprintf("q%d", len(r.Questions)+1)
+		r.Questions = append(r.Questions, delegation.Question{ID: id, Text: text, AskedAt: time.Now().UTC(), NeedsHuman: true})
+	}); err != nil {
+		return Outcome{}, err
+	}
+	return fromQuestion(delegation.Question{ID: id, NeedsHuman: true}), nil
+}
+
 func fromQuestion(q delegation.Question) Outcome {
 	switch {
+	case q.NeedsHuman:
+		return Outcome{QuestionID: q.ID, State: StateNeedsHuman, Message: "the question is recorded for a person, and no answer will come in this run. " +
+			"Do not guess the answer. Do what does not depend on it, then end, and name this question in your final answer"}
 	case q.LapsedAt != nil && q.Answer == nil:
 		return Outcome{QuestionID: q.ID, State: StateWithdrawn, Message: "the question was withdrawn: go on with your own default"}
 	case q.Answer != nil && *q.Answer == delegation.DeclinedAnswer:
@@ -228,7 +253,7 @@ var outputSchema = map[string]any{
 	"type": "object",
 	"properties": map[string]any{
 		"question_id": map[string]any{"type": "string", "description": "the question's id; pass it back to wait on it again or to withdraw it"},
-		"state":       map[string]any{"type": "string", "enum": []string{StateAnswered, StateDeclined, StateUnanswered, StateWithdrawn, StateEnded, StateStop}},
+		"state":       map[string]any{"type": "string", "enum": []string{StateAnswered, StateDeclined, StateUnanswered, StateWithdrawn, StateEnded, StateStop, StateNeedsHuman}},
 		"answer":      map[string]any{"type": "string", "description": "the parent's answer, when state is answered"},
 		"message":     map[string]any{"type": "string", "description": "what happened and what to do next"},
 	},
@@ -239,12 +264,14 @@ func (s *Server) tool() map[string]any {
 	return map[string]any{
 		"name": ToolName,
 		"description": "Ask the parent session that started you a question, and wait for its answer. Use it when you cannot go on without a decision only the parent can make. " +
-			"The answer comes back in the result. If no answer comes within the wait, the question stays open: call again with its question_id to keep waiting, or with withdraw true to go on without one.",
+			"The answer comes back in the result. If no answer comes within the wait, the question stays open: call again with its question_id to keep waiting, or with withdraw true to go on without one. " +
+			"When only a person may decide (their approval, money, a credential, anything you were told not to decide), set needs_human true: the call returns at once, you do not wait or guess, you do what does not depend on the answer, then end and name the question.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"question":    map[string]any{"type": "string", "description": "what to ask the parent; say what you need decided and the options"},
 				"wait":        map[string]any{"type": "integer", "minimum": 0, "description": fmt.Sprintf("seconds to wait for the answer, at most %d (the default)", int(s.cfg.MaxWait.Seconds()))},
+				"needs_human": map[string]any{"type": "boolean", "description": "only a person can answer: record the question and return at once, with no waiting; not with question_id or withdraw"},
 				"question_id": map[string]any{"type": "string", "description": "an earlier question's id, to wait on it again instead of asking a new one"},
 				"withdraw":    map[string]any{"type": "boolean", "description": "with question_id: withdraw the question and go on without an answer"},
 			},
@@ -293,6 +320,7 @@ func (s *Server) handle(ctx context.Context, req rpc) {
 				Wait       *int   `json:"wait"`
 				QuestionID string `json:"question_id"`
 				Withdraw   bool   `json:"withdraw"`
+				NeedsHuman bool   `json:"needs_human"`
 			} `json:"arguments"`
 		}
 		if json.Unmarshal(req.Params, &p) != nil {
@@ -310,7 +338,16 @@ func (s *Server) handle(ctx context.Context, req rpc) {
 		if p.Arguments.Wait != nil && time.Duration(*p.Arguments.Wait)*time.Second < wait {
 			wait = time.Duration(*p.Arguments.Wait) * time.Second
 		}
-		o, err := Ask(ctx, s.cfg.Record, p.Arguments.Question, p.Arguments.QuestionID, p.Arguments.Withdraw, wait, s.cfg.PollEvery)
+		var o Outcome
+		var err error
+		switch {
+		case !p.Arguments.NeedsHuman:
+			o, err = Ask(ctx, s.cfg.Record, p.Arguments.Question, p.Arguments.QuestionID, p.Arguments.Withdraw, wait, s.cfg.PollEvery)
+		case p.Arguments.QuestionID != "" || p.Arguments.Withdraw:
+			err = errors.New("needs_human records a new question: leave out question_id and withdraw")
+		default:
+			o, err = AskPerson(s.cfg.Record, p.Arguments.Question)
+		}
 		if err != nil {
 			reply(toolError(err.Error()))
 			return

@@ -2,6 +2,8 @@ package delegatemcp
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -148,5 +150,84 @@ func TestNotices_ACancelledWaitKeepsTheQuestion(t *testing.T) {
 	}
 	if ns := delegation.Notices(owner); len(ns) != 1 || ns[0].Kind != delegation.NoticeAsks {
 		t.Errorf("notices = %+v", ns)
+	}
+}
+
+// finished calls delegate_result until the run has ended. One call waits no
+// longer than the server's MaxWait, which a loaded machine can outlast.
+func (s *session) finished(id string) Result {
+	s.t.Helper()
+	for end := time.Now().Add(time.Minute); ; {
+		r := s.call("delegate_result", map[string]any{"task_id": id, "wait": 3}).StructuredContent
+		if r.State != "working" {
+			return r
+		}
+		if time.Now().After(end) {
+			s.t.Fatalf("still working: %+v", r)
+		}
+	}
+}
+
+// A question for a person never makes the delegation input-required: no notice
+// until the run ends, whose result lists it, and no reply is taken for it.
+func TestNeedsHumanQuestionIsListedOnTheFinalResultAndRefusesAReply(t *testing.T) {
+	s := notified(t)
+	release := filepath.Join(t.TempDir(), "release")
+	t.Setenv("DELEGATEMCP_RELEASE", release)
+	id := s.call("delegate_to_reviewer", map[string]any{"task": "ask:person:may I spend it?"}).StructuredContent.TaskID
+	path, err := delegation.FindHandle(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ; i++ {
+		rec, err := delegation.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rec.Questions) == 1 {
+			break
+		}
+		if i > 3000 {
+			t.Fatal("the question was never recorded")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	refused := func() {
+		t.Helper()
+		e := s.call("delegate_reply", map[string]any{"task_id": id, "message": "yes"})
+		if !e.IsError || !strings.Contains(e.Content[0].Text, "needs a person") {
+			t.Errorf("reply = %+v", e)
+		}
+	}
+	if st := s.call("delegate_status", map[string]any{"task_id": id}).StructuredContent; st.State != "working" || st.NeedsHuman != nil {
+		t.Errorf("while running = %+v", st)
+	}
+	if ns := delegation.Notices(owner); len(ns) != 0 {
+		t.Errorf("notices while running = %+v", ns)
+	}
+	refused()
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := s.finished(id)
+	if done.State != "completed" || len(done.NeedsHuman) != 1 || done.NeedsHuman[0].Question != "may I spend it?" || done.NeedsHuman[0].ID != "q1" {
+		t.Fatalf("final = %+v", done)
+	}
+	for _, want := range []string{"need a person", "may I spend it?", "Do not answer them in the person's place"} {
+		if !strings.Contains(done.Message, want) {
+			t.Errorf("message %q lacks %q", done.Message, want)
+		}
+	}
+	refused()
+}
+
+// A failed run's message ends with the log tail, so the words about the
+// person's question start a line of their own.
+func TestNeedsHumanNoteStartsItsOwnLineOnAFailedRun(t *testing.T) {
+	s := notified(t)
+	id := s.call("delegate_to_reviewer", map[string]any{"task": "ask:person:may I? (then fail)"}).StructuredContent.TaskID
+	done := s.finished(id)
+	if done.State != "failed" || !strings.Contains(done.Message, "went on without it\nThe delegate has questions that need a person") {
+		t.Errorf("final = %+v", done)
 	}
 }

@@ -320,6 +320,8 @@ func (x *executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 			// question is no longer open (the delegate gave up waiting and went on, or finished) shows
 			// input-required until it is next asked: the message is then not
 			// an answer, and the task follows the record to where it is.
+			// A question for a person is never open, so nothing answers it here:
+			// with no lapsed question and the run going on, Answer refuses.
 			if cur, lerr := delegation.Load(path); lerr == nil && OpenQuestion(cur) == nil && (cur.Status.Final() || cur.Status == delegation.StatusQueued || hasLapsed(cur)) {
 				// fall through to follow the record
 			} else if err := Answer(path, messageText(ec.Message)); err != nil {
@@ -370,14 +372,14 @@ func (x *executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 				if !yield(a2a.NewArtifactEvent(ec, a2a.NewTextPart(rec.Result)), nil) {
 					return
 				}
-				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCompleted, nil), nil)
+				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCompleted, humanMessage(ec, rec)), nil)
 				return
 			case delegation.StatusFailed:
 				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateFailed, failureMessage(ec, rec)), nil)
 				return
 
 			case delegation.StatusCancelled:
-				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCanceled, nil), nil)
+				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCanceled, humanMessage(ec, rec)), nil)
 				return
 			}
 			if q := OpenQuestion(rec); q != nil {
@@ -498,13 +500,18 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 // period (delegation.StopGrace) is over. The task ends canceled.
 func (x *executor) Cancel(ctx context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
 	return func(yield func(a2a.Event, error) bool) {
+		var note *a2a.Message
 		if p := x.path(ec.TaskID); p != "" {
-			if _, err := delegation.Stop(ctx, p, 0, -1); err != nil {
+			rec, err := delegation.Stop(ctx, p, 0, -1)
+			if err != nil {
 				yield(nil, err)
 				return
 			}
+			// This event races Execute's own for the task's final status, so
+			// both must carry the questions for a person.
+			note = humanMessage(ec, rec)
 		}
-		yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCanceled, nil), nil)
+		yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCanceled, note), nil)
 	}
 }
 
@@ -527,10 +534,18 @@ func hasLapsed(rec *delegation.Record) bool {
 	return false
 }
 
+// NoQuestion is why a message on rec's task, with no open question, is refused.
+func NoQuestion(rec *delegation.Record) error {
+	if len(rec.HumanQuestions()) > 0 {
+		return errors.New("the delegate's question needs a person and cannot be answered on this task: put it to the person, and start a new task with their answer")
+	}
+	return errors.New("the delegate has no open question: a message on a task is an answer, and this task is not asking")
+}
+
 // Answer records text as the answer to the open question.
 func Answer(path, text string) error {
 	var found bool
-	_, err := delegation.Update(path, func(r *delegation.Record) {
+	rec, err := delegation.Update(path, func(r *delegation.Record) {
 		for i := range r.Questions {
 			if r.Questions[i].Open() {
 				now := time.Now().UTC()
@@ -544,7 +559,7 @@ func Answer(path, text string) error {
 		return err
 	}
 	if !found {
-		return errors.New("the delegate has no open question: a message on a task is an answer, and this task is not asking")
+		return NoQuestion(rec)
 	}
 	return nil
 }
@@ -600,10 +615,24 @@ func ReasonText(rec *delegation.Record) string {
 	return t
 }
 
+// humanMessage is the status message of a finished task whose delegate raised
+// questions for a person, nil when it raised none.
+func humanMessage(ec a2a.TaskInfoProvider, rec *delegation.Record) *a2a.Message {
+	note := rec.HumanNote()
+	if note == "" {
+		return nil
+	}
+	return agentMessage(ec, note)
+}
+
 // failureMessage is the agent message of a failed task: FailureText, with the
 // reason and resets_at in its metadata (MetaReason, MetaResetsAt) beside it.
 func failureMessage(ec a2a.TaskInfoProvider, rec *delegation.Record) *a2a.Message {
-	m := agentMessage(ec, FailureText(rec))
+	text := FailureText(rec)
+	if note := rec.HumanNote(); note != "" {
+		text += "\n" + note
+	}
+	m := agentMessage(ec, text)
 	if rec.Reason != "" {
 		m.Metadata = map[string]any{MetaReason: rec.Reason}
 		if rec.ResetsAt != "" {

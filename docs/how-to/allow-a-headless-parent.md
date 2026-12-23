@@ -61,7 +61,9 @@ The parent has an `a2a` delegate that is installed and trusted ([Add a delegate]
 > If the delegate's questions need a person, set `delegate_questions: client` and run the parent
 > interactively in Claude Code, Copilot CLI or OpenCode, not in Codex: codex-cli 0.177.1 cancels ynh's
 > question prompt, and its model may then ask the person or answer in their place
-> ([ynh #1297](https://github.com/eyelock/ynh/issues/1297)).
+> ([ynh #1297](https://github.com/eyelock/ynh/issues/1297)). A delegate can also mark such a question itself
+> ([`needs_human`](../delegate-sessions.md#a-question-only-a-person-can-answer)): it is not answered on the
+> task, and the finished delegation asks the parent's model to put it to a person, which ynh cannot enforce.
 
 ## A native delegate on Claude Code
 
