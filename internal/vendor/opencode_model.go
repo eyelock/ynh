@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -64,6 +65,23 @@ func takeOpencodeModel(args []string) (rest []string, model string, named bool, 
 	return rest, model, named, nil
 }
 
+// continuesSession reports whether the arguments before any "--" name a
+// session to continue: -c, --continue, -s or --session, alone or joined with
+// "=". -s with an id that does not exist creates the session, which ynh cannot
+// tell apart, so it counts too.
+func continuesSession(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		switch flag, _, _ := strings.Cut(a, "="); flag {
+		case "-c", "--continue", "-s", "--session":
+			return true
+		}
+	}
+	return false
+}
+
 // opencodeModelEnv returns env with model set in OPENCODE_CONFIG_CONTENT,
 // keeping what it already holds, after checking that OpenCode lists the model.
 func opencodeModelEnv(bin string, env []string, model string) ([]string, error) {
@@ -72,6 +90,9 @@ func opencodeModelEnv(bin string, env []string, model string) ([]string, error) 
 	if existing := envValue(env, name); strings.TrimSpace(existing) != "" {
 		if err := json.Unmarshal([]byte(existing), &doc); err != nil {
 			return nil, fmt.Errorf("your %s is not a JSON object: %w", name, err)
+		}
+		if doc == nil { // "null" unmarshals without an error
+			return nil, fmt.Errorf("your %s is not a JSON object: it is null", name)
 		}
 	}
 	quoted, err := json.Marshal(model)
@@ -83,12 +104,9 @@ func opencodeModelEnv(bin string, env []string, model string) ([]string, error) 
 	if err != nil {
 		return nil, err
 	}
-	out := make([]string, 0, len(env)+1)
-	for _, e := range env {
-		if !strings.HasPrefix(e, name+"=") {
-			out = append(out, e)
-		}
-	}
+	out := slices.DeleteFunc(slices.Clone(env), func(e string) bool {
+		return strings.HasPrefix(e, name+"=")
+	})
 	out = append(out, name+"="+string(content))
 
 	listed, err := opencodeModelsProbe(bin, out)

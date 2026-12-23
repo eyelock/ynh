@@ -638,7 +638,8 @@ func (o *OpenCode) ResolveLastSession(cwd string, notBefore time.Time) (string, 
 //   - interactive: `opencode --standalone -s <id> --prompt <prompt>`, which
 //     submits the prompt into the resumed session
 //
-// A model is refused on an interactive resume (errOpencodeModelResume).
+// A model is refused on an interactive resume (errOpencodeModelResume), here
+// and when -c or -s is passed through to an interactive launch.
 func (o *OpenCode) LaunchResume(configPath, sessionID, prompt string, interactive bool, extraArgs []string) error {
 	if prompt == "" || interactive {
 		_, _, named, err := takeOpencodeModel(extraArgs)
@@ -1298,6 +1299,9 @@ func launchOpencode(configPath string, args, extraArgs []string) error {
 	rest, model, named, err := takeOpencodeModel(extraArgs)
 	if err != nil {
 		return err
+	}
+	if named && continuesSession(rest) {
+		return errOpencodeModelResume
 	}
 	args = append(append([]string{"--standalone"}, args...), rest...)
 	if !named {

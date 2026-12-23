@@ -570,7 +570,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 
 ### L51: OpenCode keeps a resumed session's model
 
-- **What:** `ynh run -v opencode --resume` in the interactive screen refuses `--model`, with or without a prompt. A one-shot resume (`opencode run`) is passed the flag as before.
+- **What:** `ynh run -v opencode --resume` in the interactive screen refuses `--model`, with or without a prompt, and so does an interactive launch that passes `-c`, `--continue`, `-s` or `--session` through, including `-s` with an id that does not exist yet. A one-shot resume (`opencode run`) is passed the flag as before.
 - **Owner:** the vendor. OpenCode 2.5.1's interactive command has no `--model`, and the `model` config key ynh sets for a new session does not change a resumed one.
 - **Evidence:** live, 2026-12-23, OpenCode 2.5.1: `opencode --standalone -c` with another model in `OPENCODE_CONFIG_CONTENT` kept the session's model, with and without `--prompt`.
 - **Tracking:** [ynh #1368](https://github.com/eyelock/ynh/issues/1368).

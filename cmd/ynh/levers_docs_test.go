@@ -100,7 +100,9 @@ func TestLeversPageMatchesCode(t *testing.T) {
 				}
 				for i, v := range vendors {
 					for _, value := range values {
-						doc := strings.Trim(cells[i], "`")
+						// A note in brackets after the value is prose.
+						doc, _, _ := strings.Cut(cells[i], " (")
+						doc = strings.Trim(doc, "`")
 						if row.placeholder != "" {
 							doc = strings.ReplaceAll(doc, row.placeholder, value)
 						}

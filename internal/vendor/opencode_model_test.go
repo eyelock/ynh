@@ -65,8 +65,23 @@ func TestOpenCodeInteractiveModelRefused(t *testing.T) {
 		{"unlisted with prompt", "", func() error { return o.LaunchWithInitialPrompt(t.TempDir(), "go", []string{"-m", "m"}) }, errOpencodeModelUnknown},
 		{"resume", "", func() error { return o.LaunchResume(t.TempDir(), "ses_1", "", false, []string{"--model=p/m"}) }, errOpencodeModelResume},
 		{"resume with prompt", "", func() error { return o.LaunchResume(t.TempDir(), "", "go", true, []string{"-m", "p/m"}) }, errOpencodeModelResume},
+		{"content null", "null", func() error { return o.LaunchInteractive(t.TempDir(), []string{"--model=p/m"}) }, nil},
 		{"no value", "", func() error { return o.LaunchInteractive(t.TempDir(), []string{"--model"}) }, nil},
 		{"content not JSON", "nope", func() error { return o.LaunchInteractive(t.TempDir(), []string{"--model=p/m"}) }, nil},
+	}
+	for _, flags := range [][]string{
+		{"-c"}, {"--continue"}, {"-s", "ses_1"}, {"-s=ses_1"}, {"--session", "ses_1"}, {"--session=ses_1"},
+	} {
+		extra := append([]string{"--model=p/m"}, flags...)
+		cases = append(cases, []struct {
+			name    string
+			content string
+			run     func() error
+			want    error
+		}{
+			{"passed through " + flags[0], "", func() error { return o.LaunchInteractive(t.TempDir(), extra) }, errOpencodeModelResume},
+			{"passed through with prompt " + flags[0], "", func() error { return o.LaunchWithInitialPrompt(t.TempDir(), "go", extra) }, errOpencodeModelResume},
+		}...)
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

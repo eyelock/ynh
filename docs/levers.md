@@ -20,7 +20,7 @@ In the tables, `<name>` is a vendor's own model name, `<level>` is `low`, `mediu
 
 | Setting | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
-| `--model=<name>` | `--model=<name>` | `--model=<name>` | `--model=<name>` | `--model=<name>` | `--model=<name>` |
+| `--model=<name>` | `--model=<name>` | `--model=<name>` | `--model=<name>` | `--model=<name>` | `--model=<name>` (one-shot; interactive: `model` in its config) |
 | `--model=fast` | `--model=haiku` | `--model=gpt-6-luna` | refused | refused | refused |
 | `--model=balanced` | `--model=sonnet` | `--model=gpt-5.6-terra` | refused | refused | refused |
 | `--model=deep` | `--model=opus` | refused | refused | refused | refused |
@@ -41,7 +41,7 @@ In the tables, `<name>` is a vendor's own model name, `<level>` is `low`, `mediu
 
 > **Watch out:** only `--model` takes a model tier word. `-m fast` reaches the vendor as `-m fast`.
 
-> **Watch out:** OpenCode 2.5.1 takes `--model` in a one-shot run only. An interactive `ynh run -v opencode --model=<name>` exits with `Unrecognized flag: --model`.
+> **Watch out:** OpenCode 2.5.1's interactive command has no `--model`, so ynh sets the model in its config for that launch. It refuses a model `opencode models` does not list, and a model on an interactive resume: `--resume`, or a passed-through `-c`, `--continue`, `-s` or `--session` ([L51](vendor-parity.md#l51-opencode-keeps-a-resumed-session-s-model)).
 
 With a [local model backend](vendors.md#local-model-backends), the model in `-v <backend>/<vendor>/<model>` reaches Claude Code as `ANTHROPIC_MODEL=<model>` and Codex as `-c model=<model>`. The other three vendors are refused a backend. With `--model=<name>` as well, ynh passes both and the vendor chooses: Claude Code 2.1.357 and codex-cli 0.177.1 both ask the backend for `<name>`.
 
