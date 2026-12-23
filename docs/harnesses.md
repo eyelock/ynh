@@ -185,8 +185,10 @@ For each run, in this order:
    `ynh agent run` starts its worker from a [restricted environment](agent.md), which carries the variable
    only if `env_passthrough` names it.
 
-A delegate never gets its parent's size: ynh removes `AGENT_MEMORY_SIZE` from the environment of a
-delegate's `ynh run`, so the delegate's own `default_memory` applies, or nothing is set.
+An [`a2a` delegate](#transport) never gets its parent's size: ynh removes `AGENT_MEMORY_SIZE` from the
+environment of the delegate's `ynh run`, so the delegate's own `default_memory` applies, or nothing is set.
+A `native` delegate is a subagent of the parent's session: it gets the parent's `AGENT_MEMORY_SIZE`, and its
+own `default_memory` is not read.
 
 ### auto_approve (optional)
 
