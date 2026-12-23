@@ -735,7 +735,7 @@ What each backend reports today:
 |---|---|---|---|---|---|
 | `claude` | yes | yes | yes | yes | yes |
 | `codex` | yes | yes | when its usage carries `cache_write_input_tokens` | no | no |
-| `cursor` | when its output carries usage | when its output carries usage | when its usage carries `cache_creation_input_tokens` | no | no |
+| `cursor` | when its output carries usage | when its output carries usage | when its usage carries `cacheWriteTokens` | no | no |
 
 Every backend reports the fields in the same meaning. `input_tokens` excludes
 cache reads and cache writes, `cache_read_tokens` is the cache reads,
