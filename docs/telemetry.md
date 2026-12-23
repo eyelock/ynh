@@ -47,7 +47,8 @@ ynh chooses when the run starts, in this order:
    when `XDG_STATE_HOME` is unset). ynh writes OTLP JSON lines into it.
 3. **Nothing.** With neither, ynh uses OpenTelemetry's no-op providers: nothing
    is written, nothing is printed, and the vendor CLI's environment is exactly
-   what it was before telemetry existed.
+   what it was before telemetry existed, except that `ynh run` removes an
+   [enclosing run's per-launch relay](#under-an-enclosing-relay) settings.
 
 ### Turning telemetry off
 
@@ -314,7 +315,8 @@ it launches, gets:
 
 ynh sets these in its own environment before the launch, so they reach the
 vendor on every vendor. `YNR_SPOOL` is not set. When there is no destination,
-the vendor's environment is exactly what it was, an operator's `ynh.label.*` in
+the vendor's environment is exactly what it was (except that an
+[enclosing run's per-launch relay](#under-an-enclosing-relay) settings are removed), an operator's `ynh.label.*` in
 `OTEL_RESOURCE_ATTRIBUTES` included (it is removed only once telemetry has a
 destination, [below](#where-they-go)). A spool that appears mid-launch does not
 reach a vendor already running, as for `ynh agent run`; when it appears, ynh
@@ -751,7 +753,8 @@ path, and no relay was left running.
 
 Codex under `ynh run` is given the same `-c` overrides as under `ynh agent run` ([What Codex
 receives](#what-codex-receives)), added to its command line, since Codex reads nothing from
-`OTEL_*` variables; ynh's environment is left as it was. This was verified before `ynh run` wrote
+`OTEL_*` variables; ynh adds none to its environment (an
+[enclosing run's relay](#under-an-enclosing-relay) settings are still removed). This was verified before `ynh run` wrote
 its own `ynh.session` span, when there was no `TRACEPARENT` to join and `codex.exec` started its
 own trace; whether Codex's records now join the `ynh.session` trace has not been checked. The relay lives as long as the
 Codex child and is stopped when it exits.
@@ -781,7 +784,8 @@ switch is not needed, and the standing endpoint wins over it. The same condition
 an operator's `OTEL_EXPORTER_OTLP_*` wins and leaves the vendor alone, and Cursor and
 OpenCode get one note. The standing relay writes to its own spool, so `ynh run` needs no
 spool folder of its own for it, and `ynr` need not be on `PATH`. Nothing starts because `ynr`
-exists: with neither the switch nor the endpoint, the environment is unchanged.
+exists: with neither the switch nor the endpoint, the environment is unchanged, except that an
+[enclosing run's per-launch relay](#under-an-enclosing-relay) settings are removed.
 
 Under `ynh run` there is no `--sandbox` flag, so the srt condition above is an `ynh agent run` matter only.
 

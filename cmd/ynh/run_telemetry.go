@@ -87,7 +87,8 @@ func standingRelayEndpoint(flag string, stderr io.Writer) string {
 //
 // Either way it applies only to a vendor ynh configures under `ynh run`
 // (agent.SupportsRunRelay), and an operator's OTEL_EXPORTER_OTLP_* wins over
-// both. With neither route on, nothing changes and nothing starts: ynr being
+// both. With neither route on, nothing starts and the only change is that an
+// inherited per-launch relay's settings are removed: ynr being
 // installed starts nothing (ynr ADR-006, rule 14). The conditions and the
 // notes are those of `ynh agent run` (docs/telemetry.md). When it wires one,
 // it also appends runLabels to the vendor's OTEL_RESOURCE_ATTRIBUTES. It returns the
@@ -137,7 +138,8 @@ func startRunRelay(backend string, flag bool, endpointFlag, sessionID string, ru
 	}
 	// The run's labels ride on the vendor's own records too, as resource
 	// attributes, so ynr can group them by Wheelhouse or batch. Only now:
-	// with no relay endpoint the environment is left exactly as it was.
+	// with no relay endpoint no label is added, and the only change to the
+	// environment is that an inherited per-launch relay's settings are removed.
 	_ = os.Setenv(resourceAttributesEnv, telemetry.WithLabels(os.Getenv(resourceAttributesEnv), runLabels))
 	return r.stop, agent.RunRelayArgs(backend, endpoint)
 }

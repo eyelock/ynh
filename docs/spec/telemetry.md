@@ -230,7 +230,8 @@ SHOULD leave an inherited standing relay, which stamps nothing. It MUST keep an 
 operator set, and with `OTEL_SDK_DISABLED=true` MUST change nothing (6.5). `[V-DEST-5]`
 
 6.2. With neither, ynh MUST write nothing, open no connection and leave the vendor's
-environment exactly as it found it, and SHOULD look again for a spool once a minute.
+environment exactly as it found it, except that it MUST remove an inherited per-launch
+relay's settings (`[V-DEST-5]`). It SHOULD look again for a spool once a minute.
 `[V-DEST-2]`
 
 6.3. ynh does not speak grpc: a grpc endpoint MUST go to the spool with one note on stderr.
