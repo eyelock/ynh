@@ -14,6 +14,7 @@ const testRelay = "http://127.0.0.1:4318"
 // what ynr ADR-004 records as verified, then every content switch off.
 var wantClaudeRelayEnv = []string{
 	"CLAUDE_CODE_ENABLE_TELEMETRY=1",
+	"YNH_TELEMETRY_RELAY_WIRED=" + testRelay,
 	"OTEL_TRACES_EXPORTER=otlp",
 	"OTEL_METRICS_EXPORTER=otlp",
 	"OTEL_LOGS_EXPORTER=otlp",

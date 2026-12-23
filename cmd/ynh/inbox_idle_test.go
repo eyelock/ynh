@@ -117,7 +117,7 @@ func TestNudgeSource(t *testing.T) {
 	t.Run("nothing due when not idle", func(t *testing.T) {
 		idleHome(t)
 		queueTask(t, run, "dlg-1")
-		if got := nudgeSource(run, "s1", "", "").Pending(); got != "" {
+		if got := nudgeSource(run, "s1", "", "", false).Pending(); got != "" {
 			t.Errorf("due while busy: %q", got)
 		}
 	})
@@ -125,14 +125,14 @@ func TestNudgeSource(t *testing.T) {
 		idleHome(t)
 		queueTask(t, run, "dlg-1")
 		presence.SetIdle("s1", true)
-		if got := nudgeSource(run, "s1", "", "").Pending(); !strings.Contains(got, "1 task waiting") {
+		if got := nudgeSource(run, "s1", "", "", false).Pending(); !strings.Contains(got, "1 task waiting") {
 			t.Errorf("not due: %q", got)
 		}
 	})
 	t.Run("nothing due with no task", func(t *testing.T) {
 		idleHome(t)
 		presence.SetIdle("s1", true)
-		if got := nudgeSource(run, "s1", "", "").Pending(); got != "" {
+		if got := nudgeSource(run, "s1", "", "", false).Pending(); got != "" {
 			t.Errorf("due with an empty inbox: %q", got)
 		}
 	})
@@ -141,11 +141,11 @@ func TestNudgeSource(t *testing.T) {
 		queueTask(t, run, "dlg-1")
 		presence.SetIdle("s1", true)
 		writeAnnounced("s1", map[string]bool{}, []string{"dlg-1"})
-		if got := nudgeSource(run, "s1", "", "").Pending(); got != "" {
+		if got := nudgeSource(run, "s1", "", "", false).Pending(); got != "" {
 			t.Errorf("announced task due again: %q", got)
 		}
 		queueTask(t, run, "dlg-2")
-		if got := nudgeSource(run, "s1", "", "").Pending(); !strings.Contains(got, "1 task waiting") {
+		if got := nudgeSource(run, "s1", "", "", false).Pending(); !strings.Contains(got, "1 task waiting") {
 			t.Errorf("new task not due: %q", got)
 		}
 	})
@@ -154,7 +154,7 @@ func TestNudgeSource(t *testing.T) {
 		queueTask(t, run, "dlg-1")
 		queueTask(t, run, "dlg-2")
 		presence.SetIdle("s1", true)
-		src := nudgeSource(run, "s1", "", "")
+		src := nudgeSource(run, "s1", "", "", false)
 		src.Sent(src.Pending())
 		if presence.IsIdle("s1") {
 			t.Error("idle after typing")
@@ -170,9 +170,9 @@ func TestNudgeSource(t *testing.T) {
 	})
 }
 
-// The nudge is held while any delegate of the session has a question
-// outstanding: the idle marker is still set then, and a typed line could land
-// in the client's elicitation dialog or answer it.
+// Under delegate_questions: client the nudge is held while any delegate of the
+// session has a question outstanding: the idle marker is still set then, and a
+// typed line could land in the client's elicitation dialog or answer it.
 func TestNudgeSource_HeldWhileDelegateQuestionOutstanding(t *testing.T) {
 	const run, parent, folder = "local--none", "local/ynw", "/work/folder"
 	ask := func(t *testing.T, status delegation.Status, q delegation.Question) {
@@ -190,7 +190,7 @@ func TestNudgeSource_HeldWhileDelegateQuestionOutstanding(t *testing.T) {
 	}
 	due := func(t *testing.T) string {
 		t.Helper()
-		return nudgeSource(run, "s1", parent, folder).Pending()
+		return nudgeSource(run, "s1", parent, folder, true).Pending()
 	}
 	setup := func(t *testing.T) {
 		idleHome(t)
@@ -234,7 +234,7 @@ func TestNudgeSource_HeldWhileDelegateQuestionOutstanding(t *testing.T) {
 func TestStartNudge_OffRegistersNothing(t *testing.T) {
 	idleHome(t)
 	var w strings.Builder
-	remove := startNudge(&w, false, true, "", "local--none", "s1", "", "")
+	remove := startNudge(&w, false, false, true, "", "local--none", "s1", "", "", false)
 	defer remove()
 	if w.String() != "" {
 		t.Errorf("said %q", w.String())
@@ -250,7 +250,7 @@ func TestStartNudge_OnRegistersASource(t *testing.T) {
 		t.Skip("typing a nudge is not supported on this platform")
 	}
 	var w strings.Builder
-	remove := startNudge(&w, true, true, "", "local--none", "s1", "", "")
+	remove := startNudge(&w, true, true, true, "", "local--none", "s1", "", "", false)
 	if !vendor.NudgeRegistered() {
 		t.Error("no source registered with idle_nudge on")
 	}

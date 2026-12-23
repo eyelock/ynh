@@ -20,7 +20,7 @@ If `~/.ynh/config.json` declares any [local model backends](#local-model-backend
 
 ## Feature Parity
 
-What each vendor receives from a harness under `ynh run`, `ynh agent run` and `ynd export`, and whose each gap is, is in [Vendor Feature Parity](vendor-parity.md). This page covers how each vendor is launched and where its files go.
+What each vendor receives from a harness under `ynh run`, `ynh agent run` and `ynd export`, and whose each gap is, is in [Vendor Feature Parity](vendor-parity.md). What each receives for a model, an effort and a memory size is in [Model, effort, context and memory](levers.md). This page covers how each vendor is launched and where its files go.
 
 ## Launch Strategies
 
@@ -173,7 +173,9 @@ With no backend segment (`-v claude`), behavior is unchanged — the vendor talk
 Each vendor's connection is applied differently:
 
 - **`claude`** — sets `ANTHROPIC_BASE_URL` to `base_url` verbatim, sets `ANTHROPIC_AUTH_TOKEN` to `auth_token`, and clears `ANTHROPIC_API_KEY` so no real key leaks to the local server. The model segment becomes the `ANTHROPIC_MODEL` env var, not a `--model` CLI flag — Claude Code treats `--model`/`/model` as an explicit user choice and persists it to `~/.claude/settings.json` as the default for *all future sessions*, which would leak a backend's model (e.g. `qwen3`) into unrelated, non-redirected launches. `ANTHROPIC_MODEL` only affects the current process.
-- **`codex`** — writes a `[model_providers.<backend>]` block into `~/.codex/config.toml` with `base_url` verbatim and `wire_api = "responses"`, then passes `-c model_provider=<backend>` and `-c model=<model>`.
+- **`codex`** — writes a `[model_providers.<provider>]` block into `~/.codex/config.toml` with `base_url` verbatim and `wire_api = "responses"`, then passes `-c model_provider=<provider>` and `-c model=<model>`. `<provider>` is the backend name, except for the names Codex reserves (`openai`, `ollama`, `lmstudio`, `amazon-bedrock`), which ynh writes as `ynh-<backend>`: the `ollama` backend becomes `ynh-ollama`.
+
+An earlier ynh wrote `[model_providers.ollama]`, which newer Codex refuses to load (`model_providers contains reserved built-in provider IDs`), inside ynh or not. The next `ynh run` against any Codex backend removes that block if it holds only what ynh wrote. To fix it by hand, or if you have added to the block, delete `[model_providers.ollama]` and its lines from `~/.codex/config.toml`.
 
 An `env` map on a `backends.<name>.vendors.<vendor>` entry is an escape hatch for anything backend-specific beyond these fields.
 

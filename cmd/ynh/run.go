@@ -18,6 +18,7 @@ import (
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/backend"
 	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/delegatemcp"
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/inboxmcp"
@@ -611,7 +612,7 @@ func cmdRun(args []string) (runErr error) {
 				}
 				return writeLiveA2ACLICompanion(adapter, dir, opened.eps)
 			}
-			entry, eErr := delegateMCPEntry(opened.eps, parentIDOf(p, harnessID), endpointFolder, delegateQuestionsFor(p.DelegateQuestions, oneShot))
+			entry, eErr := delegateMCPEntry(opened.eps, parentIDOf(p, harnessID), endpointFolder, delegateQuestionsFor(p.DelegateQuestions))
 			if eErr != nil {
 				return eErr
 			}
@@ -821,9 +822,23 @@ func cmdRun(args []string) (runErr error) {
 		// takes a delegated task with no prompt.
 		if inboxWired {
 			vendorArgs = append(inboxAllowArgs(adapter.Name(), p.Name), vendorArgs...)
-			// A task queued while the session sits idle at its prompt is told to
-			// the person at the terminal (bell, title, OS notification).
-			defer startIdleNotice(runDirName, sessionID)()
+			// A delegate's questions and finishes are put in this session's
+			// inbox, on the model route only: under client they are dialogs and
+			// MCP Tasks.
+			var settle func()
+			if p.HasA2ADelegates() && delegateQuestionsFor(p.DelegateQuestions) == delegatemcp.QuestionsModel {
+				closeNotices, nErr := delegation.OpenNotices(sessionID)
+				if nErr != nil {
+					fmt.Fprintf(os.Stderr, "ynh: this session is not told when a delegate asks or finishes: %v\n", nErr)
+				} else {
+					defer closeNotices()
+					settle = func() { delegation.SettleOwned(sessionID) }
+				}
+			}
+			// A task or a notice that arrives while the session sits idle at its
+			// prompt is told to the person at the terminal (bell, title, OS
+			// notification).
+			defer startIdleNotice(runDirName, sessionID, settle)()
 		}
 
 		// Workspace folders the harness requested and the operator granted,
@@ -951,7 +966,9 @@ func cmdRun(args []string) (runErr error) {
 			defer removeStream()
 		}
 		nudgeFolder, _ := os.Getwd()
-		defer startNudge(os.Stderr, p.IdleNudge && interactiveSession, inboxWired, inboxWhy, runDirName, sessionID, harnessID, nudgeFolder)()
+		nudge, nudgeAsked := p.Nudge()
+		defer startNudge(os.Stderr, nudge && interactiveSession, nudgeAsked, inboxWired, inboxWhy, runDirName, sessionID, parentIDOf(p, harnessID), nudgeFolder,
+			delegateQuestionsFor(p.DelegateQuestions) == delegatemcp.QuestionsClient)()
 		if cu, ok := adapter.(*vendor.Cursor); ok && cu.LaunchLog != "" && !ra.Resume {
 			// Note the launch so --resume can tell this run's chat from one the
 			// person started in the folder without ynh. A failure to note it

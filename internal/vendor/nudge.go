@@ -1,6 +1,7 @@
 package vendor
 
 import (
+	"bytes"
 	"sync"
 	"time"
 )
@@ -18,15 +19,15 @@ import (
 //     submitted as one message;
 //   - terminal replies (cursor position, device attributes) on stdin are not
 //     the person typing;
-//   - the nudge is one line plus Enter, sent apart.
+//   - the nudge is one line plus Enter, sent apart, and the line goes as a
+//     bracketed paste where the vendor has turned that mode on.
 const (
 	// NudgeOutputQuiet is how long the vendor's output must have been still.
 	NudgeOutputQuiet = 2 * time.Second
 	// NudgeHumanQuiet is how long the person must have typed nothing.
 	NudgeHumanQuiet = 3 * time.Second
-	// NudgeEnterDelay is the gap between the nudge's text and its Enter. Codex
-	// (0.166 and 0.177.1) takes an Enter within about 150 ms of a long line as
-	// part of a paste and leaves the line unsent; 200 ms and over submits it.
+	// NudgeEnterDelay is the gap between the nudge's text and its Enter, so the
+	// two are not read as one paste.
 	NudgeEnterDelay = 400 * time.Millisecond
 	// nudgePoll is how often the wrapper asks whether a nudge is due.
 	nudgePoll = 200 * time.Millisecond
@@ -74,7 +75,18 @@ type inputGuard struct {
 	lastIn  time.Time
 	dirty   bool // printable bytes typed since the last Enter, Ctrl-C or Ctrl-U
 	lastOut time.Time
+	paste   bool   // the vendor has bracketed paste mode on
+	outTail []byte // the end of the last output, for a mode sequence split in two
 }
+
+// The terminal mode a vendor sets to be told where a paste begins and ends, and
+// the marks that then go round it.
+const (
+	pasteModeOn  = "\x1b[?2004h"
+	pasteModeOff = "\x1b[?2004l"
+	pasteBegin   = "\x1b[200~"
+	pasteEnd     = "\x1b[201~"
+)
 
 func newInputGuard(now time.Time) *inputGuard {
 	return &inputGuard{lastIn: now, lastOut: now}
@@ -117,11 +129,31 @@ func (g *inputGuard) typed(b []byte, now time.Time) {
 	}
 }
 
-// output notes that the vendor wrote to the terminal.
-func (g *inputGuard) output(now time.Time) {
+// output notes that the vendor wrote b to the terminal.
+func (g *inputGuard) output(b []byte, now time.Time) {
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	g.lastOut = now
-	g.mu.Unlock()
+	seen := append(g.outTail, b...)
+	on, off := bytes.LastIndex(seen, []byte(pasteModeOn)), bytes.LastIndex(seen, []byte(pasteModeOff))
+	if on >= 0 || off >= 0 {
+		g.paste = on > off
+	}
+	g.outTail = append([]byte(nil), seen[max(0, len(seen)-len(pasteModeOn)+1):]...)
+}
+
+// nudgeBytes is what is written to type line, ahead of its Enter. As a
+// bracketed paste where the vendor asked for one: Codex (0.177.1) otherwise
+// guesses a paste from how fast a long line arrives, and then often takes the
+// Enter as a new line in it and leaves the nudge unsent, however long the gap
+// (ynh #1312).
+func (g *inputGuard) nudgeBytes(line string) []byte {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.paste {
+		return []byte(line)
+	}
+	return []byte(pasteBegin + line + pasteEnd)
 }
 
 // clear reports whether a nudge may be typed now.
