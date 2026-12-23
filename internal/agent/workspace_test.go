@@ -272,9 +272,17 @@ func TestResolveToolsDeny(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	want := `ynh: tools.deny "Bash(git push:*)" is widened on codex: the whole shell tool is denied`
 	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
-	if len(lines) != 1 || !strings.Contains(lines[0], `"Agent"`) || !strings.Contains(lines[0], "not enforced on codex") {
-		t.Fatalf("want one line naming Agent, got %q", buf.String())
+	if len(lines) != 2 || !strings.Contains(lines[0], `"Agent"`) || !strings.Contains(lines[0], "not enforced on codex") || lines[1] != want {
+		t.Fatalf("want one line naming Agent and one for the widened Bash, got %q", buf.String())
+	}
+	buf.Reset()
+	if _, err = resolveToolsDeny(&buf, "opencode", []string{"Bash(git push:*)"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(buf.String()); got != `ynh: tools.deny "Bash(git push:*)" is widened on opencode: the whole bash action is denied` {
+		t.Errorf("opencode line = %q", got)
 	}
 	if strings.Join(d.Args, " ") != "--disable shell_tool" {
 		t.Errorf("args = %v", d.Args)
