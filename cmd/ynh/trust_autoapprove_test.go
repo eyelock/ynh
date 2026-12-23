@@ -250,3 +250,12 @@ func TestRootNoteIsShownAtAllWhateverTheDefaultVendor(t *testing.T) {
 		}
 	}
 }
+
+// The refusal of a folder names every entry the pin rule covers (ynh #1349).
+func TestOneShotFolderRefusalNamesWhatMustBePinned(t *testing.T) {
+	err := oneShotFolderRefusal("", harnessWithSensors(t, nil))
+	const want = "its remote includes, a2a delegates and native delegates from other repositories must be pinned at a full SHA"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("refusal = %v, want it to say %q", err, want)
+	}
+}

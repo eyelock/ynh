@@ -149,7 +149,7 @@ Without `--trust`, a one-shot run of a folder is refused, exit 1, naming `--trus
 ```
 ynh: team runs from a folder, so its own commands are not trust-checked; the commands it brings from other repositories are.
 Error: refusing to run team one-shot from a folder: it opens at all with nobody to approve, and a folder is not trust-checked.
-Run it with --trust (its remote includes and a2a delegates must be pinned at a full SHA), or install it and accept it (ynh install <folder>, then ynh trust accept local/team).
+Run it with --trust (its remote includes, a2a delegates and native delegates from other repositories must be pinned at a full SHA), or install it and accept it (ynh install <folder>, then ynh trust accept local/team).
 ```
 
 **To run its sensors with `ynh check`**, install the folder with `--trust` and use the id it prints:
