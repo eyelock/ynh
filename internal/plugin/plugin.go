@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -747,18 +748,7 @@ func ValidateMCPServers(servers map[string]MCPServer) []string {
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have command or url, not both", name))
 		}
 		if f := server.Tools; f != nil {
-			for kind, list := range map[string][]string{"allow": f.Allow, "deny": f.Deny} {
-				for _, t := range list {
-					if t == "" {
-						issues = append(issues, fmt.Sprintf("mcp_servers.%s: tools.%s holds an empty tool name", name, kind))
-					}
-				}
-			}
-			for _, a := range f.Allow {
-				if slices.Contains(f.Deny, a) {
-					issues = append(issues, fmt.Sprintf("mcp_servers.%s: tool %q is in both tools.allow and tools.deny", name, a))
-				}
-			}
+			issues = append(issues, mcpToolFilterIssues(name, *f)...)
 		}
 		switch server.Type {
 		case "":
@@ -772,6 +762,59 @@ func ValidateMCPServers(servers map[string]MCPServer) []string {
 			}
 		default:
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s: unknown type %q (valid: stdio, streamable-http, sse)", name, server.Type))
+		}
+	}
+	return issues
+}
+
+// mcpToolFilterIssues reports an empty tool name in either list of one
+// server's filter, and a tool named in both.
+func mcpToolFilterIssues(server string, f MCPToolFilter) []string {
+	var issues []string
+	for _, l := range []struct {
+		kind  string
+		names []string
+	}{{"allow", f.Allow}, {"deny", f.Deny}} {
+		if slices.Contains(l.names, "") {
+			issues = append(issues, fmt.Sprintf("mcp_servers.%s: tools.%s holds an empty tool name", server, l.kind))
+		}
+	}
+	return append(issues, MCPToolOverlaps(server, f)...)
+}
+
+// MCPToolOverlaps reports each tool of one server that is in both tools.allow
+// and tools.deny.
+func MCPToolOverlaps(server string, f MCPToolFilter) []string {
+	var issues []string
+	for _, a := range f.Allow {
+		if slices.Contains(f.Deny, a) {
+			issues = append(issues, fmt.Sprintf("mcp_servers.%s: tool %q is in both tools.allow and tools.deny", server, a))
+		}
+	}
+	return issues
+}
+
+// ToolFilterIssues checks a manifest's tool filters only: an empty name in
+// tools.deny, and the per-server lists of its servers and of each profile's.
+// Install runs it on a harness's own manifest.
+func ToolFilterIssues(deny []string, servers map[string]MCPServer, profiles map[string]Profile) []string {
+	var issues []string
+	if slices.Contains(deny, "") {
+		issues = append(issues, "tools.deny holds an empty tool name")
+	}
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		if f := servers[name].Tools; f != nil {
+			issues = append(issues, mcpToolFilterIssues(name, *f)...)
+		}
+	}
+	for _, profile := range slices.Sorted(maps.Keys(profiles)) {
+		own := profiles[profile].MCPServers
+		for _, name := range slices.Sorted(maps.Keys(own)) {
+			if s := own[name]; s != nil && s.Tools != nil {
+				for _, issue := range mcpToolFilterIssues(name, *s.Tools) {
+					issues = append(issues, fmt.Sprintf("profile %q: %s", profile, issue))
+				}
+			}
 		}
 	}
 	return issues

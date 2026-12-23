@@ -49,7 +49,7 @@ A tool a vendor cannot deny is never dropped silently: it stays available and `y
 
 - `deny` is joined to `tools.deny` as `mcp__github__merge_pull_request` (on Claude Code, in that vendor's own name for a harness's server, `mcp__plugin_<harness>_github__merge_pull_request`), so it reaches each vendor in the forms in the table above: Claude Code (`--disallowedTools`) and Copilot CLI (`--deny-tool github(merge_pull_request)`). OpenCode, Codex and Cursor name each tool on stderr as not enforced.
 - `allow` keeps only the named tools. Only Copilot CLI has a field for it (the server's `tools` in its MCP document); on every other vendor `ynh run` prints one stderr line per server saying it is not enforced. To keep a server's read tools elsewhere, list the tools to remove under `deny`.
-- Do not name a tool in both lists. `ynd validate` and `ynh install` do not refuse that today. An empty name is invalid, and `ynd validate` reports it for `tools.deny`.
+- `ynd validate` and `ynh install` refuse a tool named in both lists, and an empty name in either list or in the top-level `tools.deny`. They check the harness's own manifest, profiles included, not the servers an included harness declares. A harness installed by an earlier ynh keeps running.
 - It needs no `ynh trust accept`, as it only narrows.
 - Neither is applied by `ynh agent run` yet: it names each denied tool, and each server with an `allow`, on stderr as not enforced.
 - The filter on a server an included harness declares counts the same as one on the root's own: both `ynh run` and `ynh agent run` read the composed servers.

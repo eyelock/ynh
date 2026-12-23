@@ -800,9 +800,24 @@ func validateHarnessMCPServers(hj map[string]any) []string {
 		if hasCommand && hasURL {
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have command or url, not both", name))
 		}
+		issues = append(issues, mcpToolOverlaps(name, serverMap)...)
 	}
 
 	return issues
+}
+
+// mcpToolOverlaps reports a tool in both lists of a server's tools block. An
+// empty name, or a block of the wrong shape, is the schema's to report.
+func mcpToolOverlaps(name string, server map[string]any) []string {
+	raw, err := json.Marshal(server["tools"])
+	if err != nil {
+		return nil
+	}
+	var f plugin.MCPToolFilter
+	if json.Unmarshal(raw, &f) != nil {
+		return nil
+	}
+	return plugin.MCPToolOverlaps(name, f)
 }
 
 // validateHarnessProfiles validates hooks and mcp_servers within each profile.
@@ -932,6 +947,7 @@ func validateProfileMCPServers(profile map[string]any) []string {
 		if hasCommand && hasURL {
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have command or url, not both", name))
 		}
+		issues = append(issues, mcpToolOverlaps(name, serverMap)...)
 	}
 
 	return issues
