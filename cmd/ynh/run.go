@@ -40,6 +40,12 @@ func cmdRun(args []string) (runErr error) {
 	}
 
 	ra := parseRunArgs(args)
+	if ra.MemoryFlag && ra.Memory == "" {
+		return fmt.Errorf("--memory requires a value (small, medium or large)")
+	}
+	if err := harness.CheckMemorySize(ra.Memory); err != nil {
+		return fmt.Errorf("--memory: %w", err)
+	}
 
 	// Every warning the setup raises waits, and prints together, numbered, as
 	// the last thing before the vendor starts: the child-start hook below
@@ -233,6 +239,14 @@ func cmdRun(args []string) (runErr error) {
 	}
 
 	prompt := ra.Prompt
+
+	// The memory size for the session's hooks. With none chosen, a value the
+	// caller's environment already holds is left alone.
+	if size := harness.ResolveMemorySize(ra.Memory, loaded); size != "" && action == "" {
+		if err := os.Setenv(harness.MemorySizeEnv, size); err != nil {
+			return err
+		}
+	}
 
 	// A model tier word given as --model (fast, balanced, deep) becomes the
 	// vendor's model before anything starts; another value passes unchanged.
@@ -1399,6 +1413,8 @@ type runArgs struct {
 	IsolatedMCP   bool     // --isolated-mcp: run with only the harness's MCP servers
 	Resume        bool     // --resume: continue a previous session
 	ResumeID      string   // --resume=<id>: continue one specific session
+	Memory        string   // --memory small|medium|large; not forwarded
+	MemoryFlag    bool     // --memory was given, so an empty value is refused
 	OnLive        string   // --on-live=refuse|allow: what to do when a session of the harness is live; not forwarded
 	NoWorkspace   bool     // --no-workspace: grant none of the harness's workspace folders; not forwarded
 	Labels        []string // --label key:value, repeatable; key: removes a label; not forwarded
@@ -1414,7 +1430,7 @@ var ynhValueFlags = map[string]bool{
 	"-v": true, "--profile": true, "--focus": true,
 	"--harness-file": true, "--session-name": true, "--instructions": true,
 	"--label": true, "--on-live": true, "--telemetry-relay-endpoint": true,
-	"--auto-approve": true,
+	"--auto-approve": true, "--memory": true,
 }
 
 func parseRunArgs(args []string) runArgs {
@@ -1489,6 +1505,15 @@ func parseRunArgs(args []string) runArgs {
 		case strings.HasPrefix(flagArgs[i], "--resume="):
 			ra.Resume = true
 			ra.ResumeID = strings.TrimPrefix(flagArgs[i], "--resume=")
+		case flagArgs[i] == "--memory":
+			ra.MemoryFlag = true
+			if i+1 < len(flagArgs) {
+				ra.Memory = flagArgs[i+1]
+				i++
+			}
+		case strings.HasPrefix(flagArgs[i], "--memory="):
+			ra.MemoryFlag = true
+			ra.Memory = strings.TrimPrefix(flagArgs[i], "--memory=")
 		case flagArgs[i] == "--on-live" && i+1 < len(flagArgs):
 			ra.OnLive = flagArgs[i+1]
 			i++

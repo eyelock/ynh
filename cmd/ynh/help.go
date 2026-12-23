@@ -209,6 +209,11 @@ Flags:
   --resume=<id>            Continue one specific session by id
                            A trailing prompt is sent to the resumed session,
                            a --focus prompt is not; some vendors refuse it
+  --memory small|medium|large
+                           How much memory the session should load: set as
+                           AGENT_MEMORY_SIZE for its hooks. Without it the
+                           harness's default_memory applies; unset, the
+                           caller's AGENT_MEMORY_SIZE is left as it is
   --on-live refuse|allow   When a session of the harness is already live (ynh ps):
                            refuse stops this run, allow starts it quietly. Without
                            it the harness's on_live applies; unset, ynh warns
@@ -713,6 +718,10 @@ Flags:
                               Overrides the harness's agent.effort. Not
                               restored on --resume.
   --worktree <path>          Run against a specific worktree
+  --memory small|medium|large How much memory the worker should load: set as
+                              AGENT_MEMORY_SIZE for it. Without it the
+                              harness's default_memory applies; unset, ynh sets
+                              none. Not restored on --resume.
   --max-turns <n>             Stop after n turns
   --max-wall <duration>       Stop after a wall-clock budget
   --max-tokens <n>            Stop after a token budget

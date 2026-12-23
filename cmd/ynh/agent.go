@@ -127,6 +127,16 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 			}
 			opts.Effort = args[i]
 
+		case "--memory":
+			i++
+			if i >= len(args) || args[i] == "" {
+				return cliError(stderr, structured, errCodeInvalidInput, "--memory requires a value (small, medium or large)")
+			}
+			if err := harness.CheckMemorySize(args[i]); err != nil {
+				return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("--memory: %v", err))
+			}
+			opts.Memory = args[i]
+
 		case "--max-turns":
 			i++
 			if i >= len(args) {

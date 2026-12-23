@@ -79,6 +79,9 @@ func (h *Harness) CheckDelegateTransports(vendorName string) error {
 	if err := h.CheckDelegateSettings(); err != nil {
 		return fmt.Errorf("%s: %w", h.Name, err)
 	}
+	if err := CheckMemorySize(h.DefaultMemory); err != nil {
+		return fmt.Errorf("%s: default_memory: %w", h.Name, err)
+	}
 	if err := h.CheckAutoApprove(); err != nil {
 		// CheckNativeAutoApprove's message already names the harness.
 		if strings.HasPrefix(err.Error(), h.Name+": ") {

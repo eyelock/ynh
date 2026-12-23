@@ -117,6 +117,10 @@ type RunOptions struct {
 	// or "high". Empty falls back to the harness's agent.effort, and then to
 	// asking for none. Not restored on resume, like Model.
 	Effort string
+	// Memory is the memory size for the worker: "small", "medium" or "large".
+	// Empty falls back to the harness's default_memory, and then to setting
+	// none. Not restored on resume, like Model.
+	Memory string
 
 	// Budget limits — zero means unlimited.
 	MaxTurns  int
@@ -819,6 +823,11 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				workerEnv = append(workerEnv, name+"="+v)
 			}
 		}
+	}
+	// After the passthrough, so a chosen size wins over one the harness
+	// passes through from the caller.
+	if size := harness.ResolveMemorySize(opts.Memory, loadedHarness); size != "" {
+		workerEnv = append(workerEnv, harness.MemorySizeEnv+"="+size)
 	}
 	// After the passthrough, so the run's own span is the vendor's parent
 	// even when a harness passes the caller's TRACEPARENT through.
