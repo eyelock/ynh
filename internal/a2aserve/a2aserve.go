@@ -615,8 +615,6 @@ func ReasonText(rec *delegation.Record) string {
 	return t
 }
 
-// failureMessage is the agent message of a failed task: FailureText, with the
-// reason and resets_at in its metadata (MetaReason, MetaResetsAt) beside it.
 // humanMessage is the status message of a finished task whose delegate raised
 // questions for a person, nil when it raised none.
 func humanMessage(ec a2a.TaskInfoProvider, rec *delegation.Record) *a2a.Message {
@@ -627,6 +625,8 @@ func humanMessage(ec a2a.TaskInfoProvider, rec *delegation.Record) *a2a.Message 
 	return agentMessage(ec, note)
 }
 
+// failureMessage is the agent message of a failed task: FailureText, with the
+// reason and resets_at in its metadata (MetaReason, MetaResetsAt) beside it.
 func failureMessage(ec a2a.TaskInfoProvider, rec *delegation.Record) *a2a.Message {
 	text := FailureText(rec)
 	if note := rec.HumanNote(); note != "" {

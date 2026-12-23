@@ -10,6 +10,10 @@
 // and records the answer. The tool waits for that answer a bounded time. A
 // question nobody answers stays open, and a parent that comes back later
 // collects it; the delegate may wait on it again, or withdraw it and go on.
+//
+// A question marked needs_human is recorded for a person instead: it is never
+// open, nothing waits for an answer, and the tool returns at once. The parent
+// is told of it when the delegation has finished.
 package parentmcp
 
 import (

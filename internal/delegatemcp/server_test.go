@@ -64,6 +64,9 @@ func TestMain(m *testing.M) {
 			}
 			time.Sleep(2 * time.Second)
 			fmt.Println("went on without it")
+			if strings.HasSuffix(q, "(then fail)") {
+				os.Exit(3)
+			}
 			os.Exit(0)
 		}
 		o, err := parentmcp.Ask(context.Background(), path, os.Getenv("DELEGATEMCP_QUESTION"), "", false, wait, 20*time.Millisecond)

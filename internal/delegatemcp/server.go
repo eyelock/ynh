@@ -536,7 +536,12 @@ func (s *Server) resultOf(rec *delegation.Record) Result {
 			r.NeedsHuman = append(r.NeedsHuman, HumanQuestion{ID: q.ID, Question: q.Text, AskedAt: q.AskedAt.UTC().Format(time.RFC3339)})
 		}
 		if note := rec.HumanNote(); note != "" {
-			r.Message = strings.TrimSuffix(r.Message, ".") + ". " + note
+			if r.State == "failed" {
+				// The message may end with the log tail: start a new line.
+				r.Message += "\n" + note
+			} else {
+				r.Message = strings.TrimSuffix(r.Message, ".") + ". " + note
+			}
 		}
 	}
 	return r

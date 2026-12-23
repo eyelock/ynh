@@ -198,3 +198,14 @@ func TestNeedsHumanQuestionIsListedOnTheFinalResultAndRefusesAReply(t *testing.T
 	}
 	refused()
 }
+
+// A failed run's message ends with the log tail, so the words about the
+// person's question start a line of their own.
+func TestNeedsHumanNoteStartsItsOwnLineOnAFailedRun(t *testing.T) {
+	s := notified(t)
+	id := s.call("delegate_to_reviewer", map[string]any{"task": "ask:person:may I? (then fail)"}).StructuredContent.TaskID
+	done := s.call("delegate_result", map[string]any{"task_id": id, "wait": 10}).StructuredContent
+	if done.State != "failed" || !strings.Contains(done.Message, "went on without it\nThe delegate has questions that need a person") {
+		t.Errorf("final = %+v", done)
+	}
+}
