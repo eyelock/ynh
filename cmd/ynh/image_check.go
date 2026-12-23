@@ -63,7 +63,7 @@ func checkImageTrust(id, base, name, digest string) error {
 	if err == nil {
 		err = json.Unmarshal(out, &shown)
 	}
-	if err == nil && shown.Digest == digest && (shown.State == trustAccepted || shown.State == trustNoCommands) {
+	if err == nil && shown.Digest == digest && shown.State == trustAccepted {
 		return nil
 	}
 

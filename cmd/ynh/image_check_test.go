@@ -70,6 +70,8 @@ func TestCmdImage_ChecksTrustInTheBuiltImage(t *testing.T) {
 		{"accepted by the image", `{"state":"accepted","digest":"` + digest + `"}`, true},
 		{"older scheme reads changed", `{"state":"changed","digest":"sha256:8240550f0f9fd722"}`, false},
 		{"another digest", `{"state":"no-commands","digest":"sha256:8240550f0f9fd722"}`, false},
+		{"record not found", `{"state":"no-commands","digest":"` + digest + `"}`, false},
+		{"moved source or commit", `{"state":"changed","digest":"` + digest + `"}`, false},
 		{"base with no trust command", "", false},
 		{"unreadable answer", "not json", false},
 	}
