@@ -20,7 +20,7 @@ If `~/.ynh/config.json` declares any [local model backends](#local-model-backend
 
 ## Feature Parity
 
-What each vendor receives from a harness under `ynh run`, `ynh agent run` and `ynd export`, and whose each gap is, is in [Vendor Feature Parity](vendor-parity.md). This page covers how each vendor is launched and where its files go.
+What each vendor receives from a harness under `ynh run`, `ynh agent run` and `ynd export`, and whose each gap is, is in [Vendor Feature Parity](vendor-parity.md). What each receives for a model, an effort and a memory size is in [Model, effort, context and memory](levers.md). This page covers how each vendor is launched and where its files go.
 
 ## Launch Strategies
 

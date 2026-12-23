@@ -160,7 +160,8 @@ From v0.18.1; v0.18.0 does not read them. The model and the reasoning effort (`l
 delegate, and neither the parent's call nor its `delegates_to` entry names one. Unset leaves the vendor's own
 default. `default_model` may be a model tier word (`fast`, `balanced` or `deep`; see [model_tiers](#model-tiers-optional)). They apply to a delegate session and, from v0.20.0, to
 [`ynh agent run`](agent.md#choosing-the-vendor-model-and-effort), not to a plain `ynh run`. See
-[Model and effort](delegates-reference.md#model-and-effort).
+[Model and effort](delegates-reference.md#model-and-effort), and [Model, effort, context and memory](levers.md) for what
+each vendor receives.
 
 ### default_memory (optional)
 
@@ -190,6 +191,8 @@ An [`a2a` delegate](#transport) never gets its parent's size: ynh removes `AGENT
 environment of the delegate's `ynh run`, so the delegate's own `default_memory` applies, or nothing is set.
 A `native` delegate is a subagent of the parent's session: it gets the parent's `AGENT_MEMORY_SIZE`, and its
 own `default_memory` is not read.
+
+Every place a memory size can be set, vendor by vendor, is in [Model, effort, context and memory](levers.md).
 
 ### auto_approve (optional)
 

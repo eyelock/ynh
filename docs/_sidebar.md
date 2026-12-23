@@ -10,6 +10,7 @@
 
 * **Configure**
   * [Harness Manifest](/harnesses.md)
+  * [Model, Effort, Context and Memory](/levers.md)
   * [Hooks](/hooks.md)
   * [Workspace Folders](/workspace.md)
   * [Tool Deny](/tool-deny.md)
