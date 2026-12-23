@@ -36,6 +36,9 @@ task id the CLI prints, and the rules below are the CLI's.
   characters dropped on the way.
 - When a task reaches `input-required`, answer it with
   `a2a send --task-id <task-id> "<your answer>"` on the same task.
+- A finished task whose status message says the delegate has questions that need
+  a person: put them to the person, do not answer them yourself, and send their
+  answer as a new task.
 - Cancel a task you no longer need with `a2a task cancel --timeout 330s <task-id>`.
   A cancel is a stop in two steps: the delegate is asked to finish and hand
   back, and the command holds for up to the grace period (five minutes by

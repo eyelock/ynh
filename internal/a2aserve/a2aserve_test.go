@@ -58,6 +58,16 @@ func TestMain(m *testing.M) {
 		if os.Getenv("A2ASERVE_WAIT") != "" {
 			wait = time.Second
 		}
+		// "person:<question>" raises it for a person and works on a moment.
+		if q, ok := strings.CutPrefix(os.Getenv("A2ASERVE_QUESTION"), "person:"); ok {
+			if _, err := parentmcp.AskPerson(path, q); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			time.Sleep(2 * time.Second)
+			fmt.Println("went on without it")
+			os.Exit(0)
+		}
 		o, err := parentmcp.Ask(context.Background(), path, os.Getenv("A2ASERVE_QUESTION"), "", false, wait, 20*time.Millisecond)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -755,5 +765,25 @@ func TestBeadMetadataReachesTheRecordOnTheHeadlessRoute(t *testing.T) {
 	}
 	if rec := onlyRecord(t); rec.Bead != "ynw-42" || rec.Route != delegation.RouteHeadless {
 		t.Fatalf("record bead %q route %q, want ynw-42 on the headless route", rec.Bead, rec.Route)
+	}
+}
+
+func TestAQuestionForAPersonIsOnTheCompletedTask(t *testing.T) {
+	folder := setup(t)
+	e := open(t, folder, "reviewer")
+	c, ctx := client(t, e, e.Token)
+	task := send(t, c, ctx, "", "ask:person:may I spend it?", false)
+	if task.Status.State != a2a.TaskStateCompleted || task.Status.Message == nil {
+		t.Fatalf("got %s %+v", task.Status.State, task.Status.Message)
+	}
+	if got := messageText(task.Status.Message); !strings.Contains(got, "need a person") || !strings.Contains(got, "may I spend it?") {
+		t.Errorf("status message = %q", got)
+	}
+	path, err := delegation.FindHandle(task.Metadata[MetaHandle].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Answer(path, "yes"); err == nil || !strings.Contains(err.Error(), "needs a person") {
+		t.Errorf("Answer = %v", err)
 	}
 }

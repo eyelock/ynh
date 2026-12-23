@@ -219,8 +219,19 @@ that has none, declines or cancels falls back to the result. While a question is
 the session it belongs to, with its age, and `delegate_list` shows `asked_at` and `waiting_seconds` on the
 delegation.
 
-A question that must have a person's answer has no route of its own yet: the parent's model decides
-([ynh #1321](https://github.com/eyelock/ynh/issues/1321)).
+### A question only a person can answer
+
+A delegate calls `ask_parent` with `needs_human: true` for a question only a person may decide. The call
+records it and returns at once: the delegate is told not to guess, to do what does not depend on the answer,
+then to end and name the question. Nobody waits and nothing is asked twice. The delegation is never
+`input-required` for it, so there is no question notice, elicitation or dialog.
+
+The finished delegation lists these questions in `needs_human`, and its `message` tells the parent's model to
+put them to the person and not to answer in their place. **That instruction is advisory: ynh cannot enforce
+what a model does with it.** `delegate_reply` refuses an answer to one; give the person's answer to a new task.
+
+A task queued at a live session asks with `inbox_ask`, which has no `needs_human`: a person is in that
+session.
 
 > **Known issue.** In an interactive Codex parent (codex-cli 0.177.1) under `delegate_questions: client`,
 > Codex cancels ynh's own question prompt without showing it, and ynh's result then tells the parent's model

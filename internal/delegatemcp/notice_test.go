@@ -150,3 +150,51 @@ func TestNotices_ACancelledWaitKeepsTheQuestion(t *testing.T) {
 		t.Errorf("notices = %+v", ns)
 	}
 }
+
+// A question for a person never makes the delegation input-required: no notice
+// until the run ends, whose result lists it, and no reply is taken for it.
+func TestNeedsHumanQuestionIsListedOnTheFinalResultAndRefusesAReply(t *testing.T) {
+	s := notified(t)
+	id := s.call("delegate_to_reviewer", map[string]any{"task": "ask:person:may I spend it?"}).StructuredContent.TaskID
+	path, err := delegation.FindHandle(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ; i++ {
+		rec, err := delegation.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rec.Questions) == 1 {
+			break
+		}
+		if i > 500 {
+			t.Fatal("the question was never recorded")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	refused := func() {
+		t.Helper()
+		e := s.call("delegate_reply", map[string]any{"task_id": id, "message": "yes"})
+		if !e.IsError || !strings.Contains(e.Content[0].Text, "needs a person") {
+			t.Errorf("reply = %+v", e)
+		}
+	}
+	if st := s.call("delegate_status", map[string]any{"task_id": id}).StructuredContent; st.State != "working" || st.NeedsHuman != nil {
+		t.Errorf("while running = %+v", st)
+	}
+	if ns := delegation.Notices(owner); len(ns) != 0 {
+		t.Errorf("notices while running = %+v", ns)
+	}
+	refused()
+	done := s.call("delegate_result", map[string]any{"task_id": id, "wait": 10}).StructuredContent
+	if done.State != "completed" || len(done.NeedsHuman) != 1 || done.NeedsHuman[0].Question != "may I spend it?" || done.NeedsHuman[0].ID != "q1" {
+		t.Fatalf("final = %+v", done)
+	}
+	for _, want := range []string{"need a person", "may I spend it?", "Do not answer them in the person's place"} {
+		if !strings.Contains(done.Message, want) {
+			t.Errorf("message %q lacks %q", done.Message, want)
+		}
+	}
+	refused()
+}

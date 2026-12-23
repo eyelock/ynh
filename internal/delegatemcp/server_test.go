@@ -56,6 +56,16 @@ func TestMain(m *testing.M) {
 		if os.Getenv("DELEGATEMCP_WAIT") != "" {
 			wait = time.Second
 		}
+		// "person:<question>" raises it for a person and works on a moment.
+		if q, ok := strings.CutPrefix(os.Getenv("DELEGATEMCP_QUESTION"), "person:"); ok {
+			if _, err := parentmcp.AskPerson(path, q); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			time.Sleep(2 * time.Second)
+			fmt.Println("went on without it")
+			os.Exit(0)
+		}
 		o, err := parentmcp.Ask(context.Background(), path, os.Getenv("DELEGATEMCP_QUESTION"), "", false, wait, 20*time.Millisecond)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
