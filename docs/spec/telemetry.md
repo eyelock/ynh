@@ -222,7 +222,7 @@ count; ynr's behaviour is ynr's vector]`
 
 An endpoint ynh itself set to point a vendor at a relay is not the operator's. ynh MUST NOT
 read one inherited from an enclosing ynh run (a delegate's or a nested run's parent) as the
-operator's choice.
+operator's choice. `[V-DEST-4]`
 
 6.2. With neither, ynh MUST write nothing, open no connection and leave the vendor's
 environment exactly as it found it, and SHOULD look again for a spool once a minute.
@@ -333,7 +333,7 @@ Written under H2. Each is a fixture launch with the stub vendor.
 | `V-ITEM-1` | the registry declares the `ynh.item.*` events and `ynh.item.key` |
 | `V-PRIV-1` | planted prompt and credential never reach a record |
 | `V-VENDOR-1` | content switches forced off in the environment ynh builds |
-| `V-DEST-1` … `V-DEST-3` | destination order; nothing without a destination; grpc and unsupported settings |
+| `V-DEST-1` … `V-DEST-4` | destination order; nothing without a destination; grpc and unsupported settings; an inherited relay endpoint is not the operator's |
 | `V-OFF-1` | `OTEL_SDK_DISABLED=true` |
 | `V-BOUND-1` | telemetry never changes a run's result or exit code |
 | `V-SPOOL-1`, `V-SPOOL-2` | relative `XDG_STATE_HOME` ignored; file naming |

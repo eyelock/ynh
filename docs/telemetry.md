@@ -34,12 +34,14 @@ ynh chooses when the run starts, in this order:
    nothing to the spool. Settings that name no endpoint, such as a lone
    `OTEL_EXPORTER_OTLP_TIMEOUT`, ask for nothing, and the order goes on.
    The endpoints ynh itself set to point a vendor at a
-   [relay](#vendor-telemetry-through-the-relay) are not the operator's: ynh
-   sets `YNH_TELEMETRY_RELAY_WIRED` to the relay beside them, and a ynh
-   process that inherits both (a delegate's `ynh run`, or one started from the
-   session's shell) reads each endpoint that still points there as unset, so
-   it records where a launch from your own shell would. An endpoint you set
-   to anything else is still yours.
+   [relay](#vendor-telemetry-through-the-relay) are not the operator's. `ynh run`
+   sets them in its own environment, and that same process starts the sessions
+   of its A2A delegates, so a delegate's `ynh run` inherits them, whether or not
+   the vendor passes them on to the processes it starts. ynh sets
+   `YNH_TELEMETRY_RELAY_WIRED` to the relay beside them, and a ynh process that
+   inherits both reads each endpoint that still points there as unset, so it
+   records where a launch from your own shell would. An endpoint you set to
+   anything else is still yours.
 2. **The spool.** `YNR_SPOOL` names a spool folder, or the laptop default
    `$XDG_STATE_HOME/ynr/spool/local` exists (`~/.local/state/ynr/spool/local`
    when `XDG_STATE_HOME` is unset). ynh writes OTLP JSON lines into it.
