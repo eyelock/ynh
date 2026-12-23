@@ -52,7 +52,7 @@ What a harness delivers when you launch it with `ynh run` (or its launcher), int
 | `delegates_to`, `transport: native` | P [L12](#l12-delegates-carry-only-part-of-a-harness) | P [L12](#l12-delegates-carry-only-part-of-a-harness) | P [L12](#l12-delegates-carry-only-part-of-a-harness) | U [L35](#l35-cursor-under-ynh-run-not-shown-live) | P [L12](#l12-delegates-carry-only-part-of-a-harness) |
 | `delegates_to`: a model and effort per call, entry and delegate default, `transport: a2a` | Y [L42](#l42-a-delegate-s-model-and-effort) | P [L42](#l42-a-delegate-s-model-and-effort) | P [L42](#l42-a-delegate-s-model-and-effort) | N [L50](#l50-a-person-s-own-cursor-run-gets-no-harness) | P [L42](#l42-a-delegate-s-model-and-effort) |
 | `delegates_to`: a model and effort per entry and delegate default, `transport: native` | P [L42](#l42-a-delegate-s-model-and-effort) | P [L42](#l42-a-delegate-s-model-and-effort) | N [L42](#l42-a-delegate-s-model-and-effort) | U [L35](#l35-cursor-under-ynh-run-not-shown-live) | N [L42](#l42-a-delegate-s-model-and-effort) |
-| Resume (`--resume`, with or without a prompt) | Y | P [L30](#l30-codex-resumes-a-prompt-one-shot-only) | Y | U [L38](#l38-cursor-resume-and-interactive-trust-not-shown-live) | Y |
+| Resume (`--resume`, with or without a prompt) | Y | P [L30](#l30-codex-resumes-a-prompt-one-shot-only) | Y | U [L38](#l38-cursor-resume-and-interactive-trust-not-shown-live) | P [L51](#l51-opencode-keeps-a-resumed-session-s-model) |
 | Own `ynh.session` record from `ynh run` | Y | Y | Y | Y | Y |
 <!-- TODO(live): the three permission-level rows stay U until each cell is shown live through ynh on what ships; then set each Y, or X with L17. Cursor none is X only if it ships refused. -->
 | Vendor telemetry through the relay (`--telemetry-relay`) | Y [L13](#l13-ynh-run-does-not-wire-every-vendor-s-own-telemetry) | Y [L19](#l19-vendor-telemetry-through-the-relay) | Y | X [L19](#l19-vendor-telemetry-through-the-relay) | X [L19](#l19-vendor-telemetry-through-the-relay) |
@@ -566,4 +566,13 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Evidence:** 2026-12-22, develop [79325827](https://github.com/eyelock/ynh/commit/79325827), with a stand-in `agent` that prints what it is given: `ynh run` of an accepted harness with each artifact, a hook and an MCP server wrote nothing into the project, ran no `on_session_start` hook and passed no harness file; `--install` linked the four artifact kinds only. Not run against the real cursor-agent for this entry.
 - **Tracking:** [ynh #1295](https://github.com/eyelock/ynh/issues/1295), v0.20.0.
 - **Workaround:** use another vendor for a session that needs the harness.
+- **Detail:** [Vendor Notes](vendors.md#vendor-notes).
+
+### L51: OpenCode keeps a resumed session's model
+
+- **What:** `ynh run -v opencode --resume` in the interactive screen refuses `--model`, with or without a prompt, and so does an interactive launch that passes `-c`, `--continue`, `-s` or `--session` through, including `-s` with an id that does not exist yet. A one-shot resume (`opencode run`) is passed the flag as before.
+- **Owner:** the vendor. OpenCode 2.5.1's interactive command has no `--model`, and the `model` config key ynh sets for a new session does not change a resumed one.
+- **Evidence:** live, 2026-12-23, OpenCode 2.5.1: `opencode --standalone -c` with another model in `OPENCODE_CONFIG_CONTENT` kept the session's model, with and without `--prompt`.
+- **Tracking:** [ynh #1368](https://github.com/eyelock/ynh/issues/1368).
+- **Workaround:** leave `--model` out and choose the model with `/models`, or resume one-shot with a prompt.
 - **Detail:** [Vendor Notes](vendors.md#vendor-notes).
