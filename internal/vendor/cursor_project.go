@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/eyelock/ynh/internal/warn"
 )
 
 // A person's own Cursor run starts in the project, not the sealed snapshot
@@ -169,6 +171,17 @@ func (c *Cursor) ResolveProjectSession(folder string) (string, error) {
 		}
 	}
 	return newestCandidate(candidates, time.Time{})
+}
+
+// CursorMemoryWarning says that a chosen memory size reaches no hook of the
+// harness on Cursor: cursor-agent runs in the project or worktree and reads
+// hooks from there, not from the assembled harness. The variable is still set,
+// so a hook of the project's own sees it (ynh #1348).
+func CursorMemoryWarning(size string) warn.Warning {
+	return warn.Warning{
+		Message: fmt.Sprintf("memory size %s: Cursor does not run this harness's hooks, so none of them reads AGENT_MEMORY_SIZE", size),
+		Fix:     "read it from a sessionStart hook in the project's .cursor/hooks.json, or run with another vendor",
+	}
 }
 
 // CursorProjectLaunchLine is the one line a person's own Cursor run prints.

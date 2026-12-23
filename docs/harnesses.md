@@ -185,7 +185,11 @@ For each run, in this order:
 2. The harness's `default_memory`.
 3. Neither: ynh sets nothing. `ynh run` leaves an `AGENT_MEMORY_SIZE` already in your environment as it is.
    `ynh agent run` starts its worker from a [restricted environment](agent.md), which carries the variable
-   only if `env_passthrough` names it.
+   only if `env_passthrough` names it (OpenCode's session-start hooks run from ynh itself, so they see your
+   environment's).
+
+Cursor does not run a harness's hooks, so ynh warns when a size is chosen for it. What each vendor's
+session-start hook was seen to get is in [Model, effort, context and memory](levers.md#what-a-session-start-hook-saw).
 
 An [`a2a` delegate](#transport) never gets its parent's size: ynh removes `AGENT_MEMORY_SIZE` from the
 environment of the delegate's `ynh run`, so the delegate's own `default_memory` applies, or nothing is set.

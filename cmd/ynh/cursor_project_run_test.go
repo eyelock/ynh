@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/vendor"
 )
 
@@ -89,5 +90,26 @@ func TestCursorOwnRunResumeStopsWithoutAMatch(t *testing.T) {
 	err := launchSession(cu, t.TempDir(), "local--plain", runArgs{Resume: true}, "", "", nil, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "no cursor session to resume for local--plain") || !strings.Contains(err.Error(), project) {
 		t.Fatalf("err = %v, want a clear no-session error naming the harness and folder", err)
+	}
+}
+
+// Cursor runs none of the harness's hooks in a person's own session, so a
+// chosen memory size says so rather than going unread in silence (ynh #1348).
+func TestCursorOwnRunMemorySizeWarns(t *testing.T) {
+	for _, chosen := range []bool{true, false} {
+		isolateRun(t)
+		t.Setenv(harness.MemorySizeEnv, "")
+		dir := filepath.Join(t.TempDir(), "withskills")
+		writeSkillHarness(t, dir, "withskills")
+		args := []string{"--trust"}
+		if chosen {
+			args = append(args, "--memory", "small")
+		}
+
+		_, _, out := runCursorCapturing(t, dir, t.TempDir(), args...)
+
+		if got := strings.Contains(out, "memory size small: Cursor does not run"); got != chosen {
+			t.Errorf("chosen = %v: warned = %v: %s", chosen, got, out)
+		}
 	}
 }

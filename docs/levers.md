@@ -145,7 +145,7 @@ A model tier word is then looked up in `model_tiers` in `~/.ynh/config.json`, th
 | Delegate session | the delegate's `default_memory`, then nothing |
 | Native delegate | the parent session's |
 
-When none of them names a size, `AGENT_MEMORY_SIZE` is not set.
+When none of them names a size, `AGENT_MEMORY_SIZE` is not set. On OpenCode that has one exception: its session-start hooks run from ynh itself, not in the worker, so under `ynh agent run` with no size chosen they see your environment's value. Whether a session's hooks see the size at all differs by vendor: [What a session-start hook saw](#what-a-session-start-hook-saw).
 
 ### Context: coming in v0.21.0
 
@@ -160,6 +160,27 @@ v0.21.0 is also planned to let a context level choose the memory size when `--me
 
 - **A task taken by a live session** of the delegate runs on that session's own model and effort. A call that names either is refused while one is live, unless it asks for `on_live: headless` ([Model and effort](delegates-reference.md#model-and-effort)).
 - **`ynh agent run --resume`** does not restore `--model`, `--effort` or `--memory`. The flags given to the resume, or the harness's defaults, apply.
+
+## What a session-start hook saw
+
+Run live on 2026-12-23 (macOS) for [ynh #1348](https://github.com/eyelock/ynh/issues/1348): an accepted harness with an `on_session_start` hook that writes `AGENT_MEMORY_SIZE` to a file, started with `--memory small`.
+
+| Vendor | `ynh run`, one-shot and interactive | `ynh agent run` |
+|---|---|---|
+| Claude Code 2.1.357 | `small` | `small` |
+| Codex (codex-cli 0.177.1) | `small` | `small` |
+| Copilot CLI 1.0.129 | `small` | not driven by `ynh agent run` |
+| OpenCode 2.5.1 | `small` | `small` (before this check, unset) |
+| Cursor (cursor-agent 2026.11.22-e9042b2) | **the harness's hook does not run** | **the harness's hook does not run** |
+
+**Cursor cannot read the size from a harness.** A person's own run starts in your project, and the `ynh agent run` worker in the task's worktree, and neither loads the harness's hooks. ynh still sets the variable, and a `sessionStart` hook in the project's own `.cursor/hooks.json` saw `small` on both. So when a size is chosen for Cursor, by `--memory` or `default_memory`, ynh warns:
+
+```
+warning: memory size small: Cursor does not run this harness's hooks, so none of them reads AGENT_MEMORY_SIZE
+  Fix: read it from a sessionStart hook in the project's .cursor/hooks.json, or run with another vendor
+```
+
+Delegate sessions were not part of this run.
 
 ## See also
 
