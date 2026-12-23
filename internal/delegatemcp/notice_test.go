@@ -2,6 +2,8 @@ package delegatemcp
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -151,10 +153,27 @@ func TestNotices_ACancelledWaitKeepsTheQuestion(t *testing.T) {
 	}
 }
 
+// finished calls delegate_result until the run has ended. One call waits no
+// longer than the server's MaxWait, which a loaded machine can outlast.
+func (s *session) finished(id string) Result {
+	s.t.Helper()
+	for end := time.Now().Add(time.Minute); ; {
+		r := s.call("delegate_result", map[string]any{"task_id": id, "wait": 3}).StructuredContent
+		if r.State != "working" {
+			return r
+		}
+		if time.Now().After(end) {
+			s.t.Fatalf("still working: %+v", r)
+		}
+	}
+}
+
 // A question for a person never makes the delegation input-required: no notice
 // until the run ends, whose result lists it, and no reply is taken for it.
 func TestNeedsHumanQuestionIsListedOnTheFinalResultAndRefusesAReply(t *testing.T) {
 	s := notified(t)
+	release := filepath.Join(t.TempDir(), "release")
+	t.Setenv("DELEGATEMCP_RELEASE", release)
 	id := s.call("delegate_to_reviewer", map[string]any{"task": "ask:person:may I spend it?"}).StructuredContent.TaskID
 	path, err := delegation.FindHandle(id)
 	if err != nil {
@@ -168,7 +187,7 @@ func TestNeedsHumanQuestionIsListedOnTheFinalResultAndRefusesAReply(t *testing.T
 		if len(rec.Questions) == 1 {
 			break
 		}
-		if i > 500 {
+		if i > 3000 {
 			t.Fatal("the question was never recorded")
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -187,7 +206,10 @@ func TestNeedsHumanQuestionIsListedOnTheFinalResultAndRefusesAReply(t *testing.T
 		t.Errorf("notices while running = %+v", ns)
 	}
 	refused()
-	done := s.call("delegate_result", map[string]any{"task_id": id, "wait": 10}).StructuredContent
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := s.finished(id)
 	if done.State != "completed" || len(done.NeedsHuman) != 1 || done.NeedsHuman[0].Question != "may I spend it?" || done.NeedsHuman[0].ID != "q1" {
 		t.Fatalf("final = %+v", done)
 	}
@@ -204,7 +226,7 @@ func TestNeedsHumanQuestionIsListedOnTheFinalResultAndRefusesAReply(t *testing.T
 func TestNeedsHumanNoteStartsItsOwnLineOnAFailedRun(t *testing.T) {
 	s := notified(t)
 	id := s.call("delegate_to_reviewer", map[string]any{"task": "ask:person:may I? (then fail)"}).StructuredContent.TaskID
-	done := s.call("delegate_result", map[string]any{"task_id": id, "wait": 10}).StructuredContent
+	done := s.finished(id)
 	if done.State != "failed" || !strings.Contains(done.Message, "went on without it\nThe delegate has questions that need a person") {
 		t.Errorf("final = %+v", done)
 	}

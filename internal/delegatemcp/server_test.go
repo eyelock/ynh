@@ -56,13 +56,20 @@ func TestMain(m *testing.M) {
 		if os.Getenv("DELEGATEMCP_WAIT") != "" {
 			wait = time.Second
 		}
-		// "person:<question>" raises it for a person and works on a moment.
+		// "person:<question>" raises it for a person and works on, until the file
+		// DELEGATEMCP_RELEASE names exists when a test sets it.
 		if q, ok := strings.CutPrefix(os.Getenv("DELEGATEMCP_QUESTION"), "person:"); ok {
 			if _, err := parentmcp.AskPerson(path, q); err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
 			}
-			time.Sleep(2 * time.Second)
+			if f := os.Getenv("DELEGATEMCP_RELEASE"); f != "" {
+				for end := time.Now().Add(time.Minute); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+					if _, err := os.Stat(f); err == nil {
+						break
+					}
+				}
+			}
 			fmt.Println("went on without it")
 			if strings.HasSuffix(q, "(then fail)") {
 				os.Exit(3)
