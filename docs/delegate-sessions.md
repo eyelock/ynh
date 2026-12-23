@@ -331,7 +331,7 @@ same delegate, say. A later `ynh run` must not empty and rebuild the run dir und
 ([ynh #765](https://github.com/eyelock/ynh/issues/765)). So a run dir is a content-addressed snapshot
 behind a stable link: each run assembles into a staging folder, reuses an identical snapshot (after checking no vendor has written into it) or adds a
 new one, swaps the link atomically, and launches the vendor on the snapshot's real path, so the session
-reads its own snapshot to the end. A snapshot nobody holds is deleted by the next run. The steps and the
+reads its own snapshot to the end. The next run deletes a snapshot that nobody holds and no vendor's pin (the link behind its `--install` symlinks) points at. The steps and the
 Codex and Cursor limit are in the [reference](delegates-reference.md#run-dir-snapshots).
 
 ## Upgrading from v0.17.0

@@ -1,4 +1,5 @@
-// `ynh prune` — remove orphaned symlink installations and stale run directories.
+// `ynh prune` — remove orphaned symlink installations, stale run directories
+// and stale run pins.
 //
 // This deletes. It is kept apart from status.go, which only reads, so the two
 // are not edited as though they carry the same risk.
@@ -119,6 +120,7 @@ func cmdPrune() error {
 
 	// Scan for stale run directories in ~/.ynh/run/
 	staleRuns := 0
+	stalePins := 0
 	runDir := config.RunDir()
 	runEntries, err := os.ReadDir(runDir)
 	if err == nil {
@@ -141,7 +143,25 @@ func cmdPrune() error {
 		}
 	}
 
-	if len(orphans) == 0 && orphanPointers == 0 && staleLaunchers == 0 && staleRuns == 0 && unremoved == 0 {
+	// The pins of an install that is gone would keep its project links
+	// resolving.
+	for _, name := range runsnap.PinnedNames(runDir) {
+		if installedNames[name] {
+			continue
+		}
+		if err := runsnap.RemovePins(runDir, name); err != nil {
+			warn.Print(os.Stderr, warn.Warning{
+				Message: fmt.Sprintf("removing stale run pins of %s: %v", name, err),
+				Fix:     "Check that the run directory is writable, then run 'ynh prune' again",
+			})
+			unremoved++
+			continue
+		}
+		fmt.Printf("Removed stale run pins: %s\n", runsnap.PinsDir(runDir, name))
+		stalePins++
+	}
+
+	if len(orphans) == 0 && orphanPointers == 0 && staleLaunchers == 0 && staleRuns == 0 && stalePins == 0 && unremoved == 0 {
 		fmt.Println("No orphaned installations found.")
 	}
 

@@ -469,10 +469,10 @@ func cmdRun(args []string) (runErr error) {
 		}
 	}
 	var runDir string // the snapshot, or a baked image's vendor dir
-	// The stable path of the run dir: the link <run>/<name> that always
-	// resolves to the newest snapshot. Project symlinks are planted through
-	// it, so a project shows the newest snapshot, not the first one it met.
-	// For a baked image it is the image's own dir.
+	// The stable path project symlinks are planted through: for a vendor that
+	// needs them, its pin, which resolves to the newest snapshot made for that
+	// vendor, so a project shows the newest one, not the first it met. For a
+	// baked image it is the image's own dir.
 	linkDir := ""
 	// Held from the clean of the run dir to the last read or write of it
 	// before the vendor takes over (see the launch below); a no-op for a baked
@@ -677,9 +677,18 @@ func cmdRun(args []string) (runErr error) {
 		// real path. ynh stays the parent of the vendor process, so the
 		// deferred Release holds the shared lock on the snapshot for the
 		// child's whole life, and the snapshot is never deleted under it.
+		// Project symlinks go through a link of the vendor's own, since a run
+		// with another vendor swaps <run>/<name> to a tree without this
+		// vendor's files (ynh #1330). Once installed, every later run with
+		// this vendor moves it on, so the project still shows the newest.
+		var pins []string
+		if label := adapter.Name(); adapter.NeedsSymlinks() &&
+			(action == "install" || runsnap.Pinned(config.RunDir(), runDirName, label)) {
+			pins = []string{label}
+		}
 		snap, err := runsnap.Seal(config.RunDir(), runDirName, stagingDir, func(hash string) string {
 			return filepath.Join(config.CacheDir(), "run-locks", runDirName, hash+".lock")
-		})
+		}, pins...)
 		if err != nil {
 			return fmt.Errorf("sealing run snapshot: %w", err)
 		}
@@ -687,6 +696,9 @@ func cmdRun(args []string) (runErr error) {
 		defer snap.Release()
 		runDir = snap.Dir
 		linkDir = filepath.Join(config.RunDir(), runDirName)
+		if len(pins) > 0 {
+			linkDir = runsnap.PinPath(config.RunDir(), runDirName, pins[0])
+		}
 
 		// Keep the legacy bare-name run path resolving for project symlinks
 		// planted before run dirs were keyed by canonical id.
