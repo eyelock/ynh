@@ -57,10 +57,11 @@ The parent has an `a2a` delegate that is installed and trusted ([Add a delegate]
    > an untrusted workspace.
 
 > **Known issue.** A headless parent answers a delegate's question with its model, not a person
-> ([known limit](../vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person)).
-> If the delegate's questions need a person, run the parent interactively in Claude Code, Copilot CLI or
-> OpenCode, not in Codex: codex-cli 0.177.1 cancels ynh's question prompt, and its model may then ask the
-> person or answer in their place ([ynh #1297](https://github.com/eyelock/ynh/issues/1297)).
+> ([known limit](../vendor-parity.md#l39-a-parent-s-model-answers-a-delegate-s-question-not-a-person)).
+> If the delegate's questions need a person, set `delegate_questions: client` and run the parent
+> interactively in Claude Code, Copilot CLI or OpenCode, not in Codex: codex-cli 0.177.1 cancels ynh's
+> question prompt, and its model may then ask the person or answer in their place
+> ([ynh #1297](https://github.com/eyelock/ynh/issues/1297)).
 
 ## A native delegate on Claude Code
 
@@ -105,5 +106,5 @@ the places from the same [ynh #858](https://github.com/eyelock/ynh/issues/858) r
 Step 4's panel, 2026-12-22: `ynh doctor` run against develop `79325827` with both rules in a project settings
 file of an untrusted folder.
 The Codex exception in the known-issue panel, 2026-12-21: from the live runs on codex-cli 0.177.1 recorded in
-[limit L39](../vendor-parity.md#l39-a-headless-parent-s-model-answers-a-delegate-s-question-not-a-person), not
+[limit L39](../vendor-parity.md#l39-a-parent-s-model-answers-a-delegate-s-question-not-a-person), not
 repeated for this page.

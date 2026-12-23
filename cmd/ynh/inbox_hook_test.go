@@ -46,7 +46,7 @@ func TestInboxHookOutput_PerVendor(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.vendor+"/"+tt.event, func(t *testing.T) {
-			out, _ := inboxHookOutput(tt.vendor, tt.event, waiting("dlg-1"), map[string]bool{}, false)
+			out, _ := inboxHookOutput(tt.vendor, tt.event, waiting("dlg-1"), nil, map[string]bool{}, false)
 			tt.check(t, out)
 		})
 	}
@@ -63,24 +63,24 @@ func blockCheck(line string) func(t *testing.T, out string) {
 
 func TestInboxHookOutput_SilentWhenThereIsNothingToSay(t *testing.T) {
 	for _, event := range []string{"before_prompt", "on_stop"} {
-		if out, _ := inboxHookOutput("claude", event, nil, nil, false); out != "" {
+		if out, _ := inboxHookOutput("claude", event, nil, nil, nil, false); out != "" {
 			t.Errorf("%s with an empty inbox printed %q", event, out)
 		}
 	}
 	// A stop that is the continuation of a block, and a task already announced,
 	// never wake the model again.
-	if out, _ := inboxHookOutput("claude", "on_stop", waiting("dlg-1"), map[string]bool{}, true); out != "" {
+	if out, _ := inboxHookOutput("claude", "on_stop", waiting("dlg-1"), nil, map[string]bool{}, true); out != "" {
 		t.Errorf("stop_hook_active printed %q", out)
 	}
-	if out, fresh := inboxHookOutput("codex", "on_stop", waiting("dlg-1"), map[string]bool{"dlg-1": true}, false); out != "" || fresh != nil {
+	if out, fresh := inboxHookOutput("codex", "on_stop", waiting("dlg-1"), nil, map[string]bool{"dlg-1": true}, false); out != "" || fresh != nil {
 		t.Errorf("an announced task woke the model again: %q", out)
 	}
 	// A new task is announced even after an earlier one was.
-	if out, fresh := inboxHookOutput("codex", "on_stop", waiting("dlg-1", "dlg-2"), map[string]bool{"dlg-1": true}, false); out == "" || len(fresh) != 1 || fresh[0] != "dlg-2" {
+	if out, fresh := inboxHookOutput("codex", "on_stop", waiting("dlg-1", "dlg-2"), nil, map[string]bool{"dlg-1": true}, false); out == "" || len(fresh) != 1 || fresh[0] != "dlg-2" {
 		t.Errorf("out %q fresh %v", out, fresh)
 	}
 	// before_prompt may repeat: the person's next prompt is the cue.
-	if out, _ := inboxHookOutput("claude", "before_prompt", waiting("dlg-1"), map[string]bool{"dlg-1": true}, false); out == "" {
+	if out, _ := inboxHookOutput("claude", "before_prompt", waiting("dlg-1"), nil, map[string]bool{"dlg-1": true}, false); out == "" {
 		t.Error("before_prompt must tell the model while the task waits")
 	}
 }
