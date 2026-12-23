@@ -260,13 +260,20 @@ func delegateSessionLever(t *testing.T, vendorName, kind, value string) string {
 }
 
 // leverNativeDelegate is the line ynh writes into a native delegate's subagent
-// definition, ignored when the vendor's adapter writes none.
+// definition: refused when the vendor has no native subagents, so the harness
+// does not start, and ignored when its adapter writes no settings.
 func leverNativeDelegate(*testing.T) leverProbe { return nativeDelegateLever }
 
 func nativeDelegateLever(t *testing.T, vendorName, kind, value string) string {
 	a, err := vendor.Get(vendorName)
 	if err != nil {
 		t.Fatal(err)
+	}
+	parent := &harness.Harness{Name: "p", DelegatesTo: []harness.Delegate{
+		{GitSource: harness.GitSource{Local: "./d"}, Transport: harness.TransportNative},
+	}}
+	if parent.CheckDelegateTransports(vendorName) != nil {
+		return leverRefused
 	}
 	carrier, _ := a.(assembler.DelegateSettingsCarrier)
 	encoder, _ := a.(assembler.DelegateSettingsEncoder)

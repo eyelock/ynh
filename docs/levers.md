@@ -31,19 +31,19 @@ In the tables, `<name>` is a vendor's own model name, `<level>` is `low`, `mediu
 
 | Vendor | What the vendor's CLI does with `--effort` | The vendor's own form |
 |---|---|---|
-| Claude Code 2.1.357 | takes it | `--effort <level>` |
-| Codex (codex-cli 0.177.1) | exits: `unexpected argument '--effort'` | `-c model_reasoning_effort="<level>"` |
-| Copilot CLI 1.0.129 | takes it | `--reasoning-effort <level>` |
-| Cursor (cursor-agent 2026.11.22-e9042b2) | exits: `unknown option '--effort'` | none; some models take it in the name, `--model '<name>[effort=high]'` |
-| OpenCode 2.5.1 | exits: `Unrecognized flag: --effort` | none; a variant in the model id, `--model <provider>/<model>#<variant>` |
+| Claude Code 2.1.357 | takes it | `--effort=<level>` |
+| Codex (codex-cli 0.177.1) | exits: `unexpected argument '--effort'` | `-c=model_reasoning_effort=<level>` |
+| Copilot CLI 1.0.129 | takes it | `--reasoning-effort=<level>` |
+| Cursor (cursor-agent 2026.11.22-e9042b2) | exits: `unknown option '--effort'` | none; some models take it in the name, `--model='<name>[effort=high]'` |
+| OpenCode 2.5.1 | exits: `Unrecognized flag: --effort` | none; a variant in the model id, `--model=<provider>/<model>#<variant>` |
 
-> **Watch out:** write `--model=<name>` with the `=`. In `ynh run <harness> --model opus` with nothing after it, `opus` is read as the prompt.
+> **Watch out:** in `ynh run`, join every vendor flag to its value with `=`, as the forms above do. ynh does not know which vendor flags take a value, so when nothing follows, a value after a space is read as the prompt: `--model opus` prompts `opus`, `--effort high` prompts `high`, and Codex's `-c model_reasoning_effort=high` prompts `model_reasoning_effort=high`. Each starts a one-shot run instead of a session.
 
 > **Watch out:** only `--model` takes a model tier word. `-m fast` reaches the vendor as `-m fast`.
 
 > **Watch out:** OpenCode 2.5.1 takes `--model` in a one-shot run only. An interactive `ynh run -v opencode --model=<name>` exits with `Unrecognized flag: --model`.
 
-With a [local model backend](vendors.md#local-model-backends), the model in `-v <backend>/<vendor>/<model>` reaches Claude Code as `ANTHROPIC_MODEL=<model>` and Codex as `-c model=<model>`. The other three vendors are refused a backend.
+With a [local model backend](vendors.md#local-model-backends), the model in `-v <backend>/<vendor>/<model>` reaches Claude Code as `ANTHROPIC_MODEL=<model>` and Codex as `-c model=<model>`. The other three vendors are refused a backend. With `--model=<name>` as well, ynh passes both and the vendor chooses: Claude Code 2.1.357 and codex-cli 0.177.1 both ask the backend for `<name>`.
 
 ### ynh agent run
 
@@ -78,13 +78,13 @@ A [native delegate](delegates-reference.md) is a subagent of the parent's sessio
 
 | Setting | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
-| `model`: `<name>` | `model: "<name>"` | `model = "<name>"` | ignored | ignored | ignored |
-| `model`: `fast` | `model: "haiku"` | `model = "gpt-6-luna"` | ignored | ignored | ignored |
-| `model`: `balanced` | `model: "sonnet"` | `model = "gpt-5.6-terra"` | ignored | ignored | ignored |
-| `model`: `deep` | `model: "opus"` | refused | ignored | ignored | ignored |
-| `effort`: `<level>` | `effort: "<level>"` | `model_reasoning_effort = "<level>"` | ignored | ignored | ignored |
+| `model`: `<name>` | `model: "<name>"` | `model = "<name>"` | ignored | refused | ignored |
+| `model`: `fast` | `model: "haiku"` | `model = "gpt-6-luna"` | ignored | refused | ignored |
+| `model`: `balanced` | `model: "sonnet"` | `model = "gpt-5.6-terra"` | ignored | refused | ignored |
+| `model`: `deep` | `model: "opus"` | refused | ignored | refused | ignored |
+| `effort`: `<level>` | `effort: "<level>"` | `model_reasoning_effort = "<level>"` | ignored | refused | ignored |
 
-Where a cell says ignored, the subagent runs on the session's own model and effort. A native delegate shares the parent's `AGENT_MEMORY_SIZE`; its own `default_memory` is not read.
+The Cursor column is refused because Cursor has no native subagents: a harness with a native delegate does not start there. Where a cell says ignored, the subagent runs on the session's own model and effort. A native delegate shares the parent's `AGENT_MEMORY_SIZE`; its own `default_memory` is not read.
 
 ### Context: coming in v0.21.0
 
@@ -105,6 +105,7 @@ A level that comes from the harness's `default_context` is planned to be ignored
 | `ynh run` flag | `--model` | not ynh's; the vendor's own flag, as typed | `--memory` | `--context` |
 | `ynh agent run` flag | `--model` | `--effort` | `--memory` | `--context` |
 | Harness manifest | `default_model`, not read by `ynh run` | `default_effort`, not read by `ynh run`; `agent.effort`, read by `ynh agent run` only | `default_memory` | `default_context` |
+| [Backend spec](vendors.md#local-model-backends), `<backend>/<vendor>/<model>`, in `-v`, `YNH_VENDOR` or a `default_vendor` | its `<model>`, on Claude Code and Codex; `ynh agent run` refuses the spec | no | no | no |
 | [Profile](profiles.md) | no | no | no | no |
 | `delegates_to` entry | `model` | `effort` | no | `context`, `a2a` only |
 | Delegate call (`delegate_to_<name>`) | `model`, `a2a` only | `effort`, `a2a` only | no | `context`, `a2a` only |
@@ -119,9 +120,9 @@ Each setting resolves on its own: the first in its list that names a value wins.
 
 | Route | Order |
 |---|---|
-| `ynh run` | `--model`, then the vendor's own default |
+| `ynh run` | `--model`, then the backend spec's `<model>`, then the vendor's own default |
 | `ynh agent run` | `--model`, then the harness's `default_model`, then the vendor's own default |
-| Delegate session | the call's `model`, then the entry's `model`, then the delegate's `default_model`, then the vendor's own default |
+| Delegate session | the call's `model`, then the entry's `model`, then the delegate's `default_model`, then the `<model>` of the backend spec it runs on, then the vendor's own default |
 | Native delegate | the entry's `model`, then the delegate's `default_model`, then the session's own |
 
 A model tier word is then looked up in `model_tiers` in `~/.ynh/config.json`, then the harness's `model_tiers`, then the vendor's built-in row. The harness is the one being run; for a delegate session it is the delegate, and for a native delegate it is the parent.
