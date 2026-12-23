@@ -25,7 +25,7 @@ The base image ships with all vendor CLIs pre-installed (Claude Code, Codex, Cur
 docker pull ghcr.io/eyelock/ynh:latest
 ```
 
-> **Tip:** Use a base with ynh v0.19.0 or later; an older one refuses the image you build here. If the base image isn't published yet, you can build it locally from the ynh repo: `make docker-build`
+> **Tip:** Use a base with ynh v0.19.0 or later; on an older one the build you run here fails, because the image would refuse its own harness. If the base image isn't published yet, you can build it locally from the ynh repo: `make docker-build`
 
 Verify:
 

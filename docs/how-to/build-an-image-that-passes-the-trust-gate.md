@@ -19,7 +19,9 @@ The image flags themselves are in [Docker: Harness Images](../docker.md#harness-
 - Docker.
 - A base image with ynh v0.19.0 or later, when you build with ynh v0.19.0. The image runs its base's
   ynh, not the ynh that builds it, and a v0.18 base refuses the record a v0.19.0 build bakes.
-  The default base is `ghcr.io/eyelock/ynh:latest`; pass another with `--base <image>`.
+  The default base is `ghcr.io/eyelock/ynh:latest`; pass another with `--base <image>`. A cached
+  `latest` is used as it is, so `docker pull` it first. The build checks the image with its own ynh
+  and fails, naming both versions, when that ynh does not read the harness as accepted.
 - For a Git source: the 40-character commit SHA to build, and every remote include that brings hooks,
   MCP servers or sensors pinned to a full SHA in the manifest.
 

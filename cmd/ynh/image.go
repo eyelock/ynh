@@ -713,8 +713,10 @@ func buildImage(ia imageArgs, stdout, stderr io.Writer) error {
 		warn.Print(stderr, w)
 	}
 
-	// An image that bakes a trust record relies on the base's ynh to check it.
-	if bakedTrust != nil {
+	// An image that bakes a trust record relies on the base's ynh to check it. A
+	// real build asks the built image and fails; a dry run builds none, so it
+	// warns from the label.
+	if bakedTrust != nil && ia.dryRun {
 		if w, ok := baseTrustGateWarning(ia.base); ok {
 			warn.Print(stderr, w)
 		}
@@ -741,15 +743,13 @@ func buildImage(ia imageArgs, stdout, stderr io.Writer) error {
 
 	// Build image
 	_, _ = fmt.Fprintf(stderr, "Building harness image %s...\n", ia.tag)
-	cmd := exec.Command("docker", "build", "-t", ia.tag, tmpDir)
-	cmd.Stdout = stdout
+	buildOut := stdout
 	if ia.format == "json" {
 		// stdout carries the one JSON document.
-		cmd.Stdout = stderr
+		buildOut = stderr
 	}
-	cmd.Stderr = stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("docker build failed: %w", err)
+	if err := buildCheckedImage(tmpDir, ia.tag, ia.base, p.Name, bakedTrust, buildOut, stderr); err != nil {
+		return err
 	}
 
 	_, _ = fmt.Fprintf(stderr, "\nHarness image built: %s\n", ia.tag)

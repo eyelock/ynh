@@ -96,8 +96,8 @@ var trustGateRelease = release{core: [3]int{0, 18, 0}}
 // gate, so it runs the harness baked into the image with no check and no
 // warning, or returns false when the base is new enough or its version cannot
 // be told (a base that is not a local image, or whose version is not a
-// release). It warns rather than refuses: the base is the builder's choice,
-// and what the image bakes is what the builder just accepted.
+// release). It serves only a dry run, which builds no image, so it can only
+// warn; a real build asks the built image's ynh and fails (buildCheckedImage).
 func baseTrustGateWarning(base string) (warn.Warning, bool) {
 	baseVer := baseYnhVersion(base)
 	b, ok := parseRelease(baseVer)
