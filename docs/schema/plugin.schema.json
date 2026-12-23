@@ -57,7 +57,7 @@
       ]
     },
     "default_model": {
-      "description": "The model this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one. Passed to the vendor as --model. Unset leaves the vendor's own default. Applies to delegate sessions only, not to a plain ynh run.",
+      "description": "The model this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one, and under ynh agent run when --model is not given. Passed to the vendor as --model; a tier word (fast, balanced, deep) is refused under ynh agent run where the vendor has no model for it. Unset leaves the vendor's own default. Not read by a plain ynh run.",
       "type": "string",
       "minLength": 1,
       "pattern": "^[^\\s-][^\\s]*$"
@@ -81,7 +81,7 @@
       }
     },
     "default_effort": {
-      "description": "The reasoning effort this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one: low, medium or high. Honoured on Claude Code and Codex; a delegate on another vendor refuses to start with one. Unset leaves the vendor's own default. Applies to delegate sessions only, not to a plain ynh run.",
+      "description": "The reasoning effort this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one, and under ynh agent run when --effort is not given (it wins over agent.effort): low, medium or high. Honoured on Claude Code and Codex; a delegate or an agent run on another vendor refuses to start with one. Unset leaves agent.effort under ynh agent run, else the vendor's own default. Not read by a plain ynh run.",
       "type": "string",
       "enum": ["low", "medium", "high"]
     },
@@ -116,7 +116,7 @@
         "effort": {
           "type": "string",
           "enum": ["low", "medium", "high"],
-          "description": "Reasoning effort the worker is asked to run with, mapped to each backend's own setting (claude --effort, codex model_reasoning_effort). A backend with no effort control (cursor) refuses the run rather than ignoring it. --effort wins over this."
+          "description": "Reasoning effort the worker is asked to run with, mapped to each backend's own setting (claude --effort, codex model_reasoning_effort). A backend with no effort control (cursor) refuses the run rather than ignoring it. --effort and then the harness's default_effort win over this."
         }
       }
     },

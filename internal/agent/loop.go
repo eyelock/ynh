@@ -26,6 +26,7 @@ import (
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/baseline"
 	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/gate"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/labels"
@@ -111,11 +112,12 @@ type RunOptions struct {
 	// mode narrowed AutoApprove (see StartOptions).
 	ProjectArgs []string
 	ProjectMode string
-	// Model overrides the worker's default model. Empty means backend default.
+	// Model overrides the worker's default model. Empty falls back to the
+	// harness's default_model, then the backend's default.
 	Model string
 	// Effort is the reasoning effort to ask the worker for: "low", "medium"
-	// or "high". Empty falls back to the harness's agent.effort, and then to
-	// asking for none. Not restored on resume, like Model.
+	// or "high". Empty falls back to the harness's default_effort, then its
+	// agent.effort, and then to asking for none. Not restored on resume, like Model.
 	Effort string
 	// Memory is the memory size for the worker: "small", "medium" or "large".
 	// Empty falls back to the harness's default_memory, and then to setting
@@ -622,14 +624,30 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 	}
 
-	// The harness's effort applies when the flag gave none. It is checked
-	// here, once the harness has loaded, so a level the backend cannot honour
-	// still stops the run before a worker starts.
-	if opts.Effort == "" && harnessObj != nil && harnessObj.Agent != nil && harnessObj.Agent.Effort != "" {
-		if err := validateEffort(harnessObj.Agent.Effort, opts.Backend); err != nil {
-			return result, fmt.Errorf("harness agent.effort: %w", err)
+	// Model and effort: the flag, then the harness's default_model and
+	// default_effort (delegation.Resolve, the order a delegation uses), then
+	// agent.effort where default_effort is absent, else the vendor's own. A
+	// harness's effort is checked here, once it has loaded, so a level the
+	// backend cannot honour still stops the run before a worker starts.
+	modelSource := "--model"
+	if harnessObj != nil {
+		m := delegation.Resolve(opts.Model, "", harnessObj.DefaultModel)
+		if m.From == delegation.FromDelegateDefault {
+			modelSource = "harness default_model"
 		}
-		opts.Effort = harnessObj.Agent.Effort
+		opts.Model = m.Value
+		if opts.Effort == "" {
+			field, level := "default_effort", harnessObj.DefaultEffort
+			if level == "" && harnessObj.Agent != nil {
+				field, level = "agent.effort", harnessObj.Agent.Effort
+			}
+			if level != "" {
+				if err := validateEffort(level, opts.Backend); err != nil {
+					return result, fmt.Errorf("harness %s: %w", field, err)
+				}
+				opts.Effort = level
+			}
+		}
 	}
 
 	// A model tier word (fast, balanced, deep) becomes the backend's model, or
@@ -644,7 +662,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 		resolved, mErr := vendor.ResolveModel(opts.Backend, opts.Model, harnessObj.ModelTiers(), cfg)
 		if mErr != nil {
-			return result, fmt.Errorf("--model: %w", mErr)
+			return result, fmt.Errorf("%s: %w", modelSource, mErr)
 		}
 		opts.Model = resolved
 	}
@@ -1974,7 +1992,7 @@ func gitAutoCommit(dir string, turnN int) error {
 }
 
 // resumeBackend picks the backend a resume drives: the checkpoint's, which a
-// --backend flag may repeat but not change. The resume token belongs to that
+// --vendor (or --backend) flag may repeat but not change. The resume token belongs to that
 // backend (a codex thread id, a claude, cursor or opencode session id) and is meaningless
 // to any other. A checkpoint without a backend predates recording it and was
 // claude's, the only backend then.
@@ -1993,7 +2011,7 @@ func resumeBackend(flag, recorded string) (string, error) {
 	if got != want {
 		return "", fmt.Errorf(
 			"this session was started on the %q backend, so it cannot resume on %q: its resume token is %s's; "+
-				"omit --backend or pass --backend %s", want, got, want, want)
+				"omit --vendor or pass --vendor %s", want, got, want, want)
 	}
 	return got, nil
 }
@@ -2014,6 +2032,12 @@ func resumeTaskConflict(focus, task string, cp *Checkpoint) string {
 	}
 	return ""
 }
+
+// Backends lists the vendors the loop can drive.
+func Backends() []string { return []string{"claude", "codex", "cursor", "opencode"} }
+
+// SupportsBackend reports whether the loop can drive the named vendor.
+func SupportsBackend(name string) bool { return slices.Contains(Backends(), name) }
 
 // validateBackend defaults the backend name and rejects unknown values
 // (including common near-misses like "claude-code") with a clear error

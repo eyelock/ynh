@@ -217,7 +217,8 @@ report it; a consumer must not read an absent `cost_usd` as zero. See
 [Agent](agent.md#cost-the-token-split-and-effort).
 
 `model` in the `agent run` result is the model the worker reported it ran on,
-and `model_requested` is what `--model` asked for. Earlier releases put the
+and `model_requested` is what `--model`, or else the harness's `default_model`,
+asked for. Earlier releases put the
 requested value in `model`, which was empty for a run on the backend's default
 and an alias for a pinned one; that value moved to `model_requested`, added
 without a capabilities bump because `model` still names the model, now
@@ -240,8 +241,8 @@ listing each with its `sensor`, `kind`, `status`, `passed` and `summary`;
 passed. See [Agent](agent.md#convergence).
 
 `effort_requested` in the `agent run` result, and on the trajectory's
-`session_start` and `session_resumed`, is the effort `--effort` or the
-harness's `agent.effort` asked for: `low`, `medium` or `high`. It sits beside
+`session_start` and `session_resumed`, is the effort `--effort`, or else the
+harness's `default_effort` or `agent.effort`, asked for: `low`, `medium` or `high`. It sits beside
 `effort`, which keeps meaning what the backend reported it used, so a request
 the backend changed shows as the two disagreeing. It is optional, absent when
 nothing was asked for, and was added without a capabilities bump. An older ynh

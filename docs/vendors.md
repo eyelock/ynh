@@ -97,9 +97,9 @@ david -v codex
 
 Resolution order: **CLI flag (`-v`) > `YNH_VENDOR` env var > harness default > global config**.
 
-`YNH_VENDOR` is honored by both `ynh` commands (`ynh run`) and `ynd` commands (`preview`, `export`, `create`, `compress`, `inspect`, `marketplace`).
+`YNH_VENDOR` is honored by both `ynh` commands (`ynh run`, `ynh agent run`) and `ynd` commands (`preview`, `export`, `create`, `compress`, `inspect`, `marketplace`).
 
-Any of these — the flag, the env var, or either `default_vendor` — also accepts a **backend-redirected spec** instead of a plain vendor name, to run that vendor against a local model instead of its cloud API. See [Local Model Backends](#local-model-backends) below.
+Any of these — the flag, the env var, or either `default_vendor` — also accepts a **backend-redirected spec** instead of a plain vendor name, to run that vendor against a local model instead of its cloud API. See [Local Model Backends](#local-model-backends) below. `ynh agent run` follows the same order but refuses a backend spec: it drives only `claude`, `codex`, `cursor` and `opencode` (see [Agent](agent.md)).
 
 ## Local Model Backends
 

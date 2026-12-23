@@ -108,7 +108,8 @@ type SessionStartData struct {
 	// worker reports it only after this header is written.
 	ModelRequested string `json:"model_requested,omitempty"`
 	// EffortRequested is the reasoning effort the run asked for, from
-	// --effort or the harness's agent.effort. Absent when none was asked for.
+	// --effort, the harness's default_effort or its agent.effort. Absent when
+	// none was asked for.
 	EffortRequested string `json:"effort_requested,omitempty"`
 	// AutoApprove is the --auto-approve level the worker was granted, "edits"
 	// or "all". Absent means none: no permission flag was passed.
@@ -156,11 +157,12 @@ type SessionResumedData struct {
 	// granted. It is not restored from the checkpoint, so it can differ from
 	// the level the session started with.
 	AutoApprove string `json:"auto_approve,omitempty"`
-	// ModelRequested is the model this resumed process asked for with
-	// --model, which a resume does not restore from the checkpoint.
+	// ModelRequested is the model this resumed process asked for, from its
+	// own --model (not restored from the checkpoint) or the harness's
+	// default_model.
 	ModelRequested string `json:"model_requested,omitempty"`
 	// EffortRequested is the effort this resumed process asked for. Like
-	// ModelRequested it is not restored from the checkpoint.
+	// ModelRequested, a flag's value is not restored from the checkpoint.
 	EffortRequested string `json:"effort_requested,omitempty"`
 }
 

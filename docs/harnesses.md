@@ -158,7 +158,8 @@ Setting it, `env_passthrough` or `mcp_manual_approval` is something to review: y
 
 From v0.18.1; v0.18.0 does not read them. The model and the reasoning effort (`low`, `medium` or `high`) this harness opens with when a parent runs it as a
 delegate, and neither the parent's call nor its `delegates_to` entry names one. Unset leaves the vendor's own
-default. `default_model` may be a model tier word (`fast`, `balanced` or `deep`; see [model_tiers](#model-tiers-optional)). They apply to a delegate session only, not to a plain `ynh run`. See
+default. `default_model` may be a model tier word (`fast`, `balanced` or `deep`; see [model_tiers](#model-tiers-optional)). They apply to a delegate session and, from v0.20.0, to
+[`ynh agent run`](agent.md#choosing-the-vendor-model-and-effort), not to a plain `ynh run`. See
 [Model and effort](delegates-reference.md#model-and-effort).
 
 ### default_memory (optional)
