@@ -61,3 +61,54 @@ func TestRunLoop_MemorySize(t *testing.T) {
 		})
 	}
 }
+
+// OpenCode runs a harness's session-start hooks from ynh while the harness is
+// assembled, not in the worker's environment, so the size must be there too,
+// and ynh's own environment is put back after (ynh #1348).
+func TestRunLoop_MemorySizeOpenCodeSessionStart(t *testing.T) {
+	id := installEffortHarness(t, "")
+	seen := filepath.Join(t.TempDir(), "seen")
+	manifest := `{"name":"effort-test","version":"0.1.0","default_memory":"medium",` +
+		`"hooks":{"on_session_start":[{"command":"printf %s \"$AGENT_MEMORY_SIZE\" > '` + seen + `'"}]}}`
+	path := filepath.Join(harness.InstalledDirByID(id), plugin.PluginDir, plugin.PluginFile)
+	if err := os.WriteFile(path, []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(harness.MemorySizeEnv, "caller")
+
+	opts := baseOpts(&mockBackend{name: "opencode", turns: []Turn{{Content: "done"}}}, io.Discard, io.Discard, strings.NewReader(""))
+	opts.HarnessName = id
+	opts.Backend = "opencode"
+	opts.WorktreeDir = t.TempDir()
+	opts.YNHBinary = filepath.Join(t.TempDir(), "no-such-ynh")
+	_, runErr := RunLoop(opts)
+
+	got, err := os.ReadFile(seen)
+	if err != nil {
+		t.Fatalf("the session-start hook did not run: %v (run: %v)", err, runErr)
+	}
+	if string(got) != "medium" {
+		t.Errorf("the hook saw %q, want medium", got)
+	}
+	if v := os.Getenv(harness.MemorySizeEnv); v != "caller" {
+		t.Errorf("%s after the run = %q, want caller", harness.MemorySizeEnv, v)
+	}
+}
+
+// Cursor's worker runs no hook of the harness, so a chosen size says so.
+func TestRunLoop_MemorySizeCursorWarns(t *testing.T) {
+	for _, tc := range []struct {
+		backend, size string
+		want          bool
+	}{{"cursor", "small", true}, {"cursor", "", false}, {"claude", "small", false}} {
+		var stderr strings.Builder
+		opts := baseOpts(&mockBackend{name: tc.backend, turns: []Turn{{Content: "done"}}}, io.Discard, &stderr, strings.NewReader(""))
+		opts.Memory = tc.size
+		opts.WorktreeDir = t.TempDir()
+		opts.YNHBinary = filepath.Join(t.TempDir(), "no-such-ynh")
+		_, _ = RunLoop(opts)
+		if got := strings.Contains(stderr.String(), "memory size small: Cursor does not run"); got != tc.want {
+			t.Errorf("%s %q: warned = %v, want %v:\n%s", tc.backend, tc.size, got, tc.want, stderr.String())
+		}
+	}
+}

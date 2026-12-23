@@ -243,8 +243,9 @@ func cmdRun(args []string) (runErr error) {
 
 	// The memory size for the session's hooks. With none chosen, a value the
 	// caller's environment already holds is left alone.
-	if size := harness.ResolveMemorySize(ra.Memory, loaded); size != "" && action == "" {
-		if err := os.Setenv(harness.MemorySizeEnv, size); err != nil {
+	memorySize := harness.ResolveMemorySize(ra.Memory, loaded)
+	if memorySize != "" && action == "" {
+		if err := os.Setenv(harness.MemorySizeEnv, memorySize); err != nil {
 			return err
 		}
 	}
@@ -471,6 +472,9 @@ func cmdRun(args []string) (runErr error) {
 			LaunchLog: filepath.Join(config.CacheDir(), "cursor-launches", runDirName+".json"),
 		}
 		fmt.Fprintln(os.Stderr, vendor.CursorProjectLaunchLine(folder))
+		if memorySize != "" {
+			warn.Print(os.Stderr, vendor.CursorMemoryWarning(memorySize))
+		}
 	}
 	// A live session of this harness: warn, refuse or say nothing, as the
 	// harness and --on-live decide (docs/presence.md). A delegate's own run is

@@ -577,7 +577,14 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 
 		var nsFocus *plugin.Focus
+		// OpenCode's session-start hooks run while the harness is assembled, in
+		// ynh's own environment, so the size is set there too (ynh #1348).
+		restoreMemory, err := setMemorySizeEnv(harness.ResolveMemorySize(opts.Memory, loadedHarness))
+		if err != nil {
+			return result, err
+		}
 		configPath, nsFocus, envPassthrough, instructionsArgs, err = assembleHarness(harnessObj, opts.Backend, sel, workspaceDirs, opts.Instructions, opts.Stderr)
+		restoreMemory()
 		if err != nil {
 			return result, fmt.Errorf("assembling harness: %w", err)
 		}
@@ -921,6 +928,9 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				Fix:     "use the claude, codex or opencode backend",
 			})
 		}
+	}
+	if size := harness.ResolveMemorySize(opts.Memory, loadedHarness); size != "" && wb.Name() == vendorCursor {
+		warn.Print(opts.Stderr, vendor.CursorMemoryWarning(size))
 	}
 	trustedHooks := opts.HookTrust != nil && loadedHarness != nil && opts.HookTrust(loadedHarness, loadedID, wb.Name(), configPath)
 	var srtDenyRead []string
@@ -1969,6 +1979,25 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 	}
 	warnMCPToolsNotApplied(stderr, backendName, res.ComposedMCP)
 	return dir, nsFocus, res.EnvPassthrough, res.InstructionsArgs, nil
+}
+
+// setMemorySizeEnv puts a chosen memory size in this process's environment and
+// returns what puts the earlier value back. With no size it changes nothing.
+func setMemorySizeEnv(size string) (func(), error) {
+	if size == "" {
+		return func() {}, nil
+	}
+	old, had := os.LookupEnv(harness.MemorySizeEnv)
+	if err := os.Setenv(harness.MemorySizeEnv, size); err != nil {
+		return nil, err
+	}
+	return func() {
+		if had {
+			_ = os.Setenv(harness.MemorySizeEnv, old)
+		} else {
+			_ = os.Unsetenv(harness.MemorySizeEnv)
+		}
+	}, nil
 }
 
 // gitAutoCommit runs `git add -A && git commit` in the given directory.
