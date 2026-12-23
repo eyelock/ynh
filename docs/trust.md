@@ -350,7 +350,7 @@ An image runs the ynh of its base. **Build on a base with ynh v0.19.0 or later:*
 
 ### `ynh image --from`
 
-`ynh image <name> --from <source>` builds from a Git URL or a local path rather than an installed harness, so nothing has accepted it yet. A harness with hooks, MCP servers, sensors or workspace folders is refused at build time, with exit 1, the `untrusted` error code and a `Fix:` line naming `--trust`; a harness with nothing to accept is refused too, naming `--trust`, because the image runs one-shot and needs an acceptance baked in.
+`ynh image <name> --from <source>` builds from a Git URL or a local path rather than an installed harness, so nothing has accepted it yet. A harness with hooks, MCP servers, sensors, workspace folders or settings to accept (`env_passthrough`, `mcp_manual_approval`, `default_vendor`) is refused at build time, with exit 1, the `untrusted` error code and a `Fix:` line naming `--trust`; a harness with nothing to accept is refused too, naming `--trust`, because the image runs one-shot and needs an acceptance baked in.
 
 `--trust` accepts what the source executes and bakes the record, with `via` set to `image`, as above, so the image's start passes its gate. It follows the full-SHA rule of `ynh install --trust`: a remote source must be pinned with `--ref` at a 40-character commit SHA, and so must every remote include that brings commands and every native delegate entry from a remote source or another repository, or the build is refused, naming what floats (a tag, a branch, a short SHA or no ref). A local folder is your own files and needs no pin; its remote includes still do.
 

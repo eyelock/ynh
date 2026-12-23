@@ -74,7 +74,7 @@ includes and native delegates:
 | Event | What you see | What restores trust |
 |---|---|---|
 | `ynh image <id>` of a harness that is `unreviewed` or `changed` | `refusing to build an image of <id>: ...`, before Docker starts | accept it, then build |
-| `ynh image <name> --from <source>` of a harness with commands, without `--trust` | `refusing to build an image of <name> from <source>: ...` and a `Fix:` line | build with `--trust`, and `--ref <40-character-sha>` for a Git source |
+| `ynh image <name> --from <source>` of a harness with commands, workspace folders or settings to accept, without `--trust` | `refusing to build an image of <name> from <source>: ...` and a `Fix:` line | build with `--trust`, and `--ref <40-character-sha>` for a Git source |
 | `YNH_EXPECT_TRUST_DIGEST` is set and differs from the digest the image computes, or is not a full digest | `refusing to run local/<name>: its trust digest is not the one you expect.` or `... is not a full trust digest` | expect the digest of the harness you accept, or unset it |
 | `ynh image` bakes a trust record onto a v0.18 base | the build fails and tags nothing: `the image would refuse its own harness, so it was not tagged: ...` | build on a v0.19.0 base (`docker pull` it if the cached one is stale) |
 | The image was built with ynh v0.18 and runs a v0.19.0 base | the image's run: `refusing to run local/<name>: ...` | build with ynh v0.19.0 on a v0.19.0 base |

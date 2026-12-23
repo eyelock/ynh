@@ -162,6 +162,9 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 		var b strings.Builder
 		fmt.Fprintf(&b, "refusing to build an image of %s from %s: you have not accepted what it executes.\n", p.Name, ia.from)
 		b.WriteString(listExecutables(st.Executables, st.Hooks, st.MCPServers))
+		if list := listSettings(st.Settings, st.DefaultVendor); list != "" {
+			b.WriteString("Its settings that widen what runs, or what runs without asking:\n" + list + "\n")
+		}
 		b.WriteString(listWorkspace(p))
 		if isLocal {
 			fmt.Fprintf(&b, "  Fix: review it, then build with 'ynh image %s --from %s --trust'", ia.name, ia.from)
