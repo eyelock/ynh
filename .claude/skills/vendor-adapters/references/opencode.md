@@ -304,6 +304,11 @@ opencode run [--standalone] [--print-logs] [-c] [-s <id>] [--fork] [-m provider/
 - Interactive: `opencode`. Initial prompt: `--prompt`.
 - One-shot: `opencode run`. **CONFIRMED:** piped stdin is the prompt.
 - Effort: no flag; a model variant, `-m provider/model#variant`.
+- Model: `run` and `mini` take `--model`; the interactive root command does not
+  (`Unrecognized flag: --model`). **CONFIRMED** v2.5.1 (ynh #1368): the `model`
+  key of `OPENCODE_CONFIG_CONTENT` sets it for a new session, `#variant`
+  included. An unlisted model starts another one with no message, and a resumed
+  session (`-s`, `-c`) keeps its own model, so ynh refuses both.
 - `--auto`: OpenCode stops asking for any tool call a rule does not deny.
   It has no setting limited to file edits; ynh would need generated
   `permissions` rules for that, so on OpenCode `ynh agent run` accepts
