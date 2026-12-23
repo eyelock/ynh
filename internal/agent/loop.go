@@ -2166,7 +2166,7 @@ func loadedHarnessName(h *harness.Harness) string {
 // resolveToolsDeny renders the harness's tools.deny for the backend through
 // vendor.ToolDenyArgs, as `ynh run` does (docs/tool-deny.md). A tool the vendor
 // cannot deny stays available, so each is named on stderr: a deny is never
-// dropped silently.
+// dropped silently. A scoped entry the vendor widens is named too.
 func resolveToolsDeny(w io.Writer, backend string, deny []string) (vendor.ToolDenial, error) {
 	denial, err := vendor.ToolDenyArgs(backend, deny)
 	if err != nil {
@@ -2175,6 +2175,9 @@ func resolveToolsDeny(w io.Writer, backend string, deny []string) (vendor.ToolDe
 	if w != nil {
 		for _, gap := range denial.Unsupported {
 			_, _ = fmt.Fprintf(w, "ynh: tools.deny %q is not enforced on %s: %s\n", gap.Tool, backend, gap.Why)
+		}
+		for _, wide := range denial.Widened {
+			_, _ = fmt.Fprintf(w, "ynh: tools.deny %q is widened on %s: %s is denied\n", wide.Tool, backend, wide.Denied)
 		}
 	}
 	return denial, nil

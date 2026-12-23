@@ -846,6 +846,9 @@ func cmdRun(args []string) (runErr error) {
 		for _, gap := range denial.Unsupported {
 			fmt.Fprintf(os.Stderr, "ynh: tools.deny %q is not enforced on %s: %s\n", gap.Tool, adapter.Name(), gap.Why)
 		}
+		for _, w := range denial.Widened {
+			fmt.Fprintf(os.Stderr, "ynh: tools.deny %q is widened on %s: %s is denied\n", w.Tool, adapter.Name(), w.Denied)
+		}
 		vendorArgs = append(denial.Args, vendorArgs...)
 
 		// Codex hook and project trust, granted only for an accepted harness.
