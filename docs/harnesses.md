@@ -181,10 +181,12 @@ For each run, in this order:
 
 1. `--memory small|medium|large` on `ynh run` or `ynh agent run`.
 2. The harness's `default_memory`.
-3. Neither: ynh sets nothing. `ynh run` leaves an `AGENT_MEMORY_SIZE` already in your environment as it is,
-   so a delegate with no `default_memory` of its own gets its parent's size. `ynh agent run` starts its
-   worker from a [restricted environment](agent.md), which carries the variable only if `env_passthrough`
-   names it.
+3. Neither: ynh sets nothing. `ynh run` leaves an `AGENT_MEMORY_SIZE` already in your environment as it is.
+   `ynh agent run` starts its worker from a [restricted environment](agent.md), which carries the variable
+   only if `env_passthrough` names it.
+
+A delegate never gets its parent's size: ynh removes `AGENT_MEMORY_SIZE` from the environment of a
+delegate's `ynh run`, so the delegate's own `default_memory` applies, or nothing is set.
 
 ### auto_approve (optional)
 
