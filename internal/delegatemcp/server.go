@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/eyelock/ynh/internal/modeltier"
@@ -120,6 +121,9 @@ type Server struct {
 	// outstanding holds the questions whose elicitation the client has not yet
 	// answered, refused or declined.
 	outstanding map[string]bool
+	// inflight holds, for each request being served, whether the client has
+	// cancelled it (notifications/cancelled), by request id.
+	inflight map[string]*atomic.Bool
 }
 
 type a2aTask struct {
@@ -139,7 +143,7 @@ func New(cfg Config) *Server {
 	if cfg.Version == "" {
 		cfg.Version = "0"
 	}
-	return &Server{cfg: cfg, clients: map[string]*a2aclient.Client{}, a2a: map[string]a2aTask{}, pending: map[string]chan elicitReply{}, asked: map[string]bool{}, outstanding: map[string]bool{}}
+	return &Server{cfg: cfg, clients: map[string]*a2aclient.Client{}, a2a: map[string]a2aTask{}, pending: map[string]chan elicitReply{}, asked: map[string]bool{}, outstanding: map[string]bool{}, inflight: map[string]*atomic.Bool{}}
 }
 
 // ToolName is the name of the tool for the delegate called name: the name
@@ -155,6 +159,8 @@ type rpc struct {
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  any             `json:"result,omitempty"`
 	Error   *rpcError       `json:"error,omitempty"`
+	// cancelled is set once the client gives up on this request.
+	cancelled *atomic.Bool
 }
 
 type rpcError struct {
@@ -180,13 +186,28 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 			s.deliver(sc.Bytes())
 			continue
 		}
-		if req.Method == "" || len(req.ID) == 0 {
-			// Not a request, or a notification.
+		if req.Method == "notifications/cancelled" && len(req.ID) == 0 {
+			s.cancelRequest(req.Params)
 			continue
 		}
+		if req.Method == "" || len(req.ID) == 0 {
+			// Not a request, or another notification.
+			continue
+		}
+		// Registered before the next line is read, so a cancel always finds it.
+		req.cancelled = new(atomic.Bool)
+		id := string(req.ID)
+		s.mu.Lock()
+		s.inflight[id] = req.cancelled
+		s.mu.Unlock()
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer func() {
+				s.mu.Lock()
+				delete(s.inflight, id)
+				s.mu.Unlock()
+			}()
 			s.handle(ctx, req)
 		}()
 	}
@@ -200,8 +221,35 @@ func (s *Server) send(r rpc) {
 	_ = s.out.Encode(r)
 }
 
-// reply answers req, in the shape the revision it was made in requires.
-func (s *Server) reply(req rpc, result map[string]any) {
+// cancelRequest marks the request a notifications/cancelled names. The call
+// runs on as before (a task it is starting still starts); its answer is one the
+// client no longer reads.
+func (s *Server) cancelRequest(params json.RawMessage) {
+	var p struct {
+		RequestID json.RawMessage `json:"requestId"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c := s.inflight[string(p.RequestID)]; c != nil {
+		c.Store(true)
+	}
+}
+
+// reply answers req, in the shape the revision it was made in requires. read is
+// the delegations the answer shows: once it goes out the model has read them,
+// so their notices are cleared. An answer to a cancelled request reaches no
+// one, and clears nothing.
+func (s *Server) reply(req rpc, result map[string]any, read ...Result) {
+	if req.cancelled == nil || !req.cancelled.Load() {
+		for _, r := range read {
+			if r.record != nil {
+				delegation.SeenNotices(s.cfg.Session, r.record)
+			}
+		}
+	}
 	s.send(rpc{ID: req.ID, Result: mcpwire.Shape(req.Method, req.Params, result)})
 }
 func (s *Server) fail(id json.RawMessage, code int, msg string) {
@@ -336,6 +384,8 @@ type Result struct {
 	// auto_approve_from "interactive": a person approves each action there.
 	AutoApprove     string `json:"auto_approve,omitempty"`
 	AutoApproveFrom string `json:"auto_approve_from,omitempty"`
+	// record is the state this result was built from (Server.reply).
+	record *delegation.Record
 }
 
 // ListResult is delegate_list's structured result.
@@ -422,14 +472,12 @@ func (s *Server) notified() bool { return delegation.NoticesOpen(s.cfg.Session) 
 func (s *Server) resultOf(rec *delegation.Record) Result {
 	r := Result{TaskID: rec.Handle, State: stateOf(rec), Delegate: s.delegateName(rec), Route: rec.Route, Session: rec.Session, Cwd: rec.SessionCwd, RouteReason: rec.RouteReason,
 		Model: rec.Model, ModelFrom: rec.ModelFrom, ModelTier: rec.ModelTier, ModelTableFrom: rec.ModelTableFrom, Effort: rec.Effort, EffortFrom: rec.EffortFrom,
-		AutoApprove: rec.AutoApprove, AutoApproveFrom: rec.AutoApproveFrom}
+		AutoApprove: rec.AutoApprove, AutoApproveFrom: rec.AutoApproveFrom, record: rec}
 	s.mu.Lock()
 	if t, ok := s.a2a[rec.Handle]; ok {
 		r.ContextID = t.contextID
 	}
 	s.mu.Unlock()
-	// Every result goes to the model, so it has now read this state.
-	delegation.SeenNotices(s.cfg.Session, rec)
 	switch r.State {
 	case "completed":
 		r.Result = rec.Result
@@ -605,7 +653,7 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 		for _, r := range recs {
 			out.Delegations = append(out.Delegations, s.resultOf(r))
 		}
-		s.reply(req, toolResult(out, false))
+		s.reply(req, toolResult(out, false), out.Delegations...)
 	case "ynh_ps":
 		res, err := pslist.List(a.All)
 		if err != nil {
@@ -624,7 +672,7 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 			s.reply(req, toolError(err.Error()))
 			return
 		}
-		s.reply(req, toolResult(r, false))
+		s.reply(req, toolResult(r, false), r)
 	case "delegate_cancel":
 		path, err := s.find(a.TaskID)
 		if err != nil {
@@ -644,14 +692,15 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 			s.reply(req, toolError(err.Error()))
 			return
 		}
-		s.reply(req, toolResult(s.resultOf(rec), false))
+		r := s.resultOf(rec)
+		s.reply(req, toolResult(r, false), r)
 	case "delegate_reply":
 		r, err := s.replyTo(ctx, a.TaskID, a.Message, wait, s.clientCaps(req.Params))
 		if err != nil {
 			s.reply(req, toolError(err.Error()))
 			return
 		}
-		s.reply(req, toolResult(r, false))
+		s.reply(req, toolResult(r, false), r)
 	default:
 		s.reply(req, toolError("unknown tool "+p.Name))
 	}
@@ -869,7 +918,7 @@ func (s *Server) startTool(ctx context.Context, req rpc, d Delegate, a toolArgs,
 		s.reply(req, toolError(err.Error()))
 		return
 	}
-	s.reply(req, toolResult(r, false))
+	s.reply(req, toolResult(r, false), r)
 }
 
 // replyTo answers the delegation's open question with a message on its task:
@@ -1004,7 +1053,7 @@ func (s *Server) taskMethod(ctx context.Context, req rpc) {
 		case "completed", "failed":
 			v["result"] = toolResult(r, false)
 		}
-		s.reply(req, v)
+		s.reply(req, v, r)
 	}
 }
 

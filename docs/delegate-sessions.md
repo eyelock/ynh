@@ -122,8 +122,10 @@ and the MCP server's entry, never through a command. The variables and the task 
 `ynh run` adds one MCP server, ynh itself, to the parent's MCP config on every vendor, under the name
 `ynh-delegates`. It has one tool per delegate and six more for every parent, and it returns structured
 results with a declared schema, because in a spike an OpenCode parent given plain text tried to read the
-task id off a string and started a stray task. Calls return at once and the parent polls, because the
-vendors' own MCP tool-call timeouts must never be held open by a long delegate. The server keeps no
+task id off a string and started a stray task. Calls return at once, because the vendors' own MCP
+tool-call timeouts must never be held open by a long delegate: the parent is
+[told](#notices-to-the-owning-session) when the delegate asks or finishes, or, where it gets no
+notices, polls. The server keeps no
 state of its own: it reads the delegation record by handle. The tools, the wait limit, the allow rules
 and OpenCode's Code Mode are in the [reference](delegates-reference.md#the-ynh-delegates-mcp-server).
 
@@ -178,13 +180,13 @@ An `on_stop` hook wakes the model for a task once per session, and not at all on
 
 #### The idle notice
 
-To tell a person at an idle prompt, `ynh run`, which stays alive as the vendor's parent, watches the harness's inbox and the session's [delegate notices](#notices-to-the-owning-session) and, when a task is queued for an idle session or a notice waits, rings the terminal bell, sets the window title (`<harness>: N task(s) from <sender>`) and posts an OS notification: through `osascript` on macOS and `notify-send` on Linux when it is installed. The bell and title go to the terminal (`/dev/tty`), not the vendor's output, so a pipe never sees them. A session in the middle of a turn is left alone until the turn ends: the inbox hooks record when a turn starts (`before_prompt`) and ends (`on_stop`), an `on_stop` that delivers a task leaves the session busy because the block starts a turn, and a session no hook has reported on yet counts as idle. Each task is announced once, and the title is handed back when the inbox is empty, or when the session ends with the notice still up. Handing it back uses xterm's title stack: `ynh run` saves the title (`CSI 22;0t`) before the first notice and restores it (`CSI 23;0t`) afterwards, so it returns as it was when the notice went up, even if the vendor wrote another since. On a terminal without the title stack the title is cleared instead, and stays blank until something writes one. The typed nudge is separate.
+To tell a person at an idle prompt, `ynh run`, which stays alive as the vendor's parent, watches the harness's inbox and the session's [delegate notices](#notices-to-the-owning-session) and, when a task is queued for an idle session or a notice waits, rings the terminal bell, sets the window title (`<harness>: N task(s) from <sender>`, and `<delegate> asks` or `<delegate> finished` for each notice, comma-separated) and posts an OS notification: through `osascript` on macOS and `notify-send` on Linux when it is installed. The bell and title go to the terminal (`/dev/tty`), not the vendor's output, so a pipe never sees them. A session in the middle of a turn is left alone until the turn ends: the inbox hooks record when a turn starts (`before_prompt`) and ends (`on_stop`), an `on_stop` that delivers a task leaves the session busy because the block starts a turn, and a session no hook has reported on yet counts as idle. Each task and notice is announced once, and the title is handed back when no task or notice is left, or when the session ends with the notice still up. Handing it back uses xterm's title stack: `ynh run` saves the title (`CSI 22;0t`) before the first notice and restores it (`CSI 23;0t`) afterwards, so it returns as it was when the notice went up, even if the vendor wrote another since. On a terminal without the title stack the title is cleared instead, and stays blank until something writes one. The typed nudge is separate.
 
 What is checked: the notice's logic is unit-tested (`cmd/ynh/idle_notice_test.go`). It has not been measured live on a vendor's TUI: that the notification appears, that no vendor TUI redraws over the title and which terminals restore it are release-gate checks, not yet done.
 
 ### The typed nudge
 
-A session left idle at its prompt runs no hook, so a task or a delegate's notice waits until a person presses Enter. With the nudge on ([`idle_nudge`](harnesses.md#idle-nudge-optional): on by default for a harness with A2A delegates), `ynh run` runs the vendor in a pty it owns and types the waiting line, plus Enter, into the idle session. Only a session that takes tasks (Claude Code, Codex, Copilot CLI) is nudged, on macOS and Linux. When no nudge is typed because the session takes no tasks, `ynh run` says why; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output fall back to the vendor keeping the terminal, silently.
+A session left idle at its prompt runs no hook, so a task or a delegate's notice waits until a person presses Enter. With the nudge on ([`idle_nudge`](harnesses.md#idle-nudge-optional): on by default for a harness with A2A delegates), `ynh run` runs the vendor in a pty it owns and types the waiting line, plus Enter, into the idle session. Only a session that takes tasks (Claude Code, Codex, Copilot CLI) is nudged, on macOS and Linux. When no nudge is typed because the session takes no tasks, `ynh run` says why to a harness that sets `idle_nudge: true`, and says nothing under the default; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output fall back to the vendor keeping the terminal, silently.
 
 What makes a nudge safe, from spike [ynh #908](https://github.com/eyelock/ynh/issues/908):
 
@@ -240,7 +242,14 @@ delegate and the handle and says whether it asks or has finished, and carries no
 
 Each notice is told once, and reading the state first (`delegate_status`, `delegate_result`,
 `delegate_list`, or a call that returns it) clears it. A question answered or lapsed before the session was
-told is not announced. A session that ends before reading its notices loses the notices, not the state: it is
+told is not announced.
+
+A call the client cancels (`notifications/cancelled`, as when a person interrupts a wait) clears nothing,
+since nobody reads its answer. A client that gives up on a call without sending that, or sends it after the
+answer has gone out, looks to ynh like one that read it: that notice is lost, and `delegate_list` still shows
+the state.
+
+A session that ends before reading its notices loses the notices, not the state: it is
 on the delegation records, where `delegate_list` shows it to a later session. They are not pushed to another
 session. While the session lives, `ynh run` also settles its unfinished delegations, so a run whose own
 process died without recording an end is still reported.

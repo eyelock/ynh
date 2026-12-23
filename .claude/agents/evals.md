@@ -102,7 +102,7 @@ A stub runs nothing: it appends its name and arguments to
 | `gh` | GitHub sensors (network) |
 | `docker` | `ynh image` (Docker) |
 | `a2a` | `ynh doctor`, which runs `a2a version` for the a2a CLI route |
-| `osascript` | `ynh run`'s idle notice, which posts a macOS notification when a task is queued for an idle session |
+| `osascript` | `ynh run`'s idle notice, which posts a macOS notification when a task is queued for an idle session or a delegate's notice waits |
 | `notify-send` | `ynh run`'s idle notice, on Linux |
 
 `make check-vendor-parity` fails if a vendor's CLI, as `ynh vendors` reports it,

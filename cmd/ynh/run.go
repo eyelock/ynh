@@ -832,11 +832,7 @@ func cmdRun(args []string) (runErr error) {
 					fmt.Fprintf(os.Stderr, "ynh: this session is not told when a delegate asks or finishes: %v\n", nErr)
 				} else {
 					defer closeNotices()
-					parent := parentIDOf(p, harnessID)
-					folder, wdErr := os.Getwd()
-					if wdErr == nil {
-						settle = func() { delegation.SettleOwned(sessionID, parent, folder) }
-					}
+					settle = func() { delegation.SettleOwned(sessionID) }
 				}
 			}
 			// A task or a notice that arrives while the session sits idle at its

@@ -1,6 +1,7 @@
 package delegatemcp
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -97,5 +98,55 @@ func TestToolDescriptionsFollowTheRoute(t *testing.T) {
 	}
 	if got := describe(newSession(t, setup(t), "", clientQuestions)); !strings.Contains(got, "MCP Tasks") {
 		t.Errorf("client: %s", got)
+	}
+}
+
+// cancelledCall makes a tool call and cancels it at once, as a client whose
+// user interrupts it does. The server still answers; the client drops that.
+func (s *session) cancelledCall(tool string, args map[string]any) Result {
+	s.t.Helper()
+	s.nextID++
+	for _, m := range []map[string]any{
+		{"jsonrpc": "2.0", "id": s.nextID, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}},
+		{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": map[string]any{"requestId": s.nextID}},
+	} {
+		b, _ := json.Marshal(m)
+		if _, err := s.in.Write(append(b, '\n')); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+	if !s.lines.Scan() {
+		s.t.Fatalf("no response to %s: %v", tool, s.lines.Err())
+	}
+	var r struct {
+		Result toolRes `json:"result"`
+	}
+	if err := json.Unmarshal(s.lines.Bytes(), &r); err != nil {
+		s.t.Fatal(err)
+	}
+	return r.Result.StructuredContent
+}
+
+// A cancelled wait that goes on to read the finish tells no one, so the notice
+// stays.
+func TestNotices_ACancelledWaitKeepsTheFinish(t *testing.T) {
+	s := notified(t)
+	id := s.call("delegate_to_reviewer", map[string]any{"task": "sleep 1; echo done"}).StructuredContent.TaskID
+	if r := s.cancelledCall("delegate_status", map[string]any{"task_id": id, "wait": 3}); r.State != "completed" {
+		t.Fatalf("the wait did not see the finish: %+v", r)
+	}
+	if ns := delegation.Notices(owner); len(ns) != 1 || ns[0].Kind != delegation.NoticeFinished {
+		t.Errorf("notices = %+v", ns)
+	}
+}
+
+func TestNotices_ACancelledWaitKeepsTheQuestion(t *testing.T) {
+	s := notified(t)
+	r := s.cancelledCall("delegate_to_reviewer", map[string]any{"task": "ask:which branch?", "wait": 3})
+	if r.State != "input-required" {
+		t.Fatalf("the wait did not see the question: %+v", r)
+	}
+	if ns := delegation.Notices(owner); len(ns) != 1 || ns[0].Kind != delegation.NoticeAsks {
+		t.Errorf("notices = %+v", ns)
 	}
 }

@@ -221,11 +221,11 @@ func TestDelegateNotices_SettleOwned(t *testing.T) {
 	noticeHome(t)
 	path := ownedDelegation(t, "dlg-0000000000000001")
 	updateRecord(t, path, func(r *delegation.Record) { r.Pid, r.PidStart = 1, "not the start of pid 1" })
-	delegation.SettleOwned("another-session", "local/ynw", "/work/folder")
+	delegation.SettleOwned("another-session")
 	if ns := delegation.Notices(noticeSession); len(ns) != 0 {
 		t.Fatalf("settled by another session: %+v", ns)
 	}
-	delegation.SettleOwned(noticeSession, "local/ynw", "/work/folder")
+	delegation.SettleOwned(noticeSession)
 	ns := delegation.Notices(noticeSession)
 	if len(ns) != 1 || ns[0].Status != delegation.StatusFailed {
 		t.Errorf("notices = %+v", ns)

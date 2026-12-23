@@ -24,6 +24,10 @@ import (
 // once the session has been told or has read the state itself. The delegation
 // record stays the truth: a session that ends first leaves nothing behind that
 // delegate_list does not show.
+//
+// The folder also holds a marker, .<handle>.live, naming the record of each run
+// of the session's that has not ended, so SettleOwned reads those alone and not
+// every record the parent has ever written.
 
 // Kinds of notice (Notice.Kind).
 const (
@@ -119,6 +123,29 @@ func postNotices(path string, r *Record, was Status, asked int) {
 	}
 }
 
+// trackLive keeps r's marker in its owner's folder while the run has not ended.
+// Update and create call it once the record is written.
+func trackLive(path string, r *Record) {
+	if !NoticesOpen(r.OwnerSession) {
+		return
+	}
+	dir := noticeDir(r.OwnerSession)
+	marker := filepath.Join(dir, "."+r.Handle+liveSuffix)
+	if r.Status.Final() {
+		_ = os.Remove(marker)
+		return
+	}
+	if _, err := os.Stat(marker); err == nil {
+		return
+	}
+	tmp := marker + ".tmp"
+	if os.WriteFile(tmp, []byte(path), 0o644) == nil {
+		_ = os.Rename(tmp, marker)
+	}
+}
+
+const liveSuffix = ".live"
+
 // Notices lists what session has not yet been told, oldest first. A question
 // since answered or lapsed, or left open by a run that has ended, can no longer
 // be answered and is dropped. A notice the record does not show yet (the update
@@ -210,19 +237,37 @@ func SeenNotices(session string, rec *Record) {
 	}
 }
 
-// SettleOwned reconciles the delegations session owns among parent's in folder,
-// so a run whose own process died without recording its end is still noticed
-// with no one asking for its status. A task still queued at a live session is
+// SettleOwned reconciles the runs session owns that have not ended, so one whose
+// own process died without recording its end is still noticed with no one
+// asking for its status. It reads only the records the session's markers name,
+// so finished delegations cost nothing. A task still queued at a live session is
 // left alone: reconciling one starts a headless session, which stays the
 // sender's next status read to do.
-func SettleOwned(session, parent, folder string) {
-	recs, err := List(parent, folder)
+func SettleOwned(session string) {
+	dir := noticeDir(session)
+	if dir == "" {
+		return
+	}
+	files, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
-	for _, r := range recs {
-		if r.OwnerSession == session && !r.Status.Final() && r.Status != StatusQueued {
-			_, _ = Reconcile(RecordPath(parent, folder, r.Handle))
+	for _, f := range files {
+		if !strings.HasPrefix(f.Name(), ".") || !strings.HasSuffix(f.Name(), liveSuffix) {
+			continue
+		}
+		marker := filepath.Join(dir, f.Name())
+		path, err := os.ReadFile(marker)
+		if err != nil {
+			continue
+		}
+		r, err := Load(string(path))
+		if errors.Is(err, os.ErrNotExist) || (err == nil && r.Status.Final()) {
+			_ = os.Remove(marker)
+			continue
+		}
+		if err == nil && r.Status != StatusQueued {
+			_, _ = Reconcile(string(path))
 		}
 	}
 }

@@ -319,6 +319,7 @@ func Update(path string, fn func(*Record)) (*Record, error) {
 	if err := write(path, r); err != nil {
 		return nil, err
 	}
+	trackLive(path, r)
 	return r, nil
 }
 
@@ -331,5 +332,9 @@ func create(path string, r *Record) error {
 	r.Status = StatusStarted
 	r.History = []Change{{Status: StatusStarted, At: now}}
 	r.CreatedAt = now
-	return write(path, r)
+	if err := write(path, r); err != nil {
+		return err
+	}
+	trackLive(path, r)
+	return nil
 }
