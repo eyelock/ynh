@@ -68,7 +68,10 @@ func TestMain(m *testing.M) {
 			fmt.Println("went on without it")
 			os.Exit(0)
 		}
-		o, err := parentmcp.Ask(context.Background(), path, os.Getenv("A2ASERVE_QUESTION"), "", false, wait, 20*time.Millisecond)
+		// "<question>|person:<question>" withdraws the first once its wait is
+		// over, raises the second for a person and works on for a moment.
+		question, person, then := strings.Cut(os.Getenv("A2ASERVE_QUESTION"), "|person:")
+		o, err := parentmcp.Ask(context.Background(), path, question, "", false, wait, 20*time.Millisecond)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -78,6 +81,17 @@ func TestMain(m *testing.M) {
 			fmt.Println("you said " + o.Answer)
 		default:
 			fmt.Println("no answer: " + o.State)
+		}
+		if then {
+			if _, err := parentmcp.Ask(context.Background(), path, "", o.QuestionID, true, wait, 20*time.Millisecond); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			if _, err := parentmcp.AskPerson(path, person); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			time.Sleep(3 * time.Second)
 		}
 		os.Exit(0)
 	}
@@ -468,6 +482,42 @@ func TestAQuestionNobodyAnswersEndsWithTheDelegatesWait(t *testing.T) {
 	done := send(t, c, ctx, string(task.ID), "never mind", false)
 	if done.Status.State != a2a.TaskStateCompleted || !strings.Contains(artifactText(done), "no answer: unanswered") {
 		t.Errorf("got %s %q", done.Status.State, artifactText(done))
+	}
+}
+
+// A withdrawn question leaves the task input-required; a later question for a
+// person must not stop the next message following the record to its end.
+func TestAMessageAfterALapsedQuestionAndOneForAPersonFollowsTheRecord(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		ready func(*delegation.Record) bool
+	}{
+		{"finished", func(r *delegation.Record) bool { return r.Status.Final() }},
+		{"still running", func(r *delegation.Record) bool {
+			return r.Status == delegation.StatusRunning && len(r.HumanQuestions()) > 0
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			folder := setup(t)
+			e := open(t, folder, "reviewer")
+			c, ctx := client(t, e, e.Token)
+			task := send(t, c, ctx, "", "askshort:Which colour?|person:may I spend it?", false)
+			if task.Status.State != a2a.TaskStateInputRequired {
+				t.Fatalf("got %s", task.Status.State)
+			}
+			waitRecord(t, tc.ready)
+			done := send(t, c, ctx, string(task.ID), "never mind", false)
+			if done.Status.State != a2a.TaskStateCompleted || !strings.Contains(artifactText(done), "no answer: unanswered") {
+				t.Fatalf("got %s %q %+v", done.Status.State, artifactText(done), done.Status.Message)
+			}
+			if done.Status.Message == nil || !strings.Contains(messageText(done.Status.Message), "may I spend it?") {
+				t.Errorf("status message = %+v", done.Status.Message)
+			}
+			rec := waitRecord(t, func(r *delegation.Record) bool { return r.Status.Final() })
+			if qs := rec.HumanQuestions(); len(qs) != 1 || qs[0].Answer != nil {
+				t.Errorf("the person's question = %+v", qs)
+			}
+		})
 	}
 }
 

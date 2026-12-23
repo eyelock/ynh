@@ -585,8 +585,9 @@ task into `input-required`, so none of the routes above applies, and `ynh ps` do
 the delegation ends, the result's `needs_human` lists each one (`question_id`, `question`, `asked_at`) and
 `message` tells the parent's model to put them to the person and not answer in their place (advisory: ynh
 cannot enforce it). A `completed` or `canceled` A2A task carries the same words as its status message, and a
-`failed` one after its failure text. `delegate_reply` and `a2a send --task-id` refuse an answer while the task
-runs, and `delegate_reply` after it ends; the person's answer starts a new task.
+`failed` one after its failure text. `delegate_reply` refuses an answer while the task
+runs and after it ends, and `a2a send --task-id` refuses one while it runs; a task left `input-required` by a withdrawn
+question instead drops the message and follows the run. In every case the person's answer starts a new task.
 
 `ask_parent` returns `needs_human`, `answered`, `declined`, `unanswered`, `withdrawn`, `ended` (the delegation was
 cancelled while it waited) or `stop` (the parent asked the delegate to stop: the question is left as it is, and
@@ -595,7 +596,7 @@ next. When the wait runs out it returns `unanswered` and the question stays open
 `ask_parent` again with `question_id` to keep waiting, with `question_id` and `withdraw` to close it, or
 carry on. A delegation that has ended shows its final state, whatever it left open. A task on the CLI route
 left `input-required` stays so until it is next spoken to. Each answer is recorded against the question it was
-given for; a late elicited answer for a question already answered is dropped. `delegate_reply` refuses a reply once no question is open, a withdrawn one included. `a2a send --task-id` is not checked against the record this way: on a withdrawn question the endpoint drops the message and returns the run's state, with no error.
+given for; a late elicited answer for a question already answered is dropped. `delegate_reply` refuses a reply once no question is open, a withdrawn one included. `a2a send --task-id` is not checked against the record this way: on a withdrawn question the endpoint drops the message and returns the run's state, with no error, also when the delegate has since raised a question for a person.
 
 **Allowing `ask_parent`.** Codex's `ynh run` approves it with the harness's own servers; Copilot CLI's
 `--allow-all-tools` and OpenCode need nothing. For Claude Code, `ynh run` adds

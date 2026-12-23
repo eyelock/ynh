@@ -320,8 +320,9 @@ func (x *executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 			// question is no longer open (the delegate gave up waiting and went on, or finished) shows
 			// input-required until it is next asked: the message is then not
 			// an answer, and the task follows the record to where it is.
-			// A question for a person is never answered here: Answer refuses it.
-			if cur, lerr := delegation.Load(path); lerr == nil && OpenQuestion(cur) == nil && len(cur.HumanQuestions()) == 0 && (cur.Status.Final() || cur.Status == delegation.StatusQueued || hasLapsed(cur)) {
+			// A question for a person is never open, so nothing answers it here:
+			// with no lapsed question and the run going on, Answer refuses.
+			if cur, lerr := delegation.Load(path); lerr == nil && OpenQuestion(cur) == nil && (cur.Status.Final() || cur.Status == delegation.StatusQueued || hasLapsed(cur)) {
 				// fall through to follow the record
 			} else if err := Answer(path, messageText(ec.Message)); err != nil {
 				yield(nil, err)
