@@ -496,7 +496,7 @@ func cmdRun(args []string) (runErr error) {
 	unlockRun := func() {}
 	var declaredMCP []string // the MCP servers the harness declares, once composed
 	// The composed servers (root's and every include's, nulls applied), kept
-	// for their per-server tools filters; nil for a baked image.
+	// for their per-server tools filters.
 	var composedMCP map[string]plugin.MCPServer
 	instructionsApplied := false
 	// The workspace folders granted for this launch, decided once. OpenCode
@@ -537,11 +537,27 @@ func cmdRun(args []string) (runErr error) {
 	if preassembled {
 		// Pre-assembled layout (baked harness image) — use directly.
 		// Skip AssembleTo, delegate allow-list check, AND AssembleDelegates —
-		// everything was vetted and assembled at image build time.
+		// the content, delegates, hooks and manifests were vetted and
+		// assembled at image build time.
 		runDir = preassembledDir
 		linkDir = preassembledDir
 		// Not a snapshot: nothing else shares it, and the vendor still needs
 		// its launch-time files.
+		// MCP is not baked into an image (its servers hold expanded values),
+		// so it is composed here, from the container's environment.
+		if action != "install" && action != "clean" {
+			built, err := assembler.ComposeMCP(assembler.BuildOptions{
+				Dir:      runDir,
+				Adapter:  adapter,
+				Harness:  p,
+				Resolved: resolved,
+			})
+			if err != nil {
+				return fmt.Errorf("composing MCP for the baked image: %w", err)
+			}
+			declaredMCP = built.DeclaredMCP
+			composedMCP = built.ComposedMCP
+		}
 		if prep, ok := adapter.(vendor.LaunchPreparer); ok {
 			if err := prep.PrepareLaunch(runDir); err != nil {
 				return fmt.Errorf("preparing launch: %w", err)
@@ -800,10 +816,6 @@ func cmdRun(args []string) (runErr error) {
 		// terms as every vendor (grantsFor): the harness is trusted, the run is
 		// one-shot, and it does not set mcp_manual_approval.
 		isDelegateSession := delegationNamesHarness(runDirName)
-		if preassembled {
-			// A baked image's servers were composed at build time.
-			declaredMCP = mcpServerNames(runDir)
-		}
 		if adapter.Name() == "claude" && grant.MCPApprove {
 			if rule := claudeOwnMCPAllowRule(p.Name, declaredMCP); rule != "" {
 				vendorArgs = append([]string{rule}, vendorArgs...)
@@ -859,8 +871,7 @@ func cmdRun(args []string) (runErr error) {
 		// A per-server tools.deny joins it as mcp__server__tool; a per-server
 		// tools.allow is only Copilot's, so elsewhere it is named, not dropped.
 		// The servers are the composed ones the run launches, an included
-		// harness's among them; a baked image carries its own, composed at
-		// build time, so its root's declaration is all there is to read.
+		// harness's among them.
 		filtered := composedMCP
 		if filtered == nil {
 			filtered = p.MCPServers
@@ -917,8 +928,8 @@ func cmdRun(args []string) (runErr error) {
 		// The A2A endpoints of the delegates whose transport is a2a, open for
 		// as long as the session runs (docs/delegate-sessions.md).
 		// A host run opened them above, to write the delegates' MCP server
-		// into the config; a baked image's run opens them here, and the image
-		// has no such server (its config was written at build time).
+		// into the config; a baked image's run opens them here, and writes no
+		// such server.
 		if endpoints == nil {
 			endpointFolder, _ := os.Getwd()
 			closeEndpoints, epErr := openDelegateEndpoints(p, harnessID, endpointFolder, os.Stderr)
