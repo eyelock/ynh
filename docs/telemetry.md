@@ -825,8 +825,8 @@ particular it never carries:
 - people's names or email addresses
 
 A vendor's own telemetry through the relay is held to the same rules
-([ynr ADR-006, rule 10](https://github.com/eyelock/ynr/blob/develop/docs/adr/006-sibling-instrumentation-contract.md)). ynh turns the vendor's content options off,
-turns off Codex's logs (they carry the account's email), and the relay drops
+([ynr ADR-006, rule 10](https://github.com/eyelock/ynr/blob/develop/docs/adr/006-sibling-instrumentation-contract.md)). ynh turns the vendor's content options off
+(except as [tool details](#tool-details) says), turns off Codex's logs (they carry the account's email), and the relay drops
 paths and host names before the spool (see
 [What Codex receives](#what-codex-receives)).
 

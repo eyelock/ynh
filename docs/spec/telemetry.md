@@ -339,7 +339,7 @@ Written under H2. Each is a fixture launch with the stub vendor.
 | `V-LABEL-1` … `V-LABEL-4` | top-level order; delegate order (D1); validation; removal of `ynh.label.*` |
 | `V-ITEM-1` | the registry declares the `ynh.item.*` events and `ynh.item.key` |
 | `V-PRIV-1` | planted prompt and credential never reach a record |
-| `V-VENDOR-1` | content switches forced off in the environment ynh builds |
+| `V-VENDOR-1` | content switches forced off in the environment ynh builds, except as 5.2.2 says |
 | `V-DEST-1` … `V-DEST-5` | destination order; nothing without a destination; grpc and unsupported settings; an inherited relay endpoint is not the operator's, and an inherited per-launch relay gets no other launch's vendor telemetry |
 | `V-OFF-1` | `OTEL_SDK_DISABLED=true` |
 | `V-BOUND-1` | telemetry never changes a run's result or exit code |

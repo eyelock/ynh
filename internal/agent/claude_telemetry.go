@@ -31,7 +31,8 @@ func withBackendRelayEnv(backend string, env []string, endpoint string, toolDeta
 // claudeTelemetrySettings is what Claude Code is given when the run has a
 // relay: exactly the settings ynr ADR-004 records as verified with Claude
 // Code 2.1.289, then every content switch Claude Code documents, forced off
-// (ynr ADR-006, rule 10: vendor CLIs run with their content options off).
+// except as toolDetails says below (ynr ADR-006, rule 10: vendor CLIs run
+// with their content options off).
 //
 // TRACEPARENT is not here: the run's telemetry already gives it to the
 // worker whenever telemetry is on.
