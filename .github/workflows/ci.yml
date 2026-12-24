@@ -354,7 +354,8 @@ jobs:
       # --settings) is not read here. The paths filter's packaging entry lists
       # the same seven files. choice.go and copilot_telemetry.go also hold
       # Codex's flags, which are single-dash (-c) and so never match the
-      # `--flag` pattern.
+      # `--flag` pattern. Copilot CLI's effort flag is not Claude's, so it is
+      # in internal/delegation/choice_copilot.go, which is not read here.
       - name: Image's Claude Code lists every flag the Go launch files name
         run: |
           flags="$({ cat cmd/ynh/claude_stream.go internal/vendor/claude.go internal/agent/claude.go internal/delegation/choice.go internal/agent/copilot_telemetry.go; grep -hE 'permission-mode|disallowedTools' internal/permission/vendor.go internal/permission/project.go; } | grep -oE '"--[A-Za-z][A-Za-z-]*' | tr -d '"' | sort -u)"

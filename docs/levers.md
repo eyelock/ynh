@@ -74,9 +74,9 @@ What the delegate's own vendor receives, whether the value comes from the call, 
 | `model`: `fast` | `--model=haiku` | `--model=gpt-6-luna` | refused | refused | refused |
 | `model`: `balanced` | `--model=sonnet` | `--model=gpt-5.6-terra` | refused | refused | refused |
 | `model`: `deep` | `--model=opus` | refused | refused | refused | refused |
-| `effort`: `<level>` | `--effort <level>` | `-c model_reasoning_effort="<level>"` | refused | refused | refused |
+| `effort`: `<level>` | `--effort <level>` | `-c model_reasoning_effort="<level>"` | `--reasoning-effort <level>` | refused | refused |
 
-The Cursor column is refused because a delegate cannot run on Cursor at all. A delegate session never gets its parent's `AGENT_MEMORY_SIZE`: ynh removes it, and the delegate's own `default_memory` applies, else its `default_context`, or nothing.
+The Cursor column is refused because a delegate cannot run on Cursor at all. On Copilot CLI the model must take an effort: its `auto` model does not (1.0.129), and the delegation ends `failed`. A delegate session never gets its parent's `AGENT_MEMORY_SIZE`: ynh removes it, and the delegate's own `default_memory` applies, else its `default_context`, or nothing.
 
 ### A native delegate (`transport: native`)
 

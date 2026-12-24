@@ -168,7 +168,7 @@ func leverArgs(args []string) string {
 			out = append(out, a+" "+args[i+1])
 		case strings.HasPrefix(a, "--model="), strings.HasPrefix(a, "--effort="):
 			out = append(out, a)
-		case (a == "--model" || a == "-m" || a == "--effort") && i+1 < len(args):
+		case (a == "--model" || a == "-m" || a == "--effort" || a == "--reasoning-effort") && i+1 < len(args):
 			out = append(out, a+" "+args[i+1])
 		case a == "-c" && i+1 < len(args) && strings.HasPrefix(args[i+1], "model"):
 			out = append(out, a+" "+args[i+1])
