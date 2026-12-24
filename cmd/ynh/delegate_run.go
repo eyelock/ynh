@@ -203,7 +203,7 @@ func delegateRunRecord(args []string, stdout io.Writer, cancel bool) error {
 // own session may carry, which would otherwise pick the delegate's focus,
 // YNH_EXPECT_TRUST_DIGEST, which pins the parent's digest and would refuse the
 // delegate's own, and AGENT_MEMORY_SIZE, the parent's size: the delegate's own
-// default_memory, or nothing, applies.
+// default_memory, else its default_context, or nothing, applies.
 func delegateLauncher(rec *delegation.Record) *exec.Cmd {
 	exe, err := os.Executable()
 	if err != nil {

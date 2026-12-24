@@ -40,6 +40,8 @@ func TestRunContext(t *testing.T) {
 		{name: "cursor starts on a default", vendor: "cursor", def: "small"},
 		{name: "by hand beside a level", vendor: "claude", args: []string{"--context", "small", "--autocompact=150000"}, refused: "give one of them"},
 		{name: "by hand beats a default", vendor: "claude", def: "small", args: []string{"--autocompact=150000"}, want: []string{"--autocompact=150000"}},
+		{name: "resume takes the flag", vendor: "claude", def: "small", args: []string{"--resume", "--context", "large"}, want: []string{"--autocompact", "400000"}},
+		{name: "resume takes the default", vendor: "claude", def: "medium", args: []string{"--resume"}, want: []string{"--autocompact", "200000"}},
 		{name: "bad default", vendor: "claude", def: "huge", refused: `default_context: "huge"`},
 	}
 	for _, tc := range cases {

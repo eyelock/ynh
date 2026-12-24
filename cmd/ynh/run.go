@@ -246,7 +246,7 @@ func cmdRun(args []string) (runErr error) {
 
 	// The memory size for the session's hooks. With none chosen, a value the
 	// caller's environment already holds is left alone.
-	memorySize := harness.ResolveMemorySize(ra.Memory, loaded)
+	memorySize := harness.ResolveMemorySize(ra.Memory, ra.Context, loaded)
 	if memorySize != "" && action == "" {
 		if err := os.Setenv(harness.MemorySizeEnv, memorySize); err != nil {
 			return err

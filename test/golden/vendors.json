@@ -9,6 +9,7 @@
     "supports_resume": true,
     "supports_agent_run": true,
     "supports_effort": true,
+    "supports_context": true,
     "key_env": [
       "ANTHROPIC_API_KEY",
       "ANTHROPIC_AUTH_TOKEN",
@@ -26,6 +27,7 @@
     "supports_resume": true,
     "supports_agent_run": true,
     "supports_effort": true,
+    "supports_context": true,
     "key_env": [
       "CODEX_API_KEY"
     ],

@@ -63,7 +63,7 @@
       "pattern": "^[^\\s-][^\\s]*$"
     },
     "default_memory": {
-      "description": "The memory size a run of this harness passes to its session as AGENT_MEMORY_SIZE when the run names none with --memory: small, medium or large. ynh only passes the value; it calls no memory tool and needs none installed. Unset chooses nothing. Applies to ynh run and ynh agent run.",
+      "description": "The memory size a run of this harness passes to its session as AGENT_MEMORY_SIZE when the run names none with --memory and no context level: small, medium or large. ynh only passes the value; it calls no memory tool and needs none installed. Unset falls back to default_context. Applies to ynh run and ynh agent run.",
       "type": "string",
       "enum": ["small", "medium", "large"]
     },

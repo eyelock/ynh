@@ -213,8 +213,9 @@ Flags:
   --memory small|medium|large
                            How much memory the session should load: set as
                            AGENT_MEMORY_SIZE for its hooks. Without it the
-                           harness's default_memory applies; unset, the
-                           caller's AGENT_MEMORY_SIZE is left as it is
+                           --context level applies, then default_memory,
+                           then default_context; with none, the caller's
+                           AGENT_MEMORY_SIZE is left as it is
   --context small|medium|large
                            Where the session compacts: 100k, 200k or 400k
                            tokens. Without it the harness's default_context
@@ -728,14 +729,14 @@ Flags:
                               agent.effort. Not restored on --resume.
   --worktree <path>          Run against a specific worktree
   --memory small|medium|large How much memory the worker should load: set as
-                              AGENT_MEMORY_SIZE for it. Without it the
-                              harness's default_memory applies; unset, ynh sets
-                              none. Not restored on --resume.
+                              AGENT_MEMORY_SIZE for it. Without it a named
+                              context level applies, then default_memory,
+                              then default_context; with none, ynh sets none.
   --context small|medium|large Where the worker compacts: 100k, 200k or 400k
-                              tokens. Without it the harness's default_context
-                              applies; unset, ynh passes nothing. Refused on
-                              cursor, and on opencode with no known model. Not
-                              restored on --resume.
+                              tokens. Without it a --resume keeps the
+                              session's level, else default_context applies;
+                              unset, ynh passes nothing. Refused on cursor,
+                              and on opencode with no known model.
   --max-turns <n>             Stop after n turns
   --max-wall <duration>       Stop after a wall-clock budget
   --max-tokens <n>            Stop after a token budget

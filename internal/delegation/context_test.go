@@ -74,3 +74,13 @@ func TestContextOpencodeModelLimit(t *testing.T) {
 		}
 	}
 }
+
+// What `ynh vendors` says takes a level is what VendorContext gives one.
+func TestSupportsContext(t *testing.T) {
+	for _, v := range []string{"claude", "codex", "opencode", "copilot", "cursor"} {
+		_, err := VendorContext(v, "small", "p/m", "", 0)
+		if got := SupportsContext(v); got != (err == nil) {
+			t.Errorf("SupportsContext(%q) = %v, VendorContext err = %v", v, got, err)
+		}
+	}
+}

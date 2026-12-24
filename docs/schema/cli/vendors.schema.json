@@ -17,6 +17,7 @@
         "supports_resume": {"type": "boolean", "description": "Whether the vendor's CLI can continue a previous interactive session. True for every current vendor, so it does not imply a specific session can be pinned — that additionally requires a readable local session store."},
         "supports_agent_run": {"type": "boolean", "description": "Whether ynh agent run can drive the vendor. False for a local model backend row."},
         "supports_effort": {"type": "boolean", "description": "Whether the vendor takes a reasoning effort (low, medium or high)."},
+        "supports_context": {"type": "boolean", "description": "Whether the vendor takes a context level (small, medium or large). OpenCode takes one only for a session whose model ynh knows."},
         "key_env": {"type": "array", "items": {"type": "string"}, "description": "Environment variables the vendor CLI reads a key or token from. Empty for OpenCode, whose variables depend on the provider, and for a local model backend row, whose key comes from config.json."},
         "key_required": {"type": "boolean", "description": "Whether one of key_env must be set. False when the vendor CLI also accepts a stored sign-in."}
       },

@@ -30,7 +30,10 @@ const (
 	// KindWorkerModel is emitted when the worker first reports the model it
 	// runs on, and again if it reports a different one. The header cannot
 	// carry it: it is written before the worker has said anything.
-	KindWorkerModel          EventKind = "worker_model"
+	KindWorkerModel EventKind = "worker_model"
+	// KindWorkerContext is emitted before the worker starts when a context
+	// level was asked for, saying whether the backend is given it.
+	KindWorkerContext        EventKind = "worker_context"
 	KindTurnApprovalRequired EventKind = "turn_approval_required"
 	KindStuckDetected        EventKind = "stuck_detected"
 	// KindTamperDetected is emitted when the gate's own reference point moved
@@ -170,6 +173,19 @@ type SessionResumedData struct {
 // worker reported, in the backend's own words.
 type WorkerModelData struct {
 	Model string `json:"model"`
+}
+
+// Where a run's context level came from, beside delegation.FromDelegateDefault.
+const (
+	contextFromFlag       = "flag"
+	contextFromCheckpoint = "checkpoint"
+)
+
+// WorkerContextData is the payload for KindWorkerContext events.
+type WorkerContextData struct {
+	Context        string `json:"context"`
+	ContextFrom    string `json:"context_from"`
+	ContextApplied bool   `json:"context_applied"`
 }
 
 // SensorResultData is the payload for KindSensorResult events.

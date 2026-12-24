@@ -28,6 +28,12 @@ const ClaudeCompactWindowEnv = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
 // IsContextLevel reports whether v is a context level.
 func IsContextLevel(v string) bool { return slices.Contains(ContextLevels, v) }
 
+// SupportsContext reports whether vendor takes a context level. OpenCode takes
+// one only for a session whose model ynh knows.
+func SupportsContext(vendor string) bool {
+	return vendor == "claude" || vendor == "codex" || vendor == "opencode"
+}
+
 // CheckContext reports a value that is not a context level. Empty is accepted.
 func CheckContext(v string) error {
 	if v == "" || IsContextLevel(v) {

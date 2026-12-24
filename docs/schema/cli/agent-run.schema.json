@@ -85,6 +85,19 @@
       "type": "string",
       "description": "The reasoning effort the worker reported it ran with, in the backend's own terms (Claude Code: low, medium, high, xhigh, max). Absent means the backend did not report one, not that none was in force. Never inferred from the model name, and never filled in from `effort_requested`."
     },
+    "context": {
+      "type": "string",
+      "enum": ["small", "medium", "large"],
+      "description": "The context level asked for: where the session compacts. Absent when none was asked for."
+    },
+    "context_from": {
+      "type": "string",
+      "description": "Where the level came from: flag (--context), checkpoint (a resumed session's) or delegate_default (the harness's default_context). Consumers must tolerate other values."
+    },
+    "context_applied": {
+      "type": "boolean",
+      "description": "Whether the backend was given the level. False when a default could not be honoured, or the run was refused."
+    },
     "effort_requested": {
       "type": "string",
       "enum": ["low", "medium", "high"],

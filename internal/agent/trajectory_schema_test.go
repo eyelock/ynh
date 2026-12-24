@@ -57,6 +57,7 @@ func TestTrajectorySchemaMatchesTheEmitter(t *testing.T) {
 			Passed: []string{"HOME"}, Declared: []string{"HOME", "TOKEN"}, Missing: []string{"TOKEN"},
 		}},
 		{KindWorkerModel, 1, WorkerModelData{Model: "claude-sonnet-5-5"}},
+		{KindWorkerContext, 0, WorkerContextData{Context: "small", ContextFrom: "flag", ContextApplied: true}},
 		{KindTurnApprovalRequired, 1, TurnApprovalData{SynthesizedFeedback: "continue?"}},
 		{KindStuckDetected, 4, StuckDetectedData{Reason: "no progress", TurnCount: 3}},
 		{KindTamperDetected, 2, TamperData{What: "baseline", Before: "a", After: "b"}},
@@ -154,7 +155,7 @@ func allEventKinds() []EventKind {
 		KindSessionStart, KindSessionResumed, KindPlan, KindPlanRevised,
 		KindPlanApprovalRequired, KindTurnStart, KindAssistantMessage,
 		KindSensorRun, KindSensorResult, KindFeedbackSent, KindWorkerEnv,
-		KindWorkerModel, KindTurnApprovalRequired, KindStuckDetected, KindTamperDetected,
+		KindWorkerModel, KindWorkerContext, KindTurnApprovalRequired, KindStuckDetected, KindTamperDetected,
 		KindBudgetSnapshot, KindBudgetExceeded, KindConverged, KindSessionEnd,
 	}
 }

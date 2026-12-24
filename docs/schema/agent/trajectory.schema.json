@@ -551,6 +551,47 @@
       "additionalProperties": false
     },
     {
+      "title": "worker_context",
+      "description": "Emitted before the worker starts when a context level was asked for.",
+      "type": "object",
+      "properties": {
+        "timestamp": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "type": {
+          "const": "worker_context"
+        },
+        "turn": {
+          "$ref": "#/$defs/Turn"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "context": {
+              "type": "string",
+              "enum": ["small", "medium", "large"]
+            },
+            "context_from": {
+              "type": "string",
+              "description": "flag (--context), checkpoint (a resumed session's) or delegate_default (the harness's default_context). Consumers must tolerate other values."
+            },
+            "context_applied": {
+              "type": "boolean",
+              "description": "Whether the backend was given the level. False when a default could not be honoured."
+            }
+          },
+          "required": ["context", "context_from", "context_applied"],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "timestamp",
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    {
       "title": "turn_approval_required",
       "description": "The loop is waiting for a human before continuing. `synthesized_feedback` is what would be sent on approval.",
       "type": "object",
