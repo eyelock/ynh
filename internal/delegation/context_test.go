@@ -57,3 +57,20 @@ func TestResolveContext(t *testing.T) {
 		})
 	}
 }
+
+func TestContextOpencodeModelLimit(t *testing.T) {
+	for _, c := range []struct {
+		own  int
+		want string
+	}{{168000, `"input":168000`}, {922000, `"input":235295`}, {0, `"input":235295`}} {
+		asked := ""
+		set, _, err := ResolveContext(ContextRequest{Vendor: "opencode", Chosen: "medium", Model: "p/m#high",
+			ModelLimit: func(m string) int { asked = m; return c.own }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if asked != "p/m" || !strings.Contains(set.Env[0], c.want) {
+			t.Errorf("own %d: asked %q, env %v, want %s", c.own, asked, set.Env, c.want)
+		}
+	}
+}

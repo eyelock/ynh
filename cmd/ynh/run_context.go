@@ -8,6 +8,7 @@ import (
 
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/permission"
+	"github.com/eyelock/ynh/internal/vendor"
 )
 
 // contextLimitEnv names the OpenCode model whose input limit ynh added to
@@ -15,11 +16,25 @@ import (
 // ynh run started from inside the session (a delegate) takes it out again.
 const contextLimitEnv = "YNH_CONTEXT_LIMIT"
 
+// opencodeModelLimit is a variable so tests never run the real binary.
+var opencodeModelLimit = vendor.OpencodeInputLimit
+
 // applyContext puts a run's context level into the vendor's arguments and
 // environment, and returns the arguments.
 func applyContext(req delegation.ContextRequest) ([]string, error) {
 	req.Model = lastModelArg(req.Args)
 	req.OpencodeConfig = os.Getenv(permission.ConfigContentEnv)
+	req.ModelLimit = func(model string) int {
+		dir, err := os.Getwd()
+		limit := 0
+		if err == nil {
+			limit, err = opencodeModelLimit(os.Environ(), dir, model)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ynh: could not read OpenCode's input limit for %s, so the context level may be set above it: %v\n", model, err)
+		}
+		return limit
+	}
 	set, notice, err := delegation.ResolveContext(req)
 	if err != nil {
 		return nil, err

@@ -872,6 +872,13 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		workerEnv = append(workerEnv, e)
 	}
 	contextReq.OpencodeConfig = envEntry(workerEnvFor(workerEnv), permission.ConfigContentEnv)
+	contextReq.ModelLimit = func(model string) int {
+		limit, err := opencodeModelLimit(workerEnvFor(workerEnv), opts.WorktreeDir, model)
+		if err != nil {
+			_, _ = fmt.Fprintf(opts.Stderr, "ynh: could not read OpenCode's input limit for %s, so the context level may be set above it: %v\n", model, err)
+		}
+		return limit
+	}
 	contextSet, contextNotice, err := delegation.ResolveContext(contextReq)
 	if err != nil {
 		return result, err
@@ -2308,6 +2315,9 @@ func validateInstructions(text, backend string) error {
 }
 
 // envEntry is name's last value in env ("NAME=value" pairs), or "".
+// opencodeModelLimit is a variable so tests never run the real binary.
+var opencodeModelLimit = vendor.OpencodeInputLimit
+
 func envEntry(env []string, name string) (value string) {
 	for _, kv := range env {
 		if v, ok := strings.CutPrefix(kv, name+"="); ok {

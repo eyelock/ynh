@@ -57,10 +57,11 @@ type ContextSetting struct {
 
 // VendorContext maps a level onto a vendor. model is the model the session is
 // started on, or empty when ynh does not know it; opencodeConfig is the
-// OPENCODE_CONFIG_CONTENT the vendor would otherwise get, whose lower input
-// limit for the model is kept. A vendor that cannot take a level is an error
+// OPENCODE_CONFIG_CONTENT the vendor would otherwise get, and modelLimit the
+// input limit OpenCode already holds for the model (0 when not known): a lower
+// limit in either is kept. A vendor that cannot take a level is an error
 // that says why and what to do instead.
-func VendorContext(vendor, level, model, opencodeConfig string) (ContextSetting, error) {
+func VendorContext(vendor, level, model, opencodeConfig string, modelLimit int) (ContextSetting, error) {
 	tokens, ok := contextTokens[level]
 	if !ok {
 		return ContextSetting{}, CheckContext(level)
@@ -71,7 +72,7 @@ func VendorContext(vendor, level, model, opencodeConfig string) (ContextSetting,
 	case "codex":
 		return ContextSetting{Args: []string{"-c", fmt.Sprintf("model_auto_compact_token_limit=%d", tokens)}}, nil
 	case "opencode":
-		return opencodeContext(level, tokens, model, opencodeConfig)
+		return opencodeContext(level, tokens, model, opencodeConfig, modelLimit)
 	case "copilot":
 		return ContextSetting{}, fmt.Errorf("context %q cannot be honoured: Copilot CLI sets compaction as a share of a window ynh does not know; "+
 			"run without a context level, or use claude, codex or opencode", level)
@@ -80,7 +81,7 @@ func VendorContext(vendor, level, model, opencodeConfig string) (ContextSetting,
 		"run without a context level, or use claude, codex or opencode", level, vendor)
 }
 
-func opencodeContext(level string, tokens int, model, config string) (ContextSetting, error) {
+func opencodeContext(level string, tokens int, model, config string, modelLimit int) (ContextSetting, error) {
 	model, _, _ = strings.Cut(model, "#")
 	provider, id, ok := strings.Cut(model, "/")
 	if !ok || provider == "" || id == "" {
@@ -88,6 +89,9 @@ func opencodeContext(level string, tokens int, model, config string) (ContextSet
 			"name it with --model provider/model, or run without a context level", level)
 	}
 	limit := opencodeInputLimit(tokens)
+	if modelLimit > 0 {
+		limit = min(limit, modelLimit)
+	}
 	var doc struct {
 		Providers map[string]struct {
 			Models map[string]struct {
@@ -152,6 +156,9 @@ type ContextRequest struct {
 	Model           string
 	Args            []string // the vendor arguments given by hand
 	OpencodeConfig  string
+	// ModelLimit reads the input limit OpenCode holds for a provider/model,
+	// 0 when not known. It is asked only when an OpenCode level applies.
+	ModelLimit func(model string) int
 }
 
 // ResolveContext is what the vendor is given for a run. A chosen level the
@@ -172,7 +179,11 @@ func ResolveContext(r ContextRequest) (set ContextSetting, notice string, err er
 		}
 		return ContextSetting{}, "", nil
 	}
-	set, err = VendorContext(r.Vendor, level, r.Model, r.OpencodeConfig)
+	own := 0
+	if model, _, _ := strings.Cut(r.Model, "#"); r.Vendor == "opencode" && r.ModelLimit != nil && strings.Contains(model, "/") {
+		own = r.ModelLimit(model)
+	}
+	set, err = VendorContext(r.Vendor, level, r.Model, r.OpencodeConfig, own)
 	if err != nil && !chosen {
 		return ContextSetting{}, fmt.Sprintf("ynh: default_context %s is not applied: %v", level, err), nil
 	}

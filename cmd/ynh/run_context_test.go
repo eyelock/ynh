@@ -83,6 +83,9 @@ func TestRunContext(t *testing.T) {
 // The OpenCode limit is merged into the caller's config, and a ynh run started
 // from inside the session takes it out again.
 func TestApplyContextOpencodeNotInherited(t *testing.T) {
+	real := opencodeModelLimit
+	t.Cleanup(func() { opencodeModelLimit = real })
+	opencodeModelLimit = func([]string, string, string) (int, error) { return 0, nil }
 	for _, before := range []string{`{"theme":"t"}`, `{"providers":{"p":{"models":{"m":{"limit":{"input":900000}}}}}}`} {
 		t.Setenv("OPENCODE_CONFIG_CONTENT", before)
 		t.Setenv(contextLimitEnv, "")

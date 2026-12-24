@@ -18,6 +18,7 @@ Centralized reference for both `ynh` and `ynd` binaries — environment variable
 | `YNR_SPOOL` | _(none)_ | `ynh run`, `ynh agent run` | telemetry spool folder ([Telemetry](telemetry.md)) |
 | `AGENT_MEMORY_SIZE` | _(none)_ | `ynh run`, `ynh agent run` (set by ynh when a size is chosen) | `small`, `medium` or `large`, from `--memory`, else the harness's [`default_memory`](harnesses.md#default-memory-optional); a memory tool's hooks may read it |
 | `YNH_SESSION_ID` | _(none)_ | `ynh run` (set by ynh, per run) | the run's own session id, the one `ynh ps` lists for it, set on every run (interactive or one-shot, installed or not, any vendor); a delegate or a nested run gets its own, never the id of the run that started it. The `--session` flag of `ynh inbox-mcp` reads it |
+| `YNH_CONTEXT_LIMIT` | _(none)_ | `ynh run` (set by ynh for an OpenCode session with a context level, not by the operator) | `<provider/model>\|<earlier limit>`: the model whose `limit.input` ynh set in `OPENCODE_CONFIG_CONTENT` and the value that variable held before; a `ynh run` started inside the session takes ynh's limit out again |
 | `YNH_DELEGATES` | _(none)_ | `ynh run` (set by ynh, not read) | — |
 | `YNH_DELEGATE_MAX_WAIT` | 30 | `ynh run` (read when it writes the delegates' MCP server's entry, which passes it to `ynh delegate-mcp` as `--max-wait`) | — |
 | `YNH_PARENT_ASK_MAX_WAIT` | 45 | `ynh run` of a delegate's session (read when it writes the `ynh-parent` MCP server's entry, which passes it to `ynh parent-mcp` as `--max-wait`) | — |
