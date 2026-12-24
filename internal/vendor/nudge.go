@@ -20,7 +20,8 @@ import (
 //   - terminal replies (cursor position, device attributes) on stdin are not
 //     the person typing;
 //   - the nudge is one line plus Enter, sent apart, and the line goes as a
-//     bracketed paste where the vendor has turned that mode on.
+//     bracketed paste where the vendor has turned that mode on;
+//   - what the person types while the line goes in is held until after it.
 const (
 	// NudgeOutputQuiet is how long the vendor's output must have been still.
 	NudgeOutputQuiet = 2 * time.Second
