@@ -158,8 +158,8 @@ telemetry off it receives none of them.
 
 With the [telemetry relay](telemetry.md#vendor-telemetry-through-the-relay)
 on, a `claude` worker also receives Claude Code's telemetry settings pointing
-at the run's relay, with every content switch forced off, and the same
-settings as `--settings`. Those settings replace any of the same family the
+at the run's relay, with every content switch forced off except as
+[tool details](telemetry.md#tool-details) says, and the same settings as `--settings`. Those settings replace any of the same family the
 harness passes through. A `codex` worker gets its relay settings as `-c`
 overrides on each `codex exec`, with Codex's logs off, and loses any
 `OTEL_EXPORTER_OTLP_*` the harness passes through.

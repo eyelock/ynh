@@ -17,8 +17,9 @@ type fakeTelemetry struct {
 	outcomes []string
 	// relay is the endpoint RelayEndpoint returns; asked records each
 	// backend it was asked for.
-	relay string
-	asked []string
+	relay   string
+	details bool
+	asked   []string
 	// progress records TurnEnded, SensorChecked and BudgetSpent, in order.
 	progress []string
 }
@@ -38,6 +39,8 @@ func (f *fakeTelemetry) BudgetSpent(turn int, boundBy string) {
 func (f *fakeTelemetry) WorkerEnv() []string {
 	return []string{"TRACEPARENT=worker", "YNR_SPOOL=/spool"}
 }
+
+func (f *fakeTelemetry) RelayToolDetails() bool { return f.details }
 
 func (f *fakeTelemetry) RelayEndpoint(backend string) string {
 	f.asked = append(f.asked, backend)

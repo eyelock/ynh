@@ -574,13 +574,14 @@ per-signal endpoint "instead of the generic variable for that signal"
 ([monitoring](https://code.claude.com/docs/en/monitoring-usage)): one set in
 the operator's user settings would otherwise send that signal elsewhere.
 
-It also carries every content switch Claude Code documents, forced off:
+It also carries every content switch Claude Code documents, forced off except as
+[tool details](#tool-details) says:
 
 | Variable | Value | What it would export |
 |---|---|---|
 | `OTEL_LOG_USER_PROMPTS` | `0` | prompts, the system prompt, and model output under detailed tracing |
 | `OTEL_LOG_ASSISTANT_RESPONSES` | `0` | the model's responses |
-| `OTEL_LOG_TOOL_DETAILS` | `0` | Bash commands, tool arguments, error strings |
+| `OTEL_LOG_TOOL_DETAILS` | `0`, or `1` behind a relay that keeps content out | skill and subagent names, Bash commands, tool arguments, error strings |
 | `OTEL_LOG_TOOL_CONTENT` | `0` | file contents, command output, fetched pages |
 | `OTEL_LOG_RAW_API_BODIES` | `0` | whole API requests and responses |
 | `OTEL_LOG_MANAGED_SETTINGS` | `0` | the organisation's managed settings, redacted |
@@ -591,6 +592,21 @@ harness's `env_passthrough` would otherwise pass: any `OTEL_EXPORTER_OTLP_*`,
 any `OTEL_LOG_*`, the exporter selectors, `BETA_TRACING_ENDPOINT` and both
 telemetry switches. A harness cannot turn content back on, or send the
 vendor's telemetry somewhere else, by passing a variable through.
+
+#### Tool details
+
+Without `OTEL_LOG_TOOL_DETAILS=1`, Claude Code can report a skill as `custom_skill`
+or `third-party`, and reports a custom subagent as `custom`. ynh sets it to `1` only when the
+telemetry goes to a `ynr relay` that drops the content it adds: `ynr info`
+reports capabilities `0.2.0` or later. That means the `ynr` on `PATH` for a relay
+ynh starts itself, or, for a [standing relay](#a-standing-relay), the running relay
+at the configured endpoint, as `ynr info` shows it from the same spool. With an
+older `ynr`, a relay `ynr info` does not show, or any error reading it, the value
+is `0`. No release of `ynr` up to 0.6.1 reports `0.2.0`.
+
+A nested `ynh run` removes the value it inherited, and sets it again only for a
+relay it has checked itself. An organisation's managed settings outrank
+`--settings`: one that moves the endpoint also receives these details.
 
 The same settings also go on the command line, as
 `claude --settings '{"env":{...}}'`, for the reason below.
@@ -809,8 +825,8 @@ particular it never carries:
 - people's names or email addresses
 
 A vendor's own telemetry through the relay is held to the same rules
-([ynr ADR-006, rule 10](https://github.com/eyelock/ynr/blob/develop/docs/adr/006-sibling-instrumentation-contract.md)). ynh turns the vendor's content options off,
-turns off Codex's logs (they carry the account's email), and the relay drops
+([ynr ADR-006, rule 10](https://github.com/eyelock/ynr/blob/develop/docs/adr/006-sibling-instrumentation-contract.md)). ynh turns the vendor's content options off
+(except as [tool details](#tool-details) says), turns off Codex's logs (they carry the account's email), and the relay drops
 paths and host names before the spool (see
 [What Codex receives](#what-codex-receives)).
 

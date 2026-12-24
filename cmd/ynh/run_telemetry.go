@@ -96,6 +96,11 @@ func standingRelayEndpoint(flag string, stderr io.Writer) string {
 // started, and the vendor arguments that point a vendor configured on its
 // command line (Claude Code, Codex) at the relay.
 func startRunRelay(backend string, flag bool, endpointFlag, sessionID string, runLabels map[string]string, stderr io.Writer) (func(), []string) {
+	// Tool details an enclosing ynh turned on were for its own relay. This
+	// launch turns them on again only for one it has checked itself.
+	if os.Getenv(telemetry.RelayWiredEnv) != "" {
+		_ = os.Unsetenv("OTEL_LOG_TOOL_DETAILS")
+	}
 	if telemetry.SDKDisabled() {
 		return func() {}, nil
 	}
@@ -124,7 +129,7 @@ func startRunRelay(backend string, flag bool, endpointFlag, sessionID string, ru
 	for _, name := range agent.RunRelayUnset(backend) {
 		_ = os.Unsetenv(name)
 	}
-	settings := agent.RunRelayEnv(backend, endpoint)
+	settings := agent.RunRelayEnv(backend, endpoint, r.toolDetails)
 	for _, kv := range settings {
 		_ = os.Setenv(kv[0], kv[1])
 	}
@@ -141,7 +146,7 @@ func startRunRelay(backend string, flag bool, endpointFlag, sessionID string, ru
 	// with no relay endpoint no label is added, and the only change to the
 	// environment is that an inherited per-launch relay's settings are removed.
 	_ = os.Setenv(resourceAttributesEnv, telemetry.WithLabels(os.Getenv(resourceAttributesEnv), runLabels))
-	return r.stop, agent.RunRelayArgs(backend, endpoint)
+	return r.stop, agent.RunRelayArgs(backend, endpoint, r.toolDetails)
 }
 
 // dropPerLaunchRelay is dropInheritedRelay for a launch that wires no relay
@@ -176,7 +181,7 @@ func dropInheritedRelay() {
 		}
 	}
 	if !operators {
-		for _, kv := range agent.RunRelayEnv(parent, relay) {
+		for _, kv := range agent.RunRelayEnv(parent, relay, false) {
 			if os.Getenv(kv[0]) == kv[1] {
 				names = append(names, kv[0])
 			}

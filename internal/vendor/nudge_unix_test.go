@@ -90,6 +90,81 @@ func TestRunChildPTYTypesTheNudge(t *testing.T) {
 	}
 }
 
+// What the person types between the nudge's text and its Enter is neither
+// submitted with the line nor lost: the vendor reads it as its next line.
+func TestRunChildPTYHoldsTypingDuringTheNudge(t *testing.T) {
+	master, slave, err := pty.Open()
+	if err != nil {
+		t.Skipf("no pty here: %v", err)
+	}
+	defer func() { _ = master.Close() }()
+	defer func() { _ = slave.Close() }()
+	oldIn, oldOut := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = slave, slave
+	defer func() { os.Stdin, os.Stdout = oldIn, oldOut }()
+
+	const line = "ynh inbox: 1 task waiting"
+	var due atomic.Bool
+	due.Store(true)
+	src := &NudgeSource{
+		Pending: func() string {
+			if due.Load() {
+				return line
+			}
+			return ""
+		},
+		Sent: func(string) { due.Store(false) },
+	}
+
+	var outMu sync.Mutex
+	var out bytes.Buffer
+	typed := false
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, err := master.Read(buf)
+			outMu.Lock()
+			out.Write(buf[:n])
+			// The line's echo: it is in, its Enter is not.
+			if !typed && strings.Contains(out.String(), line) {
+				typed = true
+				_, _ = master.Write([]byte("hello\r"))
+			}
+			outMu.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- runChildPTY(exec.Command("sh", "-c", `read x; echo "got:[$x]"; read y; echo "then:[$y]"`), src)
+	}()
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Fatalf("runChildPTY: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the nudge and the typed line were not both read within 20s")
+	}
+	var shown string
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		outMu.Lock()
+		shown = out.String()
+		outMu.Unlock()
+		if strings.Contains(shown, "then:[hello]") {
+			break
+		}
+	}
+	for _, want := range []string{"got:[" + line + "]", "then:[hello]"} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("terminal does not show %q; it showed %q", want, shown)
+		}
+	}
+}
+
 // With nothing due, the vendor's own exit status passes through and nothing is
 // typed.
 func TestRunChildPTYPassesExitStatus(t *testing.T) {

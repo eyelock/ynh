@@ -237,7 +237,7 @@ func TestLaunchRecord_ParentRelaySettingsAreNotTheOperators(t *testing.T) {
 					return srv.URL
 				}
 				relay := count(&relayPosts)
-				for _, kv := range agent.RunRelayEnv(parentVendor, relay) {
+				for _, kv := range agent.RunRelayEnv(parentVendor, relay, false) {
 					t.Setenv(kv[0], kv[1])
 				}
 				if operators {
@@ -279,7 +279,7 @@ func TestLaunchRecord_ParentRelaySettingsAreNotTheOperators(t *testing.T) {
 // marker and read as the operator's to anything started under it.
 func TestLaunchRecord_NestedWiringDropsTheParentsEndpoints(t *testing.T) {
 	launchTelemetryEnv(t, true)
-	for _, kv := range agent.RunRelayEnv("claude", "http://127.0.0.1:41000") {
+	for _, kv := range agent.RunRelayEnv("claude", "http://127.0.0.1:41000", false) {
 		t.Setenv(kv[0], kv[1])
 	}
 	var traces, endpoint string
@@ -298,7 +298,7 @@ func TestLaunchRecord_NestedWiringDropsTheParentsEndpoints(t *testing.T) {
 func vendorRelayEnv() []string {
 	names := []string{telemetry.RelayWiredEnv, telemetry.RelaySetupEnv, "OTEL_RESOURCE_ATTRIBUTES"}
 	for _, v := range []string{"claude", "copilot"} {
-		for _, kv := range agent.RunRelayEnv(v, "") {
+		for _, kv := range agent.RunRelayEnv(v, "", false) {
 			names = append(names, kv[0])
 		}
 	}
@@ -584,7 +584,7 @@ func TestLaunchRecord_LabelsOnTheVendorsResource(t *testing.T) {
 		t.Setenv(telemetryRelayEndpointEnv, "")
 		// The relay wiring sets these with os.Setenv; registering each has t
 		// restore it, so this does not leak into the next test.
-		for _, kv := range agent.RunRelayEnv("claude", "") {
+		for _, kv := range agent.RunRelayEnv("claude", "", false) {
 			t.Setenv(kv[0], "")
 		}
 		t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=dev,ynh.label.site=lab")

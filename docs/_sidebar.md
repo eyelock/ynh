@@ -97,6 +97,7 @@
   * [28. Namespacing & Migration](/tutorial/namespacing-and-migration.md)
 
 * **Project**
+  * [Release notes: v0.19.2](/release-notes/v0.19.2.md)
   * [Release notes: v0.19.1](/release-notes/v0.19.1.md)
   * [Release notes: v0.19.0](/release-notes/v0.19.0.md)
   * [Release notes: v0.18.2](/release-notes/v0.18.2.md)
