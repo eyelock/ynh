@@ -262,8 +262,14 @@ func cmdRun(args []string) (runErr error) {
 	// Where the session compacts: --context, else default_context. Applied
 	// before anything starts, so a level the vendor cannot take is refused.
 	if action == "" {
+		// A resume sends only a typed prompt; -c or -s passed through also
+		// continues a session, and a namespaced focus brings its own prompt.
+		prompted := ra.Prompt != "" || sel.FocusNS != ""
+		interactiveResume := ra.Resume && (explicitPrompt == "" || ra.Interactive) ||
+			vendor.ContinuesSession(vendorArgs) && (!prompted || ra.Interactive)
 		vendorArgs, err = applyContext(delegation.ContextRequest{
 			Vendor: adapter.Name(), Chosen: ra.Context, Default: loaded.DefaultContext, Args: vendorArgs,
+			InteractiveResume: interactiveResume,
 		})
 		if err != nil {
 			return err

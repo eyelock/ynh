@@ -574,5 +574,6 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Owner:** the vendor. OpenCode 2.5.1's interactive command has no `--model`, and the `model` config key ynh sets for a new session does not change a resumed one.
 - **Evidence:** live, 2026-12-23, OpenCode 2.5.1: `opencode --standalone -c` with another model in `OPENCODE_CONFIG_CONTENT` kept the session's model, with and without `--prompt`.
 - **Tracking:** [ynh #1368](https://github.com/eyelock/ynh/issues/1368).
+- **Context level:** it is set on a model, so such a session takes none either: `--context` is refused ([levers](levers.md#context)).
 - **Workaround:** leave `--model` out and choose the model with `/models`, or resume one-shot with a prompt.
 - **Detail:** [Vendor Notes](vendors.md#vendor-notes).
