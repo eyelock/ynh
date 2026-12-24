@@ -1095,7 +1095,7 @@ func syncOriginHead(repoDir string) {
 // refuseToResetClone reports why repoDir must not be handed to the commands
 // that discard working-tree changes (checkout --force, clean), or "" when it
 // may be. A pure predicate: it only stats and resolves symlinks, per
-// .claude/rules/destructive-operations.md. repoDir must be strictly inside
+// .agents/rules/destructive-operations.md. repoDir must be strictly inside
 // cacheRoot after symlinks are resolved, so the root itself, a sibling, a
 // parent, or a link that escapes the cache is refused.
 func refuseToResetClone(cacheRoot, repoDir string) string {

@@ -17,7 +17,7 @@ import (
 //
 // These tests only ever point migrate at a directory under t.TempDir(). The
 // dangerous paths go to refuseToMigrate, which decides and never deletes, per
-// .claude/rules/destructive-operations.md.
+// .agents/rules/destructive-operations.md.
 func TestMigrateDeclinedExitsNonZero(t *testing.T) {
 	legacy := `{"$schema":"https://eyelock.github.io/ynh/schema/harness.schema.json","name":"legacy","version":"0.1.0"}`
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the tutorial evals (.claude/agents/evals.md) headless and turn the agent's
+# Run the tutorial evals (.agents/agents/evals.md) headless and turn the agent's
 # last line into an exit status.
 #
 #   scripts/evals.sh            (make evals)
@@ -37,8 +37,15 @@ command -v "$claude_bin" >/dev/null 2>&1 || {
 
 # Only the tools the agent's own definition lists; no permission bypass.
 # The prompt comes first: --allowedTools takes a list and would swallow it.
+# The agent comes from the ynh-dev plugin, .agents/. Claude Code does not look
+# there by itself, and an agent it cannot find is not an error: it runs a plain
+# session instead. So check that the file is there.
+[ -f "$repo/.agents/agents/evals.md" ] || {
+  echo "evals: .agents/agents/evals.md not found: nothing to run" >&2
+  exit 2
+}
 "$claude_bin" --print "Run the full eval suite now, as your instructions say, and end with the verdict line." \
-  --agent evals --allowedTools "Bash,Read,Glob" \
+  --plugin-dir "$repo/.agents" --agent ynh-dev:evals --allowedTools "Bash,Read,Glob" \
   >"$report" 2>&1
 claude_status=$?
 

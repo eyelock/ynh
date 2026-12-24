@@ -20,7 +20,7 @@ func TestStarterSets_ValidateAsSensorDeclarations(t *testing.T) {
 		t.Fatal("runtime.Caller failed")
 	}
 	root := filepath.Dir(filepath.Dir(filepath.Dir(thisFile)))
-	path := filepath.Join(root, "skills", "ynh-sensors", "references", "starter-sets.md")
+	path := filepath.Join(root, ".agents", "skills", "ynh-guide", "references", "starter-sets.md")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("starter sets not found at %s: %v", path, err)

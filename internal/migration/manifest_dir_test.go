@@ -9,7 +9,7 @@ import (
 	"github.com/eyelock/ynh/internal/plugin"
 )
 
-// These tests move directories. Per .claude/rules/destructive-operations.md
+// These tests move directories. Per .agents/rules/destructive-operations.md
 // every path handed to Run, moveManifestDir or AdoptRefreshedManifest is built
 // under t.TempDir() and checked by mustBeUnderTemp first. Nothing here breaks
 // a guard to see a test fail.

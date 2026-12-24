@@ -125,7 +125,7 @@ func keepOnClean(abs string) map[string]bool {
 // It is a pure predicate on purpose. It decides about dangerous paths without
 // touching them, so those paths never have to be handed to the function that
 // deletes — including in its own tests. See
-// .claude/rules/destructive-operations.md; that rule exists because a mutation
+// .agents/rules/destructive-operations.md; that rule exists because a mutation
 // test which removed this guard and then ran the tests destroyed a developer's
 // home directory.
 func refuseToClean(abs string) string {

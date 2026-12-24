@@ -16,7 +16,7 @@ import (
 // refuseToClean decides without touching anything, so passing it "/" or $HOME
 // cannot delete "/" or $HOME. cleanOutputDir — the function that actually calls
 // os.RemoveAll — is never given any of these. See
-// .claude/rules/destructive-operations.md: that rule exists because a mutation
+// .agents/rules/destructive-operations.md: that rule exists because a mutation
 // test which removed this guard and ran the tests destroyed a home directory.
 
 func TestRefuseToClean_RefusesPathsThatAreNeverBuildOutput(t *testing.T) {

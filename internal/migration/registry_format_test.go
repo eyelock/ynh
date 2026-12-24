@@ -23,7 +23,7 @@ func regDir(t *testing.T, body string) string {
 // zero values, overwritten with an empty marketplace, and deleted (#348).
 //
 // These exercise the predicate only. Nothing here calls Run, so no test can
-// delete anything, per .claude/rules/destructive-operations.md.
+// delete anything, per .agents/rules/destructive-operations.md.
 func TestRegistryMigrator_DoesNotClaimForeignFiles(t *testing.T) {
 	cases := []struct {
 		name, body string

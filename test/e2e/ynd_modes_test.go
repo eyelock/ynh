@@ -62,7 +62,7 @@ func TestYnd_Export_Clean(t *testing.T) {
 	//
 	// The target stays under t.TempDir(): refuseToClean is a pure predicate and
 	// only paths inside the test's own temp directory ever reach the code that
-	// deletes. See .claude/rules/destructive-operations.md.
+	// deletes. See .agents/rules/destructive-operations.md.
 	mustRunYnd(t, "export", "--harness", harness, "-o", out, "--clean", "-y")
 
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {

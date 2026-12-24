@@ -1,7 +1,7 @@
 {
   "name": "ynh-guide",
   "version": "0.19.2",
-  "description": "Adopt, build, compose, gate and troubleshoot AI harnesses. Eight skills and three agents, useful whether or not ynh is installed.",
+  "description": "Use ynh: adopt, create, compose, share, gate and troubleshoot AI harnesses. One skill, useful whether or not ynh is installed.",
   "author": {
     "name": "eyelock",
     "url": "https://github.com/eyelock"
@@ -9,7 +9,9 @@
   "keywords": [
     "harness",
     "ai",
-    "skills",
-    "agents"
+    "skills"
+  ],
+  "skills": [
+    "./.agents/skills/ynh-guide"
   ]
 }

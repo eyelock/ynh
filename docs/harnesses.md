@@ -663,28 +663,28 @@ place of the basic one, and keeps any base hooks on other events.
 
 Profiles can pull in additional artifact sources that are only active when
 the profile is selected. This is how a single harness can ship a
-"user-facing" view by default and a "contributor" view under a `dev`
-profile:
+"user-facing" view by default and a "contributor" view under a
+`maintainer` profile:
 
 ```json
 {
-  "name": "ynh-guide",
+  "name": "ops-team",
   "version": "0.1.0",
   "default_vendor": "claude",
   "profiles": {
-    "ynh-dev": {
+    "maintainer": {
       "includes": [
-        {"local": ".claude"}
+        {"local": "maintainer"}
       ]
     }
   }
 }
 ```
 
-Running `ynh-guide` gives users the base artifact set (whatever sits at the
+Running `ops-team` gives users the base artifact set (whatever sits at the
 harness root under `skills/`, `agents/`, `rules/`, `commands/`). Running
-`ynh-guide --profile ynh-dev` additionally includes everything from the
-harness's `.claude/` directory on top of the base set.
+`ops-team --profile maintainer` additionally includes everything from the
+harness's `maintainer/` directory on top of the base set.
 
 Profile-level includes use the same schema as top-level `includes` — either
 a remote Git source (`git`) or a local path (`local`), with optional

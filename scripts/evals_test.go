@@ -4,10 +4,12 @@
 package scripts_test
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -48,8 +50,18 @@ func TestEvalsExitStatus(t *testing.T) {
 			if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
 				t.Fatalf("git init: %v\n%s", err, out)
 			}
+			agents := filepath.Join(dir, ".agents", "agents")
+			if err := os.MkdirAll(agents, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(agents, "evals.md"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
 			claude := filepath.Join(dir, "claude")
-			stub := "#!/bin/sh\ncat <<'EOF'\n" + tc.verdict + "\nEOF\n"
+			// Claude Code runs a plain session when it cannot find --agent, so the
+			// stand-in gives a verdict only when it is told where the agent is.
+			stub := "#!/bin/sh\ncase \"$*\" in *\"--plugin-dir \"*\"/.agents --agent ynh-dev:evals \"*) ;; *) exit 9 ;; esac\n" +
+				"cat <<'EOF'\n" + tc.verdict + "\nEOF\n"
 			if err := os.WriteFile(claude, []byte(stub), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -73,5 +85,28 @@ func TestEvalsExitStatus(t *testing.T) {
 				t.Errorf("exit status = %d, want %d\n%s", got, tc.want, out)
 			}
 		})
+	}
+}
+
+// TestEvalsAgentExists ties the name evals.sh passes to Claude Code to the
+// plugin and agent that carry it.
+func TestEvalsAgentExists(t *testing.T) {
+	agent, err := os.ReadFile("../.agents/agents/evals.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(agent), "\nname: evals\n") {
+		t.Error(".agents/agents/evals.md is not named evals")
+	}
+	manifest, err := os.ReadFile("../.agents/.claude-plugin/plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plugin struct{ Name string }
+	if err := json.Unmarshal(manifest, &plugin); err != nil {
+		t.Fatal(err)
+	}
+	if plugin.Name != "ynh-dev" {
+		t.Errorf("plugin in .agents is named %q, want ynh-dev", plugin.Name)
 	}
 }

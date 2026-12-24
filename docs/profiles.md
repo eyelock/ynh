@@ -63,23 +63,23 @@ Selecting `security-audit` produces:
 
 ## Profile-level Includes
 
-A profile can declare its own `includes` array that is appended to the base harness's `includes` when the profile is active. This lets one harness carry multiple artifact sets and swap them based on context — the obvious use case is a "user view" under the default profile and a "contributor view" under a dev profile.
+A profile can declare its own `includes` array that is appended to the base harness's `includes` when the profile is active. This lets one harness carry multiple artifact sets and swap them based on context — the obvious use case is a "user view" under the default profile and a "contributor view" under a `maintainer` profile.
 
 ```json
 {
-  "name": "ynh-guide",
+  "name": "ops-team",
   "version": "0.1.0",
   "profiles": {
-    "ynh-dev": {
+    "maintainer": {
       "includes": [
-        {"local": ".claude"}
+        {"local": "maintainer"}
       ]
     }
   }
 }
 ```
 
-With no profile selected, the assembled output uses only the artifacts at the harness root (`skills/`, `agents/`, `rules/`, `commands/`). With `--profile ynh-dev`, the artifacts under `.claude/skills/`, `.claude/agents/`, `.claude/rules/`, and `.claude/commands/` are merged into the output on top of the base set.
+With no profile selected, the assembled output uses only the artifacts at the harness root (`skills/`, `agents/`, `rules/`, `commands/`). With `--profile maintainer`, the artifacts under `maintainer/skills/`, `maintainer/agents/`, `maintainer/rules/`, and `maintainer/commands/` are merged into the output on top of the base set.
 
 Profile-level includes use the same shape as top-level includes — either `git` (remote) or `local` (path), with optional `path`, `ref`, and `pick`. See [Harness Manifest → includes](harnesses.md#includes-optional) for the full include schema.
 

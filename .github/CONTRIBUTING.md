@@ -337,7 +337,7 @@ func (c Chain) Run(dir string) ([]string, error)  // returns descriptions of app
 
 **Removing a migration:** delete the file and remove the struct from the chains. No other code changes: loaders never branch on old formats directly.
 
-**Which trees a migrator may rewrite:** only `MigrateChain()`, run by `ynd migrate` behind its confirmation, rewrites a tree ynh did not install. `FormatChain()`, which every read command runs, rewrites only installs under `~/.ynh/harnesses/` (`insideHarnessesDir`). A format that has no read fallback (`.harness.json`, `registry.json`) makes `FormatChain()` return an error naming `ynd migrate <dir>` instead (#406). Keep each decision a pure predicate, per `.claude/rules/destructive-operations.md`.
+**Which trees a migrator may rewrite:** only `MigrateChain()`, run by `ynd migrate` behind its confirmation, rewrites a tree ynh did not install. `FormatChain()`, which every read command runs, rewrites only installs under `~/.ynh/harnesses/` (`insideHarnessesDir`). A format that has no read fallback (`.harness.json`, `registry.json`) makes `FormatChain()` return an error naming `ynd migrate <dir>` instead (#406). Keep each decision a pure predicate, per `.agents/rules/destructive-operations.md`.
 
 **Rule:** loaders (`internal/plugin`, `internal/registry`, `internal/harness`) call the migration chain before reading. They assume the new format. Legacy detection logic lives only in `Applies()` methods inside `internal/migration/`.
 
@@ -345,7 +345,7 @@ func (c Chain) Run(dir string) ([]string, error)  // returns descriptions of app
 
 ### Vendor Adapters
 
-Each vendor is an adapter, `internal/vendor/<name>.go`, that implements the `Adapter` interface and self-registers via `init()`. The adapter file is not the whole job. A new vendor also declares its hook events, its hook timeout field (or why it has none), its session-start context and its workspace flag (or why it has none), adds itself to the per-vendor tables in `internal/vendor/` that read those declarations, and needs the schema, the Docker image, the parity checks, tests and the docs that list vendors. The [`add-vendor-adapter`](../.claude/skills/add-vendor-adapter/SKILL.md) skill is the checklist for all of it; this section covers only the interface and the two launch patterns.
+Each vendor is an adapter, `internal/vendor/<name>.go`, that implements the `Adapter` interface and self-registers via `init()`. The adapter file is not the whole job. A new vendor also declares its hook events, its hook timeout field (or why it has none), its session-start context and its workspace flag (or why it has none), adds itself to the per-vendor tables in `internal/vendor/` that read those declarations, and needs the schema, the Docker image, the parity checks, tests and the docs that list vendors. The [`add-vendor-adapter`](../.agents/skills/add-vendor-adapter/SKILL.md) skill is the checklist for all of it; this section covers only the interface and the two launch patterns.
 
 **Interface** (`internal/vendor/adapter.go`):
 
@@ -678,9 +678,16 @@ The `<idfsname>` directory naming uses the canonical id with `/` → `--` (one-d
 
 ## Using ynh's Own Harness
 
-Contributors can work with ynh's own harness, using its `ynh-dev` profile through the `contribute` focus (`--focus contribute`). The steps to install and accept it are in [Getting started](../docs/getting-started.md).
+Everything ynh ships for agents is in `.agents/`, and [`AGENTS.md`](../AGENTS.md) says what each part is. The repository's harness is `ynh-dev`. From a checkout:
 
-Inside the session, `/ynh-create-harness` walks you through creating your own harness. The development-focused skills (`ynh-dev`, `vendor-adapters`, etc.) live in `.claude/` and are loaded natively by Claude — they're not part of the installable harness.
+```bash
+ynh install . --trust
+ynh-dev                      # or: ynh-dev --focus contribute
+```
+
+It has the contributor skills (`ynh-dev`, `add-vendor-adapter`, `add-ynd-command`, `capability-bump`, `vendor-adapters`), the `evals`, `ynh-contributor` and `ynh-releaser` agents, the rules, the sensors for build, lint and tests, and `ynh-guide`, the skill ynh's users get. Claude Code does not read `.agents/` by itself, so a plain `claude` in the checkout has none of these: run the harness.
+
+If an older `ynh-dev` is installed, `ynh install .` refuses because the launcher name is taken. Remove that one with `ynh uninstall` first.
 
 ## Repository Settings
 
