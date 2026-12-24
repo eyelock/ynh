@@ -645,7 +645,8 @@ the vendor CLI as its child.
    `$YNH_HOME/run/.pins/<name>/<vendor>`: `--install` makes it, and each later run of that vendor moves it on. `ynh uninstall` removes a
    harness's pins, and `ynh prune` those of a harness no longer installed.
 
-A baked image's pre-assembled run dir is used as it is. Limit: Codex project symlinks (planted by `--install`) point through
+A baked image's pre-assembled run dir is not assembled again: the run uses it, writing only what is composed at launch
+([Docker](docker.md#hooks-and-mcp-servers-in-the-image)). Limit: Codex project symlinks (planted by `--install`) point through
 the Codex pin, so they show the newest snapshot made for Codex, not the session's. A person's own Codex run starts in the
 project, not a snapshot, so its `--resume` looks for the harness's marker line in sessions that started in that
 folder ([Vendor Notes](vendors.md#vendor-notes)). A person's own Cursor run never starts in a snapshot: from v0.19.0 it starts

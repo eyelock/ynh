@@ -203,6 +203,9 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 	return res, nil
 }
 
+// removeFile is os.Remove, replaced by tests.
+var removeFile = os.Remove
+
 // ComposeMCP composes the MCP servers into a tree built with SkipMCP, and
 // writes its plugin manifest again so it names them. It is the run-time half of
 // an image build: o.Dir is the baked tree, which is kept on any error. A tree
@@ -216,12 +219,16 @@ func ComposeMCP(o BuildOptions) (res BuildResult, err error) {
 	}
 	stale := false
 	for rel := range probe {
-		switch rErr := os.Remove(filepath.Join(o.Dir, rel)); {
-		case rErr == nil:
-			stale = true
-		case !errors.Is(rErr, fs.ErrNotExist):
+		// Look before removing: on a read-only filesystem Linux fails the
+		// removal of a file that is not there with EROFS, not ErrNotExist.
+		path := filepath.Join(o.Dir, rel)
+		if _, sErr := os.Lstat(path); errors.Is(sErr, fs.ErrNotExist) {
+			continue
+		}
+		if rErr := removeFile(path); rErr != nil {
 			return res, fmt.Errorf("removing MCP config: %w", rErr)
 		}
+		stale = true
 	}
 	if err = writeMCP(o, &res); err != nil {
 		return res, err
