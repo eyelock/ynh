@@ -89,7 +89,7 @@ about the vendor.
 
 | Vendor | What ynh does |
 |---|---|
-| Claude Code | Sets `OTEL_*` to http/protobuf and also passes it as `--settings`. Forces every content switch off, including `OTEL_LOG_TOOL_DETAILS=0`. |
+| Claude Code | Sets `OTEL_*` to http/protobuf and also passes it as `--settings`. Forces every content switch off. `OTEL_LOG_TOOL_DETAILS` is 1 only behind a relay that keeps content out (5.2.2), otherwise 0. |
 | Codex | Passes `-c` overrides for traces and metrics. Turns logs off, because they carry `user.email`. |
 | Copilot CLI | Under `ynh run` only: sets `COPILOT_OTEL_*` to http/json with `CAPTURE_CONTENT=NO_CONTENT`. |
 | Cursor, OpenCode | Nothing. |
@@ -183,17 +183,18 @@ HMAC-hashed by a relay that holds a key, and dropped by one that does not. `[V-R
 ### 5.2 Vendor content switches
 
 5.2.1. ynh MUST force every vendor content switch it knows off: those in
-[section 2.8](#28-vendor-enrichment). `[V-VENDOR-1]`
+[section 2.8](#28-vendor-enrichment), except as 5.2.2 says. `[V-VENDOR-1]`
 
-5.2.2. **Decision D2 (decided 2026-12-19).** The one switch that was in dispute is Claude
-Code's `OTEL_LOG_TOOL_DETAILS`. ADR-004 said ynh sets it to 1 so that subagents are named;
-the code sets 0; ADR-006 allows 1 only through the scrubbing relay. ynh MUST keep it at 0:
-content never leaves Claude Code. `[V-VENDOR-1]`
+5.2.2. **Decision D2 (decided 2026-12-19, amended 2026-12-23).** Claude Code's
+`OTEL_LOG_TOOL_DETAILS` names the skill and subagent a session used, and also logs tool inputs
+and error strings. ynh MUST set it to 1 only when Claude Code's telemetry goes to a `ynr relay`
+that says, with `ynr info` capabilities 0.2.0 or later, that it holds Claude Code's records to
+verified attribute names and drops raw error strings. For the per-launch relay those are the
+capabilities of the `ynr` ynh starts; for a standing relay, the capabilities of the running
+relay at the configured endpoint. Otherwise ynh MUST set it to 0. `[V-VENDOR-1]`
 
-The reason: content then never leaves the vendor, whatever the relay's strip list misses.
-That list drifts (66 Claude Code attribute names unknown to ynr were seen on 2026-12-13).
-The cost: ynr shows subagent requests as `(main)`. The alternative, rejected: 1 when, and
-only when, the per-launch relay is the destination.
+The cost: content now leaves Claude Code for the relay, which must strip it; before the
+amendment it never left.
 
 ### 5.3 Labels
 
@@ -309,7 +310,7 @@ Both were open in the design and are decided (2026-12-19; ynw-nzoz9 and ynw-ffhc
 | Id | Question | This spec writes |
 |---|---|---|
 | D1 | whose labels win on a delegate | decided A: the delegate's manifest beats inherited `YNH_LABELS` (section 4.2) |
-| D2 | `OTEL_LOG_TOOL_DETAILS` for Claude Code | decided 0 (section 5.2.2) |
+| D2 | `OTEL_LOG_TOOL_DETAILS` for Claude Code | 1 only behind a relay that keeps content out, else 0 (section 5.2.2) |
 
 ## 10. Not covered
 

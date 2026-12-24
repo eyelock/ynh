@@ -210,7 +210,7 @@ func buildClaudeStreamArgs(opts StartOptions) []string {
 	// for one session, so no settings file but the organisation's managed
 	// settings can turn content on or move the endpoint.
 	if opts.TelemetryEndpoint != "" {
-		args = append(args, "--settings", claudeSettingsArg(opts.TelemetryEndpoint))
+		args = append(args, "--settings", claudeSettingsArg(opts.TelemetryEndpoint, opts.TelemetryToolDetails))
 	}
 
 	return args

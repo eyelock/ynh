@@ -899,7 +899,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		// is one. Last, so its settings win over anything passed through.
 		relayEndpoint = opts.Telemetry.RelayEndpoint(wb.Name())
 		if relayEndpoint != "" && SupportsTelemetryRelay(wb.Name()) {
-			workerEnv = withBackendRelayEnv(wb.Name(), workerEnv, relayEndpoint)
+			workerEnv = withBackendRelayEnv(wb.Name(), workerEnv, relayEndpoint, opts.Telemetry.RelayToolDetails())
 		} else {
 			relayEndpoint = ""
 		}
@@ -1005,7 +1005,8 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		Env:               workerEnv,
 		Stderr:            opts.Stderr,
 
-		TelemetryEndpoint: relayEndpoint,
+		TelemetryEndpoint:    relayEndpoint,
+		TelemetryToolDetails: relayEndpoint != "" && opts.Telemetry.RelayToolDetails(),
 	})
 	if err != nil {
 		if ctx.Err() != nil {

@@ -57,12 +57,12 @@ func TestWithBackendRelayEnv_Codex(t *testing.T) {
 		"TRACEPARENT=00-run",
 		"OPENAI_API_KEY=k",
 	}
-	got := withBackendRelayEnv("codex", in, testRelay)
+	got := withBackendRelayEnv("codex", in, testRelay, false)
 	want := []string{"YNH_AGENT_SESSION=s", "OTEL_RESOURCE_ATTRIBUTES=team=a", "TRACEPARENT=00-run", "OPENAI_API_KEY=k"}
 	if !slices.Equal(got, want) {
 		t.Errorf("env:\n got %q\nwant %q", got, want)
 	}
-	if got := withBackendRelayEnv("cursor", in, testRelay); !slices.Equal(got, in) {
+	if got := withBackendRelayEnv("cursor", in, testRelay, false); !slices.Equal(got, in) {
 		t.Errorf("cursor: env changed to %q", got)
 	}
 }

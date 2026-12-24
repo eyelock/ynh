@@ -21,12 +21,12 @@ func SupportsRunRelay(backend string) bool {
 // gives it (codexTelemetryArgs), content and logs off. Claude Code gets the
 // same settings as `ynh agent run` as --settings JSON, which outranks the
 // user's own settings files (claudeSettingsArg). Others take none.
-func RunRelayArgs(backend, endpoint string) []string {
+func RunRelayArgs(backend, endpoint string, toolDetails bool) []string {
 	switch backend {
 	case "codex":
 		return codexTelemetryArgs(endpoint)
 	case "claude":
-		return []string{"--settings", claudeSettingsArg(endpoint)}
+		return []string{"--settings", claudeSettingsArg(endpoint, toolDetails)}
 	}
 	return nil
 }
@@ -43,9 +43,9 @@ func RunRelayArgs(backend, endpoint string) []string {
 // Claude Code gets the settings `ynh agent run` gives it
 // (claudeTelemetrySettings), content switches off, in the environment as well
 // as in --settings (RunRelayArgs).
-func RunRelayEnv(backend, endpoint string) [][2]string {
+func RunRelayEnv(backend, endpoint string, toolDetails bool) [][2]string {
 	if backend == "claude" {
-		return claudeTelemetrySettings(endpoint)
+		return claudeTelemetrySettings(endpoint, toolDetails)
 	}
 	if backend != "copilot" {
 		return nil
