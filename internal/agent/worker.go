@@ -168,6 +168,9 @@ type StartOptions struct {
 	// vendor CLI's telemetry there; its environment already carries the
 	// settings, and this is for what has to go on the command line.
 	TelemetryEndpoint string
+	// TelemetryToolDetails is true when that relay keeps tool inputs and
+	// error strings out, so Claude Code's tool details may be on.
+	TelemetryToolDetails bool
 	// Stderr captures subprocess stderr if non-nil.
 	Stderr io.Writer
 }

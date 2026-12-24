@@ -18,10 +18,10 @@ func SupportsTelemetryRelay(backend string) bool {
 
 // withBackendRelayEnv returns env with what backend's relay configuration
 // puts in, and takes out of, the worker's environment.
-func withBackendRelayEnv(backend string, env []string, endpoint string) []string {
+func withBackendRelayEnv(backend string, env []string, endpoint string, toolDetails bool) []string {
 	switch backend {
 	case "claude":
-		return withRelayEnv(env, endpoint)
+		return withRelayEnv(env, endpoint, toolDetails)
 	case "codex":
 		return withCodexRelayEnv(env)
 	}
@@ -31,11 +31,21 @@ func withBackendRelayEnv(backend string, env []string, endpoint string) []string
 // claudeTelemetrySettings is what Claude Code is given when the run has a
 // relay: exactly the settings ynr ADR-004 records as verified with Claude
 // Code 2.1.289, then every content switch Claude Code documents, forced off
-// (ynr ADR-006, rule 10: vendor CLIs run with their content options off).
+// except as toolDetails says below (ynr ADR-006, rule 10: vendor CLIs run
+// with their content options off).
 //
 // TRACEPARENT is not here: the run's telemetry already gives it to the
 // worker whenever telemetry is on.
-func claudeTelemetrySettings(endpoint string) [][2]string {
+//
+// toolDetails turns on OTEL_LOG_TOOL_DETAILS, which names the skill and
+// subagent used and also logs tool inputs and error strings. It is true only
+// when the destination is a relay that strips those
+// (telemetry.RelayKeepsContentOut).
+func claudeTelemetrySettings(endpoint string, toolDetails bool) [][2]string {
+	details := "0"
+	if toolDetails {
+		details = "1"
+	}
 	return [][2]string{
 		{"CLAUDE_CODE_ENABLE_TELEMETRY", "1"},
 		// Says the endpoints below are ynh's, not the operator's.
@@ -58,8 +68,9 @@ func claudeTelemetrySettings(endpoint string) [][2]string {
 		{"OTEL_LOG_USER_PROMPTS", "0"},
 		// Falls back to OTEL_LOG_USER_PROMPTS when unset; pinned anyway.
 		{"OTEL_LOG_ASSISTANT_RESPONSES", "0"},
-		// Bash commands, tool arguments and raw error strings.
-		{"OTEL_LOG_TOOL_DETAILS", "0"},
+		// Bash commands, tool arguments and raw error strings, so on only
+		// behind a relay that drops them; it names skills and subagents.
+		{"OTEL_LOG_TOOL_DETAILS", details},
 		// File contents, command output and fetched pages.
 		{"OTEL_LOG_TOOL_CONTENT", "0"},
 		// Whole Messages API request and response bodies.
@@ -85,7 +96,7 @@ func claudeTelemetryOwned(name string) bool {
 		name == "ENABLE_ENHANCED_TELEMETRY_BETA":
 		return true
 	}
-	for _, kv := range claudeTelemetrySettings("") {
+	for _, kv := range claudeTelemetrySettings("", false) {
 		if kv[0] == name {
 			return true
 		}
@@ -95,8 +106,8 @@ func claudeTelemetryOwned(name string) bool {
 
 // withRelayEnv returns env with the relay's configuration for Claude Code:
 // the variables it owns removed, then its settings added.
-func withRelayEnv(env []string, endpoint string) []string {
-	settings := claudeTelemetrySettings(endpoint)
+func withRelayEnv(env []string, endpoint string, toolDetails bool) []string {
+	settings := claudeTelemetrySettings(endpoint, toolDetails)
 	out := make([]string, 0, len(env)+len(settings))
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
@@ -120,9 +131,9 @@ func withRelayEnv(env []string, endpoint string) []string {
 // managed settings, and its env block applies over the launch environment
 // too (code.claude.com/docs/en/settings, "Settings precedence";
 // code.claude.com/docs/en/settings-reference, "env").
-func claudeSettingsArg(endpoint string) string {
+func claudeSettingsArg(endpoint string, toolDetails bool) string {
 	env := map[string]string{}
-	for _, kv := range claudeTelemetrySettings(endpoint) {
+	for _, kv := range claudeTelemetrySettings(endpoint, toolDetails) {
 		env[kv[0]] = kv[1]
 	}
 	data, _ := json.Marshal(map[string]any{"env": env})

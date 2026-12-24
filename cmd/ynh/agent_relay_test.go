@@ -85,7 +85,11 @@ func installStubYnr(t *testing.T, mode string) stubRelay {
 		"silent":   "trap 'exit 0' TERM\nwhile :; do sleep 0.05; done\n",
 		"garbage":  "trap 'exit 0' TERM\necho 'starting up'\nwhile :; do sleep 0.05; done\n",
 	}[mode]
-	script := "#!/bin/sh\nD='" + dir + "'\necho \"$@\" > \"$D/args\"\necho $$ > \"$D/pid\"\n: > \"$D/up\"\n" + body
+	// `ynr info` answers with capabilities 0.1.0, or what the test writes to
+	// the caps file, and records nothing: args and pid are the relay's.
+	info := "if [ \"$1\" = info ]; then c=$(cat \"$D/caps\" 2>/dev/null || echo 0.1.0); " +
+		"echo '{\"capabilities\":\"'$c'\"}'; exit 0; fi\n"
+	script := "#!/bin/sh\nD='" + dir + "'\n" + info + "echo \"$@\" > \"$D/args\"\necho $$ > \"$D/pid\"\n: > \"$D/up\"\n" + body
 	if err := os.WriteFile(filepath.Join(dir, "ynr"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
