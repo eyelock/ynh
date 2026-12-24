@@ -10,8 +10,8 @@ import (
 )
 
 // These tests move directories. Per .claude/rules/destructive-operations.md
-// every path handed to Run, moveManifestDir or AdoptRefreshedManifest is built
-// under t.TempDir() and checked by mustBeUnderTemp first. Nothing here breaks
+// every path handed to Run or moveManifestDir is built under t.TempDir() and
+// checked by mustBeUnderTemp first. Nothing here breaks
 // a guard to see a test fail.
 
 // mustBeUnderTemp fails the test outright unless path is inside root, a
@@ -469,68 +469,4 @@ func TestLegacyManifestDir(t *testing.T) {
 			t.Errorf("got %v", err)
 		}
 	})
-}
-
-// ynh update overlays a source still on .ynh-plugin onto an install already
-// moved to .agents/harness. The fresh plugin.json must win, and the install's
-// provenance must survive.
-func TestAdoptRefreshedManifest(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("YNH_HOME", home)
-	src := legacyTree(t, t.TempDir(), "upstream", false)
-	writeFile(t, filepath.Join(src, plugin.LegacyPluginDir, plugin.PluginFile), `{"name":"old","version":"0.2.0"}`)
-
-	dst := filepath.Join(home, "harnesses", "github.com--example-org--repo--old")
-	writeFile(t, filepath.Join(dst, plugin.PluginDir, plugin.PluginFile), legacyPlugin)
-	writeFile(t, filepath.Join(dst, plugin.PluginDir, plugin.InstalledFile), legacyInstalled)
-	// What the overlay leaves behind.
-	writeFile(t, filepath.Join(dst, plugin.LegacyPluginDir, plugin.PluginFile), `{"name":"old","version":"0.2.0"}`)
-
-	mustBeUnderTemp(t, home, dst)
-	if err := AdoptRefreshedManifest(src, dst); err != nil {
-		t.Fatal(err)
-	}
-	if got := readFile(t, filepath.Join(dst, plugin.PluginDir, plugin.PluginFile)); !strings.Contains(got, "0.2.0") {
-		t.Errorf("stale plugin.json still wins: %q", got)
-	}
-	if got := readFile(t, filepath.Join(dst, plugin.PluginDir, plugin.InstalledFile)); got != legacyInstalled {
-		t.Errorf("installed.json changed: %q", got)
-	}
-	if exists(filepath.Join(dst, plugin.LegacyPluginDir)) {
-		t.Error("the emptied .ynh-plugin should be removed")
-	}
-}
-
-func TestAdoptRefreshedManifest_LeavesOtherTreesAlone(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("YNH_HOME", home)
-	src := legacyTree(t, t.TempDir(), "upstream", false)
-
-	// Not an install: never touched.
-	root := t.TempDir()
-	dst := filepath.Join(root, "notinstall")
-	writeFile(t, filepath.Join(dst, plugin.PluginDir, plugin.PluginFile), `{"name":"canonical"}`)
-	writeFile(t, filepath.Join(dst, plugin.LegacyPluginDir, plugin.PluginFile), `{"name":"legacy"}`)
-	mustBeUnderTemp(t, root, dst)
-	if err := AdoptRefreshedManifest(src, dst); err != nil {
-		t.Fatal(err)
-	}
-	if got := readFile(t, filepath.Join(dst, plugin.PluginDir, plugin.PluginFile)); got != `{"name":"canonical"}` {
-		t.Errorf("a non-install was changed: %q", got)
-	}
-
-	// An install whose upstream has moved: the canonical file came from
-	// upstream, so nothing is stale.
-	moved := t.TempDir()
-	writeFile(t, filepath.Join(moved, plugin.PluginDir, plugin.PluginFile), `{"name":"new"}`)
-	inst := filepath.Join(home, "harnesses", "x")
-	writeFile(t, filepath.Join(inst, plugin.PluginDir, plugin.PluginFile), `{"name":"new"}`)
-	writeFile(t, filepath.Join(inst, plugin.LegacyPluginDir, plugin.PluginFile), `{"name":"leftover"}`)
-	mustBeUnderTemp(t, home, inst)
-	if err := AdoptRefreshedManifest(moved, inst); err != nil {
-		t.Fatal(err)
-	}
-	if got := readFile(t, filepath.Join(inst, plugin.PluginDir, plugin.PluginFile)); got != `{"name":"new"}` {
-		t.Errorf("canonical plugin.json replaced: %q", got)
-	}
 }

@@ -207,65 +207,6 @@ func moveManifestDir(dir string) error {
 	return nil
 }
 
-// AdoptRefreshedManifest finishes `ynh update` on an install whose upstream is
-// still on .ynh-plugin/ (#404).
-//
-// Update overlays the refreshed source onto the install. Once the install has
-// been moved to .agents/harness/, that overlay recreates .ynh-plugin/ holding
-// the fresh plugin.json, while the stale one in .agents/harness/ is the one
-// that wins. This moves each fresh manifest file the overlay wrote into
-// .agents/harness/, replacing the stale copy exactly as the overlay replaces
-// every other file, and removes .ynh-plugin/ only if that leaves it empty.
-// installed.json is never touched: it is ynh's record, not upstream's.
-//
-// Installs only: a dst outside config.HarnessesDir() is left alone.
-func AdoptRefreshedManifest(src, dst string) error {
-	for _, f := range refreshedManifestFiles(src, dst) {
-		from := filepath.Join(dst, plugin.LegacyPluginDir, f)
-		to := filepath.Join(dst, plugin.PluginDir, f)
-		if err := os.Rename(from, to); err != nil {
-			return fmt.Errorf("moving refreshed %s into %s: %w", f, plugin.PluginDir, err)
-		}
-	}
-	legacy := filepath.Join(dst, plugin.LegacyPluginDir)
-	if fi, err := os.Lstat(legacy); err == nil && fi.IsDir() {
-		if entries, err := os.ReadDir(legacy); err == nil && len(entries) == 0 {
-			if err := os.Remove(legacy); err != nil {
-				return fmt.Errorf("removing empty %s: %w", legacy, err)
-			}
-		}
-	}
-	return nil
-}
-
-// refreshedManifestFiles decides which files AdoptRefreshedManifest moves: the
-// manifest files src ships under .ynh-plugin/ that the overlay wrote to dst's
-// .ynh-plugin/ as regular files, when dst is an install whose manifest is in
-// .agents/harness/. A pure predicate, like manifestDirMigration.
-func refreshedManifestFiles(src, dst string) []string {
-	if !insideHarnessesDir(dst) {
-		return nil
-	}
-	if _, err := os.Lstat(filepath.Join(src, plugin.PluginDir, plugin.PluginFile)); err == nil {
-		return nil // upstream has moved; nothing stale can win
-	}
-	if !isRegular(filepath.Join(src, plugin.LegacyPluginDir, plugin.PluginFile)) ||
-		!isRegular(filepath.Join(dst, plugin.PluginDir, plugin.PluginFile)) {
-		return nil
-	}
-	if fi, err := os.Lstat(filepath.Join(dst, plugin.LegacyPluginDir)); err != nil || !fi.IsDir() {
-		return nil
-	}
-	var out []string
-	for _, f := range []string{plugin.PluginFile, plugin.MarketplaceFile} {
-		if isRegular(filepath.Join(src, plugin.LegacyPluginDir, f)) &&
-			isRegular(filepath.Join(dst, plugin.LegacyPluginDir, f)) {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
 // isRegular reports whether path is a regular file, not following a symlink.
 func isRegular(path string) bool {
 	fi, err := os.Lstat(path)

@@ -342,4 +342,6 @@ If the source path recorded in a pointer no longer exists when the fork is loade
 
 `ynh update` refuses to run on a fork and prints an explanatory error. To incorporate upstream changes, re-install the original and fork again.
 
+When `ynh update` finds a new commit for a Git or registry install, it replaces the installed copy with the source as it is now, so a file deleted or moved upstream is gone and a file added by hand to the installed copy goes with it. If the new source does not load, the update fails and the installed copy is left as it was.
+
 An installed harness that no longer loads (an upgrade can refuse a tree an earlier ynh accepted) stays manageable. `ynh trust ls` lists it as `unavailable`. `ynh uninstall` removes it. For a Git or registry install, `ynh update` fetches the recorded source and, if that loads, replaces the installed copy with it, so files the source no longer has are removed; if the source does not load either, the installed copy is left as it was.

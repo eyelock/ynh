@@ -7,10 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
-	"github.com/eyelock/ynh/internal/migration"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/warn"
@@ -124,10 +122,11 @@ func updateHarness(args []string, quiet bool) error {
 			harnessSHA = result.SHA
 			harnessResolvedRef = result.ResolvedRef
 			shaAdvanced := harnessSHA != "" && p.InstalledFrom != nil && harnessSHA != p.InstalledFrom.SHA
-			if result.Changed {
+			// The cache can already be at a commit this install is not, when
+			// another harness from the same repository fetched it first.
+			if result.Changed || shaAdvanced {
 				updated++
-				fmt.Printf("  Updated.\n")
-				// Sync the installed harness directory with the new content.
+				// Replace the installed harness directory with the new content.
 				// Skip when source path is empty (whole-repo install) or path
 				// doesn't exist in the new tree.
 				newSrcDir := result.Path
@@ -139,18 +138,18 @@ func updateHarness(args []string, quiet bool) error {
 					if err != nil {
 						return fmt.Errorf("reading install record: %w", err)
 					}
-					if ins != nil {
-						recordFetched(ins, harnessSHA, harnessResolvedRef)
-						if err := harness.SaveInstalledRecord(name, p, ins); err != nil {
-							return fmt.Errorf("updating install record: %w", err)
-						}
+					if ins == nil {
+						return fmt.Errorf("harness %q has no install record", name)
 					}
-					if err := assembler.CopyInstall(newSrcDir, p.Dir); err != nil {
-						fmt.Fprintf(os.Stderr, "  Warning: copying refreshed harness: %v\n", err)
-					} else if err := migration.AdoptRefreshedManifest(newSrcDir, p.Dir); err != nil {
-						// An install already moved to .agents/harness must not keep
-						// serving its old plugin.json under the fresh one.
-						fmt.Fprintf(os.Stderr, "  Warning: %v\n", err)
+					recordFetched(ins, harnessSHA, harnessResolvedRef)
+					// Loading first leaves the install alone when the new
+					// source cannot be read, and gives a source with no
+					// manifest the one install gave it.
+					if _, err := loadOrSynthesizeHarness(newSrcDir); err != nil {
+						return fmt.Errorf("the new source of %q does not load, so the installed copy is unchanged: %w", name, err)
+					}
+					if err := replaceInstalledCopy(p.Dir, newSrcDir, ins); err != nil {
+						return fmt.Errorf("updating %q: %w", name, err)
 					}
 					// Reload after content refresh so include/delegate slices
 					// reflect any newly-added entries from upstream.
@@ -158,12 +157,10 @@ func updateHarness(args []string, quiet bool) error {
 						p = reloaded
 					}
 				}
-			} else if shaAdvanced || replaced {
-				// Cache was already current but the recorded SHA in installed.json
-				// was stale (cache was advanced by a different operation), or the
-				// installed copy was just replaced. The SHA
-				// is being written below; count it as updated so callers know
-				// ref_installed changed.
+				fmt.Printf("  Updated.\n")
+			} else if replaced {
+				// The installed copy was just replaced; count it as updated so
+				// callers know ref_installed changed.
 				updated++
 				fmt.Printf("  Updated.\n")
 			} else {
