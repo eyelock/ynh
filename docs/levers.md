@@ -76,7 +76,7 @@ What the delegate's own vendor receives, whether the value comes from the call, 
 | `model`: `deep` | `--model=opus` | refused | refused | refused | refused |
 | `effort`: `<level>` | `--effort <level>` | `-c model_reasoning_effort="<level>"` | refused | refused | refused |
 
-The Cursor column is refused because a delegate cannot run on Cursor at all. A delegate session never gets its parent's `AGENT_MEMORY_SIZE`: ynh removes it, and the delegate's own `default_memory` applies, or nothing.
+The Cursor column is refused because a delegate cannot run on Cursor at all. A delegate session never gets its parent's `AGENT_MEMORY_SIZE`: ynh removes it, and the delegate's own `default_memory` applies, else its `default_context`, or nothing.
 
 ### A native delegate (`transport: native`)
 
