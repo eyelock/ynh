@@ -30,3 +30,27 @@ func TestReadOpencodeLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestReadOpencodeConfigLimit(t *testing.T) {
+	body := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }))
+	defer srv.Close()
+	doc := func(limit string) string {
+		return `{"type":"document","info":{"providers":{"p":{"models":{"m":{"limit":{` + limit + `}}}}}}}`
+	}
+	for _, c := range []struct {
+		body  string
+		limit int
+		found bool
+	}{
+		{`[]`, 0, false},
+		{`[{"type":"directory"},` + doc(`"context":9`) + `]`, 0, false},
+		{`[` + doc(`"input":7`) + `,` + doc(`"input":5`) + `,` + doc(`"input":8`) + `]`, 5, true},
+	} {
+		body = c.body
+		limit, found, err := readOpencodeConfigLimit(context.Background(), srv.URL, "x", "p/m")
+		if err != nil || limit != c.limit || found != c.found {
+			t.Errorf("%s: %d %v %v, want %d %v", c.body, limit, found, err, c.limit, c.found)
+		}
+	}
+}
