@@ -69,14 +69,15 @@ func SDKDisabled() bool {
 
 // ChooseDestination applies the contract's order: the operator's
 // OTEL_EXPORTER_OTLP_* (an endpoint is set, or a setting the exporter cannot
-// honour, which is still the operator's choice), then YNR_SPOOL, then the laptop default
+// honour, which is still the operator's choice; an endpoint an enclosing ynh
+// set for its relay is not theirs, see RelayWiredEnv), then YNR_SPOOL, then the laptop default
 // $XDG_STATE_HOME/ynr/spool/local if that folder exists, then nothing. It
 // returns the spool folder, made absolute, for DestinationSpool.
 func ChooseDestination() (Destination, string) {
 	if SDKDisabled() {
 		return DestinationNone, ""
 	}
-	if _, configured, unsupported := spool.HTTPOptionsFromEnv(os.Getenv); configured || unsupported != "" {
+	if _, configured, unsupported := spool.HTTPOptionsFromEnv(operatorEnv); configured || unsupported != "" {
 		return DestinationOTLP, ""
 	}
 	if dir := spoolFolder(); dir != "" {
@@ -240,7 +241,7 @@ func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
 	switch dest {
 	case DestinationOTLP:
 		// The operator chose; ynh does not look for a spool behind them.
-		opts, _, unsupported := spool.HTTPOptionsFromEnv(os.Getenv)
+		opts, _, unsupported := spool.HTTPOptionsFromEnv(operatorEnv)
 		if unsupported != "" {
 			// A protocol the exporter cannot speak (grpc, say; http/json and
 			// http/protobuf are both spoken) is not a reason
