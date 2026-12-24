@@ -8,12 +8,12 @@ What ynh's commands cost, measured so that the next release can be compared with
 
 ```bash
 python3 scripts/perf.py --bin release=<released ynh> --bin develop=bin/ynh \
-    --home ~/.ynh --harness <installed id> --delegator <installed id with delegates> \
+    --runs 7 --home ~/.ynh --harness <installed id> --delegator <installed id with delegates> \
     --install <harness folder with remote includes> --ynr "$(command -v ynr)"
 ```
 
 - Binaries are run in turn, so a change in the machine's load falls on both.
-- The figures below are from 7 runs after the first; 3 for `install`, `update` and `--check-updates`; 9 for telemetry.
+- The figures below are from 7 runs after the first; 3 for `install`, `update` and `--check-updates`. The telemetry table is from a separate pass of the script's telemetry cases alone, with 9 (the default).
 - **Warm** is the median of the runs after the first. **Cold** is the first run of a freshly copied binary, a run with the harness's snapshot removed, or an install into an empty home. The operating system's file cache is not dropped.
 - Child processes are counted in one extra run, with `git` and `ps` wrapped. That run is not timed.
 - `install`, `update` and `--check-updates` reach GitHub, so their figures include the network.
@@ -63,7 +63,19 @@ Time from starting `ynh run` to the vendor CLI starting.
 
 ## Session hooks
 
-ynh adds no session-start or session-end hook of its own; a harness's hooks run directly under the vendor. The hooks ynh does add to a run each take about 10 ms: `inbox-hook` (`before_prompt`, `on_stop`), `stop-hook` and `permission-check`. They were timed with nothing waiting for them. `inbox-hook before_prompt` read 21 to 25 ms in the timed pass and 10 ms in two others.
+ynh declares no session-start or session-end hook of its own. It does change how some vendors run a harness's `on_session_start` hook ([how its output reaches the model](hooks.md#on-session-start-output-becomes-model-context)):
+
+| Vendor | Who runs the command | What ynh adds to its time |
+|---|---|---|
+| Claude Code, Codex | the vendor, with no wrapper | nothing |
+| Copilot CLI, Cursor | the vendor, through a `sh` and `awk` wrapper that ynh generates | about 18 ms |
+| OpenCode | ynh, before launch, so the whole of the hook's time is added to the launch | not timed |
+
+The wrapper figure is for a command that prints one line: 4 ms run as `sh -c "<command>"` and 22 ms run as `sh hooks/ynh-session-context.sh additionalContext "<command>"`. These are medians of 50 runs, the same in three passes, on the machine above at a load average of 4, timed outside the script. The wrapper is the same in v0.19.2 and `develop`.
+
+No harness's own hook commands were timed, on any vendor, at session start or session end.
+
+The hooks ynh does add to a run each take about 10 ms: `inbox-hook` (`before_prompt`, `on_stop`), `stop-hook` and `permission-check`. They were timed with nothing waiting for them. `inbox-hook before_prompt` read 21 to 25 ms in the timed pass and 10 ms in two others.
 
 ## Telemetry
 
