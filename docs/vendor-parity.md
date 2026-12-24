@@ -144,7 +144,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Owner:** ynh.
 - **Evidence:** live on codex-cli 0.166.0, 2026-11-05: `YNM_HOME=<scratch> ynh run <harness> -v codex`, then ynm's `memory_status`, reported the default store before the fix and the scratch store after it, also with `--resume` and `ynh agent run --backend codex` ([ynh #726](https://github.com/eyelock/ynh/pull/726)). The interactive launch is covered by a launch-arguments test, not a live run.
 - **Tracking:** [ynh #723](https://github.com/eyelock/ynh/issues/723), v0.17.0, fixed by [ynh #726](https://github.com/eyelock/ynh/pull/726).
-- **Workaround:** none needed. A pre-assembled run directory (a `ynh image`) built without the passthrough names file forwards none.
+- **Workaround:** none needed. A `ynh image` is covered too: the run in the container writes the passthrough names file when it composes the MCP servers.
 - **Detail:** [Credentials](mcp.md#credentials-var-and-env-passthrough).
 
 ### L6: MCP isolation

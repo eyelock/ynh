@@ -1,7 +1,9 @@
 package assembler
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -56,6 +58,11 @@ type BuildOptions struct {
 	RuntimeInstructions string
 	// WorkspaceGrant returns the folders granted to OpenCode; nil grants none.
 	WorkspaceGrant func() ([]string, error)
+
+	// SkipMCP composes no MCP servers and writes no MCP file, for a tree that
+	// is baked into an image: the servers hold expanded values, so the run in
+	// the container composes them with ComposeMCP.
+	SkipMCP bool
 
 	// The fields below switch off the steps that only a launch needs, for a
 	// caller that assembles a tree to look at and never launches it
@@ -148,92 +155,16 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 	}
 	warn.Print(os.Stderr, hookWarnings...)
 
-	// Vendor-native MCP config files. The servers are the root's and those of
-	// every included harness, composed. ynh is the client here in the Agent
-	// Plugins sense: it resolves the plugin's placeholders and ./ paths
-	// against where the package really is, and gives the package a data
-	// directory that outlives this run.
-	dataDir := harness.PluginDataDir(p)
-	servers, mcpSources, err := harness.ComposeMCPServers(p, resolver.IncludedHarnesses(o.Resolved), dataDir, os.LookupEnv)
-	if err != nil {
-		return res, err
-	}
-	res.MCPSources = mcpSources
 	res.DelegateMCP = delegateMCP
-	res.EnvPassthrough = harness.ComposedEnvPassthrough(p, resolver.IncludedHarnesses(o.Resolved))
-	res.DeclaredMCP = slices.Sorted(maps.Keys(servers))
-	res.ComposedMCP = maps.Clone(servers)
-
-	for _, x := range o.ExtraServers {
-		if x.Entry == nil {
-			continue
-		}
-		if _, taken := servers[x.Name]; taken {
-			err = fmt.Errorf("%s", x.Collision)
+	if !o.SkipMCP {
+		if err = writeMCP(o, &res); err != nil {
 			return res, err
 		}
-		if servers == nil {
-			servers = map[string]plugin.MCPServer{}
-		}
-		servers[x.Name] = *x.Entry
-	}
-	if len(servers) > 0 {
-		if !o.SkipDataDir {
-			if err = os.MkdirAll(dataDir, 0o755); err != nil {
-				return res, fmt.Errorf("creating plugin data dir: %w", err)
-			}
-		}
-		mcpFiles, gErr := adapter.GenerateMCPConfig(servers)
-		if gErr != nil {
-			return res, fmt.Errorf("generating MCP config: %w", gErr)
-		}
-		// The servers are expanded, so these files hold secrets: 0600 in 0700.
-		if err = vendor.WriteSecretFiles(runDir, mcpFiles); err != nil {
-			return res, fmt.Errorf("writing MCP config: %w", err)
-		}
-		for rel := range mcpFiles {
-			res.SecretFiles = append(res.SecretFiles, rel)
-		}
-		if adapter.Name() == "codex" && !o.SkipCodexEnvPassthrough {
-			names := append(slices.Clone(res.EnvPassthrough), o.CodexEnvExtra...)
-			if err = vendor.WriteCodexEnvPassthrough(runDir, names); err != nil {
-				return res, fmt.Errorf("writing env_passthrough names: %w", err)
-			}
-		}
 	}
 
-	// Vendor plugin manifest (after hooks/MCP so path pointers are accurate).
-	// The real manifest, not a synthesized one: h.Version is populated and
-	// correct here, and this path agrees with `ynd export`.
-	pj := &plugin.HarnessJSON{
-		Name:        p.Name,
-		Version:     p.Version,
-		Description: p.Description,
-		Author:      p.Author,
-		Keywords:    p.Keywords,
-	}
-	manifestFiles, err := adapter.GeneratePluginManifest(pj, runDir)
-	if err != nil {
-		return res, fmt.Errorf("writing plugin manifest: %w", err)
-	}
-	// The plugin the vendor loads is named from its own manifest. Without one
-	// the vendor falls back to the directory name, and the harness's MCP tools
-	// come out as plugin:.claude:<server>.
-	if namer, ok := adapter.(vendor.SessionPluginNamer); ok && !o.SkipSessionPlugin {
-		extra, nErr := namer.GenerateSessionPluginManifest(pj, runDir)
-		if nErr != nil {
-			return res, fmt.Errorf("writing plugin manifest: %w", nErr)
-		}
-		maps.Copy(manifestFiles, extra)
-	}
-	for relPath, content := range manifestFiles {
-		absPath := filepath.Join(runDir, relPath)
-		if err = os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
-			return res, fmt.Errorf("creating manifest dir: %w", err)
-		}
-		if err = os.WriteFile(absPath, content, 0o644); err != nil {
-			return res, fmt.Errorf("writing manifest %s: %w", relPath, err)
-		}
+	// After hooks and MCP, so the manifest's path pointers are accurate.
+	if err = writeManifest(o); err != nil {
+		return res, err
 	}
 
 	// The per-run instructions are appended into the tree (Copilot, Cursor,
@@ -270,4 +201,140 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 		}
 	}
 	return res, nil
+}
+
+// removeFile is os.Remove, replaced by tests.
+var removeFile = os.Remove
+
+// ComposeMCP composes the MCP servers into a tree built with SkipMCP, and
+// writes its plugin manifest again so it names them. It is the run-time half of
+// an image build: o.Dir is the baked tree, which is kept on any error. A tree
+// with no server to add or remove is not written to, so it can be read-only.
+func ComposeMCP(o BuildOptions) (res BuildResult, err error) {
+	// A file an earlier run of this container wrote goes first, so a server
+	// this run does not select is not left behind.
+	probe, err := o.Adapter.GenerateMCPConfig(map[string]plugin.MCPServer{"probe": {Command: "probe"}})
+	if err != nil {
+		return res, fmt.Errorf("generating MCP config: %w", err)
+	}
+	stale := false
+	for rel := range probe {
+		// Look before removing: on a read-only filesystem Linux fails the
+		// removal of a file that is not there with EROFS, not ErrNotExist.
+		path := filepath.Join(o.Dir, rel)
+		if _, sErr := os.Lstat(path); errors.Is(sErr, fs.ErrNotExist) {
+			continue
+		}
+		if rErr := removeFile(path); rErr != nil {
+			return res, fmt.Errorf("removing MCP config: %w", rErr)
+		}
+		stale = true
+	}
+	if err = writeMCP(o, &res); err != nil {
+		return res, err
+	}
+	if stale || len(res.SecretFiles) > 0 {
+		err = writeManifest(o)
+	}
+	return res, err
+}
+
+// writeMCP composes the MCP servers and writes the vendor's files for them.
+func writeMCP(o BuildOptions, res *BuildResult) error {
+	p, adapter, runDir := o.Harness, o.Adapter, o.Dir
+
+	// Vendor-native MCP config files. The servers are the root's and those of
+	// every included harness, composed. ynh is the client here in the Agent
+	// Plugins sense: it resolves the plugin's placeholders and ./ paths
+	// against where the package really is, and gives the package a data
+	// directory that outlives this run.
+	dataDir := harness.PluginDataDir(p)
+	servers, mcpSources, err := harness.ComposeMCPServers(p, resolver.IncludedHarnesses(o.Resolved), dataDir, os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	res.MCPSources = mcpSources
+	res.EnvPassthrough = harness.ComposedEnvPassthrough(p, resolver.IncludedHarnesses(o.Resolved))
+	res.DeclaredMCP = slices.Sorted(maps.Keys(servers))
+	res.ComposedMCP = maps.Clone(servers)
+
+	for _, x := range o.ExtraServers {
+		if x.Entry == nil {
+			continue
+		}
+		if _, taken := servers[x.Name]; taken {
+			err = fmt.Errorf("%s", x.Collision)
+			return err
+		}
+		if servers == nil {
+			servers = map[string]plugin.MCPServer{}
+		}
+		servers[x.Name] = *x.Entry
+	}
+	if len(servers) > 0 {
+		if !o.SkipDataDir {
+			if err = os.MkdirAll(dataDir, 0o755); err != nil {
+				return fmt.Errorf("creating plugin data dir: %w", err)
+			}
+		}
+		mcpFiles, gErr := adapter.GenerateMCPConfig(servers)
+		if gErr != nil {
+			return fmt.Errorf("generating MCP config: %w", gErr)
+		}
+		// The servers are expanded, so these files hold secrets: 0600 in 0700.
+		if err = vendor.WriteSecretFiles(runDir, mcpFiles); err != nil {
+			return fmt.Errorf("writing MCP config: %w", err)
+		}
+		for rel := range mcpFiles {
+			res.SecretFiles = append(res.SecretFiles, rel)
+		}
+		if adapter.Name() == "codex" && !o.SkipCodexEnvPassthrough {
+			names := append(slices.Clone(res.EnvPassthrough), o.CodexEnvExtra...)
+			if err = vendor.WriteCodexEnvPassthrough(runDir, names); err != nil {
+				return fmt.Errorf("writing env_passthrough names: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+// writeManifest writes the vendor's plugin manifest, with a pointer to each
+// hook and MCP file the tree holds.
+func writeManifest(o BuildOptions) error {
+	p, adapter, runDir := o.Harness, o.Adapter, o.Dir
+	var err error
+
+	// The real manifest, not a synthesized one: h.Version is populated and
+	// correct here, and this path agrees with `ynd export`.
+	pj := &plugin.HarnessJSON{
+		Name:        p.Name,
+		Version:     p.Version,
+		Description: p.Description,
+		Author:      p.Author,
+		Keywords:    p.Keywords,
+	}
+	manifestFiles, err := adapter.GeneratePluginManifest(pj, runDir)
+	if err != nil {
+		return fmt.Errorf("writing plugin manifest: %w", err)
+	}
+	// The plugin the vendor loads is named from its own manifest. Without one
+	// the vendor falls back to the directory name, and the harness's MCP tools
+	// come out as plugin:.claude:<server>.
+	if namer, ok := adapter.(vendor.SessionPluginNamer); ok && !o.SkipSessionPlugin {
+		extra, nErr := namer.GenerateSessionPluginManifest(pj, runDir)
+		if nErr != nil {
+			return fmt.Errorf("writing plugin manifest: %w", nErr)
+		}
+		maps.Copy(manifestFiles, extra)
+	}
+	for relPath, content := range manifestFiles {
+		absPath := filepath.Join(runDir, relPath)
+		if err = os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
+			return fmt.Errorf("creating manifest dir: %w", err)
+		}
+		if err = os.WriteFile(absPath, content, 0o644); err != nil {
+			return fmt.Errorf("writing manifest %s: %w", relPath, err)
+		}
+	}
+	return nil
 }

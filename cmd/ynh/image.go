@@ -594,13 +594,6 @@ func buildImage(ia imageArgs, stdout, stderr io.Writer) error {
 		return fmt.Errorf("resolving includes: %w", err)
 	}
 
-	// Check delegates against remote source allow-list
-	for _, del := range p.DelegatesTo {
-		if err := cfg.CheckSource(del.Git, p.Dir); err != nil {
-			return fmt.Errorf("delegate %q: %w", del.Git, err)
-		}
-	}
-
 	// Includes a profile adds are not in the resolve above. Fetch them too, so
 	// they are in the cache to bake.
 	profileIncs, err := profileOnlyIncludes(p)
@@ -631,13 +624,24 @@ func buildImage(ia imageArgs, stdout, stderr io.Writer) error {
 			return fmt.Errorf("getting vendor %q: %w", name, err)
 		}
 
-		vendorDir := filepath.Join(vendorsDir, adapter.Name())
-		if err := assembler.AssembleTo(vendorDir, adapter, content); err != nil {
+		// Everything a run assembles, but MCP: its servers hold expanded
+		// values, which must not reach an image layer, so the run in the
+		// container composes them. Nothing is prepared for a launch, which
+		// would also run OpenCode's session_start hooks on the build host.
+		if _, err := assembler.Build(assembler.BuildOptions{
+			Dir:                     filepath.Join(vendorsDir, adapter.Name()),
+			Adapter:                 adapter,
+			Harness:                 p,
+			Resolved:                resolved,
+			Content:                 content,
+			Config:                  cfg,
+			SkipMCP:                 true,
+			SkipDelegateLaunch:      true,
+			SkipDataDir:             true,
+			SkipCodexEnvPassthrough: true,
+			SkipPrepareLaunch:       true,
+		}); err != nil {
 			return fmt.Errorf("assembling %s layout: %w", adapter.Name(), err)
-		}
-
-		if _, err := assembler.AssembleDelegates(vendorDir, adapter, p.DelegatesTo, p.Dir, assembler.DelegateOptions{Config: cfg, RootName: p.Name, RootTransport: p.Transport, RootModelTiers: p.ModelTiers()}); err != nil {
-			return fmt.Errorf("assembling %s delegates: %w", adapter.Name(), err)
 		}
 	}
 

@@ -74,8 +74,9 @@ type CodexMCPLaunch struct {
 // user's own ~/.ynm. Each stdio server gets env_vars for those names, less any
 // the server's own env sets. This applies on every launch: ynh run (one-shot,
 // interactive, resumed) and ynh agent run --backend codex. Streamable HTTP
-// servers run elsewhere and take no environment. A run directory assembled
-// without the names file (a pre-assembled one) forwards none.
+// servers run elsewhere and take no environment. The names file is written
+// with the MCP files, on a `ynh image` by the run in the container; a run
+// directory without it forwards none.
 //
 // The -c layer is always enabled, as for agents (CodexAgentArgs), and nothing
 // is written to the user's Codex config.

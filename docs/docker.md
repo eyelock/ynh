@@ -95,11 +95,25 @@ leave in `node_modules`, are recreated as symlinks and never followed.
 
 The same rule applies to `ynh install` from a local path and to `ynh update`.
 
-The harness image pre-assembles vendor layouts for all five vendors (Claude, Codex, Cursor, Copilot and OpenCode) at build time. At runtime, `ynh run` detects the pre-assembled layout and skips assembly entirely.
+The harness image pre-assembles vendor layouts for all five vendors (Claude, Codex, Cursor, Copilot and OpenCode) at build time. At runtime, `ynh run` detects the pre-assembled layout and skips assembly, composing only the MCP servers ([below](#hooks-and-mcp-servers-in-the-image)).
 
 That includes workspace folders on OpenCode. OpenCode has no flag to add a directory; ynh grants one by editing the agent files in the run directory, and ynh does not edit a pre-assembled one. A run from an image reports each requested folder once on stderr as `not granted: opencode: a pre-assembled run directory is not edited; bake the folder into the image`, and never as `granted`. Put the folder in the image at build time.
 
 > **Known issue:** a person's own `ynh run -v cursor`, from the image too, starts `agent` in the working directory and gives it none of the harness: no instructions, rules, skills, agents, commands, MCP servers, hooks or session-start context. A focus's prompt and granted workspace folders are still passed. Use another vendor when the run needs the harness. See limit [L50](vendor-parity.md#l50-a-person-s-own-cursor-run-gets-no-harness) and [ynh #1295](https://github.com/eyelock/ynh/issues/1295).
+
+### Hooks and MCP servers in the image
+
+The image carries the harness's hooks and its plugin manifest. It carries no MCP
+config file: those hold expanded values, which must not reach an image layer.
+`ynh run` in the container composes the MCP servers from the container's
+environment, writes the file into the pre-assembled run directory and adds it to
+the manifest. So pass each variable a server references at run time (`docker run
+-e NAME`); a missing one fails the run, as it does on a host. A container with a
+read-only filesystem cannot run a harness that has MCP servers.
+
+As with skills and agents, the baked hooks are the harness's own and its
+includes': a `--profile` chosen at run time changes the MCP servers, not the
+baked hooks.
 
 ### Includes in the image
 
