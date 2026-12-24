@@ -110,6 +110,8 @@ func buildCodexArgs(opts StartOptions, threadID string) []string {
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
 	}
+	// Where codex compacts. Every turn is its own codex exec.
+	args = append(args, opts.ContextArgs...)
 	// codex exec has no effort flag; the config override sets it for this
 	// process. The value is TOML, so it is quoted as a string. Every turn is
 	// its own codex exec, so every turn passes it.

@@ -40,6 +40,9 @@ func cmdRun(args []string) (runErr error) {
 		return fmt.Errorf("ensuring directories: %w", err)
 	}
 
+	if err := dropInheritedContext(); err != nil {
+		return err
+	}
 	ra := parseRunArgs(args)
 	if ra.MemoryFlag && ra.Memory == "" {
 		return fmt.Errorf("--memory requires a value (small, medium or large)")
@@ -254,6 +257,17 @@ func cmdRun(args []string) (runErr error) {
 	// vendor's model before anything starts; another value passes unchanged.
 	if vendorArgs, err = resolveModelArgs(vendorName, vendorArgs, p, cfg); err != nil {
 		return err
+	}
+
+	// Where the session compacts: --context, else default_context. Applied
+	// before anything starts, so a level the vendor cannot take is refused.
+	if action == "" {
+		vendorArgs, err = applyContext(delegation.ContextRequest{
+			Vendor: adapter.Name(), Chosen: ra.Context, Default: loaded.DefaultContext, Args: vendorArgs,
+		})
+		if err != nil {
+			return err
+		}
 	}
 
 	// Redirect the vendor CLI at the backend named in the spec, if any.
@@ -1453,6 +1467,7 @@ type runArgs struct {
 	NoWorkspace   bool     // --no-workspace: grant none of the harness's workspace folders; not forwarded
 	Labels        []string // --label key:value, repeatable; key: removes a label; not forwarded
 	AutoApprove   string   // --auto-approve none|edits|all: narrows a one-shot run, caps an interactive one's delegates; not forwarded
+	Context       string   // --context small|medium|large: where the session compacts; not forwarded
 	Trust         bool     // --trust: accept the folder run's full-SHA-pinned remote includes; not forwarded
 	Relay         bool     // --telemetry-relay: collect the vendor's own telemetry into the spool; not forwarded
 	RelayEndpoint string   // --telemetry-relay-endpoint: a standing relay's loopback endpoint; not forwarded
@@ -1465,6 +1480,11 @@ var ynhValueFlags = map[string]bool{
 	"--harness-file": true, "--session-name": true, "--instructions": true,
 	"--label": true, "--on-live": true, "--telemetry-relay-endpoint": true,
 	"--auto-approve": true, "--memory": true,
+}
+
+// isContextFlag reports whether args[i] is --context followed by a level.
+func isContextFlag(args []string, i int) bool {
+	return args[i] == "--context" && i+1 < len(args) && delegation.IsContextLevel(args[i+1])
 }
 
 func parseRunArgs(args []string) runArgs {
@@ -1494,7 +1514,7 @@ func parseRunArgs(args []string) runArgs {
 	// ynh's own flags takes as its value is not a bare word.
 	lastBare := -1
 	for j := 0; j < len(flagArgs); j++ {
-		if ynhValueFlags[flagArgs[j]] && j+1 < len(flagArgs) {
+		if (ynhValueFlags[flagArgs[j]] || isContextFlag(flagArgs, j)) && j+1 < len(flagArgs) {
 			j++
 			continue
 		}
@@ -1539,6 +1559,13 @@ func parseRunArgs(args []string) runArgs {
 		case strings.HasPrefix(flagArgs[i], "--resume="):
 			ra.Resume = true
 			ra.ResumeID = strings.TrimPrefix(flagArgs[i], "--resume=")
+		// Only a context level is ynh's: another value is the vendor's own
+		// --context (Copilot has one) and is forwarded.
+		case isContextFlag(flagArgs, i):
+			ra.Context = flagArgs[i+1]
+			i++
+		case strings.HasPrefix(flagArgs[i], "--context=") && delegation.IsContextLevel(strings.TrimPrefix(flagArgs[i], "--context=")):
+			ra.Context = strings.TrimPrefix(flagArgs[i], "--context=")
 		case flagArgs[i] == "--memory":
 			ra.MemoryFlag = true
 			if i+1 < len(flagArgs) {

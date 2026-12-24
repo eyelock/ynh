@@ -67,6 +67,11 @@
       "type": "string",
       "enum": ["small", "medium", "large"]
     },
+    "default_context": {
+      "description": "The level at which a session of this harness compacts when the run names none with --context: small (100,000 tokens), medium (200,000) or large (400,000). It does not change the model's context window. A vendor that cannot take a level (Copilot CLI, Cursor, or OpenCode with no known model) starts anyway and ynh says so on stderr; the vendor's own setting given by hand wins. Unset passes nothing. Applies to ynh run and ynh agent run.",
+      "type": "string",
+      "enum": ["small", "medium", "large"]
+    },
     "model_tiers": {
       "description": "Overrides for the model tier table, per vendor and per tier: which vendor model the reserved words fast, balanced and deep stand for. A layer between the vendor adapter's built-in row and the user's config model_tiers (which wins). For a delegate it is the delegate harness's own table; for a native delegate, the parent's. Not part of the trust digest.",
       "type": "object",

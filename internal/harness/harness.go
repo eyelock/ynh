@@ -207,10 +207,13 @@ type Harness struct {
 	// DefaultMemory is the memory size a run passes on when it names none, as
 	// written ("" when unset).
 	DefaultMemory string
-	Namespace     string // e.g. "eyelock/assistants"; empty for local/unqualified installs
-	Dir           string // absolute path to the harness directory, the base for relative local includes
-	Includes      []Include
-	DelegatesTo   []Delegate
+	// DefaultContext is the level a session compacts at when the run names
+	// none, as written ("" when unset).
+	DefaultContext string
+	Namespace      string // e.g. "eyelock/assistants"; empty for local/unqualified installs
+	Dir            string // absolute path to the harness directory, the base for relative local includes
+	Includes       []Include
+	DelegatesTo    []Delegate
 	// Transport is the harness-level default transport of its delegates_to
 	// entries, as written ("" when unset); see TransportOf.
 	Transport string
@@ -778,6 +781,7 @@ func loadDirWithProvenance(contentDir string, ins *plugin.InstalledJSON) (*Harne
 	p.DefaultVendor = hj.DefaultVendor
 	p.DefaultModel, p.DefaultEffort = hj.DefaultModel, hj.DefaultEffort
 	p.DefaultMemory = hj.DefaultMemory
+	p.DefaultContext = hj.DefaultContext
 	p.Namespace = inferNamespace(dir)
 	if abs, err := filepath.Abs(dir); err == nil {
 		p.Dir = abs
@@ -1123,6 +1127,7 @@ func LoadFile(path string) (*Harness, error) {
 	p.DefaultVendor = hj.DefaultVendor
 	p.DefaultModel, p.DefaultEffort = hj.DefaultModel, hj.DefaultEffort
 	p.DefaultMemory = hj.DefaultMemory
+	p.DefaultContext = hj.DefaultContext
 
 	includes, err := includesOf(hj)
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/vendor"
 )
 
@@ -102,6 +103,9 @@ func (h *Harness) CheckDelegateTransports(vendorName string) error {
 	}
 	if err := CheckMemorySize(h.DefaultMemory); err != nil {
 		return fmt.Errorf("%s: default_memory: %w", h.Name, err)
+	}
+	if err := delegation.CheckContext(h.DefaultContext); err != nil {
+		return fmt.Errorf("%s: default_context: %w", h.Name, err)
 	}
 	if err := h.CheckAutoApprove(); err != nil {
 		// CheckNativeAutoApprove's message already names the harness.

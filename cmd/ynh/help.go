@@ -215,6 +215,12 @@ Flags:
                            AGENT_MEMORY_SIZE for its hooks. Without it the
                            harness's default_memory applies; unset, the
                            caller's AGENT_MEMORY_SIZE is left as it is
+  --context small|medium|large
+                           Where the session compacts: 100k, 200k or 400k
+                           tokens. Without it the harness's default_context
+                           applies; unset, ynh passes nothing. Copilot CLI,
+                           Cursor, and OpenCode with no --model refuse it;
+                           any other value goes to the vendor
   --on-live refuse|allow   When a session of the harness is already live (ynh ps):
                            refuse stops this run, allow starts it quietly. Without
                            it the harness's on_live applies; unset, ynh warns
@@ -725,6 +731,11 @@ Flags:
                               AGENT_MEMORY_SIZE for it. Without it the
                               harness's default_memory applies; unset, ynh sets
                               none. Not restored on --resume.
+  --context small|medium|large Where the worker compacts: 100k, 200k or 400k
+                              tokens. Without it the harness's default_context
+                              applies; unset, ynh passes nothing. Refused on
+                              cursor, and on opencode with no known model. Not
+                              restored on --resume.
   --max-turns <n>             Stop after n turns
   --max-wall <duration>       Stop after a wall-clock budget
   --max-tokens <n>            Stop after a token budget

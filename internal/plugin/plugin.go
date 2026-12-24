@@ -33,6 +33,10 @@ type HarnessJSON struct {
 	// this harness passes to its session when the run names none. Empty
 	// chooses nothing.
 	DefaultMemory string `json:"default_memory,omitempty"`
+	// DefaultContext is the level ("small", "medium" or "large") at which a
+	// session of this harness compacts when the run names none. Empty passes
+	// nothing to the vendor.
+	DefaultContext string `json:"default_context,omitempty"`
 	// ModelTiers overrides the model tier table (vendor, then tier, then
 	// vendor model) for this harness: what fast, balanced and deep mean on
 	// each vendor, between the adapter's built-in row and the user's config.

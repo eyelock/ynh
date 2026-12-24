@@ -163,6 +163,23 @@ default. `default_model` may be a model tier word (`fast`, `balanced` or `deep`;
 [Model and effort](delegates-reference.md#model-and-effort), and [Model, effort, context and memory](levers.md) for what
 each vendor receives.
 
+### default_context (optional)
+
+The level at which a session of this harness compacts: `small` (100,000 tokens), `medium` (200,000) or
+`large` (400,000); any other value is refused when the harness is installed or loaded. It does not change the
+model's context window.
+
+```json
+{
+  "default_context": "medium"
+}
+```
+
+`--context` on `ynh run` or `ynh agent run` wins over it, and so does the vendor's own setting given by hand.
+A vendor that cannot take a level (Copilot CLI, Cursor, or OpenCode with no known model) starts anyway, and
+ynh says so on stderr. Older releases of ynh refuse a manifest with this field. What each vendor receives is in
+[Model, effort, context and memory](levers.md#context).
+
 ### default_memory (optional)
 
 The memory size a run of this harness asks for: `small`, `medium` or `large`; any other value is refused
