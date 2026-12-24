@@ -99,6 +99,7 @@ Run flags:
                                A trailing prompt is sent to the resumed session
                                (not a --focus prompt); some vendors refuse it
   --memory small|medium|large  Memory size for the session's hooks, as AGENT_MEMORY_SIZE (over default_memory)
+  --context small|medium|large Where the session compacts (over default_context)
   --on-live refuse|allow       What to do when a session of the harness is already live (docs/presence.md)
   --no-workspace               Grant none of the harness's requested workspace folders for this run
   --label key:value            A label for the run (repeatable; key: removes one); see docs/telemetry.md

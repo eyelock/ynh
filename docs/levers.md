@@ -7,7 +7,7 @@ Memory and context are different things:
 - **Memory** is how much memory is loaded into a session. ynh passes the size as the `AGENT_MEMORY_SIZE` environment variable, and the harness's hooks read it. ynh loads no memory itself.
 - **Context** is where a session compacts: the number of tokens at which the vendor summarises the conversation. It does not change the model's context window.
 
-Checked on 2026-12-23 at `develop` [e4e22534](https://github.com/eyelock/ynh/commit/e4e22534), for v0.20.0. The model, effort and memory cells are checked against the code by `TestLeversPageMatchesCode` in `cmd/ynh/levers_docs_test.go`. The context cells follow [ynh #1352](https://github.com/eyelock/ynh/issues/1352), which is not built.
+Checked on 2026-12-23 at `develop` [e4e22534](https://github.com/eyelock/ynh/commit/e4e22534), for v0.20.0. The model, effort and memory cells are checked against the code by `TestLeversPageMatchesCode` in `cmd/ynh/levers_docs_test.go`. The context cells of `ynh run` and `ynh agent run` are checked by the same test.
 
 ## What each vendor receives
 
@@ -25,6 +25,9 @@ In the tables, `<name>` is a vendor's own model name, `<level>` is `low`, `mediu
 | `--model=balanced` | `--model=sonnet` | `--model=gpt-5.6-terra` | refused | refused | refused |
 | `--model=deep` | `--model=opus` | refused | refused | refused | refused |
 | `--effort=<level>` | `--effort=<level>` | `--effort=<level>` | `--effort=<level>` | `--effort=<level>` | `--effort=<level>` |
+| `--context=small` | `--autocompact 100000` | `-c model_auto_compact_token_limit=100000` | refused | refused | refused (without `--model`) |
+| `--context=medium` | `--autocompact 200000` | `-c model_auto_compact_token_limit=200000` | refused | refused | refused (without `--model`) |
+| `--context=large` | `--autocompact 400000` | `-c model_auto_compact_token_limit=400000` | refused | refused | refused (without `--model`) |
 | `--memory=<size>` | `AGENT_MEMORY_SIZE=<size>` | `AGENT_MEMORY_SIZE=<size>` | `AGENT_MEMORY_SIZE=<size>` | `AGENT_MEMORY_SIZE=<size>` | `AGENT_MEMORY_SIZE=<size>` |
 
 `ynh run` has no `--effort` of its own. It hands the flag to the vendor as typed, unchecked, as it does any flag it does not know:
@@ -54,6 +57,9 @@ With a [local model backend](vendors.md#local-model-backends), the model in `-v 
 | `--model balanced` | `--model sonnet` | `--model gpt-5.6-terra` | refused | refused | refused |
 | `--model deep` | `--model opus` | refused | refused | refused | refused |
 | `--effort <level>` | `--effort <level>` | `-c model_reasoning_effort="<level>"` | refused | refused | refused |
+| `--context small` | `--autocompact 100000` | `-c model_auto_compact_token_limit=100000` | refused | refused | refused (without `--model`) |
+| `--context medium` | `--autocompact 200000` | `-c model_auto_compact_token_limit=200000` | refused | refused | refused (without `--model`) |
+| `--context large` | `--autocompact 400000` | `-c model_auto_compact_token_limit=400000` | refused | refused | refused (without `--model`) |
 | `--memory <size>` | `AGENT_MEMORY_SIZE=<size>` | `AGENT_MEMORY_SIZE=<size>` | refused | `AGENT_MEMORY_SIZE=<size>` | `AGENT_MEMORY_SIZE=<size>` |
 
 The Copilot CLI column is refused because `ynh agent run` does not drive Copilot CLI at all. A harness's `default_model`, `default_effort`, `agent.effort` and `default_memory` give the same cells as the flags, refusals included.
@@ -86,29 +92,29 @@ A [native delegate](delegates-reference.md) is a subagent of the parent's sessio
 
 The Cursor column is refused because Cursor has no native subagents: a harness with a native delegate does not start there. Where a cell says ignored, the subagent runs on the session's own model and effort. A native delegate shares the parent's `AGENT_MEMORY_SIZE`; its own `default_memory` is not read.
 
-### Context: coming in v0.21.0
+### Context
 
-Planned in [ynh #1352](https://github.com/eyelock/ynh/issues/1352) for `ynh run` and `ynh agent run`, and in [ynh #1353](https://github.com/eyelock/ynh/issues/1353) for delegates. None of it is in v0.20.0, where `ynh run` hands a `--context` to the vendor as typed.
+A level is where the session compacts: `small` is 100,000 tokens, `medium` 200,000 and `large` 400,000, whatever the model. It does not change the model's context window, and a level that does not fit the window leaves the vendor's own limit in charge. `ynh run` and `ynh agent run` take `--context`, and a harness may set `default_context`; when neither names a level, ynh passes nothing. Delegates take no level yet ([ynh #1353](https://github.com/eyelock/ynh/issues/1353)).
 
-| Setting | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
-|---|---|---|---|---|---|
-| `--context small` | `--autocompact 100000` | `-c model_auto_compact_token_limit=100000` | refused | refused | compaction settings in `OPENCODE_CONFIG_CONTENT` |
-| `--context medium` | `--autocompact 200000` | `-c model_auto_compact_token_limit=200000` | refused | refused | compaction settings in `OPENCODE_CONFIG_CONTENT` |
-| `--context large` | `--autocompact 400000` | `-c model_auto_compact_token_limit=400000` | refused | refused | compaction settings in `OPENCODE_CONFIG_CONTENT` |
+- **Claude Code.** `CLAUDE_CODE_AUTO_COMPACT_WINDOW` beats the flag, so ynh leaves it out of the vendor's environment when a level applies. `/autocompact` still works inside the session.
+- **OpenCode** takes the level only when ynh knows the model: `--model provider/model`, `-m` on `ynh run`, a model tier word given to `--model`, or `default_model` under `ynh agent run`. ynh merges that model's `limit.input` into `OPENCODE_CONFIG_CONTENT`, above the level by the 15% (at least 16k) OpenCode keeps free: 117648, 235295 and 470589. OpenCode takes the smaller of this and the model's context, and a lower limit already in that variable is kept. A lower input limit in a config file or OpenCode's own model list is not kept.
+- **The vendor's own setting** given by hand (Claude Code's `--autocompact`, Codex's `-c` or `--config model_auto_compact_token_limit=`) is refused beside `--context`, and wins over `default_context`.
+- **A vendor that cannot take a level** refuses `--context` before anything starts. With `default_context` it starts, and ynh says so in one line on stderr.
+- On `ynh run`, any other `--context` value goes to the vendor as typed (Copilot CLI has its own `--context`). `ynh agent run` refuses it.
 
-A level that comes from the harness's `default_context` is planned to be ignored on Copilot CLI and Cursor, with a line on stderr, not refused. `ynh agent run` on Copilot CLI stays refused.
+What an interactive or resumed session does at the level has not been checked live.
 
 ## Where each can be set
 
-| Where | Model | Effort | Memory | Context (v0.21.0) |
+| Where | Model | Effort | Memory | Context |
 |---|---|---|---|---|
 | `ynh run` flag | `--model` | not ynh's; the vendor's own flag, as typed | `--memory` | `--context` |
 | `ynh agent run` flag | `--model` | `--effort` | `--memory` | `--context` |
 | Harness manifest | `default_model`, not read by `ynh run` | `default_effort`, not read by `ynh run`; `agent.effort`, read by `ynh agent run` only | `default_memory` | `default_context` |
 | [Backend spec](vendors.md#local-model-backends), `<backend>/<vendor>/<model>`, in `-v`, `YNH_VENDOR` or a `default_vendor` | its `<model>`, on Claude Code and Codex; `ynh agent run` refuses the spec | no | no | no |
 | [Profile](profiles.md) | no | no | no | no |
-| `delegates_to` entry | `model` | `effort` | no | `context`, `a2a` only |
-| Delegate call (`delegate_to_<name>`) | `model`, `a2a` only | `effort`, `a2a` only | no | `context`, `a2a` only |
+| `delegates_to` entry | `model` | `effort` | no | no |
+| Delegate call (`delegate_to_<name>`) | `model`, `a2a` only | `effort`, `a2a` only | no | no |
 
 Which model a tier word stands for is set by `model_tiers`, in the harness manifest or in `~/.ynh/config.json`. A profile that names any of these fields fails to load, with `unknown field`.
 
@@ -147,19 +153,19 @@ A model tier word is then looked up in `model_tiers` in `~/.ynh/config.json`, th
 
 When none of them names a size, `AGENT_MEMORY_SIZE` is not set. On OpenCode that has one exception: its session-start hooks run from ynh itself, not in the worker, so under `ynh agent run` with no size chosen they see your environment's value. Whether a session's hooks see the size at all differs by vendor: [What a session-start hook saw](#what-a-session-start-hook-saw).
 
-### Context: coming in v0.21.0
+### Context
 
-| Route | Planned order |
+| Route | Order |
 |---|---|
 | `ynh run`, `ynh agent run` | `--context`, then the harness's `default_context`, then nothing |
-| Delegate session | the call's `context`, then the entry's `context`, then the delegate's `default_context`, then nothing |
+| Delegate session, native delegate | no level yet ([ynh #1353](https://github.com/eyelock/ynh/issues/1353)) |
 
-v0.21.0 is also planned to let a context level choose the memory size when `--memory` is not given; the order is in [ynh #1352](https://github.com/eyelock/ynh/issues/1352).
+A context level does not yet choose the memory size.
 
 ### Exceptions
 
 - **A task taken by a live session** of the delegate runs on that session's own model and effort. A call that names either is refused while one is live, unless it asks for `on_live: headless` ([Model and effort](delegates-reference.md#model-and-effort)).
-- **`ynh agent run --resume`** does not restore `--model`, `--effort` or `--memory`. The flags given to the resume, or the harness's defaults, apply.
+- **`ynh agent run --resume`** does not restore `--model`, `--effort`, `--context` or `--memory`. The flags given to the resume, or the harness's defaults, apply.
 
 ## What a session-start hook saw
 

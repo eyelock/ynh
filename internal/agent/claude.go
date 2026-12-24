@@ -196,6 +196,7 @@ func buildClaudeStreamArgs(opts StartOptions) []string {
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
 	}
+	args = append(args, opts.ContextArgs...)
 	// The neutral levels are Claude Code's own words for them.
 	if opts.Effort != "" {
 		args = append(args, "--effort", opts.Effort)

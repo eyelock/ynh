@@ -119,6 +119,10 @@ type RunOptions struct {
 	// or "high". Empty falls back to the harness's default_effort, then its
 	// agent.effort, and then to asking for none. Not restored on resume, like Model.
 	Effort string
+	// Context is the level (small, medium or large) at which the worker
+	// compacts. Empty falls back to the harness's default_context, and then to
+	// passing nothing. Not restored on resume.
+	Context string
 	// Memory is the memory size for the worker: "small", "medium" or "large".
 	// Empty falls back to the harness's default_memory, and then to setting
 	// none. Not restored on resume, like Model.
@@ -674,6 +678,14 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		opts.Model = resolved
 	}
 
+	// Where the worker compacts: the flag, then default_context. Checked here,
+	// with the model resolved, so a level the backend cannot take stops the run
+	// before a worker starts.
+	contextReq := delegation.ContextRequest{Vendor: opts.Backend, Chosen: opts.Context, Model: opts.Model}
+	if harnessObj != nil {
+		contextReq.Default = harnessObj.DefaultContext
+	}
+
 	// ── Select backend ────────────────────────────────────────────────────────
 	wb := opts.backendOverride
 	if wb == nil {
@@ -859,6 +871,20 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	if e := labels.EnvEntry(opts.Labels); e != "" {
 		workerEnv = append(workerEnv, e)
 	}
+	contextReq.OpencodeConfig = envEntry(workerEnvFor(workerEnv), permission.ConfigContentEnv)
+	contextSet, contextNotice, err := delegation.ResolveContext(contextReq)
+	if err != nil {
+		return result, err
+	}
+	if contextNotice != "" {
+		_, _ = fmt.Fprintln(opts.Stderr, contextNotice)
+	}
+	if len(contextSet.Args) > 0 && opts.Backend == vendorClaude {
+		// It beats --autocompact, however the harness passed it through.
+		workerEnv = slices.DeleteFunc(workerEnv, func(kv string) bool {
+			return strings.HasPrefix(kv, delegation.ClaudeCompactWindowEnv+"=")
+		})
+	}
 	var relayEndpoint string
 	if opts.Telemetry != nil {
 		workerEnv = append(workerEnv, opts.Telemetry.WorkerEnv()...)
@@ -962,6 +988,8 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		ProjectMode:      opts.ProjectMode,
 		Model:            opts.Model,
 		Effort:           opts.Effort,
+		ContextArgs:      contextSet.Args,
+		ContextEnv:       contextSet.Env,
 		IsolatedMCP:      isolatedMCP,
 		// The profile's mcp_manual_approval is already resolved into harnessObj.
 		MCPManualApproval: harnessObj != nil && harnessObj.MCPManualApproval,
@@ -2277,4 +2305,14 @@ func validateInstructions(text, backend string) error {
 			"so --instructions cannot be honoured; run without --instructions, put the text in the task, or use a different backend")
 	}
 	return nil
+}
+
+// envEntry is name's last value in env ("NAME=value" pairs), or "".
+func envEntry(env []string, name string) (value string) {
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, name+"="); ok {
+			value = v
+		}
+	}
+	return value
 }

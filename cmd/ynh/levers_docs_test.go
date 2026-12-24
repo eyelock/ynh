@@ -35,14 +35,17 @@ var leverRows = []struct {
 	{kind: "model", values: []string{modeltier.Balanced}},
 	{kind: "model", values: []string{modeltier.Deep}},
 	{kind: "effort", placeholder: "<level>", values: []string{delegation.EffortLow, delegation.EffortMedium, delegation.EffortHigh}},
+	{kind: "context", values: []string{"small"}},
+	{kind: "context", values: []string{"medium"}},
+	{kind: "context", values: []string{"large"}},
 	{kind: "memory", placeholder: "<size>", values: []string{"small", "medium", "large"}},
 }
 
-// TestLeversPageMatchesCode holds the model, effort and memory cells of
+// TestLeversPageMatchesCode holds the model, effort, context and memory cells of
 // docs/levers.md to what ynh hands each vendor (ynh #1363). The two commands
 // are run, with the vendor's program replaced, for one level and one size: a
-// launch is slow, and they pass the word on as it is. The context table is a
-// plan until ynh #1352 is built, and is not read here.
+// launch is slow, and they pass the word on as it is. Delegates take no context
+// level yet (ynh #1353).
 func TestLeversPageMatchesCode(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "levers.md"))
 	if err != nil {
@@ -80,7 +83,7 @@ func TestLeversPageMatchesCode(t *testing.T) {
 			got := r.setup(t)
 			want := 0
 			for _, row := range leverRows {
-				if row.kind == "memory" && !r.command {
+				if (row.kind == "memory" || row.kind == "context") && !r.command {
 					continue
 				}
 				want++
@@ -161,6 +164,8 @@ func leverArgs(args []string) string {
 	var out []string
 	for i, a := range args {
 		switch {
+		case a == "--autocompact" && i+1 < len(args):
+			out = append(out, a+" "+args[i+1])
 		case strings.HasPrefix(a, "--model="), strings.HasPrefix(a, "--effort="):
 			out = append(out, a)
 		case (a == "--model" || a == "-m" || a == "--effort") && i+1 < len(args):

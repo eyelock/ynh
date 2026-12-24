@@ -11,6 +11,7 @@ import (
 
 	"github.com/eyelock/ynh/internal/agent"
 	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/telemetry"
 	"github.com/eyelock/ynh/internal/warn"
@@ -135,6 +136,16 @@ func cmdAgentRun(args []string, stdout, stderr io.Writer, stdin io.Reader) error
 				return cliError(stderr, structured, errCodeInvalidInput, "--effort requires a value (low, medium or high)")
 			}
 			opts.Effort = args[i]
+
+		case "--context":
+			i++
+			if i >= len(args) || args[i] == "" {
+				return cliError(stderr, structured, errCodeInvalidInput, "--context requires a value (small, medium or large)")
+			}
+			if err := delegation.CheckContext(args[i]); err != nil {
+				return cliError(stderr, structured, errCodeInvalidInput, fmt.Sprintf("--context: %v", err))
+			}
+			opts.Context = args[i]
 
 		case "--memory":
 			i++
