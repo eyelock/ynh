@@ -21,6 +21,9 @@ func TestRunMemorySize(t *testing.T) {
 		{name: "nothing chosen"},
 		{name: "nothing chosen keeps the caller's", caller: "medium", want: "medium"},
 		{name: "harness default", def: "small", caller: "large", want: "small"},
+		{name: "follows --context", def: "small", args: []string{"--context", "large"}, want: "large"},
+		{name: "--memory over --context", args: []string{"--context=large", "--memory", "small"}, want: "small"},
+		{name: "resume follows --context", def: "small", args: []string{"--resume", "--context", "medium"}, want: "medium"},
 		{name: "flag over default", def: "small", args: []string{"--memory", "large"}, want: "large"},
 		{name: "flag with =", args: []string{"--memory=medium"}, caller: "large", want: "medium"},
 	}

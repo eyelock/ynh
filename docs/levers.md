@@ -76,7 +76,7 @@ What the delegate's own vendor receives, whether the value comes from the call, 
 | `model`: `deep` | `--model=opus` | refused | refused | refused | refused |
 | `effort`: `<level>` | `--effort <level>` | `-c model_reasoning_effort="<level>"` | refused | refused | refused |
 
-The Cursor column is refused because a delegate cannot run on Cursor at all. A delegate session never gets its parent's `AGENT_MEMORY_SIZE`: ynh removes it, and the delegate's own `default_memory` applies, or nothing.
+The Cursor column is refused because a delegate cannot run on Cursor at all. A delegate session never gets its parent's `AGENT_MEMORY_SIZE`: ynh removes it, and the delegate's own `default_memory` applies, else its `default_context`, or nothing.
 
 ### A native delegate (`transport: native`)
 
@@ -146,9 +146,9 @@ A model tier word is then looked up in `model_tiers` in `~/.ynh/config.json`, th
 
 | Route | Order |
 |---|---|
-| `ynh run` | `--memory`, then the harness's `default_memory`, then an `AGENT_MEMORY_SIZE` already in your environment |
-| `ynh agent run` | `--memory`, then the harness's `default_memory`, then your environment's `AGENT_MEMORY_SIZE` if the harness's `env_passthrough` names it |
-| Delegate session | the delegate's `default_memory`, then nothing |
+| `ynh run` | `--memory`, then `--context`, then the harness's `default_memory`, then its `default_context`, then an `AGENT_MEMORY_SIZE` already in your environment |
+| `ynh agent run` | `--memory`, then a level you named (`--context`, or one a resumed session was given by name), then the harness's `default_memory`, then its `default_context`, then your environment's `AGENT_MEMORY_SIZE` if the harness's `env_passthrough` names it |
+| Delegate session | the delegate's `default_memory`, then its `default_context`, then nothing |
 | Native delegate | the parent session's |
 
 When none of them names a size, `AGENT_MEMORY_SIZE` is not set. On OpenCode that has one exception: its session-start hooks run from ynh itself, not in the worker, so under `ynh agent run` with no size chosen they see your environment's value. Whether a session's hooks see the size at all differs by vendor: [What a session-start hook saw](#what-a-session-start-hook-saw).
@@ -157,15 +157,16 @@ When none of them names a size, `AGENT_MEMORY_SIZE` is not set. On OpenCode that
 
 | Route | Order |
 |---|---|
-| `ynh run`, `ynh agent run` | `--context`, then the harness's `default_context`, then nothing |
+| `ynh run` | `--context`, then the harness's `default_context`, then nothing |
+| `ynh agent run` | `--context`, then on a `--resume` the checkpoint's level, then the harness's `default_context`, then nothing |
 | Delegate session, native delegate | no level yet ([ynh #1353](https://github.com/eyelock/ynh/issues/1353)) |
 
-A context level does not yet choose the memory size.
+Memory follows context, never the reverse, on every vendor: a level that a vendor cannot take still chooses the memory size.
 
 ### Exceptions
 
 - **A task taken by a live session** of the delegate runs on that session's own model and effort. A call that names either is refused while one is live, unless it asks for `on_live: headless` ([Model and effort](delegates-reference.md#model-and-effort)).
-- **`ynh agent run --resume`** does not restore `--model`, `--effort`, `--context` or `--memory`. The flags given to the resume, or the harness's defaults, apply.
+- **`ynh agent run --resume`** does not restore `--model`, `--effort` or `--memory`. The flags given to the resume, or the harness's defaults, apply. It does keep the context level: see [Context](#context).
 
 ## What a session-start hook saw
 

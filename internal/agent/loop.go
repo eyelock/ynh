@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -120,12 +121,12 @@ type RunOptions struct {
 	// agent.effort, and then to asking for none. Not restored on resume, like Model.
 	Effort string
 	// Context is the level (small, medium or large) at which the worker
-	// compacts. Empty falls back to the harness's default_context, and then to
-	// passing nothing. Not restored on resume.
+	// compacts. Empty falls back to a resumed session's checkpoint, then the
+	// harness's default_context, and then to passing nothing.
 	Context string
 	// Memory is the memory size for the worker: "small", "medium" or "large".
-	// Empty falls back to the harness's default_memory, and then to setting
-	// none. Not restored on resume, like Model.
+	// Empty falls back to a named context level, then default_memory, then
+	// default_context, and then to setting none. Not restored on resume.
 	Memory string
 
 	// Budget limits — zero means unlimited.
@@ -343,6 +344,13 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				Fix:     "pass --harness <name> to resume with verification",
 			})
 		}
+	}
+
+	// The level somebody named for this run: --context, else one the session
+	// was started or resumed with by name. Memory follows it.
+	chosenContext := opts.Context
+	if chosenContext == "" && resuming && resumeCP.ContextChosen {
+		chosenContext = resumeCP.Context
 	}
 
 	// On a resume the backend comes from the checkpoint: the resume token is
@@ -583,7 +591,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		var nsFocus *plugin.Focus
 		// OpenCode's session-start hooks run while the harness is assembled, in
 		// ynh's own environment, so the size is set there too (ynh #1348).
-		restoreMemory, err := setMemorySizeEnv(harness.ResolveMemorySize(opts.Memory, loadedHarness))
+		restoreMemory, err := setMemorySizeEnv(harness.ResolveMemorySize(opts.Memory, chosenContext, loadedHarness))
 		if err != nil {
 			return result, err
 		}
@@ -681,10 +689,21 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	// Where the worker compacts: the flag, then default_context. Checked here,
 	// with the model resolved, so a level the backend cannot take stops the run
 	// before a worker starts.
-	contextReq := delegation.ContextRequest{Vendor: opts.Backend, Chosen: opts.Context, Model: opts.Model}
-	if harnessObj != nil {
+	contextReq := delegation.ContextRequest{Vendor: opts.Backend, Chosen: chosenContext, Model: opts.Model}
+	var contextFrom string
+	switch {
+	case opts.Context != "":
+		contextFrom = contextFromFlag
+	case resuming && resumeCP.Context != "":
+		contextFrom = contextFromCheckpoint
+		if !resumeCP.ContextChosen {
+			contextReq.Default = resumeCP.Context
+		}
+	case harnessObj != nil && harnessObj.DefaultContext != "":
+		contextFrom = delegation.FromDelegateDefault
 		contextReq.Default = harnessObj.DefaultContext
 	}
+	contextLevel := cmp.Or(contextReq.Chosen, contextReq.Default)
 
 	// ── Select backend ────────────────────────────────────────────────────────
 	wb := opts.backendOverride
@@ -863,7 +882,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	}
 	// After the passthrough, so a chosen size wins over one the harness
 	// passes through from the caller.
-	if size := harness.ResolveMemorySize(opts.Memory, loadedHarness); size != "" {
+	if size := harness.ResolveMemorySize(opts.Memory, chosenContext, loadedHarness); size != "" {
 		workerEnv = append(workerEnv, harness.MemorySizeEnv+"="+size)
 	}
 	// After the passthrough, so the run's own span is the vendor's parent
@@ -879,6 +898,10 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 		return limit
 	}
+	contextApplied := false
+	if contextLevel != "" {
+		result.Context, result.ContextFrom, result.ContextApplied = contextLevel, contextFrom, &contextApplied
+	}
 	contextSet, contextNotice, err := delegation.ResolveContext(contextReq)
 	if err != nil {
 		return result, err
@@ -891,6 +914,14 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		workerEnv = slices.DeleteFunc(workerEnv, func(kv string) bool {
 			return strings.HasPrefix(kv, delegation.ClaudeCompactWindowEnv+"=")
 		})
+	}
+	contextApplied = len(contextSet.Args) > 0 || len(contextSet.Env) > 0
+	if contextLevel != "" {
+		if emitErr := traj.Emit(KindWorkerContext, 0, WorkerContextData{
+			Context: contextLevel, ContextFrom: contextFrom, ContextApplied: contextApplied,
+		}); emitErr != nil {
+			return result, fmt.Errorf("writing trajectory: %w", emitErr)
+		}
 	}
 	var relayEndpoint string
 	if opts.Telemetry != nil {
@@ -962,7 +993,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			})
 		}
 	}
-	if size := harness.ResolveMemorySize(opts.Memory, loadedHarness); size != "" && wb.Name() == vendorCursor {
+	if size := harness.ResolveMemorySize(opts.Memory, chosenContext, loadedHarness); size != "" && wb.Name() == vendorCursor {
 		warn.Print(opts.Stderr, vendor.CursorMemoryWarning(size))
 	}
 	trustedHooks := opts.HookTrust != nil && loadedHarness != nil && opts.HookTrust(loadedHarness, loadedID, wb.Name(), configPath)
@@ -1050,6 +1081,8 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		ConvergenceSensor: opts.ConvergenceSensor,
 		MaxTurns:          opts.MaxTurns,
 		MaxTokens:         opts.MaxTokens,
+		Context:           contextLevel,
+		ContextChosen:     contextReq.Chosen != "",
 	}
 	planIterations := 0
 	result.planIterations = &planIterations

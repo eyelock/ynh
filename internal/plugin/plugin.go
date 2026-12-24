@@ -30,8 +30,8 @@ type HarnessJSON struct {
 	DefaultModel  string `json:"default_model,omitempty"`
 	DefaultEffort string `json:"default_effort,omitempty"`
 	// DefaultMemory is the memory size ("small", "medium" or "large") a run of
-	// this harness passes to its session when the run names none. Empty
-	// chooses nothing.
+	// this harness passes to its session when the run names none and no
+	// context level. Empty falls back to DefaultContext.
 	DefaultMemory string `json:"default_memory,omitempty"`
 	// DefaultContext is the level ("small", "medium" or "large") at which a
 	// session of this harness compacts when the run names none. Empty passes

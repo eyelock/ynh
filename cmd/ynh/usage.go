@@ -98,7 +98,7 @@ Run flags:
   --resume=<id>                Continue one specific session by id
                                A trailing prompt is sent to the resumed session
                                (not a --focus prompt); some vendors refuse it
-  --memory small|medium|large  Memory size for the session's hooks, as AGENT_MEMORY_SIZE (over default_memory)
+  --memory small|medium|large  Memory size for the session's hooks, as AGENT_MEMORY_SIZE (over --context and default_memory)
   --context small|medium|large Where the session compacts (over default_context)
   --on-live refuse|allow       What to do when a session of the harness is already live (docs/presence.md)
   --no-workspace               Grant none of the harness's requested workspace folders for this run

@@ -175,7 +175,8 @@ model's context window.
 }
 ```
 
-`--context` on `ynh run` or `ynh agent run` wins over it, and so does the vendor's own setting given by hand.
+`--context` on `ynh run` or `ynh agent run` wins over it, as does the level a resumed `ynh agent run` session
+recorded, and the vendor's own setting given by hand. With no `default_memory`, it is the memory size too.
 A vendor that cannot take a level (Copilot CLI, Cursor, or OpenCode with no known model) starts anyway, and
 ynh says so on stderr. Older releases of ynh refuse a manifest with this field. What each vendor receives is in
 [Model, effort, context and memory](levers.md#context).
@@ -199,8 +200,11 @@ harness's value that counts, never an included harness's.
 For each run, in this order:
 
 1. `--memory small|medium|large` on `ynh run` or `ynh agent run`.
-2. The harness's `default_memory`.
-3. Neither: ynh sets nothing. `ynh run` leaves an `AGENT_MEMORY_SIZE` already in your environment as it is.
+2. The context level named for the run (`--context`, or one a resumed `ynh agent run` session was given by
+   name). Memory follows context, never the reverse.
+3. The harness's `default_memory`.
+4. The harness's [`default_context`](#default-context-optional).
+5. None of these: ynh sets nothing. `ynh run` leaves an `AGENT_MEMORY_SIZE` already in your environment as it is.
    `ynh agent run` starts its worker from a [restricted environment](agent.md), which carries the variable
    only if `env_passthrough` names it (OpenCode's session-start hooks run from ynh itself, so they see your
    environment's).
@@ -209,7 +213,7 @@ Cursor does not run a harness's hooks, so ynh warns when a size is chosen for it
 session-start hook was seen to get is in [Model, effort, context and memory](levers.md#what-a-session-start-hook-saw).
 
 An [`a2a` delegate](#transport) never gets its parent's size: ynh removes `AGENT_MEMORY_SIZE` from the
-environment of the delegate's `ynh run`, so the delegate's own `default_memory` applies, or nothing is set.
+environment of the delegate's `ynh run`, so the delegate's own `default_memory`, else its `default_context`, applies, or nothing is set.
 A `native` delegate is a subagent of the parent's session: it gets the parent's `AGENT_MEMORY_SIZE`, and its
 own `default_memory` is not read.
 

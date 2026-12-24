@@ -34,7 +34,7 @@ ynh agent run --resume <session-dir> [flags]
 | `--backend <name>` | The older spelling of `--vendor`. Giving both with different values is refused |
 | `--model <name>` | Model override passed to the backend: a backend model, or a model tier word (`fast`, `balanced`, `deep`) resolved to the backend's model, or refused with a reason when the backend has none ([Model tiers](delegates-reference.md#model-tiers)). Default: the harness's `default_model` |
 | `--effort <low\|medium\|high>` | Reasoning effort, mapped to the backend's own setting; overrides the harness's `default_effort` and `agent.effort`. See [Effort](#effort) |
-| `--memory <small\|medium\|large>` | Memory size for the worker, set as `AGENT_MEMORY_SIZE`; overrides the harness's [`default_memory`](harnesses.md#default-memory-optional). With neither, ynh sets none. Cursor's worker runs none of the harness's hooks, so ynh warns there ([what was seen](levers.md#what-a-session-start-hook-saw)). Not restored on `--resume` |
+| `--memory <small\|medium\|large>` | Memory size for the worker, set as `AGENT_MEMORY_SIZE`; overrides the harness's [`default_memory`](harnesses.md#default-memory-optional). With no `--memory`, a named `--context` level is the size, then `default_memory`, then `default_context`; with none of them, ynh sets none. Cursor's worker runs none of the harness's hooks, so ynh warns there ([what was seen](levers.md#what-a-session-start-hook-saw)). Not restored on `--resume` |
 | `--instructions "<text>"` | Per-run context added to the worker's instructions, as `ynh run --instructions` does: `--append-system-prompt` on claude, `developer_instructions` on codex, the assembled tree on opencode. Cursor reads none from the run folder, so `--instructions` is **refused** on `cursor` rather than dropped, as `--effort` is. Not restored on `--resume` |
 | `--convergence-sensor <name>` | Sensor added to the convergence verifiers, consulted once all blocking sensors pass |
 | `--sensor-overlay <json>` | Per-run sensor overrides |
@@ -860,8 +860,16 @@ copy of `model_requested`. It is no longer written; read `model_requested`.
 `--context small|medium|large` sets where the worker compacts: 100,000, 200,000 or 400,000 tokens. Without
 it a harness's [`default_context`](harnesses.md#default-context-optional) applies; with neither, ynh passes
 nothing. `cursor`, and `opencode` with no known model, refuse `--context` and start on a `default_context`
-with one line on stderr. Any other value is refused. It is not restored on `--resume`, and the run's result
-does not yet record it. What each vendor receives is in [Model, effort, context and memory](levers.md#context).
+with one line on stderr. Any other value is refused.
+
+A `--resume` takes `--context`, else the level the checkpoint records, else `default_context`. A level you
+named stays one you named: the resume refuses it where it cannot be applied. A level that came from
+`default_context` stays a default. With no `--memory`, memory follows a level you named, and otherwise comes
+from `default_memory`, then `default_context`.
+
+When a level was asked for, the run result and the `worker_context` trajectory event give `context` (the
+level), `context_from` (`flag`, `checkpoint` or `delegate_default`, the harness's `default_context`) and
+`context_applied` (whether the worker was given it). What each vendor receives is in [Model, effort, context and memory](levers.md#context).
 
 ### Effort
 
@@ -947,6 +955,7 @@ a run without parsing terminal output.
 | `session_resumed` | Resumed run begins, before the first new turn. Carries this process's `--auto-approve` level, model requested and effort requested |
 | `worker_env` | Names of the environment variables passed to the worker, those declared, and those declared but not set; never values |
 | `worker_model` | The worker reported the model it runs on: once per worker process, and again if it reports another |
+| `worker_context` | A context level was asked for: `context`, `context_from` and `context_applied`. See [Context](#context) |
 | `plan` / `plan_revised` | Plan produced or revised |
 | `plan_approval_required` | Plan phase is waiting for approval |
 | `turn_start` | Act-phase turn begins |

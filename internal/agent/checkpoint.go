@@ -95,6 +95,12 @@ type Checkpoint struct {
 	// Effort is the reasoning effort the worker reported, so a resumed run
 	// still reports it before the relaunched worker has said again.
 	Effort string `json:"effort,omitempty"`
+	// Context is the context level the run asked for, restored by a resume
+	// that names none. ContextChosen is true when --context named it, so a
+	// resume still refuses a level it cannot apply and memory still follows
+	// it; false means it came from default_context.
+	Context       string `json:"context,omitempty"`
+	ContextChosen bool   `json:"context_chosen,omitempty"`
 	// Model is the model the worker last reported, so a resumed run still
 	// reports it before the relaunched worker has said again.
 	Model     string `json:"model,omitempty"`

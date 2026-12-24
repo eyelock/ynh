@@ -69,6 +69,14 @@ type RunResult struct {
 	// changed shows as the two disagreeing. A resume does not restore --effort.
 	EffortRequested string `json:"effort_requested,omitempty"`
 
+	// Context is the context level asked for, ContextFrom where it came from
+	// (flag, checkpoint or delegate_default, the harness's default_context)
+	// and ContextApplied whether the worker was given it. All absent when no
+	// level was asked for.
+	Context        string `json:"context,omitempty"`
+	ContextFrom    string `json:"context_from,omitempty"`
+	ContextApplied *bool  `json:"context_applied,omitempty"`
+
 	Harness *RunHarness `json:"harness,omitempty"`
 
 	Budgets       BudgetLimits `json:"budgets"`

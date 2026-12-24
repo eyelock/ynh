@@ -23,11 +23,20 @@ func CheckMemorySize(v string) error {
 	return fmt.Errorf("%q is not a memory size; use %s", v, strings.Join(memorySizes, ", "))
 }
 
-// ResolveMemorySize is the size a run of h passes on: the run's own, else the
-// harness's default_memory, else "" (nothing chosen). h may be nil.
-func ResolveMemorySize(run string, h *Harness) string {
-	if run == "" && h != nil {
+// ResolveMemorySize is the size a run of h passes on: the run's own memory, else
+// the context level chosen for the run, else the harness's default_memory, else
+// its default_context, else "" (nothing chosen). Memory follows context, never
+// the reverse: the two take the same words. h may be nil.
+func ResolveMemorySize(run, chosenContext string, h *Harness) string {
+	switch {
+	case run != "":
+		return run
+	case chosenContext != "":
+		return chosenContext
+	case h == nil:
+		return ""
+	case h.DefaultMemory != "":
 		return h.DefaultMemory
 	}
-	return run
+	return h.DefaultContext
 }
