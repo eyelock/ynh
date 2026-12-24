@@ -11,7 +11,6 @@ import (
 
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
-	"github.com/eyelock/ynh/internal/pathutil"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 )
@@ -84,17 +83,16 @@ func replaceUnloadable(id string, loadErr error) (*harness.Harness, error) {
 	}
 	src := result.Path
 	if ins.Path != "" {
-		if err := pathutil.CheckSubpath(ins.Path); err != nil {
-			return nil, fmt.Errorf("invalid recorded path: %w", err)
+		if src, err = fetchedSubdir(result.Path, ins.Path); err != nil {
+			return nil, fmt.Errorf("harness %q does not load, and its recorded path cannot be used: %w", id, err)
 		}
-		src = filepath.Join(src, ins.Path)
 	}
-	p, err := loadOrSynthesizeHarness(src)
+	p, err := loadOrSynthesizeHarnessAs(src, synthesizedName(e.Name))
 	if err != nil {
 		return nil, fmt.Errorf("harness %q does not load, and neither does its source: %w", id, err)
 	}
 	if p.Name != e.Name {
-		return nil, fmt.Errorf("harness %q does not load, and its source is now named %q: run 'ynh uninstall %s', then 'ynh install'", id, p.Name, id)
+		return nil, fmt.Errorf("harness %q does not load, and %w", id, renamedError(id, p.Name))
 	}
 
 	recordFetched(ins, result.SHA, result.ResolvedRef)
@@ -103,6 +101,11 @@ func replaceUnloadable(id string, loadErr error) (*harness.Harness, error) {
 	}
 	fmt.Println("Installed copy replaced.")
 	return harness.LoadQualified(id)
+}
+
+// renamedError refuses to install a harness under another one's id.
+func renamedError(id, name string) error {
+	return fmt.Errorf("its source is now named %q: run 'ynh uninstall %s', then 'ynh install'", name, id)
 }
 
 // recordFetched sets the commit and ref an install record names to those just
