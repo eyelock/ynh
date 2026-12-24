@@ -96,13 +96,29 @@ The Cursor column is refused because Cursor has no native subagents: a harness w
 
 A level is where the session compacts: `small` is 100,000 tokens, `medium` 200,000 and `large` 400,000, whatever the model. It does not change the model's context window, and a level that does not fit the window leaves the vendor's own limit in charge. `ynh run` and `ynh agent run` take `--context`, and a harness may set `default_context`; when neither names a level, ynh passes nothing. Delegates take no level yet ([ynh #1353](https://github.com/eyelock/ynh/issues/1353)).
 
-- **Claude Code.** `CLAUDE_CODE_AUTO_COMPACT_WINDOW` beats the flag, so ynh leaves it out of the vendor's environment when a level applies. `/autocompact` still works inside the session.
+- **Claude Code.** `CLAUDE_CODE_AUTO_COMPACT_WINDOW` beats the flag, so ynh leaves it out of the vendor's environment when a level applies. `/autocompact` still works inside the session. Claude Code compacts before the conversation reaches the level (see [below](#what-a-live-session-did)). The level reaches its subagents too, though one that takes in a large batch in a single step can finish above it without compacting.
 - **OpenCode** takes the level only when ynh knows the model: `--model provider/model`, `-m` on `ynh run`, a model tier word given to `--model`, or `default_model` under `ynh agent run`. A session resumed interactively (`--resume`, or a passed-through `-c`, `--continue`, `-s` or `--session`) takes no level, because it keeps its own model and `--model` is refused there ([L51](vendor-parity.md#l51-opencode-keeps-a-resumed-session-s-model)): `--context` is refused and `default_context` is not applied. To set one, resume one-shot with `--model provider/model` and a prompt. Otherwise ynh merges that model's `limit.input` into `OPENCODE_CONFIG_CONTENT`, above the level by the 15% (at least 16k) OpenCode keeps free: 117648, 235295 and 470589. OpenCode takes the smaller of this and the model's context, and a lower limit OpenCode already holds for the model is kept, whether from its own model list, a config file or that variable. Where several config files declare one for the model, the lowest is used. To read it, ynh starts a private `opencode serve` at launch and stops it again, which adds a moment to the start (longer on a first run, while OpenCode fetches its model list, and at most 15 seconds); when it cannot, it says so in one line on stderr and sets the level's limit.
 - **The vendor's own setting** given by hand (Claude Code's `--autocompact`, Codex's `-c` or `--config model_auto_compact_token_limit=`) is refused beside `--context`, and wins over `default_context`.
 - **A vendor that cannot take a level** refuses `--context` before anything starts. With `default_context` it starts, and ynh says so in one line on stderr.
 - On `ynh run`, any other `--context` value goes to the vendor as typed (Copilot CLI has its own `--context`). `ynh agent run` refuses it.
 
-What an interactive or resumed session does at the level has not been checked live.
+### What a live session did
+
+Run live on 2026-12-24 (macOS) through `ynh run` at `develop` [8074b5c2](https://github.com/eyelock/ynh/commit/8074b5c2), for [ynh #1352](https://github.com/eyelock/ynh/issues/1352): `--context small`, beside the same session without it. Token counts are those each vendor recorded for its requests.
+
+| Vendor and model | Session | With `--context small` | Without |
+|---|---|---|---|
+| Claude Code 2.1.358, `haiku` (Haiku 5.5) | interactive | compacted four times: three at 74,000 to 76,000 while it read files, and once at 67,500 in the turns that ran subagents | no compaction up to 137,000 |
+| | resumed, interactive | compacted a 138,000 session before its first turn, and again at 78,000 | no compaction up to 162,000 |
+| | two subagents of the session | one compacted three times, at 67,000 to 89,000; the other went from 26,700 to 171,300 and handed back without compacting | no compaction up to 196,000 |
+| Codex (codex-cli 0.180.0), `gpt-6-luna` | interactive | compacted after the first request above 100,000 (103,000) | no compaction up to 149,000 |
+| | resumed, interactive | compacted a 149,000 session before its first turn | no compaction on its next turn, at 149,000 |
+| OpenCode 2.5.1, `opencode/big-pickle` | interactive | compacted before a message that would have passed 100,000, and after a request of 100,300 (98,200 did not) | first compacted after 128,000 |
+| | resumed, one-shot | compacted a 111,000 session before its turn | no compaction on its next turn, at 111,000 |
+
+- **Claude Code** takes the level as its auto-compact window and keeps room free inside it, so `small` compacted from about 67,000 tokens. The subagent that did not compact had read six files in one batch, and its one request above the level was the one that handed back. Only `small` was run.
+- **Codex** keeps your own messages through a compaction. A session whose size is mostly text you sent stays large, and can compact again on every turn.
+- `medium` and `large` were not run live, and neither was `ynh agent run --resume`.
 
 ## Where each can be set
 
