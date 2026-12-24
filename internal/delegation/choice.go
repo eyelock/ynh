@@ -111,6 +111,9 @@ func VendorEffortArgs(vendor, effort string) ([]string, error) {
 		return []string{"--effort", effort}, nil
 	case "codex":
 		return []string{"-c", `model_reasoning_effort="` + effort + `"`}, nil
+	case "copilot":
+		// Which levels a model takes is the model's: Copilot CLI says so itself.
+		return []string{"--reasoning-effort", effort}, nil
 	}
-	return nil, fmt.Errorf("effort %q cannot be honoured: %s has no reasoning effort setting (claude and codex do)", effort, vendor)
+	return nil, fmt.Errorf("effort %q cannot be honoured: %s has no reasoning effort setting (claude, codex and copilot do)", effort, vendor)
 }
