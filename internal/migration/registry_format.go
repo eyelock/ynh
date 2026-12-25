@@ -60,7 +60,7 @@ func LegacyRegistry(dir string) error {
 // unrelated file with no path back (#348).
 //
 // This is the predicate half of that fix, and it is deliberately a pure read:
-// per .claude/rules/destructive-operations.md the code that decides is kept
+// per .agents/rules/destructive-operations.md the code that decides is kept
 // separate from the code that deletes, so a file this cannot identify never
 // reaches os.Remove.
 func readYnhRegistry(dir string) (*oldRegistry, error) {

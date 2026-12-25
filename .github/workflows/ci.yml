@@ -69,11 +69,11 @@ jobs:
               - '.golangci.yml'
               # **/*.md — internal/docs TestRepoMarkdownLinksResolve checks every
               #              relative link and anchor in markdown outside docs/
-              #              (README.md, AGENTS.md, .github/, skills/, .claude/).
+              #              (README.md, AGENTS.md, .github/, .agents/, .claude/).
               - '**/*.md'
-              # skills/ — cmd/ynd and internal/plugin starter_sets_test read
-              #              skills/ynh-sensors/references/starter-sets.md.
-              - 'skills/**'
+              # .agents/skills/ynh-guide/ — cmd/ynd and internal/plugin starter_sets_test
+              #              read its references/starter-sets.md.
+              - '.agents/skills/ynh-guide/**'
               # **/*.schema.json — internal/clischema TestSingleSchemaTree walks the
               #              whole repo for a schema outside docs/schema.
               - '**/*.schema.json'
@@ -83,7 +83,7 @@ jobs:
               - 'telemetry/registry/**'
               - '.github/workflows/ci.yml'
             # The harness artifacts this repo ships and uses on itself. Before
-            # this filter existed, a PR touching only skills/ or agents/ matched
+            # this filter existed, a PR touching only the skills or agents matched
             # no filter, skipped every job, and All Clear went green having run
             # nothing — a change to the product's own harness was ungated.
             # The release and packaging config. release.yml does not run on
@@ -105,11 +105,8 @@ jobs:
               - 'internal/delegation/choice.go'
               - 'internal/agent/copilot_telemetry.go'
             artifacts:
-              - 'skills/**'
-              - 'agents/**'
-              - 'rules/**'
+              - '.agents/**'
               - '.claude/**'
-              - '.agents/harness/**'
               - '**/plugin.json'
               - '**/marketplace.json'
               - 'AGENTS.md'
@@ -299,8 +296,9 @@ jobs:
         uses: eyelock/actions/skillspector@2b4b0eafc45da186506a6fd72774482b636d55aa  # skillspector-v1.1.0
         with:
           include: |
-            agents
-            rules
+            .agents/agents
+            .agents/rules
+            .agents/commands
             .claude
           exclude: |
             testdata/*

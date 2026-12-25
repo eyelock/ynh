@@ -4,12 +4,13 @@
 
 ```bash
 brew tap eyelock/tap && brew install ynh
-ynh install github.com/eyelock/ynh
-ynh trust accept github.com/eyelock/ynh/ynh-guide
-ynh-guide
+ynd create harness david     # your name, your harness
+ynh include add ./david github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+ynh install ./david --trust
+david
 ```
 
-That gets you a guided session that teaches you ynh — and helps you create your own harness. Once you have one:
+That makes a harness of your own, with one skill in it: `ynh-guide`, which teaches you ynh and helps you build the harness up. Ask it something: "use ynh-guide, what can I do with ynh?". When your harness is in a Git repository, install it anywhere:
 
 ```bash
 ynh install github.com/myorg/david
@@ -80,16 +81,16 @@ ynd marketplace build              # build a shareable marketplace
 # Install ynh
 brew tap eyelock/tap && brew install ynh
 
-# Try the ynh harness — it teaches you ynh
-ynh install github.com/eyelock/ynh
-ynh trust show github.com/eyelock/ynh/ynh-guide     # read the hooks and sensors it will run
-ynh trust accept github.com/eyelock/ynh/ynh-guide   # accept them
-ynh-guide
+# Make a harness of your own, with the skill that teaches you ynh
+ynd create harness david     # your name, your harness
+ynh include add ./david github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+ynh install ./david --trust
+david
 ```
 
-The ynh harness runs hooks and sensors, so until you accept it ynh refuses to start it, lists what it would run, and names these two commands.
+`--trust` accepts the harness as it is now: here that is one skill and the default vendor, with no hooks or sensors. See [Trust](trust.md).
 
-Inside the session, use `/ynh-create-harness` to build your own. Or do it manually:
+Inside the session, ask `ynh-guide` to help you create, adopt or fix a harness. Or do it all by hand:
 
 ```bash
 # Create a harness
@@ -113,7 +114,7 @@ Add skills, agents, rules, and commands to the harness directory. Pull from Git 
 ## Guides
 
 - **[Harness Engineering](harness-engineering.md)** - Why harness management matters (Fowler, OpenAI, Anthropic)
-- **[Getting Started](getting-started.md)** - Install, try the ynh harness, then create your own
+- **[Getting Started](getting-started.md)** - Install, try ynh with its guide, then create your own
 - **[Tutorials](tutorial/README.md)** - Progressive tutorials: build, refine, share & scale
 - **[Artifacts Guide](artifacts.md)** - Skills, agents, rules, commands, and project instructions
 - **[Agent Skills Standard](skills-standard.md)** - Cross-platform spec, frontmatter fields, catalog budget, discovery paths

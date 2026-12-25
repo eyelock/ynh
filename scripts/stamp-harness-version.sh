@@ -15,7 +15,7 @@
 #   ./scripts/stamp-harness-version.sh           # from the latest tag
 #   ./scripts/stamp-harness-version.sh --check   # report drift, write nothing
 #
-# Run by the release procedure (.claude/commands/release.md) after the version
+# Run by the release procedure (.agents/commands/release.md) after the version
 # is chosen and before the release branch is cut.
 
 set -euo pipefail
@@ -32,9 +32,8 @@ FILES=(
 	.cursor-plugin/plugin.json
 	.claude-plugin/marketplace.json
 	.github/plugin/marketplace.json
-	.claude/.agents/harness/plugin.json
-	.claude/.claude-plugin/plugin.json
-	.claude/.cursor-plugin/plugin.json
+	.agents/.claude-plugin/plugin.json
+	.agents/.cursor-plugin/plugin.json
 )
 
 check_only=0

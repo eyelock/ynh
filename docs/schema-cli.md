@@ -41,7 +41,7 @@ Every structured response that uses the success envelope carries a `capabilities
 - Adding a new schema entirely
 - Relaxing a constraint
 
-The full rule is documented in `.claude/CLAUDE.md` and enforced via `.claude/rules/pre-remote.md` Gate 4.
+The full rule is documented in `AGENTS.md` and enforced via `.agents/rules/pre-remote.md` Gate 4.
 
 ## Envelope shape
 

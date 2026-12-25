@@ -379,7 +379,7 @@ func (c *Cursor) MarketplaceManifestDir() string { return ".cursor-plugin" }
 // The `source` field deliberately keeps `./plugins/<name>` rather than the bare
 // `"plugin-name"` the reference shows. That is not a third divergence: the
 // reference's example describes a marketplace whose plugins sit at its root —
-// like this repository's own committed index, which uses "." and "./.claude" —
+// like this repository's own committed index, which uses "./" and "./.agents" —
 // while `ynd marketplace build` copies each plugin into `./plugins/<name>`.
 // The source has to say where the plugin actually is.
 func (c *Cursor) GenerateMarketplaceIndex(cfg MarketplaceIndexConfig, plugins []MarketplacePluginInfo) ([]byte, error) {

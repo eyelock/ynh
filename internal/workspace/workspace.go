@@ -7,7 +7,7 @@
 //
 //  1. Refusal: a pure predicate (Refusal) naming why a path must never be
 //     granted, whatever the operator has said. Nothing is deleted or written
-//     here, but the shape follows .claude/rules/destructive-operations.md: the
+//     here, but the shape follows .agents/rules/destructive-operations.md: the
 //     dangerous paths are only ever handed to the function that decides.
 //  2. The operator allow-list (workspace_roots, YNH_WORKSPACE_ROOTS), which is
 //     a boundary. A path outside it is refused, and trust cannot override it.

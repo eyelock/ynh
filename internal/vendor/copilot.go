@@ -379,7 +379,7 @@ const copilotPluginHookFile = "hooks.json"
 // live (Copilot CLI 1.0.105, 2026-10-30): all six events fire from this file via --plugin-dir in
 // an UNTRUSTED folder, so plugin hooks need no folder trust. The repository
 // .github/hooks/ route was not retested. See
-// .claude/skills/vendor-adapters/references/copilot.md.
+// .agents/skills/vendor-adapters/references/copilot.md.
 func (c *Copilot) GenerateHookConfig(hooks map[string][]plugin.HookEntry) (map[string][]byte, error) {
 	data, err := copilotHookDocument(hooks, pluginRootCommand(copilotPluginRootVar))
 	if err != nil || data == nil {

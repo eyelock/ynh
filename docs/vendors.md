@@ -275,8 +275,8 @@ portable `mcp.json` applies to each server.
 
 ## Vendor Spec Tracking
 
-Vendor plugin formats evolve frequently. The `vendor-adapters` skill (`.claude/skills/vendor-adapters/`) maintains current documentation links, format mappings, and known discrepancies for each vendor. Consult it when updating adapters or verifying spec compliance.
+Vendor plugin formats evolve frequently. The `vendor-adapters` skill (`.agents/skills/vendor-adapters/`) maintains current documentation links, format mappings, and known discrepancies for each vendor. Consult it when updating adapters or verifying spec compliance.
 
 ## Adding a New Vendor
 
-Adding a vendor touches more than its adapter file. The [`add-vendor-adapter`](https://github.com/eyelock/ynh/blob/main/.claude/skills/add-vendor-adapter/SKILL.md) skill is the checklist of every file to change, and [CONTRIBUTING.md](https://github.com/eyelock/ynh/blob/main/.github/CONTRIBUTING.md#vendor-adapters) describes the `Adapter` interface and the launch patterns.
+Adding a vendor touches more than its adapter file. The [`add-vendor-adapter`](https://github.com/eyelock/ynh/blob/main/.agents/skills/add-vendor-adapter/SKILL.md) skill is the checklist of every file to change, and [CONTRIBUTING.md](https://github.com/eyelock/ynh/blob/main/.github/CONTRIBUTING.md#vendor-adapters) describes the `Adapter` interface and the launch patterns.

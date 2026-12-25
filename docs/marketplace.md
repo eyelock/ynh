@@ -13,18 +13,20 @@ Two plugins, and neither is a copy of anything:
 
 | Plugin | Directory | Contents |
 |---|---|---|
-| `ynh-guide` | the repository root | 8 skills, 3 agents, 1 rule, 1 command |
-| `ynh-dev` | `.claude/` | 5 skills, 3 agents, 4 rules, 3 commands |
+| `ynh-guide` | the repository root | one skill, for people using ynh |
+| `ynh-dev` | `.agents/` | `ynh-guide` and 5 contributor skills, 3 agents, 4 rules, 3 commands |
 
-Both directories already had the plugin layout — `skills/`, `agents/`,
-`rules/`, `commands/`. They each carry a vendor manifest, and the marketplace
-indexes point at them in place:
+`.agents/` has the plugin layout: `skills/`, `agents/`, `rules/`, `commands/`. The root has
+none of those folders, so the `ynh-guide` manifest names its one skill:
+`"skills": ["./.agents/skills/ynh-guide"]`. Claude Code, Copilot and Codex all read that
+key from `.claude-plugin/plugin.json` and install that skill alone. Without it, the plugin
+installs and is empty. The marketplace indexes point at both folders in place:
 
 ```
 .claude-plugin/plugin.json           ynh-guide      (repo root)
 .cursor-plugin/plugin.json           ynh-guide
-.claude/.claude-plugin/plugin.json   ynh-dev
-.claude/.cursor-plugin/plugin.json   ynh-dev
+.agents/.claude-plugin/plugin.json   ynh-dev
+.agents/.cursor-plugin/plugin.json   ynh-dev
 
 .claude-plugin/marketplace.json      Claude Code
 .cursor-plugin/marketplace.json      Cursor
@@ -57,9 +59,9 @@ which writes nothing, so a hand-kept vendor index is never overwritten with an e
 
 ynh's own four indexes are still committed and hand-maintained, and
 `make check-marketplace` asserts they still agree with the plugin manifests: they
-list their plugins at `"."` and `"./.claude"`, and ynh has no registry index
+list their plugins at `"./"` and `"./.agents"`, and ynh has no registry index
 listing them (the registry index takes `./path`, github, url and git-subdir
-sources, not `"."`). They could come from the in-place build once ynh has one;
+sources, not `"./"`). They could come from the in-place build once ynh has one;
 that is not done here.
 
 ### Four indexes, three formats
@@ -70,12 +72,12 @@ The vendors do not share one file, and two of them do not share a shape:
 |---|---|---|---|
 | description | top-level `description` | `metadata.description` | — |
 | display | `owner` | `owner` | `interface.displayName` |
-| plugin source | `"."` (relative) | `"."` (relative) | `{"source":"local","path":"."}` |
+| plugin source | `"./"` (relative) | `"./"` (relative) | `{"source":"local","path":"./"}` |
 | remote source (from the registry index build) | `github`, `url`, `git-subdir` objects; Copilot refuses `git-subdir` | the same objects as Claude | refused: local only |
 | per-plugin version | yes | no | no |
 | install policy | — | — | `policy.installation` |
 
-Shapes follow `.claude/skills/vendor-adapters/references/` — the hand-tested
+Shapes follow `.agents/skills/vendor-adapters/references/` — the hand-tested
 per-vendor references, which are the authority when they and this page disagree.
 
 `make check-marketplace` asserts the Cursor and Codex shapes specifically,
@@ -100,13 +102,18 @@ generator gets the shapes wrong.
 ### Or with ynh
 
 ```bash
-ynh install github.com/eyelock/ynh                          # ynh-guide
-ynh trust show github.com/eyelock/ynh/ynh-guide             # read the hooks and sensors it will run
-ynh trust accept github.com/eyelock/ynh/ynh-guide           # accept them
-ynh run github.com/eyelock/ynh/ynh-guide --profile ynh-dev  # adds the developer set
+# The guide, in a harness of yours
+ynh include add <harness> github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+
+# The contributor harness, ynh-dev
+ynh install github.com/eyelock/ynh
+ynh trust show github.com/eyelock/ynh/ynh-dev      # read the hooks and sensors it will run
+ynh trust accept github.com/eyelock/ynh/ynh-dev    # accept them
+ynh-dev
 ```
 
-The ynh harness runs hooks and sensors, so ynh refuses to start it until you accept it.
+`--path .agents` matters: it takes the skill without the repository's own `AGENTS.md`, which is
+for contributors. `ynh-dev` runs hooks and sensors, so ynh refuses to start it until you accept it.
 
 Same artifacts, one install, plus profiles and focuses that the native plugin
 formats have no equivalent for.

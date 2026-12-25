@@ -16,7 +16,7 @@ import (
 
 // Every path these tests hand to cmdUninstall lives under t.TempDir(): the
 // command deletes what it resolves, and it must never be pointed at a real
-// home (see .claude/rules/destructive-operations.md).
+// home (see .agents/rules/destructive-operations.md).
 
 // TestCmdUninstall_MultipleNames covers the #398 regression: `ynh uninstall`
 // used to act on the first name only and silently ignore the rest.

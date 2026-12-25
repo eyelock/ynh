@@ -24,7 +24,7 @@ import (
 //
 // Every fact here was hand-tested against v2.0.27 with the free
 // opencode/nemotron-3-ultra-free model (no login), and is marked CONFIRMED
-// where it drove a decision. See .claude/skills/vendor-adapters/references/opencode.md.
+// where it drove a decision. See .agents/skills/vendor-adapters/references/opencode.md.
 type OpenCodeBackend struct{}
 
 func (b *OpenCodeBackend) Name() string { return "opencode" }

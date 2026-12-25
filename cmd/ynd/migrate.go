@@ -228,7 +228,7 @@ var skipDuringMigrate = map[string]bool{
 // refuseToMigrate reports why a target must not be swept, or "" when it may be.
 //
 // A pure predicate: it reads nothing it could damage and is kept separate from
-// the code that migrates, per .claude/rules/destructive-operations.md.
+// the code that migrates, per .agents/rules/destructive-operations.md.
 //
 // The git-working-copy refusal applies only when no target was given. Pointing
 // this at a repository deliberately is legitimate; defaulting into one because

@@ -89,7 +89,7 @@ legitimately, so the manifest states the intent and `ynd lint` checks it:
 
 ```json
 "reads": {
-  "skills/ynh-adopt": ["skills/ynh-adopt/references/what-moves-where.md"]
+  "skills/ynh-guide": ["skills/ynh-guide/references/what-moves-where.md"]
 }
 ```
 
@@ -100,7 +100,7 @@ not enough, and is exactly the trap: every one of the three defects named a
 path that was present at the time.
 
 ```
-skills/ynh-adopt reads "docs/tutorial/first-harness.md", but that is not inside
+skills/ynh-guide reads "docs/tutorial/first-harness.md", but that is not inside
 a shipping artifact directory (skills/, agents/, rules/, commands/), so it will
 not exist once installed
 ```

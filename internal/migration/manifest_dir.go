@@ -129,7 +129,7 @@ const (
 
 // manifestDirMigration decides what to do with dir's .ynh-plugin/. A pure
 // predicate: it only stats and lists, and never touches what it inspects, per
-// .claude/rules/destructive-operations.md. Lstat throughout, so a symlink is
+// .agents/rules/destructive-operations.md. Lstat throughout, so a symlink is
 // judged as a symlink and never followed out of the tree.
 //
 // It refuses rather than guesses:
