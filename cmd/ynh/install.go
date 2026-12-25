@@ -5,8 +5,10 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -247,6 +249,12 @@ func cmdInstall(args []string) error {
 	// ignore, once, here, rather than on every later load.
 	for _, d := range p.Diagnostics {
 		fmt.Printf("  note: %s\n", d)
+	}
+
+	// Refused before anything is removed or written: a fetched harness may
+	// not name a directory on this machine.
+	if err := checkFetchedSources(p); err != nil {
+		return err
 	}
 
 	// --trust records the acceptance as well as installing, so it refuses, with
@@ -693,6 +701,35 @@ func hashString(s string) uint64 {
 		h *= 1099511628211 // FNV-1a prime
 	}
 	return h
+}
+
+// checkFetchedSources holds every source p's manifest names, its profiles'
+// included, to resolver.CheckFetchedSource.
+func checkFetchedSources(p *harness.Harness) error {
+	for _, gs := range manifestSources(p) {
+		if err := resolver.CheckFetchedSource(gs, p.Dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// manifestSources lists every source p's manifest names, its profiles'
+// included.
+func manifestSources(p *harness.Harness) []harness.GitSource {
+	var sources []harness.GitSource
+	for _, inc := range p.Includes {
+		sources = append(sources, inc.GitSource)
+	}
+	for _, del := range p.DelegatesTo {
+		sources = append(sources, del.GitSource)
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Profiles)) {
+		for _, inc := range p.Profiles[name].Includes {
+			sources = append(sources, harness.GitSource{Git: inc.Git, Local: inc.Local})
+		}
+	}
+	return sources
 }
 
 // generateLauncher writes the per-harness launcher at ~/.ynh/bin/<name>.

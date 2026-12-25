@@ -248,7 +248,7 @@ func TestCmdUpdate_PathLinkedOutsideRepository(t *testing.T) {
 			before := listTree(t, outside)
 			replaceWithLink(t, src, "sub", outside)
 
-			assertRefusedUnchanged(t, id, dir, "links outside the source repository")
+			assertRefusedUnchanged(t, id, dir, "leads outside")
 			if after := listTree(t, outside); after != before {
 				t.Errorf("the outside folder was written to:\n%s", after)
 			}
@@ -273,7 +273,7 @@ func TestCmdInstall_PathLinkedOutsideRepository(t *testing.T) {
 	commitAll(t, src, "v1")
 
 	err := cmdInstall([]string{"file://" + src, "--path", "sub"})
-	if err == nil || !strings.Contains(err.Error(), "links outside the source repository") {
+	if err == nil || !strings.Contains(err.Error(), "leads outside") {
 		t.Fatalf("cmdInstall = %v", err)
 	}
 	if after := listTree(t, outside); after != before {

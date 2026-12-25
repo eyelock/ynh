@@ -88,6 +88,9 @@ func realDir(p string) string {
 // source is a local folder, the same as a local entry.
 func delegateEntrySource(parent *harness.Harness, d harness.Delegate) (delegateSource, error) {
 	src := delegateSource{ref: d.Ref, path: cleanSubpath(d.Path)}
+	if err := resolver.CheckFetchedSource(d.GitSource, parent.Dir); err != nil {
+		return src, err
+	}
 	switch {
 	case d.Git != "" && strings.HasPrefix(d.Git, "."):
 		if harnessHasRemoteSource(parent) && cleanSubpath(d.Git) == "" {

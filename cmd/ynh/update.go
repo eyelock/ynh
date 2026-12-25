@@ -3,12 +3,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/migration"
+	"github.com/eyelock/ynh/internal/pathutil"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/warn"
@@ -115,6 +117,11 @@ func updateHarness(args []string, quiet bool) error {
 		fmt.Printf("Checking harness source %s...\n", gitURL)
 		ref := p.InstalledFrom.Ref
 		result, err := resolver.EnsureRepo(gitURL, ref)
+		// A source that is refused fails the update; one that could not be
+		// fetched is only a warning.
+		if errors.Is(err, pathutil.ErrLinkLeaves) {
+			return fmt.Errorf("updating %q, so the installed copy is unchanged: %w", name, err)
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "  Warning: %v\n", err)
 		} else {
@@ -166,6 +173,9 @@ func updateHarness(args []string, quiet bool) error {
 				if fresh.Name != p.Name {
 					return unchanged(renamedError(name, fresh.Name))
 				}
+				if err := checkFetchedSources(fresh); err != nil {
+					return unchanged(err)
+				}
 				if err := replaceInstalledCopy(p.Dir, newSrcDir, ins); err != nil {
 					return fmt.Errorf("updating %q: %w", name, err)
 				}
@@ -184,6 +194,10 @@ func updateHarness(args []string, quiet bool) error {
 				fmt.Printf("  Already up to date.\n")
 			}
 		}
+	}
+	// What upstream declares now, profiles included.
+	if err := checkFetchedSources(p); err != nil {
+		return err
 	}
 	resolvedSources := make([]plugin.ResolvedSourceJSON, 0, len(p.Includes)+len(p.DelegatesTo))
 	for _, inc := range p.Includes {

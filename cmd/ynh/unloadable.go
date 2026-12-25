@@ -94,6 +94,9 @@ func replaceUnloadable(id string, loadErr error) (*harness.Harness, error) {
 	if p.Name != e.Name {
 		return nil, fmt.Errorf("harness %q does not load, and %w", id, renamedError(id, p.Name))
 	}
+	if err := checkFetchedSources(p); err != nil {
+		return nil, fmt.Errorf("harness %q does not load, and its source is refused: %w", id, err)
+	}
 
 	recordFetched(ins, result.SHA, result.ResolvedRef)
 	if err := replaceInstalledCopy(e.Dir, src, ins); err != nil {

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/pathutil"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/warn"
@@ -587,7 +588,9 @@ func CopyTree(src, dst string) error {
 // CopyInstall is CopyTree for a harness source copied into an install. The
 // install record is ynh's own: the source's is not copied, and one already in
 // dst is left as it is. The copy is refused if it leaves dst without a manifest
-// directory of its own.
+// directory of its own. A link that leads out of src is left behind: in the
+// copy it would point at whatever happens to be there. The manifest directory
+// is copied as it is, so that a link there is refused.
 func CopyInstall(src, dst string) error {
 	record := filepath.Join(filepath.FromSlash(plugin.PluginDir), plugin.InstalledFile)
 	// A source that is itself a link is copied as what it links to: recreated
@@ -596,7 +599,13 @@ func CopyInstall(src, dst string) error {
 	if err != nil {
 		return err
 	}
+	manifestDir := filepath.FromSlash(plugin.PluginDir)
 	err = copyTree(src, dst, func(rel, target string) bool {
+		onManifestPath := strings.HasPrefix(manifestDir+string(filepath.Separator), rel+string(filepath.Separator))
+		if !onManifestPath && pathutil.LinkLeaves(src, rel) {
+			fmt.Fprintf(os.Stderr, "  Warning: not copying %s: it links outside the harness folder\n", filepath.ToSlash(rel))
+			return true
+		}
 		// By name whatever its case, for filesystems that ignore it, and by
 		// identity, for any other path that arrives at the same file.
 		if strings.EqualFold(rel, record) {

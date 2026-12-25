@@ -143,12 +143,52 @@ func GitSourceRoot(gs harness.GitSource, harnessDir string) (url, sub string) {
 	return top, filepath.Join(rel, gs.Path)
 }
 
+// checkFetchedLinks refuses a fetched repository holding a symlink that leads
+// out of it (pathutil.CheckLinks). A repository named by a directory on this
+// machine is the user's own and is not checked, unless it lies in ynh's home,
+// where the content came from somewhere else.
+func checkFetchedLinks(url, repoDir string) error {
+	if filepath.IsAbs(url) && !within(config.HomeDir(), url) {
+		return nil
+	}
+	return pathutil.CheckLinks(repoDir)
+}
+
+// checkInstalledLinks is CheckLinks for a harness that ynh copied into its
+// home from elsewhere: a copy made by an earlier ynh may hold a link out. It
+// is for the entry points that assemble. The trust review, which goes through
+// Resolve, reads an installed harness's scripts itself and names each one it
+// cannot.
+func checkInstalledLinks(dir string) error {
+	if dir == "" || !within(config.HarnessesDir(), dir) {
+		return nil
+	}
+	if err := pathutil.CheckLinks(dir); err != nil {
+		return fmt.Errorf("installed harness: %w", err)
+	}
+	return nil
+}
+
+// within reports whether path is inside dir, symlinks resolved.
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dirIdentity(dir), dirIdentity(path))
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 // resolveGitSourceWith resolves a GitSource using the given repo function. A
 // relative source is resolved against harnessDir (see GitSourceURL).
 func resolveGitSourceWith(gs harness.GitSource, harnessDir string, fetch repoFunc) (string, *RepoResult, error) {
+	if err := CheckFetchedSource(gs, harnessDir); err != nil {
+		return "", nil, err
+	}
 	url, sub := GitSourceRoot(gs, harnessDir)
 	result, err := fetch(url, gs.Ref)
 	if err != nil {
+		return "", nil, fmt.Errorf("resolving %s: %w", gs.Git, err)
+	}
+
+	// Checked here as well as in EnsureRepo, since a cache hit does not fetch.
+	if err := checkFetchedLinks(url, result.Path); err != nil {
 		return "", nil, fmt.Errorf("resolving %s: %w", gs.Git, err)
 	}
 
@@ -170,6 +210,9 @@ func resolveGitSourceWith(gs harness.GitSource, harnessDir string, fetch repoFun
 // root. Absolute paths are used as-is; relative paths are joined to harnessDir.
 // Subpath (gs.Path) is applied on top if set.
 func resolveLocalSource(gs harness.GitSource, harnessDir string) (string, error) {
+	if err := CheckFetchedSource(gs, harnessDir); err != nil {
+		return "", err
+	}
 	local := gs.Local
 	if !filepath.IsAbs(local) {
 		if err := pathutil.CheckSubpath(local); err != nil {
@@ -958,8 +1001,17 @@ func EnsureRepoChecked(gitURL string, ref string, check func(RepoResult) error) 
 	lockErr := withRepoLock(repoDir+".lock", func() error {
 		r, err := ensureRepoLocked(repoDir, fullURL, ref)
 		result = r
-		if err != nil || check == nil {
+		if err != nil {
 			return err
+		}
+		if lerr := checkFetchedLinks(gitURL, r.Path); lerr != nil {
+			if r.Cloned {
+				_ = os.RemoveAll(repoDir)
+			}
+			return lerr
+		}
+		if check == nil {
+			return nil
 		}
 		if cerr := check(r); cerr != nil {
 			if r.Cloned {
@@ -1176,12 +1228,18 @@ func ResolveFromCache(p *harness.Harness, cfg *config.Config) ([]ResolveResult, 
 // namespaced focus's profile likewise. The focus itself comes back as well,
 // nil when sel names none.
 func ResolveSelected(p *harness.Harness, cfg *config.Config, sel harness.Selection) ([]ResolveResult, *plugin.Focus, error) {
+	if err := checkInstalledLinks(p.Dir); err != nil {
+		return nil, nil, err
+	}
 	return resolveSelected(p, cfg, ResolveGitSource, sel)
 }
 
 // ResolveSelectedFromCache is ResolveSelected over the cache, as
 // ResolveFromCache is to Resolve.
 func ResolveSelectedFromCache(p *harness.Harness, cfg *config.Config, sel harness.Selection) ([]ResolveResult, *plugin.Focus, error) {
+	if err := checkInstalledLinks(p.Dir); err != nil {
+		return nil, nil, err
+	}
 	return resolveSelected(p, cfg, ResolveSourceForRun, sel)
 }
 
