@@ -86,7 +86,7 @@ func updateHarness(args []string, quiet bool) error {
 	// harness references still get refreshed below.
 	hasHarnessSource := harnessHasRemoteSource(p)
 	isLocalBody := p.InstalledFrom != nil && (p.InstalledFrom.SourceType == "local" || p.InstalledFrom.SourceType == "source")
-	if len(p.Includes) == 0 && len(p.DelegatesTo) == 0 && !hasHarnessSource {
+	if len(declaredIncludes(p)) == 0 && len(p.DelegatesTo) == 0 && !hasHarnessSource {
 		if isLocalBody {
 			fmt.Printf("Harness %q is local — edits at %s are live; nothing to fetch.\n", name, p.Dir)
 		} else {
@@ -200,7 +200,17 @@ func updateHarness(args []string, quiet bool) error {
 		return err
 	}
 	resolvedSources := make([]plugin.ResolvedSourceJSON, 0, len(p.Includes)+len(p.DelegatesTo))
-	for _, inc := range p.Includes {
+	// A profile include carries no recorded SHA of its own, so read what the
+	// record held before this update.
+	var recorded []plugin.ResolvedSourceJSON
+	if ins, loadErr := harness.LoadInstalledRecord(name, p); loadErr == nil && ins != nil {
+		recorded = ins.Resolved
+	}
+	for _, d := range declaredIncludes(p) {
+		inc := d.inc
+		if d.profile != "" {
+			inc.SHA = recordedSHA(recorded, inc.GitSource)
+		}
 		// Local-path includes have no cache entry to refresh.
 		if inc.IsLocal() {
 			continue
@@ -298,4 +308,20 @@ func updateHarness(args []string, quiet bool) error {
 		noteUntrustedAfterChange(name, before, os.Stdout)
 	}
 	return nil
+}
+
+// recordedSHA is the commit resolved holds for gs, or "" for none. An include
+// with no ref is recorded under the branch it tracked, hence the second pass.
+func recordedSHA(resolved []plugin.ResolvedSourceJSON, gs harness.GitSource) string {
+	for _, r := range resolved {
+		if r.Git == gs.Git && r.Ref == gs.Ref && r.Path == gs.Path {
+			return r.SHA
+		}
+	}
+	for _, r := range resolved {
+		if gs.Ref == "" && r.Git == gs.Git && r.Path == gs.Path {
+			return r.SHA
+		}
+	}
+	return ""
 }

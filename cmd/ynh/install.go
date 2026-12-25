@@ -320,42 +320,6 @@ func cmdInstall(args []string) error {
 	// content into installDir as before.
 	isLocal := resolved.sourceType == "local" || resolved.sourceType == "source"
 
-	if isLocal {
-		// Pre-schema-3 binaries left a copy dir at installDir for the
-		// same canonical id; remove it so reads land on the source tree.
-		// Skip when the user pointed install at the install dir itself
-		// (rare but possible — e.g. browsing an already-installed copy)
-		// since removing it would delete the source we're about to use.
-		absSrc, srcErr := filepath.Abs(srcDir)
-		absInstall, instErr := filepath.Abs(installDir)
-		if srcErr == nil && instErr == nil && absSrc != absInstall {
-			if err := os.RemoveAll(installDir); err != nil {
-				return fmt.Errorf("cleaning stale install copy: %w", err)
-			}
-		}
-	} else {
-		// If source == install dir, skip the clean+copy (already in place).
-		// Otherwise remove stale artifacts and copy fresh.
-		absSrc, srcErr := filepath.Abs(srcDir)
-		absInstall, instErr := filepath.Abs(installDir)
-		alreadyInstalled := srcErr == nil && instErr == nil && absSrc == absInstall
-		if !alreadyInstalled {
-			if err := os.RemoveAll(installDir); err != nil {
-				return fmt.Errorf("cleaning install dir: %w", err)
-			}
-			if err := os.MkdirAll(installDir, 0o755); err != nil {
-				return fmt.Errorf("creating install directory: %w", err)
-			}
-			if err := assembler.CopyInstall(srcDir, installDir); err != nil {
-				_ = os.RemoveAll(installDir)
-				return fmt.Errorf("copying harness to install directory: %w", err)
-			}
-		}
-		if _, err := migration.FormatChain().Run(installDir); err != nil {
-			return fmt.Errorf("migrating installed harness format: %w", err)
-		}
-	}
-
 	// Write install provenance to .agents/harness/installed.json (separate from plugin.json)
 	// For canonical-id installs (e.g. `ynh install github.com/org/repo/name`),
 	// resolved.gitURL holds the synthesized clone URL — record THAT as the
@@ -411,13 +375,13 @@ func cmdInstall(args []string) error {
 	// Pre-fetch includes and delegates so ynh run works offline.
 	// Capture each resolved SHA into ins.Resolved so floating-ref entries
 	// have a recorded commit for later update detection.
-	if len(p.Includes) > 0 || len(p.DelegatesTo) > 0 {
-		fmt.Printf("Fetching %d include(s) and %d delegate(s)...\n", len(p.Includes), len(p.DelegatesTo))
+	includes := declaredIncludes(p)
+	if len(includes) > 0 || len(p.DelegatesTo) > 0 {
+		fmt.Printf("Fetching %d include(s) and %d delegate(s)...\n", len(includes), len(p.DelegatesTo))
 	}
 	// Profile includes are fetched too, so the sensor check below can read
 	// them: an include left out of the cache would be skipped and its
 	// collision found only at `ynh run --profile`.
-	fetched := map[string]bool{}
 	fetchInclude := func(inc harness.Include) error {
 		// Local-path includes are resolved on-demand from the harness dir
 		// at run time, so there is nothing to pre-fetch. One outside the
@@ -429,13 +393,6 @@ func cmdInstall(args []string) error {
 			fmt.Printf("  Local  %s\n", inc.Local)
 			return nil
 		}
-		// The same git, path and ref reached twice (top level and a profile)
-		// is fetched once.
-		key := inc.Git + "\x00" + inc.Ref + "\x00" + inc.Path
-		if fetched[key] {
-			return nil
-		}
-		fetched[key] = true
 		// Every git source is governed, a local path included, so install
 		// refuses exactly what ynh run would refuse.
 		if err := cfg.CheckSource(inc.Git, p.Dir); err != nil {
@@ -457,36 +414,15 @@ func cmdInstall(args []string) error {
 		fmt.Printf("  Fetched %s\n", resolver.ShortGitURL(gitURL))
 		return nil
 	}
-	for _, inc := range p.Includes {
-		if err := fetchInclude(inc); err != nil {
+	for _, d := range includes {
+		if err := fetchInclude(d.inc); err != nil {
+			if d.profile != "" {
+				return fmt.Errorf("profile %s: %w", d.profile, err)
+			}
 			return err
 		}
 	}
-	profileNames := make([]string, 0, len(p.Profiles))
-	for n := range p.Profiles {
-		profileNames = append(profileNames, n)
-	}
-	sort.Strings(profileNames)
-	for _, n := range profileNames {
-		for _, inc := range p.Profiles[n].Includes {
-			if err := fetchInclude(harness.Include{GitSource: harness.GitSource{
-				Git: inc.Git, Local: inc.Local, Ref: inc.Ref, Path: inc.Path,
-			}}); err != nil {
-				return fmt.Errorf("profile %s: %w", n, err)
-			}
-		}
-	}
 	if err := checkIncludeSensors(p); err != nil {
-		// A tree-form install was copied above: take it back, so a refused
-		// install leaves nothing half-installed (no launcher or pointer is
-		// written before this point).
-		if !isLocal {
-			if absSrc, e1 := filepath.Abs(srcDir); e1 == nil {
-				if absInst, e2 := filepath.Abs(installDir); e2 == nil && absSrc != absInst {
-					_ = os.RemoveAll(installDir)
-				}
-			}
-		}
 		return err
 	}
 	for _, del := range p.DelegatesTo {
@@ -517,6 +453,50 @@ func cmdInstall(args []string) error {
 		fmt.Printf("  Fetched nested delegate %s\n", resolver.ShortGitURL(n.Git))
 	}
 
+	// Everything that can refuse the install has run, so only now is an
+	// existing install touched.
+	absSrc, srcErr := filepath.Abs(srcDir)
+	absInstall, instErr := filepath.Abs(installDir)
+	alreadyInstalled := srcErr == nil && instErr == nil && absSrc == absInstall
+	replaced := false
+	switch {
+	case isLocal:
+		// Pre-schema-3 binaries left a copy dir at installDir for the
+		// same canonical id; remove it so reads land on the source tree.
+		// Skip when the user pointed install at the install dir itself
+		// (rare but possible, e.g. browsing an already-installed copy)
+		// since removing it would delete the source we're about to use.
+		if srcErr == nil && instErr == nil && !alreadyInstalled {
+			if err := os.RemoveAll(installDir); err != nil {
+				return fmt.Errorf("cleaning stale install copy: %w", err)
+			}
+		}
+	case !alreadyInstalled && refuseToReplace(config.HarnessesDir(), installDir) == "":
+		// A reinstall: the new copy is built beside the old and swapped in,
+		// with its record, so a failed copy leaves the old one working.
+		if err := replaceInstalledCopy(installDir, srcDir, ins); err != nil {
+			return err
+		}
+		replaced = true
+	default:
+		// If source == install dir, the content is already in place.
+		if !alreadyInstalled {
+			if err := os.RemoveAll(installDir); err != nil {
+				return fmt.Errorf("cleaning install dir: %w", err)
+			}
+			if err := os.MkdirAll(installDir, 0o755); err != nil {
+				return fmt.Errorf("creating install directory: %w", err)
+			}
+			if err := assembler.CopyInstall(srcDir, installDir); err != nil {
+				_ = os.RemoveAll(installDir)
+				return fmt.Errorf("copying harness to install directory: %w", err)
+			}
+		}
+		if _, err := migration.FormatChain().Run(installDir); err != nil {
+			return fmt.Errorf("migrating installed harness format: %w", err)
+		}
+	}
+
 	if isLocal {
 		// Pointer-form: the install record lives in PointersDir, never in
 		// the user's source tree — the source stays free of ynh metadata.
@@ -533,7 +513,7 @@ func cmdInstall(args []string) error {
 		if err := harness.SavePointerByID(ptr); err != nil {
 			return fmt.Errorf("saving pointer: %w", err)
 		}
-	} else {
+	} else if !replaced {
 		if err := plugin.SaveInstalledJSON(installDir, ins); err != nil {
 			return fmt.Errorf("saving provenance: %w", err)
 		}
@@ -580,6 +560,41 @@ func cmdInstall(args []string) error {
 	}
 
 	return nil
+}
+
+// declaredInclude is one include a manifest names; profile is empty for a
+// top-level one.
+type declaredInclude struct {
+	inc     harness.Include
+	profile string
+}
+
+// declaredIncludes lists the includes install and update fetch and record:
+// the top level's, then each profile's in name order. The same git, ref and
+// path reached twice is listed once, at its first place.
+func declaredIncludes(p *harness.Harness) []declaredInclude {
+	var all []declaredInclude
+	seen := map[harness.GitSource]bool{}
+	add := func(inc harness.Include, profile string) {
+		if !inc.IsLocal() {
+			if seen[inc.GitSource] {
+				return
+			}
+			seen[inc.GitSource] = true
+		}
+		all = append(all, declaredInclude{inc: inc, profile: profile})
+	}
+	for _, inc := range p.Includes {
+		add(inc, "")
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Profiles)) {
+		for _, inc := range p.Profiles[name].Includes {
+			add(harness.Include{GitSource: harness.GitSource{
+				Git: inc.Git, Local: inc.Local, Ref: inc.Ref, Path: inc.Path,
+			}}, name)
+		}
+	}
+	return all
 }
 
 // bareNameSurvivors returns the canonical ids of installed harnesses that
