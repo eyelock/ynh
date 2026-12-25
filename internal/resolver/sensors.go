@@ -303,16 +303,8 @@ func includeBase(p *harness.Harness, inc harness.Include) (base, source string, 
 // profiles of included harnesses a run could select (--profile ns:name).
 // `ynh trust` reads what a run would carry through it.
 func ResolveIncludesLocal(p *harness.Harness, sel harness.Selection) ([]ResolveResult, error) {
-	results, _, err := ResolveSelectedLocal(p, sel)
+	results, _, err := resolveSelected(p, nil, localSource, sel)
 	return results, err
-}
-
-// ResolveSelectedLocal is ResolveIncludesLocal that also returns the focus of
-// an included harness when sel names one (--focus ns:name), as
-// ResolveSelectedFromCache does for a run. `ynh info` reads it to say which
-// profile that focus applied.
-func ResolveSelectedLocal(p *harness.Harness, sel harness.Selection) ([]ResolveResult, *plugin.Focus, error) {
-	return resolveSelected(p, nil, localSource, sel)
 }
 
 // UnpinnedUncachedError is what WarmPinnedIncludes reports for a git include

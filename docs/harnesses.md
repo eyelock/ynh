@@ -412,7 +412,8 @@ harnesses that each name `./inc` get their own repos. The same applies to
 
 An include or delegate whose source is the harness's own repo (`"git": "."`)
 is refreshed from that repo on every run, so one committed after the first run
-is found without `ynh update`. Uncommitted work is not picked up: a `path` that
+is found without `ynh update`. `ynh info` shows the same commit without
+refreshing the cache. Uncommitted work is not picked up: a `path` that
 is on disk but not committed fails the run, and `ynh doctor` says so. A harness in a
 subfolder of its repository works too: a `"."` source means the repository the
 harness came from, fetched at its root, and the entry's `path` is taken
