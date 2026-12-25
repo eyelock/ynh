@@ -200,17 +200,14 @@ func updateHarness(args []string, quiet bool) error {
 		return err
 	}
 	resolvedSources := make([]plugin.ResolvedSourceJSON, 0, len(p.Includes)+len(p.DelegatesTo))
-	// A profile include carries no recorded SHA of its own, so read what the
-	// record held before this update.
+	// Each include is compared with what the record held before this update,
+	// under the ref it tracks now.
 	var recorded []plugin.ResolvedSourceJSON
 	if ins, loadErr := harness.LoadInstalledRecord(name, p); loadErr == nil && ins != nil {
 		recorded = ins.Resolved
 	}
 	for _, d := range declaredIncludes(p) {
 		inc := d.inc
-		if d.profile != "" {
-			inc.SHA = recordedSHA(recorded, inc.GitSource)
-		}
 		// Local-path includes have no cache entry to refresh.
 		if inc.IsLocal() {
 			continue
@@ -231,7 +228,7 @@ func updateHarness(args []string, quiet bool) error {
 			Path: inc.Path,
 			SHA:  result.SHA,
 		})
-		if result.Changed || result.SHA != inc.SHA {
+		if result.Changed || result.SHA != recordedSHA(recorded, inc.Git, result.ResolvedRef, inc.Path) {
 			updated++
 			fmt.Printf("  Updated.\n")
 		} else {
@@ -310,16 +307,11 @@ func updateHarness(args []string, quiet bool) error {
 	return nil
 }
 
-// recordedSHA is the commit resolved holds for gs, or "" for none. An include
-// with no ref is recorded under the branch it tracked, hence the second pass.
-func recordedSHA(resolved []plugin.ResolvedSourceJSON, gs harness.GitSource) string {
+// recordedSHA is the commit resolved holds for an include, or "" for none. ref
+// is the one the include tracks, which for an include with no ref is a branch.
+func recordedSHA(resolved []plugin.ResolvedSourceJSON, git, ref, path string) string {
 	for _, r := range resolved {
-		if r.Git == gs.Git && r.Ref == gs.Ref && r.Path == gs.Path {
-			return r.SHA
-		}
-	}
-	for _, r := range resolved {
-		if gs.Ref == "" && r.Git == gs.Git && r.Path == gs.Path {
+		if r.Git == git && r.Ref == ref && r.Path == path {
 			return r.SHA
 		}
 	}

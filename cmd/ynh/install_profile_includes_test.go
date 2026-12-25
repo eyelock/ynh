@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -114,6 +115,42 @@ func TestCmdUpdate_KeepsProfileIncludes(t *testing.T) {
 			got := resolvedOf(t, "local/consumer")
 			if want := gitRevParse(t, profRepo); len(got) != tc.want || got[len(got)-1].SHA != want {
 				t.Errorf("resolved = %v, want the profile include at %s", got, want)
+			}
+		})
+	}
+}
+
+// An include with no ref beside a pinned one of the same repo and path is
+// compared with its own recorded commit, so nothing moved reports no change.
+func TestCmdUpdate_FloatingBesidePinnedInclude(t *testing.T) {
+	for _, tc := range []struct{ name, manifest string }{
+		{"the floating one in a profile", `"includes":[{"git":"%[1]s","ref":"v1"}],` +
+			`"profiles":{"retro":{"includes":[{"git":"%[1]s"}]}}`},
+		{"both top-level", `"includes":[{"git":"%[1]s","ref":"v1"},{"git":"%[1]s"}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeHome(t)
+			repo := includeRepo(t, "a")
+			gitRun(t, repo, "tag", "v1")
+			writeRepoFile(t, repo, "NOTE.md", "v2\n")
+			commitAll(t, repo, "v2")
+			dir := filepath.Join(t.TempDir(), "consumer")
+			manifest := `{"name":"consumer","version":"1.0.0","default_vendor":"claude",` +
+				fmt.Sprintf(tc.manifest, "file://"+repo) + `}`
+			if err := writePluginJSONFile(dir, []byte(manifest)); err != nil {
+				t.Fatal(err)
+			}
+			runInstallAndUpdate(t, func() error { return cmdInstall([]string{dir}) })
+			installed := resolvedOf(t, "local/consumer")
+
+			for range 2 {
+				out := runInstallAndUpdate(t, func() error { return cmdUpdate([]string{"local/consumer"}) })
+				if !strings.Contains(out, "0 updated") {
+					t.Errorf("nothing moved, but update reports a change:\n%s", out)
+				}
+			}
+			if got := resolvedOf(t, "local/consumer"); !slices.Equal(got, installed) {
+				t.Errorf("after update resolved = %v, want %v", got, installed)
 			}
 		})
 	}
