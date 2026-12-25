@@ -162,7 +162,7 @@ something you can read rather than take on trust:
   checked:
     manifest     .agents/harness/plugin.json against https://eyelock.github.io/ynh/schema/plugin.schema.json
     includes     https://github.com/eyelock/assistants path skills/dev pick skills/dev-review
-                 https://github.com/eyelock/ynm pick skills/ynm-memory
+                 https://github.com/eyelock/ynm path .agents pick skills/ynm-agent
     mcp_servers  ynm runs `ynm serve`
     hooks        on_session_start runs `ynm hook session-start`
     profiles     quick

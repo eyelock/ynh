@@ -1571,7 +1571,7 @@ func TestValidateHarness_ReportsWhatWasChecked(t *testing.T) {
 	writeFile(t, filepath.Join(hr, ".agents", "harness", "plugin.json"), []byte(`{
   "$schema": "https://eyelock.github.io/ynh/schema/plugin.schema.json",
   "name": "h", "version": "0.1.0",
-  "includes": [{"git": "https://github.com/eyelock/ynm", "pick": ["skills/ynm-memory"]}],
+  "includes": [{"git": "https://github.com/eyelock/ynm", "pick": ["skills/ynm-agent"]}],
   "mcp_servers": {"ynm": {"command": "ynm", "args": ["serve"]}},
   "hooks": {"on_stop": [{"command": "ynm hook stop"}]}
 }`))
@@ -1589,7 +1589,7 @@ func TestValidateHarness_ReportsWhatWasChecked(t *testing.T) {
 		": valid",
 		"checked:",
 		"manifest     " + filepath.Join(hr, ".agents", "harness", "plugin.json") + " against https://eyelock.github.io/ynh/schema/plugin.schema.json",
-		"includes     https://github.com/eyelock/ynm pick skills/ynm-memory",
+		"includes     https://github.com/eyelock/ynm pick skills/ynm-agent",
 		"mcp_servers  ynm runs `ynm serve`",
 		"hooks        on_stop runs `ynm hook stop`",
 		"skills       hello",
