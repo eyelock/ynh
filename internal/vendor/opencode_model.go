@@ -65,11 +65,11 @@ func takeOpencodeModel(args []string) (rest []string, model string, named bool, 
 	return rest, model, named, nil
 }
 
-// continuesSession reports whether the arguments before any "--" name a
+// ContinuesSession reports whether the arguments before any "--" name a
 // session to continue: -c, --continue, -s or --session, alone or joined with
 // "=". -s with an id that does not exist creates the session, which ynh cannot
 // tell apart, so it counts too.
-func continuesSession(args []string) bool {
+func ContinuesSession(args []string) bool {
 	for _, a := range args {
 		if a == "--" {
 			return false
