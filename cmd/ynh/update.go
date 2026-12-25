@@ -86,7 +86,7 @@ func updateHarness(args []string, quiet bool) error {
 	// harness references still get refreshed below.
 	hasHarnessSource := harnessHasRemoteSource(p)
 	isLocalBody := p.InstalledFrom != nil && (p.InstalledFrom.SourceType == "local" || p.InstalledFrom.SourceType == "source")
-	if len(p.Includes) == 0 && len(p.DelegatesTo) == 0 && !hasHarnessSource {
+	if len(declaredIncludes(p)) == 0 && len(p.DelegatesTo) == 0 && !hasHarnessSource {
 		if isLocalBody {
 			fmt.Printf("Harness %q is local — edits at %s are live; nothing to fetch.\n", name, p.Dir)
 		} else {
@@ -200,7 +200,14 @@ func updateHarness(args []string, quiet bool) error {
 		return err
 	}
 	resolvedSources := make([]plugin.ResolvedSourceJSON, 0, len(p.Includes)+len(p.DelegatesTo))
-	for _, inc := range p.Includes {
+	// Each include is compared with what the record held before this update,
+	// under the ref it tracks now.
+	var recorded []plugin.ResolvedSourceJSON
+	if ins, loadErr := harness.LoadInstalledRecord(name, p); loadErr == nil && ins != nil {
+		recorded = ins.Resolved
+	}
+	for _, d := range declaredIncludes(p) {
+		inc := d.inc
 		// Local-path includes have no cache entry to refresh.
 		if inc.IsLocal() {
 			continue
@@ -221,7 +228,7 @@ func updateHarness(args []string, quiet bool) error {
 			Path: inc.Path,
 			SHA:  result.SHA,
 		})
-		if result.Changed || result.SHA != inc.SHA {
+		if result.Changed || result.SHA != recordedSHA(recorded, inc.Git, result.ResolvedRef, inc.Path) {
 			updated++
 			fmt.Printf("  Updated.\n")
 		} else {
@@ -298,4 +305,15 @@ func updateHarness(args []string, quiet bool) error {
 		noteUntrustedAfterChange(name, before, os.Stdout)
 	}
 	return nil
+}
+
+// recordedSHA is the commit resolved holds for an include, or "" for none. ref
+// is the one the include tracks, which for an include with no ref is a branch.
+func recordedSHA(resolved []plugin.ResolvedSourceJSON, git, ref, path string) string {
+	for _, r := range resolved {
+		if r.Git == git && r.Ref == ref && r.Path == path {
+			return r.SHA
+		}
+	}
+	return ""
 }
