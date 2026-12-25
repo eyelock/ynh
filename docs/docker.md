@@ -132,13 +132,32 @@ path's key.
 
 An include with `"sensors": false` is baked too: its artifacts are already
 assembled, but a run still resolves every include through the cache, and a miss
-is a network fetch. Delegates are not baked. They are assembled into the vendor
-layouts at build time and nothing reads them from the cache afterwards. An
-absolute `local` include is not baked either: it names a path on the build
-machine, which the image does not have.
+is a network fetch. An absolute `local` include is not baked: it names a path on
+the build machine, which the image does not have.
 
 Each baked include is a shallow clone, with its `.git`, so includes add to the
 size of the image.
+
+### Delegates in the image
+
+What the image holds of a delegate depends on its
+[transport](delegates-reference.md#transport).
+
+A `native` delegate is written into the vendor layouts at build time, as a
+subagent on the vendors that have them. Its source is not copied into the image's
+cache. The image's trust check does read it from there, so `ynh image` currently
+refuses a harness with a `native` delegate from another Git repository: the image
+would read its own harness as `unavailable`, and is not tagged. The error blames
+the base image's ynh version even when the versions match.
+
+An `a2a` delegate (the default) is carried as an install of its own: the harness,
+its includes' cache and its trust record, for every delegate in the tree. The
+build accepts the tree itself (`--trust` with `--from`) or, for an installed
+harness, requires that the host has already accepted it. A delegate installed from a local folder
+refuses the build. The image holds no `ynh-delegates` server, neither
+[a2a skill](delegates-reference.md#the-a2a-cli-route) and, on ynh's base image,
+no `a2a` binary, so a parent in an image has no supported way to be told how to
+reach one ([ynh #1299](https://github.com/eyelock/ynh/issues/1299)).
 
 ### Running Harness Images
 
