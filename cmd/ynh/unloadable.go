@@ -6,15 +6,11 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
-	"github.com/eyelock/ynh/internal/migration"
-	"github.com/eyelock/ynh/internal/pathutil"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 )
@@ -60,8 +56,7 @@ func unloadableStatus(id string, e harness.ListEntry, loadErr error) trustStatus
 }
 
 // replaceUnloadable replaces the installed copy of a Git or registry harness
-// that does not load with its source as it is now, and returns it loaded. An
-// overlay, as a normal update makes, would keep the files that stop it loading.
+// that does not load with its source as it is now, and returns it loaded.
 // The install is left as it was unless the source loads. loadErr is returned
 // for an install there is no source to fetch for.
 func replaceUnloadable(id string, loadErr error) (*harness.Harness, error) {
@@ -88,48 +83,29 @@ func replaceUnloadable(id string, loadErr error) (*harness.Harness, error) {
 	}
 	src := result.Path
 	if ins.Path != "" {
-		if err := pathutil.CheckSubpath(ins.Path); err != nil {
-			return nil, fmt.Errorf("invalid recorded path: %w", err)
+		if src, err = fetchedSubdir(result.Path, ins.Path); err != nil {
+			return nil, fmt.Errorf("harness %q does not load, and its recorded path cannot be used: %w", id, err)
 		}
-		src = filepath.Join(src, ins.Path)
 	}
-	p, err := loadOrSynthesizeHarness(src)
+	p, err := loadOrSynthesizeHarnessAs(src, synthesizedName(e.Name))
 	if err != nil {
 		return nil, fmt.Errorf("harness %q does not load, and neither does its source: %w", id, err)
 	}
 	if p.Name != e.Name {
-		return nil, fmt.Errorf("harness %q does not load, and its source is now named %q: run 'ynh uninstall %s', then 'ynh install'", id, p.Name, id)
+		return nil, fmt.Errorf("harness %q does not load, and %w", id, renamedError(id, p.Name))
 	}
 
-	// Built beside the install and swapped in, so a failed copy loses nothing.
-	// The "." name without "--" is never listed as a harness.
-	stage, err := os.MkdirTemp(config.HarnessesDir(), ".update-")
-	if err != nil {
-		return nil, fmt.Errorf("creating staging directory: %w", err)
-	}
-	defer func() { _ = os.RemoveAll(stage) }()
-	fresh, old := filepath.Join(stage, "new"), filepath.Join(stage, "old")
-	if err := assembler.CopyInstall(src, fresh); err != nil {
-		return nil, fmt.Errorf("copying harness: %w", err)
-	}
-	if _, err := migration.FormatChain().Run(fresh); err != nil {
-		return nil, fmt.Errorf("migrating installed harness format: %w", err)
-	}
 	recordFetched(ins, result.SHA, result.ResolvedRef)
-	if err := plugin.SaveInstalledJSON(fresh, ins); err != nil {
+	if err := replaceInstalledCopy(e.Dir, src, ins); err != nil {
 		return nil, err
-	}
-	if err := os.Rename(e.Dir, old); err != nil {
-		return nil, fmt.Errorf("moving the old copy aside: %w", err)
-	}
-	if err := os.Rename(fresh, e.Dir); err != nil {
-		if back := os.Rename(old, e.Dir); back != nil {
-			return nil, fmt.Errorf("installing the new copy: %w (and restoring the old one: %w)", err, back)
-		}
-		return nil, fmt.Errorf("installing the new copy: %w", err)
 	}
 	fmt.Println("Installed copy replaced.")
 	return harness.LoadQualified(id)
+}
+
+// renamedError refuses to install a harness under another one's id.
+func renamedError(id, name string) error {
+	return fmt.Errorf("its source is now named %q: run 'ynh uninstall %s', then 'ynh install'", name, id)
 }
 
 // recordFetched sets the commit and ref an install record names to those just
