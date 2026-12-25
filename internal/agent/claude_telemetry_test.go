@@ -167,7 +167,7 @@ func TestRunRelayClaude(t *testing.T) {
 	if !SupportsRunRelay("claude") {
 		t.Fatal("claude is not supported under ynh run")
 	}
-	for _, v := range []string{"cursor", "opencode"} {
+	for _, v := range []string{"cursor"} {
 		if SupportsRunRelay(v) {
 			t.Errorf("%s must not be supported under ynh run", v)
 		}

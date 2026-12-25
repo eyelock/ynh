@@ -9,11 +9,12 @@ import (
 
 // SupportsTelemetryRelay reports whether ynh knows how to point backend's own
 // telemetry at a relay: Claude Code, whose settings were verified against a
-// real CLI (ynr ADR-004), and Codex, whose -c overrides were verified against
-// codex-cli 0.166.0 (codex_telemetry.go). Cursor is unexamined and gets
-// nothing.
+// real CLI (ynr ADR-004), Codex, whose -c overrides were verified against
+// codex-cli 0.166.0 (codex_telemetry.go), and OpenCode, whose endpoint is the
+// relay's own path for it (opencode_telemetry.go). Cursor is unexamined and
+// gets nothing.
 func SupportsTelemetryRelay(backend string) bool {
-	return backend == "claude" || backend == "codex"
+	return backend == "claude" || backend == "codex" || backend == "opencode"
 }
 
 // withBackendRelayEnv returns env with what backend's relay configuration
@@ -24,6 +25,8 @@ func withBackendRelayEnv(backend string, env []string, endpoint string, toolDeta
 		return withRelayEnv(env, endpoint, toolDetails)
 	case "codex":
 		return withCodexRelayEnv(env)
+	case "opencode":
+		return withOpenCodeRelayEnv(env, endpoint)
 	}
 	return env
 }

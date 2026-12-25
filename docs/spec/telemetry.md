@@ -92,7 +92,8 @@ about the vendor.
 | Claude Code | Sets `OTEL_*` to http/protobuf and also passes it as `--settings`. Forces every content switch off. `OTEL_LOG_TOOL_DETAILS` is 1 only behind a relay that keeps content out (5.2.2), otherwise 0. |
 | Codex | Passes `-c` overrides for traces and metrics. Turns logs off, because they carry `user.email`. |
 | Copilot CLI | Under `ynh run` only: sets `COPILOT_OTEL_*` to http/json with `CAPTURE_CONTENT=NO_CONTENT`. |
-| Cursor, OpenCode | Nothing. |
+| OpenCode | Sets `OTEL_EXPORTER_OTLP_ENDPOINT` to the relay's `/opencode` path, http/json, where only the model call is kept. |
+| Cursor | Nothing. |
 
 `[untestable: the vendor CLIs are not in the fixture; a live check per vendor by the verifier]`
 The stub vendor answers as `claude`, so the Claude Code row is covered by `[V-VENDOR-1]`

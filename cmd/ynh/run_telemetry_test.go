@@ -40,6 +40,7 @@ func TestStartRunRelay(t *testing.T) {
 		{name: "copilot with the variable", backend: "copilot", env: "1", spool: "spool", started: true},
 		{name: "off", backend: "copilot", spool: "spool"},
 		{name: "codex with the flag", backend: "codex", flag: true, spool: "spool", started: true},
+		{name: "opencode with the flag", backend: "opencode", flag: true, spool: "spool", started: true},
 		{name: "cursor is not configured under ynh run", backend: "cursor", flag: true, spool: "spool", note: "does not configure cursor's telemetry"},
 		{name: "operator's OTLP", backend: "copilot", flag: true, spool: "otlp", note: "OTEL_EXPORTER_OTLP_* is set"},
 		{name: "operator's OTLP over http/protobuf", backend: "copilot", flag: true, spool: "otlp-protobuf", note: "OTEL_EXPORTER_OTLP_* is set"},
@@ -87,6 +88,11 @@ func TestStartRunRelay(t *testing.T) {
 				if !gone(pid, 3*time.Second) {
 					t.Error("the relay outlived stop")
 				}
+			} else if tt.started && tt.backend == "opencode" {
+				if got, want := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"), relayStubEndpoint+"/opencode"; len(args) != 0 || got != want {
+					t.Errorf("args %q, endpoint %q, want none and %q", args, got, want)
+				}
+				stop()
 			} else if tt.started {
 				if len(args) != 0 {
 					t.Errorf("copilot got arguments %q", args)
@@ -400,9 +406,9 @@ func TestStartRunRelay_Claude(t *testing.T) {
 	t.Run("unsupported vendor with a standing endpoint: a note, no change", func(t *testing.T) {
 		setup(t)
 		var stderr bytes.Buffer
-		stop, args := startRunRelay("opencode", false, "http://127.0.0.1:4318", "", nil, &stderr)
+		stop, args := startRunRelay("cursor", false, "http://127.0.0.1:4318", "", nil, &stderr)
 		defer stop()
-		if len(args) != 0 || !strings.Contains(stderr.String(), "does not configure opencode's telemetry") {
+		if len(args) != 0 || !strings.Contains(stderr.String(), "does not configure cursor's telemetry") {
 			t.Errorf("args %q stderr %q", args, stderr.String())
 		}
 	})

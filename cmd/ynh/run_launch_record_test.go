@@ -222,7 +222,7 @@ func TestLaunchRecord_RecordsTheParentSession(t *testing.T) {
 // launch's would (here the spool); an endpoint the operator set, even in that
 // session, is still theirs.
 func TestLaunchRecord_ParentRelaySettingsAreNotTheOperators(t *testing.T) {
-	for _, parentVendor := range []string{"claude", "copilot"} {
+	for _, parentVendor := range []string{"claude", "copilot", "opencode"} {
 		for _, operators := range []bool{false, true} {
 			name := parentVendor + "/ynh's endpoints"
 			if operators {
@@ -340,12 +340,12 @@ func TestLaunchRecord_NoRelayDropsTheParentsPerLaunchRelay(t *testing.T) {
 		spool  bool
 	}{
 		{name: "relay off", vendor: "claude", spool: true},
-		{name: "unsupported vendor", vendor: "opencode", args: []string{"--telemetry-relay"}, spool: true},
+		{name: "unsupported vendor", vendor: "cursor", args: []string{"--telemetry-relay"}, spool: true},
 		{name: "no spool", vendor: "claude", args: []string{"--telemetry-relay"}},
 		{name: "relay fails to start", vendor: "claude", args: []string{"--telemetry-relay"}, ynr: "exit", spool: true},
 		{name: "relay off by variable", vendor: "copilot", env: map[string]string{"YNH_TELEMETRY_RELAY": "off"}, spool: true},
 	}
-	for _, parentVendor := range []string{"claude", "copilot"} {
+	for _, parentVendor := range []string{"claude", "copilot", "opencode"} {
 		for _, tc := range cases {
 			t.Run(parentVendor+" parent/"+tc.name, func(t *testing.T) {
 				launchTelemetryEnv(t, true)
@@ -449,7 +449,7 @@ func TestLaunchRecord_SDKDisabledLeavesTheParentsRelay(t *testing.T) {
 // relay of its own that stamps its own id, not the parent's.
 func TestLaunchRecord_NestedPerLaunchRelayIsTheDelegatesOwn(t *testing.T) {
 	const parent = "0123456789abcdef0123456789abcdef"
-	for _, parentVendor := range []string{"claude", "copilot"} {
+	for _, parentVendor := range []string{"claude", "copilot", "opencode"} {
 		for _, childVendor := range []string{"claude", "copilot"} {
 			t.Run(parentVendor+" parent/"+childVendor, func(t *testing.T) {
 				dir := launchTelemetryEnv(t, true)
