@@ -441,7 +441,9 @@ func TestTrustGate_ProjectAndRegularScriptsDoNotBlock(t *testing.T) {
 	}
 }
 
-// A folder run's remote include is refused for a script it cannot read.
+// A folder run's remote include whose script is a link out of the repository is
+// refused when it is fetched and kept out of the cache, so the gate cannot read
+// the include and refuses the run.
 func TestTrustGate_FolderRunRefusesAnUnreadableScriptOfARemoteInclude(t *testing.T) {
 	folder, src := remoteIncludeFolder(t)
 	hooky := `{"name":"inc","version":"1.0.0","hooks":{"on_stop":[{"command":"./hooks/x.sh"}]}}`
@@ -451,8 +453,8 @@ func TestTrustGate_FolderRunRefusesAnUnreadableScriptOfARemoteInclude(t *testing
 	mustSymlink(t, "/dev/zero", src, "hooks/x.sh")
 	runGitInDir(t, src, "add", "-A")
 	runGitInDir(t, src, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "hook")
-	if _, err := resolver.EnsureRepo("file://"+src, ""); err != nil {
-		t.Fatal(err)
+	if _, err := resolver.EnsureRepo("file://"+src, ""); err == nil || !strings.Contains(err.Error(), "hooks/x.sh") {
+		t.Fatalf("fetch err = %v, want the link refused", err)
 	}
 	manifest := `{"name":"folderh","version":"0.1.0","includes":[{"git":"file://` + src + `","hooks":true}]}`
 	if err := writePluginJSONFile(folder, []byte(manifest)); err != nil {
@@ -463,8 +465,8 @@ func TestTrustGate_FolderRunRefusesAnUnreadableScriptOfARemoteInclude(t *testing
 		t.Fatal(err)
 	}
 	gerr := gateErr("", p, io.Discard)
-	if !isUntrusted(gerr) || !strings.Contains(gerr.Error(), "x.sh") || !strings.Contains(gerr.Error(), "Fix:") {
-		t.Fatalf("err = %v", gerr)
+	if !isUntrusted(gerr) || !strings.Contains(gerr.Error(), "not in the include cache") {
+		t.Fatalf("err = %v, want the run refused", gerr)
 	}
 }
 

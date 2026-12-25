@@ -272,7 +272,7 @@ https://github.com/user/repo.git  →  github.com/user/repo
 
 #### Local paths
 
-An include or delegate whose source is a local path (`"git": "/srv/shared/skills"`, or a `"local"` include at an absolute path) is code from outside the harness, so the allow-list governs it like a network repo. `ynh run` re-resolves includes from their sources on every launch, so a local path is checked on every run, not only at install.
+An include or delegate whose source is a local path (`"git": "/srv/shared/skills"`, or a `"local"` include at an absolute path) is code from outside the harness, so the allow-list governs it like a network repo. Only your own harness may name one: a harness fetched from elsewhere is [refused whatever the list says](harnesses.md#sources-a-fetched-harness-may-not-name). `ynh run` re-resolves includes from their sources on every launch, so a local path is checked on every run, not only at install.
 
 List a local source by its absolute path. `*` and `**` work as for URLs:
 
