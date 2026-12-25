@@ -37,6 +37,25 @@ func TestValidateCodexMatcher(t *testing.T) {
 	}
 }
 
+// A hex escape is a Unicode scalar value: anything past 31 bits, a surrogate or
+// a value above U+10FFFF is refused, and none of them may wrap to a rune.
+func TestValidateCodexMatcherHexEscapeRange(t *testing.T) {
+	for _, m := range []string{`\x{80000000}`, `\x{FFFFFFFF}`, `\x{100000000}`, `\x{D800}`, `\x{110000}`, `\UFFFFFFFF`} {
+		t.Run("refused "+m, func(t *testing.T) {
+			if err := validateCodexMatcher(m); err == nil {
+				t.Errorf("validateCodexMatcher(%q) accepted it", m)
+			}
+		})
+	}
+	for _, m := range []string{`\x{41}`, `\x{10FFFF}`, `\U0001F600`, `\x{1F600}`} {
+		t.Run("accepted "+m, func(t *testing.T) {
+			if err := validateCodexMatcher(m); err != nil {
+				t.Errorf("validateCodexMatcher(%q) = %v, want accepted", m, err)
+			}
+		})
+	}
+}
+
 func TestCodexHookConfigRefusesUnparseableMatcher(t *testing.T) {
 	c := &Codex{}
 	generators := map[string]func(map[string][]plugin.HookEntry) (map[string][]byte, error){

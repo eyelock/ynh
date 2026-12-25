@@ -469,7 +469,8 @@ func (p *rustRegex) hexEscape(width int, inClass bool) (rune, error) {
 		digits = p.src[p.pos : p.pos+width]
 		p.pos += width
 	}
-	n, err := strconv.ParseUint(digits, 16, 32)
+	// 31 bits so the rune(n) conversions below cannot wrap to a negative rune.
+	n, err := strconv.ParseUint(digits, 16, 31)
 	if err != nil || !utf8.ValidRune(rune(n)) {
 		return 0, errors.New("invalid hex escape")
 	}
