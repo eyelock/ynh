@@ -308,8 +308,9 @@ func readTOMLString(s string) (string, int, bool) {
 					if i+w >= len(s) {
 						return "", 0, false
 					}
-					n, err := strconv.ParseUint(s[i+1:i+1+w], 16, 32)
-					if err != nil {
+					// 31 bits so rune(n) cannot wrap; TOML wants a Unicode scalar value.
+					n, err := strconv.ParseUint(s[i+1:i+1+w], 16, 31)
+					if err != nil || !utf8.ValidRune(rune(n)) {
 						return "", 0, false
 					}
 					b.WriteRune(rune(n))
