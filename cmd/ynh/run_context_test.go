@@ -42,13 +42,24 @@ func TestRunContext(t *testing.T) {
 		{name: "by hand beats a default", vendor: "claude", def: "small", args: []string{"--autocompact=150000"}, want: []string{"--autocompact=150000"}},
 		{name: "resume takes the flag", vendor: "claude", def: "small", args: []string{"--resume", "--context", "large"}, want: []string{"--autocompact", "400000"}},
 		{name: "resume takes the default", vendor: "claude", def: "medium", args: []string{"--resume"}, want: []string{"--autocompact", "200000"}},
+		{name: "opencode refuses an interactive resume", vendor: "opencode", args: []string{"--context", "small", "--resume=ses_1"}, refused: "resume one-shot with --model"},
+		{name: "opencode refuses it with a model too", vendor: "opencode", args: []string{"--context", "small", "--resume", "--model=p/m"}, refused: "resume one-shot with --model"},
+		{name: "opencode refuses it with a prompt and --interactive", vendor: "opencode", args: []string{"--context", "small", "--resume", "--interactive", "--model=p/m", "--", "go"}, refused: "resume one-shot with --model"},
+		{name: "opencode refuses a passed-through -c", vendor: "opencode", args: []string{"--context", "small", "-c"}, refused: "resume one-shot with --model"},
+		{name: "opencode takes a one-shot resume", vendor: "opencode", args: []string{"--trust", "--context", "small", "--resume=ses_1", "--model=p/m", "--", "go"}},
+		{name: "opencode starts an interactive resume on a default", vendor: "opencode", def: "small", args: []string{"--resume"}},
 		{name: "bad default", vendor: "claude", def: "huge", refused: `default_context: "huge"`},
 	}
+	real := opencodeModelLimit
+	t.Cleanup(func() { opencodeModelLimit = real })
+	opencodeModelLimit = func([]string, string, string) (int, error) { return 0, nil }
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			isolateRun(t)
 			dir := writeContextHarness(t, tc.def)
 			t.Setenv(delegation.ClaudeCompactWindowEnv, "1")
+			t.Setenv("OPENCODE_CONFIG_CONTENT", "")
+			t.Setenv(contextLimitEnv, "")
 			launched := false
 			var got []string
 			stubLaunchArgs(t, func(args []string) error {

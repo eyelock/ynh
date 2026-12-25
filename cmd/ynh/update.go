@@ -5,9 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
-	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/migration"
@@ -124,46 +122,62 @@ func updateHarness(args []string, quiet bool) error {
 			harnessSHA = result.SHA
 			harnessResolvedRef = result.ResolvedRef
 			shaAdvanced := harnessSHA != "" && p.InstalledFrom != nil && harnessSHA != p.InstalledFrom.SHA
-			if result.Changed {
+			// The cache can already be at a commit this install is not, when
+			// another harness from the same repository fetched it first.
+			if result.Changed || shaAdvanced {
 				updated++
-				fmt.Printf("  Updated.\n")
-				// Sync the installed harness directory with the new content.
-				// Skip when source path is empty (whole-repo install) or path
-				// doesn't exist in the new tree.
+				// Replace the installed harness directory with the new content:
+				// the whole repository, or the --path recorded at install. A
+				// source that cannot be installed leaves the old copy and its
+				// record, and fails the update.
+				unchanged := func(err error) error {
+					return fmt.Errorf("updating %q, so the installed copy is unchanged: %w", name, err)
+				}
 				newSrcDir := result.Path
 				if p.InstalledFrom.Path != "" {
-					newSrcDir = filepath.Join(result.Path, p.InstalledFrom.Path)
-				}
-				if _, statErr := os.Stat(newSrcDir); statErr == nil {
-					ins, err := harness.LoadInstalledRecord(name, p)
-					if err != nil {
-						return fmt.Errorf("reading install record: %w", err)
-					}
-					if ins != nil {
-						recordFetched(ins, harnessSHA, harnessResolvedRef)
-						if err := harness.SaveInstalledRecord(name, p, ins); err != nil {
-							return fmt.Errorf("updating install record: %w", err)
-						}
-					}
-					if err := assembler.CopyInstall(newSrcDir, p.Dir); err != nil {
-						fmt.Fprintf(os.Stderr, "  Warning: copying refreshed harness: %v\n", err)
-					} else if err := migration.AdoptRefreshedManifest(newSrcDir, p.Dir); err != nil {
-						// An install already moved to .agents/harness must not keep
-						// serving its old plugin.json under the fresh one.
-						fmt.Fprintf(os.Stderr, "  Warning: %v\n", err)
-					}
-					// Reload after content refresh so include/delegate slices
-					// reflect any newly-added entries from upstream.
-					if reloaded, reloadErr := harness.LoadDir(p.Dir); reloadErr == nil {
-						p = reloaded
+					if newSrcDir, err = fetchedSubdir(result.Path, p.InstalledFrom.Path); err != nil {
+						return unchanged(err)
 					}
 				}
-			} else if shaAdvanced || replaced {
-				// Cache was already current but the recorded SHA in installed.json
-				// was stale (cache was advanced by a different operation), or the
-				// installed copy was just replaced. The SHA
-				// is being written below; count it as updated so callers know
-				// ref_installed changed.
+				ins, err := harness.LoadInstalledRecord(name, p)
+				if err != nil {
+					return fmt.Errorf("reading install record: %w", err)
+				}
+				if ins == nil {
+					return fmt.Errorf("harness %q has no install record", name)
+				}
+				recordFetched(ins, harnessSHA, harnessResolvedRef)
+				// A repository root with no manifest is not a harness, as
+				// install holds, unless this install was made from one.
+				fallback := synthesizedName(p.Name)
+				if p.InstalledFrom.Path == "" && fallback == "" {
+					if _, err := migration.FormatChain().Run(newSrcDir); err != nil {
+						return unchanged(err)
+					}
+					if !harness.IsHarnessDir(newSrcDir) {
+						return unchanged(fmt.Errorf("its source no longer has a harness manifest: run 'ynh uninstall %s', then 'ynh install'", name))
+					}
+				}
+				// Loading first also gives a source with no manifest one.
+				fresh, err := loadOrSynthesizeHarnessAs(newSrcDir, fallback)
+				if err != nil {
+					return unchanged(fmt.Errorf("the new source does not load: %w", err))
+				}
+				if fresh.Name != p.Name {
+					return unchanged(renamedError(name, fresh.Name))
+				}
+				if err := replaceInstalledCopy(p.Dir, newSrcDir, ins); err != nil {
+					return fmt.Errorf("updating %q: %w", name, err)
+				}
+				// Reload after content refresh so include/delegate slices
+				// reflect any newly-added entries from upstream.
+				if reloaded, reloadErr := harness.LoadDir(p.Dir); reloadErr == nil {
+					p = reloaded
+				}
+				fmt.Printf("  Updated.\n")
+			} else if replaced {
+				// The installed copy was just replaced; count it as updated so
+				// callers know ref_installed changed.
 				updated++
 				fmt.Printf("  Updated.\n")
 			} else {

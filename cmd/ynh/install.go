@@ -220,12 +220,21 @@ func cmdInstall(args []string) error {
 
 	// Scope to subdirectory if --path was specified
 	if pathFlag != "" {
-		if err := pathutil.CheckSubpath(pathFlag); err != nil {
-			return fmt.Errorf("invalid --path: %w", err)
-		}
-		srcDir = filepath.Join(srcDir, pathFlag)
-		if _, err := os.Stat(srcDir); os.IsNotExist(err) {
-			return fmt.Errorf("path %q not found in source", pathFlag)
+		if resolved.sourceType == "git" || resolved.sourceType == "registry" {
+			dir, err := fetchedSubdir(srcDir, pathFlag)
+			if err != nil {
+				return err
+			}
+			srcDir = dir
+		} else {
+			// The user's own folder: a link in it is theirs to follow.
+			if err := pathutil.CheckSubpath(pathFlag); err != nil {
+				return fmt.Errorf("invalid --path: %w", err)
+			}
+			srcDir = filepath.Join(srcDir, pathFlag)
+			if _, err := os.Stat(srcDir); os.IsNotExist(err) {
+				return fmt.Errorf("path %q not found in source", pathFlag)
+			}
 		}
 	}
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,6 +31,12 @@ func isLocalPath(source string) bool {
 // exists but AGENTS.md or instructions.md does, a minimal plugin.json is
 // synthesized so the install flow works unchanged.
 func loadOrSynthesizeHarness(dir string) (*harness.Harness, error) {
+	return loadOrSynthesizeHarnessAs(dir, "")
+}
+
+// loadOrSynthesizeHarnessAs is loadOrSynthesizeHarness, naming a source that
+// has no manifest name rather than after its folder ("" keeps the folder's).
+func loadOrSynthesizeHarnessAs(dir, name string) (*harness.Harness, error) {
 	// Before anything else, so absence is reported as absence rather than
 	// falling through to the manifest message below.
 	if err := checkSourceDir(dir); err != nil {
@@ -51,7 +58,16 @@ func loadOrSynthesizeHarness(dir string) (*harness.Harness, error) {
 		return nil, fmt.Errorf("directory %q has no harness manifest or AGENTS.md", dir)
 	}
 
-	name := filepath.Base(dir)
+	if name == "" {
+		name = filepath.Base(dir)
+	}
+	// Never write the manifest through a link the source ships.
+	if err := plugin.CheckMetadataDir(dir); err != nil {
+		return nil, err
+	}
+	if info, err := os.Lstat(plugin.PluginPath(dir)); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return nil, fmt.Errorf("%s must not be a symbolic link", plugin.PluginPath(dir))
+	}
 	hj := &plugin.HarnessJSON{
 		Name:    name,
 		Version: "0.0.0",

@@ -86,7 +86,7 @@
       }
     },
     "default_effort": {
-      "description": "The reasoning effort this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one, and under ynh agent run when --effort is not given (it wins over agent.effort): low, medium or high. Honoured on Claude Code and Codex; a delegate or an agent run on another vendor refuses to start with one. Unset leaves agent.effort under ynh agent run, else the vendor's own default. Not read by a plain ynh run.",
+      "description": "The reasoning effort this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one, and under ynh agent run when --effort is not given (it wins over agent.effort): low, medium or high. Honoured on Claude Code and Codex, and by a delegate on Copilot CLI; a delegate or an agent run on any other vendor refuses to start with one. Unset leaves agent.effort under ynh agent run, else the vendor's own default. Not read by a plain ynh run.",
       "type": "string",
       "enum": ["low", "medium", "high"]
     },
@@ -886,7 +886,7 @@
           "effort": {
             "type": "string",
             "enum": ["low", "medium", "high"],
-            "description": "The reasoning effort the delegate opens with, unless the parent's call names its own. Wins over the delegate harness's default_effort. Honoured on Claude Code and Codex."
+            "description": "The reasoning effort the delegate opens with, unless the parent's call names its own. Wins over the delegate harness's default_effort. Honoured on Claude Code, Codex and, under transport a2a, Copilot CLI."
           }
         },
         "not": {

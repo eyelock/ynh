@@ -161,7 +161,10 @@ type ContextRequest struct {
 	Chosen, Default string
 	Model           string
 	Args            []string // the vendor arguments given by hand
-	OpencodeConfig  string
+	// InteractiveResume is true when the run continues a session in the
+	// vendor's interactive screen, where OpenCode cannot take a level.
+	InteractiveResume bool
+	OpencodeConfig    string
 	// ModelLimit reads the input limit OpenCode holds for a provider/model,
 	// 0 when not known. It is asked only when an OpenCode level applies.
 	ModelLimit func(model string) int
@@ -185,11 +188,18 @@ func ResolveContext(r ContextRequest) (set ContextSetting, notice string, err er
 		}
 		return ContextSetting{}, "", nil
 	}
-	own := 0
-	if model, _, _ := strings.Cut(r.Model, "#"); r.Vendor == "opencode" && r.ModelLimit != nil && strings.Contains(model, "/") {
-		own = r.ModelLimit(model)
+	if r.Vendor == "opencode" && r.InteractiveResume {
+		// Naming a model would not help: it is refused on such a resume.
+		err = fmt.Errorf("context %q cannot be honoured on a session resumed interactively: OpenCode sets compaction on a model, "+
+			"and the session keeps its own, which ynh does not know; "+
+			"resume one-shot with --model provider/model and a prompt, or run without a context level", level)
+	} else {
+		own := 0
+		if model, _, _ := strings.Cut(r.Model, "#"); r.Vendor == "opencode" && r.ModelLimit != nil && strings.Contains(model, "/") {
+			own = r.ModelLimit(model)
+		}
+		set, err = VendorContext(r.Vendor, level, r.Model, r.OpencodeConfig, own)
 	}
-	set, err = VendorContext(r.Vendor, level, r.Model, r.OpencodeConfig, own)
 	if err != nil && !chosen {
 		return ContextSetting{}, fmt.Sprintf("ynh: default_context %s is not applied: %v", level, err), nil
 	}

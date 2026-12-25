@@ -590,7 +590,13 @@ func CopyTree(src, dst string) error {
 // directory of its own.
 func CopyInstall(src, dst string) error {
 	record := filepath.Join(filepath.FromSlash(plugin.PluginDir), plugin.InstalledFile)
-	err := copyTree(src, dst, func(rel, target string) bool {
+	// A source that is itself a link is copied as what it links to: recreated
+	// as a link, dst would be that folder, and writes to it would land there.
+	src, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		return err
+	}
+	err = copyTree(src, dst, func(rel, target string) bool {
 		// By name whatever its case, for filesystems that ignore it, and by
 		// identity, for any other path that arrives at the same file.
 		if strings.EqualFold(rel, record) {

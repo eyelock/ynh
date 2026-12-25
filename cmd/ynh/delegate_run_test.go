@@ -26,6 +26,8 @@ func TestDelegateRunArgs(t *testing.T) {
 			[]string{"run", "local/rev", "--", "go", "--model=opus", "--effort", "high"}},
 		{"codex effort", delegation.Record{Delegate: "local/rev", Task: "go", Vendor: "codex", Effort: "low"},
 			[]string{"run", "local/rev", "--", "go", "-c", `model_reasoning_effort="low"`}},
+		{"copilot effort", delegation.Record{Delegate: "local/rev", Task: "go", Vendor: "copilot", Model: "gpt-5.6", Effort: "medium"},
+			[]string{"run", "local/rev", "--", "go", "--model=gpt-5.6", "--reasoning-effort", "medium"}},
 		{"profile", delegation.Record{Delegate: "local/rev", Task: "go", Profile: "ci"},
 			[]string{"run", "local/rev", "--profile", "ci", "--", "go"}},
 		{"a task that starts with a dash is still the prompt", delegation.Record{Delegate: "local/rev", Task: "--help me"},

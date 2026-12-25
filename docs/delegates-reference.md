@@ -86,8 +86,9 @@ or `deep`) that ynh swaps for the vendor's model of that tier first; one that is
 refused, so a model is never read by the vendor as a flag.
 
 On `a2a`, the delegate's `ynh run` passes the resolved values to its vendor CLI: Claude Code gets `--model` and
-`--effort`; Codex gets `--model` and `-c model_reasoning_effort="<level>"`. A delegate on a vendor with no
-effort setting (Copilot CLI, Cursor, OpenCode) is refused an effort from any layer, with the delegation
+`--effort`; Codex gets `--model` and `-c model_reasoning_effort="<level>"`; from v0.20.0 Copilot CLI gets `--model`
+and `--reasoning-effort <level>`. Which levels a model supports is the model's own, and Copilot CLI's `auto` model takes none (1.0.129), so such a delegation ends `failed`: name a `model` with the effort. A delegate on a vendor with no
+effort setting (Cursor, OpenCode) is refused an effort from any layer, with the delegation
 `failed` and the reason in its message; an effort is never dropped quietly. A model is passed to every vendor, after any model tier word in it is resolved, and a tier word the vendor has no model for is refused.
 `default_model` and `default_effort` apply to a delegate session and, from v0.20.0, to
 [`ynh agent run`](agent.md#choosing-the-vendor-model-and-effort), not to a plain `ynh run` of that harness.

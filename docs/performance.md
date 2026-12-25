@@ -1,0 +1,98 @@
+# Performance
+
+What ynh's commands cost, measured so that the next release can be compared with this one ([ynh #1366](https://github.com/eyelock/ynh/issues/1366)). Reference.
+
+## Method
+
+[`scripts/perf.py`](https://github.com/eyelock/ynh/blob/develop/scripts/perf.py) copies a ynh home into a temporary folder and times commands against the copy. `HOME`, `YNH_HOME`, `YNR_SPOOL` and `TMPDIR` all point into that folder, and the vendor CLI is a stand-in that records when it started and exits.
+
+```bash
+python3 scripts/perf.py --bin release=<released ynh> --bin develop=bin/ynh \
+    --runs 7 --home ~/.ynh --harness <installed id> --delegator <installed id with delegates> \
+    --install <harness folder with remote includes> --ynr "$(command -v ynr)"
+```
+
+- Binaries are run in turn, so a change in the machine's load falls on both.
+- The figures below are from 7 runs after the first; 3 for `install`, `update` and `--check-updates`. The telemetry table is from a separate pass of the script's telemetry cases alone, with 9 (the default).
+- **Warm** is the median of the runs after the first. **Cold** is the first run of a freshly copied binary, a run with the harness's snapshot removed, or an install into an empty home. The operating system's file cache is not dropped.
+- Child processes are counted in one extra run, with `git` and `ps` wrapped. That run is not timed.
+- `install`, `update` and `--check-updates` reach GitHub, so their figures include the network.
+
+## What was measured
+
+| | |
+|---|---|
+| Date | 2026-12-24 |
+| Binaries | v0.19.2 (the released `darwin_arm64` archive) and `develop` 7593083f |
+| Machine | Apple M2, 8 CPUs, 16 GB, macOS 27.3.1, in use (one-minute load average 2 to 15) |
+| Home | 40 installed harnesses, 111,748 files in the cache, 3,573 presence records (76 not marked ended), 3,089 delegation records |
+| Harness A | 7 includes, no delegates |
+| Harness B | 4 includes, 10 delegates |
+| Empty harness | a folder whose manifest has a name, a version and a vendor |
+
+Times are medians, v0.19.2 then `develop`. The two do not differ by more than the noise in any case below.
+
+## Commands
+
+| Command | v0.19.2 | develop | Child processes |
+|---|---|---|---|
+| `ynh version`, `help`, `vendors` | 10 ms | 10 ms | none |
+| the same, first run of a new binary | 0.4 to 0.5 s | 0.5 s | none |
+| `ynh ls` | 22 ms | 21 ms | none |
+| `ynh ps` | **0.57 s** | **0.52 s** | 152 `ps` |
+| `ynh info` (harness A) | **0.25 s** | **0.25 s** | 19 `git`, of which 2 reach the network |
+| `ynh install`, empty cache | **9.0 s** | **9.1 s** | 65 `git`, 9 network |
+| `ynh install`, everything cached | **7.3 s** | **7.3 s** | 70 `git`, 10 network |
+| `ynh update`, nothing new | **16 s** | **16 s** | 247 `git`, 18 network |
+| `ynh ls --format json --check-updates` | **9.1 s** | **9.0 s** | 194 `git ls-remote`, 8 at a time |
+| `ynh info --format json --check-updates` (harness A) | 0.83 s | 0.84 s | 26 `git`, 9 network |
+
+## Launch
+
+Time from starting `ynh run` to the vendor CLI starting.
+
+| Harness | v0.19.2 | develop | Child processes |
+|---|---|---|---|
+| empty, in an empty home (timed outside the script) | 66 ms | 71 ms | |
+| empty, in the home above | **0.54 s** | **0.54 s** | 154 `ps`, 4 `git` |
+| A | **2.3 s** | **2.3 s** | 154 `ps`, 161 `git` |
+| A, snapshot removed | **2.6 s** | **2.9 s** | the same |
+| B | **12.6 s** | **13.0 s** | 154 `ps`, 970 `git` |
+| `ynh delegate-run start` from B, until it returns | **1.9 s** | **1.8 s** | 309 `ps`, 211 `git` |
+| the same, until the delegate's vendor starts | **3.8 s** | **3.6 s** | |
+
+## Session hooks
+
+ynh declares no session-start or session-end hook of its own. It does change how some vendors run a harness's `on_session_start` hook ([how its output reaches the model](hooks.md#on-session-start-output-becomes-model-context)):
+
+| Vendor | Who runs the command | What ynh adds to its time |
+|---|---|---|
+| Claude Code, Codex | the vendor, with no wrapper | nothing |
+| Copilot CLI, Cursor | the vendor, through a `sh` and `awk` wrapper that ynh generates | about 18 ms |
+| OpenCode | ynh, before launch, so the whole of the hook's time is added to the launch | not timed |
+
+The wrapper figure is for a command that prints one line: 4 ms run as `sh -c "<command>"` and 22 ms run as `sh hooks/ynh-session-context.sh additionalContext "<command>"`. These are medians of 50 runs, the same in three passes, on the machine above at a load average of 4, timed outside the script. The wrapper is the same in v0.19.2 and `develop`.
+
+No harness's own hook commands were timed, on any vendor, at session start or session end.
+
+The hooks ynh does add to a run each take about 10 ms: `inbox-hook` (`before_prompt`, `on_stop`), `stop-hook` and `permission-check`. They were timed with nothing waiting for them. `inbox-hook before_prompt` read 21 to 25 ms in the timed pass and 10 ms in two others.
+
+## Telemetry
+
+Time to the vendor starting, measured with the three settings in turn (load average about 3 to 4).
+
+| Setting | Empty harness, v0.19.2 / develop | Harness A, v0.19.2 / develop |
+|---|---|---|
+| `OTEL_SDK_DISABLED=true` | 434 / 456 ms | 1901 / 1945 ms |
+| spans written to the spool | 445 / 477 ms | 1914 / 1954 ms |
+| spool, and the relay (`YNH_TELEMETRY_RELAY=1`) | 476 / 515 ms | 1945 / 2006 ms |
+
+Writing to the spool adds 10 to 20 ms to a launch, and the relay a further 30 to 50 ms.
+
+## Where the time goes
+
+- **One `ps` for each record not marked ended, twice over.** Listing sessions asks `ps` for the start time of each recorded process, on systems with no `/proc` (macOS and the BSDs). A session that died without ending its record is asked about every time, and records stay until `ynh reap --history` removes them. `ynh ps`, every `ynh run` (the check for a live session of the same harness) and delegate starts all pay this: an empty harness launches in 66 ms in an empty home and 0.54 s in this one.
+- **Old records are read on every listing.** Reading the delegation records alone takes `ynh ps` from 9 ms to about 120 ms. With the delegation records removed it takes about 430 ms, and with both kinds present about 660 ms (`develop`, one measurement outside the script).
+- **The same `git` questions, asked again.** A launch of harness A ran 161 `git` commands, 17 of them distinct; harness B ran 970, 23 distinct. Most are `git rev-parse --show-toplevel` and `git rev-parse HEAD`. At about 10 ms each they are most of the launch.
+- **Remote checks repeated per include.** `ls --check-updates` ran 194 `git ls-remote` commands for 18 distinct ones. `update` of harness A made 18 network calls, 8 of them distinct, one after another.
+- **`info` fetches.** `ynh info` of harness A fetches and resets one cached include.

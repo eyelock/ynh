@@ -1300,7 +1300,7 @@ func launchOpencode(configPath string, args, extraArgs []string) error {
 	if err != nil {
 		return err
 	}
-	if named && continuesSession(rest) {
+	if named && ContinuesSession(rest) {
 		return errOpencodeModelResume
 	}
 	args = append(append([]string{"--standalone"}, args...), rest...)
