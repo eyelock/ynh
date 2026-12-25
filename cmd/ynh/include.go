@@ -485,6 +485,10 @@ func prepareLocalInclude(arg, dir string, forceGit bool, opts harness.AddOptions
 	if err != nil {
 		return "", false, err
 	}
+	// The manifest would not run: refuse before writing it.
+	if err := resolver.CheckFetchedSource(harness.GitSource{Local: stored}, dir); err != nil {
+		return "", false, err
+	}
 	if opts.Ref != "" {
 		return "", false, fmt.Errorf("--ref applies to Git includes only; %q is a local path (use --git to treat it as a repository)", arg)
 	}

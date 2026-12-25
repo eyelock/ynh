@@ -330,6 +330,8 @@ The `is_pinned` rule is the same on harnesses and includes:
 
 `ynh fork` self-registers the new fork: a pointer file at `~/.ynh/installed/<name>.json` records `<path>` as the install location, and a launcher script is generated at `~/.ynh/bin/<name>`. The fork is immediately visible in `ynh ls` and runnable via `ynh run <name>` — no follow-up `ynh install` needed. Edits to the source tree are live; YNH never copies it.
 
+`ynh fork` refuses a harness fetched from elsewhere that holds a symlink leading out of it, or names a [source a fetched harness may not name](harnesses.md#sources-a-fetched-harness-may-not-name).
+
 `ynh fork` refuses to register if a flat install of the same name already exists (either a pointer or a tree at `~/.ynh/harnesses/<name>/`). Namespaced installs of the same name are unaffected — they remain accessible via `name@org/repo`. Uninstall the conflicting flat install first if you want the fork to take that name.
 
 **`--name <new>`** registers the fork under a different name without uninstalling the source — the common case where a user wants to keep the upstream installed and fork a copy alongside it. The fork tree's `.agents/harness/plugin.json` is rewritten so its `name` field matches the registration; upstream identity survives in `installed_from.forked_from`. The new name is validated against the same regex as harness names (`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`). If `--to` is omitted, the default destination uses the new name (`<cwd>/<new>`).
@@ -340,4 +342,6 @@ If the source path recorded in a pointer no longer exists when the fork is loade
 
 `ynh update` refuses to run on a fork and prints an explanatory error. To incorporate upstream changes, re-install the original and fork again.
 
-An installed harness that no longer loads (an upgrade can refuse a tree an earlier ynh accepted) stays manageable. `ynh trust ls` lists it as `unavailable`. `ynh uninstall` removes it. For a Git or registry install, `ynh update` fetches the recorded source and, if that loads, replaces the installed copy with it, so files the source no longer has are removed; if the source does not load either, the installed copy is left as it was.
+For a Git or registry install, `ynh update` fails, and leaves the installed copy and its record as they were, if the new source's manifest does not load, the repository holds a symlink that leads out of it, or the source names a [source a fetched harness may not](harnesses.md#sources-a-fetched-harness-may-not-name).
+
+An installed harness that no longer loads (an upgrade can refuse a tree an earlier ynh accepted) stays manageable. `ynh trust ls` lists it as `unavailable`. `ynh uninstall` removes it. For a Git or registry install, `ynh update` fetches the recorded source and, if that loads and is not refused, replaces the installed copy with it, so files the source no longer has are removed. The installed copy is left as it was if the source does not load either, or loads but is refused, for example because it names a [source a fetched harness may not](harnesses.md#sources-a-fetched-harness-may-not-name).

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/migration"
+	"github.com/eyelock/ynh/internal/pathutil"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/warn"
@@ -117,6 +119,11 @@ func updateHarness(args []string, quiet bool) error {
 		fmt.Printf("Checking harness source %s...\n", gitURL)
 		ref := p.InstalledFrom.Ref
 		result, err := resolver.EnsureRepo(gitURL, ref)
+		// A source that is refused fails the update; one that could not be
+		// fetched is only a warning.
+		if errors.Is(err, pathutil.ErrLinkLeaves) {
+			return fmt.Errorf("updating %q, so the installed copy is unchanged: %w", name, err)
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "  Warning: %v\n", err)
 		} else {
@@ -124,9 +131,10 @@ func updateHarness(args []string, quiet bool) error {
 			harnessSHA = result.SHA
 			harnessResolvedRef = result.ResolvedRef
 			shaAdvanced := harnessSHA != "" && p.InstalledFrom != nil && harnessSHA != p.InstalledFrom.SHA
-			if result.Changed {
+			// An update that was refused leaves the record behind the cache,
+			// so the next one must take the source again, and refuse it again.
+			if result.Changed || shaAdvanced {
 				updated++
-				fmt.Printf("  Updated.\n")
 				// Sync the installed harness directory with the new content.
 				// Skip when source path is empty (whole-repo install) or path
 				// doesn't exist in the new tree.
@@ -135,6 +143,12 @@ func updateHarness(args []string, quiet bool) error {
 					newSrcDir = filepath.Join(result.Path, p.InstalledFrom.Path)
 				}
 				if _, statErr := os.Stat(newSrcDir); statErr == nil {
+					// Checked before anything is written: a source that is
+					// refused leaves the installed copy and its record.
+					if err := checkRefreshedSource(newSrcDir); err != nil {
+						return fmt.Errorf("updating %q, so the installed copy is unchanged: %w", name, err)
+					}
+					fmt.Printf("  Updated.\n")
 					ins, err := harness.LoadInstalledRecord(name, p)
 					if err != nil {
 						return fmt.Errorf("reading install record: %w", err)
@@ -157,19 +171,23 @@ func updateHarness(args []string, quiet bool) error {
 					if reloaded, reloadErr := harness.LoadDir(p.Dir); reloadErr == nil {
 						p = reloaded
 					}
+				} else {
+					fmt.Printf("  Updated.\n")
 				}
-			} else if shaAdvanced || replaced {
-				// Cache was already current but the recorded SHA in installed.json
-				// was stale (cache was advanced by a different operation), or the
-				// installed copy was just replaced. The SHA
-				// is being written below; count it as updated so callers know
-				// ref_installed changed.
+			} else if replaced {
+				// The installed copy was just replaced. The SHA is being written
+				// below; count it as updated so callers know ref_installed
+				// changed.
 				updated++
 				fmt.Printf("  Updated.\n")
 			} else {
 				fmt.Printf("  Already up to date.\n")
 			}
 		}
+	}
+	// What upstream declares now, profiles included.
+	if err := checkFetchedSources(p); err != nil {
+		return err
 	}
 	resolvedSources := make([]plugin.ResolvedSourceJSON, 0, len(p.Includes)+len(p.DelegatesTo))
 	for _, inc := range p.Includes {
@@ -270,4 +288,21 @@ func updateHarness(args []string, quiet bool) error {
 		noteUntrustedAfterChange(name, before, os.Stdout)
 	}
 	return nil
+}
+
+// checkRefreshedSource holds the harness at dir, a fetched source about to be
+// copied over an install, to what an install of it is held to. A folder with no
+// manifest names no sources.
+func checkRefreshedSource(dir string) error {
+	if _, err := migration.FormatChain().Run(dir); err != nil {
+		return err
+	}
+	if !harness.IsHarnessDir(dir) {
+		return nil
+	}
+	fresh, err := harness.LoadDir(dir)
+	if err != nil {
+		return fmt.Errorf("the new source does not load: %w", err)
+	}
+	return checkFetchedSources(fresh)
 }

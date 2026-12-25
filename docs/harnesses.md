@@ -184,6 +184,17 @@ Additional sources to pull artifacts from. Each include is either a remote
 Git source (`git`) or a local filesystem source (`local`) — exactly one of
 the two must be set.
 
+A symlink in content fetched from a Git source must lead to somewhere inside
+that repository. ynh refuses a repository holding one that leads out of it, or
+into `.git`, whether or not a `path` or `pick` reaches the link; this covers an
+installed harness, its includes and its delegates. An install of a subfolder
+(`--path`) leaves behind a link that points elsewhere in the repository, and
+says so. A `local` include, or a `git` source that is a directory on your
+machine, is your own and is not checked for links.
+
+A harness fetched from elsewhere may not name a directory on your machine: see
+[Sources a fetched harness may not name](#sources-a-fetched-harness-may-not-name).
+
 ```json
 {
   "includes": [
@@ -291,7 +302,32 @@ directory (see [Profiles](#profiles) for profile-level includes).
 > the source tree (e.g. `../sibling`) is not copied and the include fails
 > to resolve post-install. Use an absolute path or fold the content into
 > the harness if you need it after install. Absolute paths are resolved
-> as-is and are unaffected by the install copy.
+> as-is and are unaffected by the install copy, in your own harness only.
+
+### Sources a fetched harness may not name
+
+A harness that came from a Git or registry source, and any harness it
+includes or delegates to from there, may not name a directory on your machine,
+in `includes`, `delegates_to` or a profile:
+
+- a `local` include at an absolute path
+- a `git` source that is an absolute path or a `file://` URL
+- a relative `git` source that leads out of the harness's repository
+
+ynh refuses to install, update, run or export it, and `ynh include add` refuses
+to add an absolute `local` path to an installed copy. The
+[allow-list](getting-started.md#restrict-remote-sources) does not lift this: it
+says which sources you trust, not which ones someone else's harness may name.
+`ynh fork` does not get round this. A fork counts as your own, so ynh refuses to
+fork a fetched harness that names such a source or any relative source that
+leads out of its folder, or that holds a [symlink leading out of it](#includes-optional).
+Nothing is written. To use your own folder with a fetched harness, `ynh fork` it
+and then add the folder to the fork. If you had already added the folder to the
+installed harness, run `ynh include remove` first.
+
+Harnesses of your own (installed from a folder, forked, or run by path) are not
+affected. A harness that itself came from a repository on disk (a `file://` URL,
+or a path) may name `file://` URLs.
 
 **Git URL formats:**
 
@@ -337,7 +373,8 @@ Fetching 1 include(s) and 0 delegate(s)...
 Relative Git sources suit harnesses installed from a local path, which run
 from the source tree. A harness installed from Git runs from its installed
 copy, which holds no nested repos, so a relative Git source there has
-nothing to resolve to.
+nothing to resolve to (an image built by `ynh image` is the exception: it
+carries the clone).
 
 See [Private Repositories](getting-started.md#private-repositories) for authentication setup and [Restrict Remote Sources](getting-started.md#restrict-remote-sources) to control which Git repos are allowed.
 

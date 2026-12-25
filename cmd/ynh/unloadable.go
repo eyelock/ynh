@@ -97,6 +97,9 @@ func replaceUnloadable(id string, loadErr error) (*harness.Harness, error) {
 	if err != nil {
 		return nil, fmt.Errorf("harness %q does not load, and neither does its source: %w", id, err)
 	}
+	if err := checkFetchedSources(p); err != nil {
+		return nil, fmt.Errorf("updating %q, so the installed copy is unchanged: %w", id, err)
+	}
 	if p.Name != e.Name {
 		return nil, fmt.Errorf("harness %q does not load, and its source is now named %q: run 'ynh uninstall %s', then 'ynh install'", id, p.Name, id)
 	}
