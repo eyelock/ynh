@@ -11,7 +11,7 @@ vendor CLI and the sensors.
 a `ynh.session` span with a started and a finished event ([What a launch
 emits](#what-a-launch-emits)). It carries no tokens, cost, paths or content;
 a vendor's own telemetry is a separate matter ([Vendor telemetry through the
-relay](#vendor-telemetry-through-the-relay), `ynh agent run`, and `ynh run` for Claude Code, Codex and Copilot CLI).
+relay](#vendor-telemetry-through-the-relay), `ynh agent run`, and `ynh run` for Claude Code, Codex, Copilot CLI and OpenCode).
 The other commands that launch a vendor CLI emit nothing.
 
 ynh stays the parent process while the vendor CLI runs as its child, on every
