@@ -150,8 +150,11 @@ func profileOnlyIncludes(p *harness.Harness) ([]harness.Include, error) {
 // through the cache and a miss there is a network fetch. Local includes need
 // nothing: they are read from the harness directory, which is baked.
 //
-// Delegates are not baked: they are assembled into the vendor layouts at build
-// time, and nothing reads them from the cache at runtime.
+// This copies no delegate. A native delegate is written into the vendor layouts
+// at build time and its clone is not baked, although the trust gate reads it
+// from the cache, so a build with one from another repository fails the image's
+// own check. An a2a delegate's install and includes cache are baked by
+// bakeImageDelegates.
 //
 // The clone is copied with its .git, which assembler.CopyDir skips: the cache
 // lookup requires it, and a shallow clone keeps it small.

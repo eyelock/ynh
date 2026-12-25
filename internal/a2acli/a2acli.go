@@ -57,8 +57,9 @@ func License() []byte { return mustRead("vendored/a2a-cli/LICENSE") }
 const reachPlaceholder = "{{REACH}}"
 
 // reachGeneric is the section for a skill written before any endpoint is open
-// (a baked image, or an install): it can name only the variables, not the
-// addresses, which a session's endpoints do not have yet.
+// (`ynh run --install`): it can name only the variables, not the addresses,
+// which a session's endpoints do not have yet. A baked image gets neither this
+// skill nor the vendored one (ynh #1299).
 const reachGeneric = `## Which delegates, and how to reach one
 
 - ` + "`YNH_DELEGATES`" + ` lists your delegates' names, comma-separated.
