@@ -3,6 +3,7 @@ package resolver
 import (
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/plugin"
 )
 
 // gitToplevel returns the root of the git working tree containing dir, with
@@ -135,4 +137,69 @@ func RefreshOwnRepo(gitURL, ref string) (RepoResult, error) {
 		ownRepoRefresh.done[key] = res
 	}
 	return res, err
+}
+
+// ResolveSelectedReadOnly is ResolveIncludesLocal for a command that only
+// reads (`ynh info`): it reaches no network and writes nothing in the cache,
+// the harness's own repo included. It also returns the focus of an included
+// harness when sel names one (--focus ns:name), as ResolveSelectedFromCache
+// does for a run.
+//
+// A run refreshes the own repo's cache entry, so it carries what is committed
+// now. Where the entry is at that commit it is read as it is; otherwise the
+// commit is read from a temporary clone. done removes those clones: call it,
+// error or not, once nothing more is read under the results' BasePaths.
+func ResolveSelectedReadOnly(p *harness.Harness, sel harness.Selection) (results []ResolveResult, focus *plugin.Focus, done func(), err error) {
+	var tmp string
+	done = func() {
+		if tmp != "" {
+			_ = os.RemoveAll(tmp)
+		}
+	}
+	clones := map[string]RepoResult{}
+	readOwn := func(url, ref string) (RepoResult, error) {
+		want := ref
+		if want == "" {
+			want = "HEAD"
+		}
+		if head := gitCommit(url, want); head != "" {
+			if res, ok := LookupCache(url, ref); ok && gitCommit(res.Path, "HEAD") == head {
+				return res, nil
+			}
+		}
+		key := url + "\x00" + ref
+		if res, ok := clones[key]; ok {
+			return res, nil
+		}
+		if tmp == "" {
+			dir, err := os.MkdirTemp("", "ynh-read-*")
+			if err != nil {
+				return RepoResult{}, err
+			}
+			tmp = dir
+		}
+		res, err := ensureRepoLocked(filepath.Join(tmp, repoDirName(url, ref)), NormalizeGitURL(url), ref)
+		if err == nil {
+			clones[key] = res
+		}
+		return res, err
+	}
+	results, focus, err = resolveSelected(p, nil, func(gs harness.GitSource, dir string) (string, *RepoResult, error) {
+		fetch := repoFunc(lookupOnlyRepo)
+		if IsOwnRepoSource(gs, dir) {
+			fetch = readOwn
+		}
+		return resolveGitSourceWith(gs, dir, fetch)
+	}, sel)
+	return results, focus, done, err
+}
+
+// gitCommit is the full SHA of the commit ref names in the repo at dir, or ""
+// when it cannot be told.
+func gitCommit(dir, ref string) string {
+	out, err := exec.Command(gitBin, "-C", dir, "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
