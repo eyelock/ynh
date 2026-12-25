@@ -40,12 +40,23 @@ Times are medians, v0.19.2 then `develop`. The two do not differ by more than th
 | the same, first run of a new binary | 0.4 to 0.5 s | 0.5 s | none |
 | `ynh ls` | 22 ms | 21 ms | none |
 | `ynh ps` | **0.57 s** | **0.52 s** | 152 `ps` |
-| `ynh info` (harness A) | **0.25 s** | **0.25 s** | 19 `git`, of which 2 reach the network |
+| `ynh info` (harness A) | **0.25 s** | **0.25 s** | 19 `git`, of which 2 reach the network. [Since changed](#info-since-it-only-reads) |
 | `ynh install`, empty cache | **9.0 s** | **9.1 s** | 65 `git`, 9 network |
 | `ynh install`, everything cached | **7.3 s** | **7.3 s** | 70 `git`, 10 network |
 | `ynh update`, nothing new | **16 s** | **16 s** | 247 `git`, 18 network |
 | `ynh ls --format json --check-updates` | **9.1 s** | **9.0 s** | 194 `git ls-remote`, 8 at a time |
 | `ynh info --format json --check-updates` (harness A) | 0.83 s | 0.84 s | 26 `git`, 9 network |
+
+### `info` since it only reads
+
+Timed again on 2026-12-25 with the same script, machine and harness A, after `info` stopped refreshing the cached clone of the harness's own repository ([ynh #1401](https://github.com/eyelock/ynh/issues/1401)). The home had 114,881 files in the cache and 3,173 delegation records; the one-minute load average was about 4. Times are medians of 9 runs.
+
+| `ynh info` (harness A) | Time | Child processes |
+|---|---|---|
+| `develop` 47df06ae, before | 356 ms | 19 `git`, of which 2 are a `fetch` and an `ls-remote` |
+| after | **272 ms** | 15 `git`, no `fetch`, `ls-remote` or `clone` |
+
+When the own repository has a commit the cache does not hold, `info` reads it from a temporary clone of that local repository and removes it: 15 `git`, one of them the `clone`, and 0.63 s for harness A in a separate measurement (median of 7 runs, load about 4). This lasts until a run or `ynh update` refreshes the cache. `info --check-updates` was not timed again.
 
 ## Launch
 
@@ -95,4 +106,4 @@ Writing to the spool adds 10 to 20 ms to a launch, and the relay a further 30 to
 - **Old records are read on every listing.** Reading the delegation records alone takes `ynh ps` from 9 ms to about 120 ms. With the delegation records removed it takes about 430 ms, and with both kinds present about 660 ms (`develop`, one measurement outside the script).
 - **The same `git` questions, asked again.** A launch of harness A ran 161 `git` commands, 17 of them distinct; harness B ran 970, 23 distinct. Most are `git rev-parse --show-toplevel` and `git rev-parse HEAD`. At about 10 ms each they are most of the launch.
 - **Remote checks repeated per include.** `ls --check-updates` ran 194 `git ls-remote` commands for 18 distinct ones. `update` of harness A made 18 network calls, 8 of them distinct, one after another.
-- **`info` fetches.** `ynh info` of harness A fetches and resets one cached include.
+- **`info` fetched** (2026-12-24). `ynh info` of harness A fetched and reset one cached include; see [`info` since it only reads](#info-since-it-only-reads).

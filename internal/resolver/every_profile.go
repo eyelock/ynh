@@ -17,7 +17,7 @@ func ResolveEveryProfileLocal(p *harness.Harness) ([]ResolveResult, error) {
 }
 
 // localSource resolves a source without touching the network, the harness's
-// own repo excepted (see ResolveSelectedLocal).
+// own repo excepted (see ResolveIncludesLocal).
 func localSource(gs harness.GitSource, dir string) (string, *RepoResult, error) {
 	fetch := repoFunc(lookupOnlyRepo)
 	if IsOwnRepoSource(gs, dir) {

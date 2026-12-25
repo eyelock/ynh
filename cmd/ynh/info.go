@@ -154,8 +154,8 @@ type infoView struct {
 // `ynh run` does, and lists the MCP servers that run carries, sorted by name,
 // and its hooks, sorted by event, with those of includes that did not consent
 // to run them listed apart.
-// Includes are resolved as a run resolves them but only from disk and the
-// cache: info never reaches the network. When they cannot be resolved the
+// Includes are resolved as a run resolves them but read-only: info never
+// reaches the network or writes in the cache. When they cannot be resolved the
 // view holds p's own servers and hooks and the error, so the caller can say what is
 // missing rather than show a partial list as complete.
 //
@@ -198,7 +198,8 @@ func resolveInfoView(p *harness.Harness, profiles []string, focus string) (*info
 
 	var resolved []resolver.ResolveResult
 	if len(view.harness.Includes) > 0 {
-		results, nsFocus, err := resolver.ResolveSelectedLocal(view.harness, sel)
+		results, nsFocus, done, err := resolver.ResolveSelectedReadOnly(view.harness, sel)
+		defer done() // after the servers and hooks are composed below
 		switch {
 		case err != nil && (len(sel.Included) > 0 || sel.FocusNS != ""):
 			return nil, err

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/eyelock/ynh/internal/clischema"
+	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/resolver"
 )
 
@@ -1504,4 +1507,81 @@ func TestCmdInfoMissingPathIsNotFound(t *testing.T) {
 	if !strings.Contains(stderr.String(), errCodeNotFound) {
 		t.Errorf("expected code %q: %s", errCodeNotFound, stderr.String())
 	}
+}
+
+// #1401: info reads the harness's own repo at its committed content without
+// writing in the cache, whether the cache holds that commit or an older one.
+func TestCmdInfo_OwnRepoIncludeLeavesCacheUnchanged(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	// The temporary clone goes under TMPDIR, checked empty below.
+	repo := t.TempDir()
+	writeManifest := func(dir, body string) {
+		t.Helper()
+		d := filepath.Join(repo, dir)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := writePluginJSONFile(d, []byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit := func(msg string) {
+		t.Helper()
+		runGitInDir(t, repo, "add", "-A")
+		runGitInDir(t, repo, "commit", "-qm", msg)
+	}
+	writeManifest("h", `{"name": "h", "version": "0.1.0", "default_vendor": "claude",
+		"includes": [{"git": "..", "path": "inc"}]}`)
+	writeManifest("inc", `{"name": "inc", "version": "0.1.0", "mcp_servers": {"one": {"command": "true"}}}`)
+	initGitRepo(t, repo)
+	commit("one")
+	if err := cmdInstall([]string{filepath.Join(repo, "h")}); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	cacheState := func() string {
+		t.Helper()
+		var b strings.Builder
+		err := filepath.WalkDir(config.CacheDir(), func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(&b, path, info.Size(), info.ModTime().UnixNano())
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	check := func(want ...string) {
+		t.Helper()
+		before := cacheState()
+		var stdout bytes.Buffer
+		if err := cmdInfoTo([]string{"local/h"}, &stdout, io.Discard); err != nil {
+			t.Fatalf("info: %v", err)
+		}
+		if got := infoSection(stdout.String(), "MCP Servers"); !slices.Equal(got, want) {
+			t.Errorf("MCP servers: got %q, want %q", got, want)
+		}
+		if after := cacheState(); after != before {
+			t.Errorf("info changed the cache:\nbefore\n%s\nafter\n%s", before, after)
+		}
+		if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+			t.Errorf("temporary files left behind: %v %v", left, err)
+		}
+	}
+
+	check("  one: true  (from ..//inc)")
+
+	writeManifest("inc", `{"name": "inc", "version": "0.1.0", "mcp_servers": {
+		"one": {"command": "true"}, "two": {"command": "true"}}}`)
+	commit("two")
+	check("  one: true  (from ..//inc)", "  two: true  (from ..//inc)")
 }
