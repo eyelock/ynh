@@ -237,7 +237,7 @@ Flags:
                            YNH_LABELS; see docs/telemetry.md
   --telemetry-relay        Start ynr relay for the session and send the vendor's
                            own telemetry to the spool (claude, copilot,
-                           codex). Also
+                           codex, opencode). Also
                            YNH_TELEMETRY_RELAY, or "telemetry_relay": true in
                            config.json
   --telemetry-relay-endpoint <url>
@@ -766,8 +766,8 @@ Flags:
   --resume <dir>              Continue a run from its --emit-jsonl folder
   --telemetry-relay           Start ynr relay for the run and send the
                               vendor's own telemetry to the spool (claude,
-                              codex). Also YNH_TELEMETRY_RELAY, or
-                              "telemetry_relay": true in config.json
+                              codex, opencode). Also YNH_TELEMETRY_RELAY,
+                              or "telemetry_relay": true in config.json
   --label key:value           A label for the run (repeatable; key: removes
                               one). Merged over config.json, the harness
                               manifest and YNH_LABELS; see docs/telemetry.md

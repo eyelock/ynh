@@ -53,7 +53,7 @@ ynh agent run --resume <session-dir> [flags]
 | `--emit-jsonl <path>` | Write the trajectory; `-` for stdout |
 | `--resume <dir>` | Continue a previous session from its directory (the `--emit-jsonl` file's folder) |
 | `--label <key:value>` | A [run label](telemetry.md#run-labels), repeatable; `--label key:` removes one. Merged over `config.json`, the harness manifest and `YNH_LABELS`; an invalid label refuses the run |
-| `--telemetry-relay` | Start `ynr relay` for the run and send the vendor's own telemetry into the spool (claude, codex). Also `YNH_TELEMETRY_RELAY`, or `"telemetry_relay": true` in `config.json`. See [Telemetry](telemetry.md#vendor-telemetry-through-the-relay) |
+| `--telemetry-relay` | Start `ynr relay` for the run and send the vendor's own telemetry into the spool (claude, codex, opencode). Also `YNH_TELEMETRY_RELAY`, or `"telemetry_relay": true` in `config.json`. See [Telemetry](telemetry.md#vendor-telemetry-through-the-relay) |
 
 ### Choosing the vendor, model and effort
 
@@ -162,7 +162,9 @@ at the run's relay, with every content switch forced off except as
 [tool details](telemetry.md#tool-details) says, and the same settings as `--settings`. Those settings replace any of the same family the
 harness passes through. A `codex` worker gets its relay settings as `-c`
 overrides on each `codex exec`, with Codex's logs off, and loses any
-`OTEL_EXPORTER_OTLP_*` the harness passes through.
+`OTEL_EXPORTER_OTLP_*` the harness passes through. An `opencode` worker is pointed at the
+relay's OpenCode path instead of any the harness passes through
+([What OpenCode receives](telemetry.md#what-opencode-receives)).
 
 ### MCP servers
 

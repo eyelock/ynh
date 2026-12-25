@@ -137,7 +137,7 @@ type Config struct {
 	// reaches (docs/delegates-reference.md).
 	ModelTiers map[string]map[string]string `json:"model_tiers,omitempty"`
 	// TelemetryRelay turns on the telemetry relay for every `ynh agent run`
-	// and every `ynh run` (docs/telemetry.md); a Claude Code, Copilot or Codex `ynh run` starts one,
+	// and every `ynh run` (docs/telemetry.md); a Claude Code, Codex, Copilot CLI or OpenCode `ynh run` starts one,
 	// interactive sessions included. --telemetry-relay and YNH_TELEMETRY_RELAY come
 	// first.
 	TelemetryRelay bool `json:"telemetry_relay,omitempty"`

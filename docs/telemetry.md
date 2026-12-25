@@ -11,7 +11,7 @@ vendor CLI and the sensors.
 a `ynh.session` span with a started and a finished event ([What a launch
 emits](#what-a-launch-emits)). It carries no tokens, cost, paths or content;
 a vendor's own telemetry is a separate matter ([Vendor telemetry through the
-relay](#vendor-telemetry-through-the-relay), `ynh agent run`, and `ynh run` for Claude Code, Codex and Copilot CLI).
+relay](#vendor-telemetry-through-the-relay), `ynh agent run`, and `ynh run` for Claude Code, Codex, Copilot CLI and OpenCode).
 The other commands that launch a vendor CLI emit nothing.
 
 ynh stays the parent process while the vendor CLI runs as its child, on every
@@ -432,9 +432,9 @@ may still change, and when one does, the registry says so.
 
 ## Vendor telemetry through the relay
 
-Claude Code, Codex and Copilot CLI can report their own spans, metrics and events, but only
-over the network. Claude Code and Codex are collected under `ynh agent run`, and Claude Code, Copilot CLI
-and Codex under `ynh run`. The telemetry relay setting lets a run collect them into its spool
+Claude Code, Codex, Copilot CLI and OpenCode can report their own spans, metrics and events, but
+only over the network. Claude Code, Codex and OpenCode are collected under `ynh agent run`, and all
+four under `ynh run`. The telemetry relay setting lets a run collect them into its spool
 too: ynh starts [`ynr relay`](https://github.com/eyelock/ynr), a small OTLP/HTTP
 receiver on a random loopback port, points the vendor CLI at it, and stops it
 when the run ends. The relay writes what it receives into the run's spool
@@ -459,8 +459,8 @@ The setting is off by default. The first of these that says anything decides:
 With the setting on, ynh starts the relay only when all of these hold, just
 before the worker starts:
 
-- the backend is `claude` or `codex` under `ynh agent run`, or `claude`, `copilot` or `codex` under
-  `ynh run` (see [Other vendors](#other-vendors))
+- the backend is `claude`, `codex` or `opencode` under `ynh agent run`, or one of those or `copilot`
+  under `ynh run` (see [Other vendors](#other-vendors))
 - the run's telemetry goes to the spool: an operator's `OTEL_EXPORTER_OTLP_*`
   means the vendor's telemetry is theirs to direct, so ynh leaves it alone,
   and with no spool there is nowhere to write. This holds whatever protocol
@@ -533,7 +533,7 @@ the relay settings of the run above it. What its vendor then does:
   inherited settings before the vendor starts, so the vendor's telemetry is not
   sent there. That relay would write it under the other run's
   `ynh.session.id`. This covers every reason for wiring none: the relay is off,
-  ynh does not configure the vendor (Cursor, OpenCode), there is no spool or no
+  ynh does not configure the vendor (Cursor), there is no spool or no
   `ynr`, or the relay fails to start. A relay switched on by
   `--telemetry-relay` alone is not inherited, so a delegate then needs
   `YNH_TELEMETRY_RELAY` or `telemetry_relay` in `config.json` for its vendor to
@@ -781,6 +781,44 @@ relay`: `ynh run local/<harness> --telemetry-relay -v codex` with a one-shot pro
 address, and no relay was left running. The spool held one source path, the build-time path of
 Codex's own MCP library.
 
+### What OpenCode receives
+
+OpenCode takes its settings from the environment. Under `ynh run` ynh adds these to its own
+environment, which OpenCode inherits; under `ynh agent run` it adds them to the worker's, in
+place of any `OTEL_EXPORTER_OTLP_*` the harness passes through:
+
+| Variable | Value |
+|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | the relay, with `/opencode` |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/json` |
+| `YNH_TELEMETRY_RELAY_WIRED` | the relay; it tells a nested ynh the endpoint is not the operator's |
+
+`ynh run` also sets `YNH_TELEMETRY_RELAY_SETUP`, as for every vendor. ynh passes `--standalone`
+to OpenCode, so each run has a private server that reads this environment.
+
+The `/opencode` path is what keeps content out. OpenCode's own export holds the prompt and
+paths under the home folder, and has no setting that leaves them out, so ynr serves it apart
+and keeps only the model call: the model, tokens, cost and finish reason
+([ynr #214](https://github.com/eyelock/ynr/issues/214)). OpenCode's logs and metrics are
+dropped there. A `ynr` without that path answers 404 and stores nothing, so an older one shows
+no OpenCode telemetry and leaks none.
+
+Every process OpenCode starts, its shell tool included, inherits the same endpoint. A tool
+that exports OTLP to it has that telemetry dropped by the relay. A nested `ynh` is not
+affected: it knows the endpoint is its parent's.
+
+Under `ynh agent run` OpenCode's spans do not join the run's trace and carry no
+`ynh.session.id` or run labels, so they cannot be attributed to the run. Under `ynh run` they
+carry the launch's `ynh.session.id` and labels.
+
+Verified on 2026-12-25 with OpenCode 2.5.1 and `opencode/big-pickle`, a free model (so its cost
+reads 0), against a real `ynr relay` (a build holding ynr #214): under `ynh run
+--telemetry-relay`, a one-shot prompt, an interactive session with a first prompt that read a
+file with a tool, a `--resume` run and a run that used the shell tool; a one-shot run with
+`--telemetry-relay-endpoint` and a run label; and a one-turn `ynh agent run`. Each spool held
+the `SessionStep.attempt` spans with model and tokens, and neither the prompt nor a path under
+the home folder.
+
 ### A standing relay
 
 A Wheelhouse that runs one `ynr relay` for every launch, rather than one per launch, can
@@ -794,11 +832,11 @@ these that says anything decides:
 The value must be plain `http` on a loopback address with a port, such as
 `http://127.0.0.1:4318`; anything else is a note on stderr, and the setting stays off, so
 this setting never sends a vendor's telemetry off the host. With it set, `ynh run` points
-Claude Code, Codex or Copilot CLI at that endpoint exactly as it would at its own relay
+Claude Code, Codex, Copilot CLI or OpenCode at that endpoint exactly as it would at its own relay
 ([What Claude Code receives](#what-claude-code-receives)), and starts no relay. The relay
 switch is not needed, and the standing endpoint wins over it. The same conditions apply:
-an operator's `OTEL_EXPORTER_OTLP_*` wins and leaves the vendor alone, and Cursor and
-OpenCode get one note. The standing relay writes to its own spool, so `ynh run` needs no
+an operator's `OTEL_EXPORTER_OTLP_*` wins and leaves the vendor alone, and Cursor
+gets one note. The standing relay writes to its own spool, so `ynh run` needs no
 spool folder of its own for it, and `ynr` need not be on `PATH`. Nothing starts because `ynr`
 exists: with neither the switch nor the endpoint, the environment is unchanged, except that an
 [enclosing run's per-launch relay](#under-an-enclosing-relay) settings are removed.
@@ -807,9 +845,9 @@ Under `ynh run` there is no `--sandbox` flag, so the srt condition above is an `
 
 ### Other vendors
 
-OpenCode and Cursor cannot send their telemetry to the run's relay
+Cursor cannot send its telemetry to the run's relay
 ([vendor parity, L19](vendor-parity.md#l19-vendor-telemetry-through-the-relay)). With the
-setting on, their runs start no relay and print one note, "ynh does not configure
+setting on, its runs start no relay and print one note, "ynh does not configure
 <vendor>'s telemetry yet".
 
 ## No content
