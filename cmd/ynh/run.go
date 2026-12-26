@@ -354,11 +354,16 @@ func cmdRun(args []string) (runErr error) {
 		}
 		vendorArgs = append(append([]string{}, rp.Args...), vendorArgs...)
 		// A delegate's record shows the level the session actually opens at,
-		// after its own project narrowing (D5). Another harness run from the
-		// delegate's shell inherits the record's path and leaves it alone.
+		// after its own project narrowing (D5). A run from the delegate's shell
+		// inherits the record's path and leaves it alone: another harness does
+		// not match, and the same one comes after the delegate's own run, which
+		// writes first, before its session exists (ynh #1404).
 		if path := os.Getenv(delegationRecordEnv); delegationNamesHarness(runDirName) {
 			if _, err := delegation.Update(path, func(r *delegation.Record) {
-				r.AutoApprove, r.AutoApproveFrom = string(rp.Level), string(rp.From)
+				if r.Opened {
+					return
+				}
+				r.AutoApprove, r.AutoApproveFrom, r.Opened = string(rp.Level), string(rp.From), true
 			}); err != nil {
 				fmt.Fprintf(os.Stderr, "ynh: could not record the level on the delegation: %v\n", err)
 			}

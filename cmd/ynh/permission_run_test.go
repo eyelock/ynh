@@ -392,6 +392,37 @@ func TestRun_OnlyTheDelegatesOwnRunWritesTheOpenedLevelToItsRecord(t *testing.T)
 	}
 }
 
+// A run of the delegate's own harness from its shell, after the delegate's
+// run, leaves the record at the level the delegate opened at (ynh #1404).
+func TestLaterRunOfSameHarnessLeavesDelegateRecord(t *testing.T) {
+	isolateRun(t)
+	work := t.TempDir()
+	t.Chdir(work)
+	t.Setenv(permission.CapEnv, "")
+	id := installTrustedTestHarness(t, os.Getenv("YNH_HOME"), "h", `{"name":"h","version":"0.1.0","default_vendor":"claude"}`)
+	recPath := filepath.Join(t.TempDir(), "rec.json")
+	data, _ := json.Marshal(delegation.Record{Handle: "dlg-test", Parent: "local/p", Delegate: id, Folder: work, Status: delegation.StatusRunning, AutoApprove: "all", AutoApproveFrom: "default"})
+	if err := os.WriteFile(recPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(delegationHandleEnv, "dlg-test")
+	t.Setenv(delegationRecordEnv, recPath)
+	stubLaunchArgs(t, func([]string) error { return nil })
+	for _, level := range []string{"edits", "none"} {
+		t.Setenv(permission.CapEnv, "")
+		if err := cmdRun([]string{id, "--auto-approve", level, "--", "hi"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := delegation.Load(recPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AutoApprove != "edits" {
+		t.Errorf("record shows %s (%s), want the first run's edits", got.AutoApprove, got.AutoApproveFrom)
+	}
+}
+
 // A session the opened-mode check stops ends the vendor with exit 0; ynh run
 // then exits nonzero and says why (ynw-bty92).
 func TestStoppedByOpenedModeCheck(t *testing.T) {
