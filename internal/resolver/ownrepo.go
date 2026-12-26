@@ -17,11 +17,10 @@ import (
 // gitToplevel returns the root of the git working tree containing dir, with
 // symlinks resolved, or "" when dir is not inside one.
 func gitToplevel(dir string) string {
-	out, err := exec.Command(gitBin, "-C", dir, "rev-parse", "--show-toplevel").Output()
+	top, err := askGit(dir, nil, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return ""
 	}
-	top := strings.TrimSpace(string(out))
 	if resolved, err := filepath.EvalSymlinks(top); err == nil {
 		return resolved
 	}
@@ -102,11 +101,13 @@ var ownRepoRefresh struct {
 // times (the trust gate, the sensor walks, the run itself), and each pass
 // fetched the same cache again: a dozen fetches for one seat launch, minutes
 // when the machine is busy (ynh #1241). A command calls it once, at its start.
+// It also turns on the memory of git's answers (gitMemo).
 func RefreshOwnReposOnce() {
 	ownRepoRefresh.mu.Lock()
 	defer ownRepoRefresh.mu.Unlock()
 	ownRepoRefresh.on = true
 	ownRepoRefresh.done = map[string]RepoResult{}
+	setGitMemo(true)
 }
 
 // stopRefreshingOwnReposOnce turns RefreshOwnReposOnce off and forgets what it
@@ -116,6 +117,7 @@ func stopRefreshingOwnReposOnce() {
 	defer ownRepoRefresh.mu.Unlock()
 	ownRepoRefresh.on = false
 	ownRepoRefresh.done = nil
+	setGitMemo(false)
 }
 
 // RefreshOwnRepo is EnsureRepo for the harness's own repo's cache entry: under

@@ -1275,12 +1275,10 @@ func resolveGitBin() string {
 // when upstream changes its default branch, so an update with no ref
 // re-points it (syncOriginHead) after following the remote's HEAD.
 func resolvedBranchName(repoDir string) string {
-	cmd := exec.Command(gitBin, "-C", repoDir, "symbolic-ref", "refs/remotes/origin/HEAD")
-	out, err := cmd.Output()
+	ref, err := askGit(repoDir, []string{"refs/remotes/origin/HEAD"}, "symbolic-ref", "refs/remotes/origin/HEAD")
 	if err != nil {
 		return ""
 	}
-	ref := strings.TrimSpace(string(out))
 	const prefix = "refs/remotes/origin/"
 	if !strings.HasPrefix(ref, prefix) {
 		return ""
@@ -1299,12 +1297,12 @@ func effectiveRef(repoDir, inputRef string) string {
 }
 
 func gitHead(repoDir string) string {
-	cmd := exec.Command(gitBin, "-C", repoDir, "rev-parse", "HEAD")
-	out, err := cmd.Output()
+	// HEAD is rewritten by a checkout and the index by a reset or a commit.
+	out, err := askGit(repoDir, []string{"HEAD", "index"}, "rev-parse", "HEAD")
 	if err != nil {
 		return ""
 	}
-	return strings.TrimSpace(string(out))
+	return out
 }
 
 // gitCmd runs a git command, suppressing output unless it fails.
@@ -1318,7 +1316,10 @@ var gitCmdFunc = func(args ...string) error {
 	return nil
 }
 
-func gitCmd(args ...string) error { return gitCmdFunc(args...) }
+func gitCmd(args ...string) error {
+	defer forgetGitAnswers(args)
+	return gitCmdFunc(args...)
+}
 
 // LsRemote queries the upstream SHA for ref on gitURL via `git ls-remote`,
 // without cloning. Empty ref resolves to HEAD. Returns the resolved SHA or

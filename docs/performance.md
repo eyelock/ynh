@@ -72,6 +72,21 @@ Time from starting `ynh run` to the vendor CLI starting.
 | `ynh delegate-run start` from B, until it returns | **1.9 s** | **1.8 s** | 309 `ps`, 211 `git` |
 | the same, until the delegate's vendor starts | **3.8 s** | **3.6 s** | |
 
+### Launch since each `git` question is asked once
+
+Timed again on 2026-12-26 on the same machine and harnesses, after a run began to remember what `git` answered ([ynh #1395](https://github.com/eyelock/ynh/issues/1395)). The home had 39 installed harnesses, 128,366 files in the cache, 3,878 presence records (84 not marked ended) and 3,323 delegation records; the one-minute load average was 4 to 6. Both binaries were run in turn by `scripts/perf.py`'s cases for these commands, 7 runs after the first. Times are medians to the vendor CLI starting.
+
+| Case | `develop` a8eeb050 | after | `git` commands |
+|---|---|---|---|
+| empty, in the home above | 539 ms | 508 ms | 4, then 1 |
+| A | **4.0 s** | **2.5 s** | 161, then 18 |
+| A, snapshot removed | **3.8 s** | **2.4 s** | 161, then 18 |
+| B | **13.5 s** | **4.2 s** | 956, then 24 |
+| `ynh delegate-run start` from B, until it returns | **1.9 s** | **1.1 s** | 211, then 28 |
+| the same, until the delegate's vendor starts | **3.9 s** | **2.1 s** | |
+
+A and B each run 2 network commands, and `delegate-run start` 4, before and after. In a separate trace of A's and B's launches, the one command still run twice was `rev-parse HEAD` in the cached clone of the own repository, asked before and after that clone is fetched.
+
 ## Session hooks
 
 ynh declares no session-start or session-end hook of its own. It does change how some vendors run a harness's `on_session_start` hook ([how its output reaches the model](hooks.md#on-session-start-output-becomes-model-context)):
@@ -104,6 +119,6 @@ Writing to the spool adds 10 to 20 ms to a launch, and the relay a further 30 to
 
 - **One `ps` for each record not marked ended, twice over.** Listing sessions asks `ps` for the start time of each recorded process, on systems with no `/proc` (macOS and the BSDs). A session that died without ending its record is asked about every time, and records stay until `ynh reap --history` removes them. `ynh ps`, every `ynh run` (the check for a live session of the same harness) and delegate starts all pay this: an empty harness launches in 66 ms in an empty home and 0.54 s in this one.
 - **Old records are read on every listing.** Reading the delegation records alone takes `ynh ps` from 9 ms to about 120 ms. With the delegation records removed it takes about 430 ms, and with both kinds present about 660 ms (`develop`, one measurement outside the script).
-- **The same `git` questions, asked again.** A launch of harness A ran 161 `git` commands, 17 of them distinct; harness B ran 970, 23 distinct. Most are `git rev-parse --show-toplevel` and `git rev-parse HEAD`. At about 10 ms each they are most of the launch.
+- **The same `git` questions, asked again** (2026-12-24; [since changed](#launch-since-each-git-question-is-asked-once)). A launch of harness A ran 161 `git` commands, 17 of them distinct; harness B ran 970, 23 distinct. Most are `git rev-parse --show-toplevel` and `git rev-parse HEAD`. At about 10 ms each they are most of the launch.
 - **Remote checks repeated per include.** `ls --check-updates` ran 194 `git ls-remote` commands for 18 distinct ones. `update` of harness A made 18 network calls, 8 of them distinct, one after another.
 - **`info` fetched** (2026-12-24). `ynh info` of harness A fetched and reset one cached include; see [`info` since it only reads](#info-since-it-only-reads).
