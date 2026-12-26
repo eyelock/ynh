@@ -2,9 +2,7 @@ package resolver
 
 import (
 	"fmt"
-	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"github.com/eyelock/ynh/internal/harness"
 )
@@ -222,11 +220,10 @@ func (c *identities) compute(abs string) string {
 func followOrigin(top string) string {
 	origin := top
 	for i := 0; i < 16; i++ {
-		out, err := exec.Command(gitBin, "-C", origin, "remote", "get-url", "origin").Output()
+		url, err := askGit(origin, nil, "remote", "get-url", "origin")
 		if err != nil {
 			break
 		}
-		url := strings.TrimSpace(string(out))
 		if !filepath.IsAbs(url) {
 			return url
 		}
