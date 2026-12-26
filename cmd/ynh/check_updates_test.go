@@ -8,9 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/registry"
 	"github.com/eyelock/ynh/internal/resolver"
 )
 
@@ -416,5 +420,97 @@ func TestCmdListCheckUpdatesEndToEndSuccess(t *testing.T) {
 	}
 	if got := env.Harnesses[0].Includes[0].RefAvailable; got != "deadbeef0123456789abcdef0123456789abcdef" {
 		t.Errorf("ref_available = %q, want deadbeef…", got)
+	}
+}
+
+func TestFillUpdatesAsksEachRemoteAndRefOnce(t *testing.T) {
+	const sha = "deadbeef0123456789abcdef0123456789abcdef"
+	var mu sync.Mutex
+	calls := map[string]int{}
+	var running, peak atomic.Int64
+	probe := updateProbe{
+		git: func(url, ref string) (string, bool) {
+			n := running.Add(1)
+			defer running.Add(-1)
+			for p := peak.Load(); n > p && !peak.CompareAndSwap(p, n); p = peak.Load() {
+			}
+			time.Sleep(5 * time.Millisecond)
+			mu.Lock()
+			calls[resolver.NormalizeGitURL(url)+"|"+ref]++
+			mu.Unlock()
+			if strings.Contains(url, "gone") {
+				return "", false
+			}
+			return sha, true
+		},
+		registry: func(string, string, string) (string, string, bool) { return "", "", false },
+	}
+
+	// Twelve harnesses share a source, spelled two ways, a failing include
+	// and a floating include; each also has an include of its own.
+	var entries []listEntry
+	for i := range 12 {
+		source := "github.com/example/shared"
+		if i%2 == 1 {
+			source = "git@github.com:example/shared.git"
+		}
+		entries = append(entries, listEntry{
+			InstalledFrom: &listInstalledFrom{SourceType: "git", Source: source, Ref: "main"},
+			Includes: []listInclude{
+				{Git: "github.com/example/shared", Ref: "main"},
+				{Git: "github.com/example/shared", Ref: "v1"},
+				{Git: "github.com/example/gone"},
+				{Git: fmt.Sprintf("github.com/example/own%d", i)},
+			},
+		})
+	}
+	fillUpdates(entries, probe)
+
+	if len(calls) != 15 {
+		t.Errorf("distinct questions = %d, want 15: %v", len(calls), calls)
+	}
+	for q, n := range calls {
+		if n != 1 {
+			t.Errorf("%s asked %d times, want 1", q, n)
+		}
+	}
+	if p := peak.Load(); p > 8 {
+		t.Errorf("peak concurrent probes = %d, want at most 8", p)
+	}
+	for i, e := range entries {
+		if e.RefAvailable != sha {
+			t.Errorf("harness %d ref_available = %q", i, e.RefAvailable)
+		}
+		for ii, want := range []string{sha, sha, "", sha} {
+			if got := e.Includes[ii].RefAvailable; got != want {
+				t.Errorf("harness %d include %d ref_available = %q, want %q", i, ii, got, want)
+			}
+		}
+	}
+}
+
+func TestDefaultProbeFetchesRegistriesOnce(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YNH_HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "config.json"),
+		[]byte(`{"registries":[{"url":"github.com/example/registry"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var fetches atomic.Int64
+	original := fetchRegistries
+	fetchRegistries = func([]config.RegistrySource) ([]registry.Registry, error) {
+		fetches.Add(1)
+		return []registry.Registry{{Entries: []registry.Entry{{Name: "a", Version: "2.0.0"}}}}, nil
+	}
+	t.Cleanup(func() { fetchRegistries = original })
+
+	probe := defaultProbe()
+	for range 3 {
+		if v, _, ok := probe.registry("a", "", ""); !ok || v != "2.0.0" {
+			t.Fatalf("registry probe = %q, %v", v, ok)
+		}
+	}
+	if n := fetches.Load(); n != 1 {
+		t.Errorf("registry fetches = %d, want 1", n)
 	}
 }
