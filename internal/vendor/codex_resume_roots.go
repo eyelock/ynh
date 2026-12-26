@@ -76,7 +76,7 @@ func codexExecResumeExtraArgs(extraArgs []string, userConfig string, w io.Writer
 	}
 
 	// A caller's earlier -c on the key would be overridden by ours: fold it in.
-	out := make([]string, 0, len(rest)+2)
+	out := make([]string, 0, len(rest))
 	for i := 0; i < len(rest); i++ {
 		if (rest[i] == "-c" || rest[i] == "--config") && i+1 < len(rest) {
 			if v, found := strings.CutPrefix(rest[i+1], codexWritableRootsKey+"="); found {
