@@ -39,7 +39,7 @@ Times are medians, v0.19.2 then `develop`. The two do not differ by more than th
 | `ynh version`, `help`, `vendors` | 10 ms | 10 ms | none |
 | the same, first run of a new binary | 0.4 to 0.5 s | 0.5 s | none |
 | `ynh ls` | 22 ms | 21 ms | none |
-| `ynh ps` | **0.57 s** | **0.52 s** | 152 `ps` |
+| `ynh ps` | **0.57 s** | **0.52 s** | 152 `ps`. [Since changed](#listing-since-it-starts-no-ps) |
 | `ynh info` (harness A) | **0.25 s** | **0.25 s** | 19 `git`, of which 2 reach the network. [Since changed](#info-since-it-only-reads) |
 | `ynh install`, empty cache | **9.0 s** | **9.1 s** | 65 `git`, 9 network |
 | `ynh install`, everything cached | **7.3 s** | **7.3 s** | 70 `git`, 10 network |
@@ -57,6 +57,19 @@ Timed again on 2026-12-25 with the same script, machine and harness A, after `in
 | after | **272 ms** | 15 `git`, no `fetch`, `ls-remote` or `clone` |
 
 When the own repository has a commit the cache does not hold, `info` reads it from a temporary clone of that local repository and removes it: 15 `git`, one of them the `clone`, and 0.63 s for harness A in a separate measurement (median of 7 runs, load about 4). This lasts until a run or `ynh update` refreshes the cache. `info --check-updates` was not timed again.
+
+### Listing since it starts no `ps`
+
+Timed on 2026-12-26 with the same script, after macOS began reading a process's start time from the kernel (`sysctl kern.proc.pid`) instead of running `ps` ([ynh #1396](https://github.com/eyelock/ynh/issues/1396)). The home had 91 presence records not marked ended (3,774 ended) and 3,312 delegation records; harness A was one with 7 includes and B one with 4 includes and 10 delegates. The machine was busy with other builds (one-minute load average 12 to 62), so compare the two columns with each other and not with the tables above. Times are medians of 7 runs.
+
+| Case | `develop` a8eeb050, before | after | `ps` processes, before and after |
+|---|---|---|---|
+| `ynh ps` | 3.2 s | 2.2 s | 182, none |
+| `ynh run`, empty harness, to the vendor | 1.7 s | 0.65 s | 184, none |
+| `ynh delegate-run start` from B, until it returns | 3.5 s | 2.6 s | 374, 8 |
+| the same, until the delegate's vendor starts | 6.3 s | 4.6 s | |
+
+The 8 that remain are for the delegation's own processes, not one for each presence record. Launches of A and B no longer run these `ps` either, but their times moved by less than the noise at this load. Linux already read `/proc`; the BSDs still run `ps`.
 
 ## Launch
 
@@ -102,7 +115,7 @@ Writing to the spool adds 10 to 20 ms to a launch, and the relay a further 30 to
 
 ## Where the time goes
 
-- **One `ps` for each record not marked ended, twice over.** Listing sessions asks `ps` for the start time of each recorded process, on systems with no `/proc` (macOS and the BSDs). A session that died without ending its record is asked about every time, and records stay until `ynh reap --history` removes them. `ynh ps`, every `ynh run` (the check for a live session of the same harness) and delegate starts all pay this: an empty harness launches in 66 ms in an empty home and 0.54 s in this one.
+- **One `ps` for each record not marked ended, twice over** (2026-12-24; macOS [no longer does](#listing-since-it-starts-no-ps)). Listing sessions asked `ps` for the start time of each recorded process, on systems with no `/proc` (macOS and the BSDs). A session that died without ending its record is asked about every time, and records stay until `ynh reap --history` removes them. `ynh ps`, every `ynh run` (the check for a live session of the same harness) and delegate starts all paid this: an empty harness launched in 66 ms in an empty home and 0.54 s in this one.
 - **Old records are read on every listing.** Reading the delegation records alone takes `ynh ps` from 9 ms to about 120 ms. With the delegation records removed it takes about 430 ms, and with both kinds present about 660 ms (`develop`, one measurement outside the script).
 - **The same `git` questions, asked again.** A launch of harness A ran 161 `git` commands, 17 of them distinct; harness B ran 970, 23 distinct. Most are `git rev-parse --show-toplevel` and `git rev-parse HEAD`. At about 10 ms each they are most of the launch.
 - **Remote checks repeated per include.** `ls --check-updates` ran 194 `git ls-remote` commands for 18 distinct ones. `update` of harness A made 18 network calls, 8 of them distinct, one after another.
