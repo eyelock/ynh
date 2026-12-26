@@ -1,8 +1,11 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -166,5 +169,27 @@ func TestParseCursorOutput_LiveUsageFieldNames(t *testing.T) {
 	}
 	if !turn.UsageReported || !turn.CacheReported || !turn.CacheCreationReported {
 		t.Errorf("usage, cache reads and cache writes must all be reported: %+v", turn)
+	}
+}
+
+// The worker runs none of the harness's hooks, so starting it says so before
+// any turn (ynh #1379).
+func TestCursorBackend_StartSaysWhichHooksWillNotRun(t *testing.T) {
+	onlyStubOnPath(t, "agent", "exit 0\n")
+	config := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(config, ".cursor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(config, ".cursor", "hooks.json"), []byte(`{"hooks":{"preToolUse":[{"command":"x"}]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	sess, err := (&CursorBackend{}).Start(context.Background(), StartOptions{ConfigPath: config, Stderr: &stderr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sess.Close() }()
+	if !strings.Contains(stderr.String(), "hook event before_tool") {
+		t.Errorf("stderr = %q, want the before_tool warning", stderr.String())
 	}
 }
