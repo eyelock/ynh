@@ -18,6 +18,10 @@ type updateProbe struct {
 	registry func(name, source, path string) (version, sha string, ok bool)
 }
 
+// fetchRegistries is the registry fetch behind defaultProbe, replaceable in
+// tests.
+var fetchRegistries = registry.FetchAll
+
 // defaultProbe wires the production probe functions.
 //
 // git probe: a failed ls-remote returns ok=false so the caller omits the
@@ -25,10 +29,18 @@ type updateProbe struct {
 // to an error.
 //
 // registry probe: walks all configured registries (hitting network via
-// resolver.EnsureRepo inside registry.FetchAll) and looks for an entry
+// resolver.EnsureRepo inside registry.FetchAll, once for the probe's
+// lifetime, which is one command) and looks for an entry
 // whose Repo+Path match the install. Lookup is best-effort: missing
 // registries, lookup misses, and parse failures all collapse to ok=false.
 func defaultProbe() updateProbe {
+	registries := sync.OnceValues(func() ([]registry.Registry, error) {
+		cfg, err := config.Load()
+		if err != nil || len(cfg.Registries) == 0 {
+			return nil, err
+		}
+		return fetchRegistries(cfg.Registries)
+	})
 	return updateProbe{
 		git: func(gitURL, ref string) (string, bool) {
 			sha, err := resolver.LsRemote(gitURL, ref)
@@ -38,11 +50,7 @@ func defaultProbe() updateProbe {
 			return sha, true
 		},
 		registry: func(name, source, path string) (string, string, bool) {
-			cfg, err := config.Load()
-			if err != nil || len(cfg.Registries) == 0 {
-				return "", "", false
-			}
-			regs, err := registry.FetchAll(cfg.Registries)
+			regs, err := registries()
 			if err != nil {
 				return "", "", false
 			}
@@ -78,9 +86,38 @@ func registryEntryMatches(entry registry.Entry, name, source, path string) bool 
 	return entry.Name == name && source == ""
 }
 
+// oncePerRemote wraps a git probe so each distinct remote and ref is asked
+// once, a failure included, with at most limit probes running at a time.
+// Callers that share a question wait for its answer without using up the
+// limit.
+func oncePerRemote(probe func(gitURL, ref string) (string, bool), limit int) func(gitURL, ref string) (string, bool) {
+	type question struct{ url, ref string }
+	sem := make(chan struct{}, limit)
+	var mu sync.Mutex // guards asked
+	asked := map[question]func() (string, bool){}
+
+	return func(gitURL, ref string) (string, bool) {
+		// Two spellings of one remote are one question.
+		q := question{url: resolver.NormalizeGitURL(gitURL), ref: ref}
+		mu.Lock()
+		answer, ok := asked[q]
+		if !ok {
+			answer = sync.OnceValues(func() (string, bool) {
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				return probe(gitURL, ref)
+			})
+			asked[q] = answer
+		}
+		mu.Unlock()
+		return answer()
+	}
+}
+
 // fillUpdates populates version_available / ref_available across one or
-// more harness entries by running probes concurrently. Bounded fan-out
-// keeps a 50-include harness from spawning 50 simultaneous ls-remotes.
+// more harness entries by running probes concurrently. Entries that share a
+// remote and ref share one git probe, and bounded fan-out keeps a 50-include
+// harness from spawning 50 simultaneous ls-remotes.
 //
 // Per-probe failure is silent — the corresponding _available field stays
 // omitted ("unknown" state). The command itself never errors on probe
@@ -105,20 +142,14 @@ func fillUpdates(entries []listEntry, probe updateProbe) {
 		}
 	}
 
-	if len(jobs) == 0 {
-		return
-	}
-
-	sem := make(chan struct{}, concurrency)
+	probe.git = oncePerRemote(probe.git, concurrency)
 	var wg sync.WaitGroup
 	var mu sync.Mutex // guards entries during write-back
 
 	for _, j := range jobs {
 		wg.Add(1)
-		sem <- struct{}{}
 		go func(j job) {
 			defer wg.Done()
-			defer func() { <-sem }()
 
 			if j.includeIdx == -1 {
 				probeHarness(&entries[j.harnessIdx], probe, &mu)
