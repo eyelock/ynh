@@ -291,7 +291,7 @@ What gets probed:
 - **Git-installed harnesses**: live `ls-remote` against `installed_from.source` at the recorded ref → `ref_available` and `sha_available` (identical for this source type).
 - **Local-only harnesses** (no `installed_from`, or `source_type: "local"` without a remote): no probe possible — fields stay omitted.
 
-> Note: `--check-updates` performs network calls. Failures degrade silently — fields are simply omitted, the command does not error. Default `info` and `ls` calls (without the flag) remain offline, fast, and deterministic. Probes run concurrently (bounded fan-out) so a multi-include harness does not serialize the network.
+> Note: `--check-updates` performs network calls. Failures degrade silently — fields are simply omitted, the command does not error. Default `info` and `ls` calls (without the flag) remain offline, fast, and deterministic. Each distinct remote and ref is asked once per command, however many harnesses and includes use it, and the registries are fetched once. Probes run concurrently (bounded fan-out) so a multi-include harness does not serialize the network.
 
 Three-state rendering on the consumer side:
 
