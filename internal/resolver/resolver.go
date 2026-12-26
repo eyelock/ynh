@@ -1053,41 +1053,48 @@ func ensureRepoLocked(repoDir, fullURL, ref string) (RepoResult, error) {
 	// Update existing clone — capture HEAD before and after
 	before := gitHead(repoDir)
 
-	// With no ref, fetch the remote's HEAD by name. A source checkout on a
-	// detached HEAD has no default branch for a clone to track (no
-	// origin/HEAD symref, or one that names an unrelated branch), so
-	// "origin/HEAD" cannot be reset to; the remote's own HEAD always can.
-	fetchRef := ref
-	if fetchRef == "" {
-		fetchRef = "HEAD"
-	}
-	fetchErr := gitCmd("-C", repoDir, "fetch", "--depth", "1", "origin", fetchRef)
-
-	if fetchErr != nil {
-		// Stale lock file from an interrupted fetch — remove it and retry once
-		// before falling through to the full re-clone path.
-		if strings.Contains(fetchErr.Error(), ".lock") {
-			_ = os.Remove(filepath.Join(repoDir, ".git", "shallow.lock"))
-			_ = os.Remove(filepath.Join(repoDir, ".git", "index.lock"))
-			fetchErr = gitCmd("-C", repoDir, "fetch", "--depth", "1", "origin", fetchRef)
+	// A full SHA names one commit, so a clone already on it has nothing to ask
+	// the remote: only the working tree is put back.
+	target := "FETCH_HEAD"
+	if IsFullSHA(ref) && strings.EqualFold(before, ref) {
+		target = before
+	} else {
+		// With no ref, fetch the remote's HEAD by name. A source checkout on a
+		// detached HEAD has no default branch for a clone to track (no
+		// origin/HEAD symref, or one that names an unrelated branch), so
+		// "origin/HEAD" cannot be reset to; the remote's own HEAD always can.
+		fetchRef := ref
+		if fetchRef == "" {
+			fetchRef = "HEAD"
 		}
-	}
+		fetchErr := gitCmd("-C", repoDir, "fetch", "--depth", "1", "origin", fetchRef)
 
-	if fetchErr != nil {
-		// Any fetch failure on a shallow clone is unrecoverable: the shallow
-		// graft history may be inconsistent with what the remote sends (stale
-		// grafts, missing objects, changed history). Nuke the cache and
-		// re-clone clean — the cache is disposable.
-		if err := os.RemoveAll(repoDir); err != nil {
-			return RepoResult{}, fmt.Errorf("removing stale registry cache: %w", err)
-		}
-		if err := shallowCloneWithRetry(fullURL, ref, repoDir); err != nil {
-			if harness.IsShortSHARef(ref) {
-				return RepoResult{}, shortSHAError(fullURL, ref, err)
+		if fetchErr != nil {
+			// Stale lock file from an interrupted fetch — remove it and retry once
+			// before falling through to the full re-clone path.
+			if strings.Contains(fetchErr.Error(), ".lock") {
+				_ = os.Remove(filepath.Join(repoDir, ".git", "shallow.lock"))
+				_ = os.Remove(filepath.Join(repoDir, ".git", "index.lock"))
+				fetchErr = gitCmd("-C", repoDir, "fetch", "--depth", "1", "origin", fetchRef)
 			}
-			return RepoResult{}, fmt.Errorf("git clone %s: %w", fullURL, err)
 		}
-		return RepoResult{Path: repoDir, SHA: gitHead(repoDir), ResolvedRef: effectiveRef(repoDir, ref), Cloned: true, Changed: true}, nil
+
+		if fetchErr != nil {
+			// Any fetch failure on a shallow clone is unrecoverable: the shallow
+			// graft history may be inconsistent with what the remote sends (stale
+			// grafts, missing objects, changed history). Nuke the cache and
+			// re-clone clean — the cache is disposable.
+			if err := os.RemoveAll(repoDir); err != nil {
+				return RepoResult{}, fmt.Errorf("removing stale registry cache: %w", err)
+			}
+			if err := shallowCloneWithRetry(fullURL, ref, repoDir); err != nil {
+				if harness.IsShortSHARef(ref) {
+					return RepoResult{}, shortSHAError(fullURL, ref, err)
+				}
+				return RepoResult{}, fmt.Errorf("git clone %s: %w", fullURL, err)
+			}
+			return RepoResult{Path: repoDir, SHA: gitHead(repoDir), ResolvedRef: effectiveRef(repoDir, ref), Cloned: true, Changed: true}, nil
+		}
 	}
 
 	// ynh renames a clone's .ynh-plugin/ to .agents/harness/ when it loads
@@ -1099,8 +1106,8 @@ func ensureRepoLocked(repoDir, fullURL, ref string) (RepoResult, error) {
 		return RepoResult{}, fmt.Errorf("refusing to reset %s: %s", repoDir, reason)
 	}
 	if ref != "" {
-		if err := gitCmd("-C", repoDir, "checkout", "--force", "FETCH_HEAD"); err != nil {
-			return RepoResult{}, fmt.Errorf("git checkout FETCH_HEAD in %s: %w", repoDir, err)
+		if err := gitCmd("-C", repoDir, "checkout", "--force", target); err != nil {
+			return RepoResult{}, fmt.Errorf("git checkout %s in %s: %w", target, repoDir, err)
 		}
 	} else {
 		if err := gitCmd("-C", repoDir, "reset", "--hard", "FETCH_HEAD"); err != nil {
@@ -1115,7 +1122,10 @@ func ensureRepoLocked(repoDir, fullURL, ref string) (RepoResult, error) {
 		syncOriginHead(repoDir)
 	}
 
-	after := gitHead(repoDir)
+	after := before
+	if target != before {
+		after = gitHead(repoDir)
+	}
 	return RepoResult{Path: repoDir, SHA: after, ResolvedRef: effectiveRef(repoDir, ref), Changed: before != after}, nil
 }
 

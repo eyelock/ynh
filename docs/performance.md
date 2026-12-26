@@ -58,6 +58,21 @@ Timed again on 2026-12-25 with the same script, machine and harness A, after `in
 
 When the own repository has a commit the cache does not hold, `info` reads it from a temporary clone of that local repository and removes it: 15 `git`, one of them the `clone`, and 0.63 s for harness A in a separate measurement (median of 7 runs, load about 4). This lasts until a run or `ynh update` refreshes the cache. `info --check-updates` was not timed again.
 
+### Install with everything cached
+
+A cached install spent most of its time asking remotes for commits it already had ([ynh #1399](https://github.com/eyelock/ynh/issues/1399)). A clone already at the full SHA an include pins is no longer fetched; its working tree is still put back to that commit. The harness's own repository is also fetched once instead of twice.
+
+Timed on 2026-12-26 with the same script and machine, on a harness with 7 includes (6 remote ones at a full SHA, and its own repository), installed into an otherwise empty home. Other work was running: the one-minute load average was 22 to 27, so compare the two columns with each other, not with the table above. Times are medians of 3 runs after the first.
+
+| `ynh install` | `develop` a8eeb050 | after | `git` commands, network (before, after) |
+|---|---|---|---|
+| everything cached | 11.2 s | **2.7 s** | 68, 10 and 50, 2 |
+| empty cache | 13.1 s | 13.5 s | 63, 9 and 57, 7 |
+
+The script counts any `fetch`, `ls-remote` or `clone` as network. The 2 left in the cached case are a `fetch` and an `ls-remote` of the harness's own repository, which is on disk.
+
+Where the time went, from one traced run of `develop` with each `git` call timed: the 6 fetches of pinned commits took 7.5 s of the 11.2 s spent in `git`, one after another. After the change a traced run spent 1.5 s in `git`, mostly `clean` and `rev-parse`; the repeated `rev-parse` questions are [ynh #1395](https://github.com/eyelock/ynh/issues/1395). A branch, a tag or no ref can move, so those are still fetched.
+
 ## Launch
 
 Time from starting `ynh run` to the vendor CLI starting.
