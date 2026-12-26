@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
@@ -999,11 +1000,16 @@ func EnsureRepoChecked(gitURL string, ref string, check func(RepoResult) error) 
 	// multiple ynh invocations in parallel.
 	var result RepoResult
 	lockErr := withRepoLock(repoDir+".lock", func() error {
-		r, err := ensureRepoLocked(repoDir, fullURL, ref)
-		result = r
-		if err != nil {
-			return err
+		r, fetched := fetchedAlready(repoDir)
+		if !fetched {
+			var err error
+			r, err = ensureRepoLocked(repoDir, fullURL, ref)
+			if err != nil {
+				result = r
+				return err
+			}
 		}
+		result = r
 		if lerr := checkFetchedLinks(gitURL, r.Path); lerr != nil {
 			if r.Cloned {
 				_ = os.RemoveAll(repoDir)
@@ -1011,6 +1017,7 @@ func EnsureRepoChecked(gitURL string, ref string, check func(RepoResult) error) 
 			return lerr
 		}
 		if check == nil {
+			rememberFetched(repoDir, r)
 			return nil
 		}
 		if cerr := check(r); cerr != nil {
@@ -1019,10 +1026,62 @@ func EnsureRepoChecked(gitURL string, ref string, check func(RepoResult) error) 
 			}
 			return &CheckError{Err: cerr}
 		}
+		rememberFetched(repoDir, r)
 		return nil
 	})
 
 	return result, lockErr
+}
+
+// fetchOnce remembers which cache entries have been fetched since
+// FetchEachRemoteOnce turned it on. Nil when off.
+var fetchOnce struct {
+	mu   sync.Mutex
+	done map[string]RepoResult
+}
+
+// FetchEachRemoteOnce makes EnsureRepo fetch each cache entry, one repository
+// at one ref, at most once until stop is called: a later call returns the
+// first one's result, as neither cloned nor changed, without reaching the
+// remote. A failed fetch is not remembered, so the next call tries again.
+// `ynh update` walks the same sources several times (the include list, the
+// whole include graph, the delegate graph) and fetched them on every pass
+// (ynh #1398).
+func FetchEachRemoteOnce() (stop func()) {
+	fetchOnce.mu.Lock()
+	defer fetchOnce.mu.Unlock()
+	fetchOnce.done = map[string]RepoResult{}
+	return func() {
+		fetchOnce.mu.Lock()
+		defer fetchOnce.mu.Unlock()
+		fetchOnce.done = nil
+	}
+}
+
+func fetchedAlready(repoDir string) (RepoResult, bool) {
+	fetchOnce.mu.Lock()
+	defer fetchOnce.mu.Unlock()
+	r, ok := fetchOnce.done[repoDir]
+	if !ok {
+		return RepoResult{}, false
+	}
+	// A clone removed since, as by a refusal, is fetched again.
+	if _, err := os.Stat(filepath.Join(repoDir, ".git")); err != nil {
+		return RepoResult{}, false
+	}
+	r.Cloned, r.Changed = false, false
+	return r, true
+}
+
+func rememberFetched(repoDir string, r RepoResult) {
+	fetchOnce.mu.Lock()
+	defer fetchOnce.mu.Unlock()
+	if fetchOnce.done == nil {
+		return
+	}
+	if _, ok := fetchOnce.done[repoDir]; !ok {
+		fetchOnce.done[repoDir] = r
+	}
 }
 
 func ensureRepoLocked(repoDir, fullURL, ref string) (RepoResult, error) {
