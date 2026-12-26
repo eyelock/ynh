@@ -80,6 +80,18 @@ Measured on 2026-12-26 with the cases of `scripts/perf.py`, `develop` a8eeb050 a
 | `ynh ls --format json --check-updates` | 12.0 s | **2.7 s** | 202 before, 20 after (one for each distinct command) |
 | `ynh info --format json --check-updates` (harness A) | 1.45 s | 1.49 s | 7 network calls, both |
 
+### Listing since finished records are kept apart
+
+Timed on 2026-12-26 with `scripts/perf.py` (7 runs after the first), after a listing stopped opening the records of ended sessions and finished delegations ([ynh #1397](https://github.com/eyelock/ynh/issues/1397)). The home had 39 installed harnesses, 129,129 files in the cache, 3,866 ended presence records (79 not marked ended) and 3,378 delegation records; the one-minute load average was 7 to 8. Times are medians.
+
+| Case | `develop` 8e645372, before | after |
+|---|---|---|
+| `ynh ps` | 243 ms | **19 ms** |
+| `ynh run`, empty harness, to the vendor | 169 ms | **39 ms** |
+| `ynh ps`, first run on a home an earlier ynh wrote | 1.4 s | 1.7 s |
+
+The first listing moves the ended records and indexes the open delegations, once. What a listing still grows with is the records not marked ended (dead sessions among them) and the delegations not yet final.
+
 ## Launch
 
 Time from starting `ynh run` to the vendor CLI starting.
@@ -140,7 +152,7 @@ Writing to the spool adds 10 to 20 ms to a launch, and the relay a further 30 to
 ## Where the time goes
 
 - **One `ps` for each record not marked ended, twice over** (2026-12-24; macOS [no longer does](#listing-since-it-starts-no-ps)). Listing sessions asked `ps` for the start time of each recorded process, on systems with no `/proc` (macOS and the BSDs). A session that died without ending its record is asked about every time, and records stay until `ynh reap --history` removes them. `ynh ps`, every `ynh run` (the check for a live session of the same harness) and delegate starts all paid this: an empty harness launched in 66 ms in an empty home and 0.54 s in this one.
-- **Old records are read on every listing.** Reading the delegation records alone takes `ynh ps` from 9 ms to about 120 ms. With the delegation records removed it takes about 430 ms, and with both kinds present about 660 ms (`develop`, one measurement outside the script).
+- **Old records were read on every listing** (2026-12-24; [since changed](#listing-since-finished-records-are-kept-apart)). Reading the delegation records alone took `ynh ps` from 9 ms to about 120 ms. With the delegation records removed it took about 430 ms, and with both kinds present about 660 ms (`develop`, one measurement outside the script).
 - **The same `git` questions, asked again** (2026-12-24; [since changed](#launch-since-each-git-question-is-asked-once)). A launch of harness A ran 161 `git` commands, 17 of them distinct; harness B ran 970, 23 distinct. Most are `git rev-parse --show-toplevel` and `git rev-parse HEAD`. At about 10 ms each they are most of the launch.
 - **Remote checks repeated per include.** `ls --check-updates` ran 194 `git ls-remote` commands for 18 distinct ones ([since changed](#check-updates-since-each-remote-is-asked-once)). `update` of harness A made 18 network calls, 8 of them distinct, one after another.
 - **`info` fetched** (2026-12-24). `ynh info` of harness A fetched and reset one cached include; see [`info` since it only reads](#info-since-it-only-reads).

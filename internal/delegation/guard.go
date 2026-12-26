@@ -2,7 +2,6 @@ package delegation
 
 import (
 	"fmt"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -113,14 +112,10 @@ func LiveSessions() int {
 // Live counts the delegate sessions that are not final under this YNH_HOME,
 // settling first any whose session process is gone.
 func Live() int {
-	paths, _ := filepath.Glob(filepath.Join(Dir(), "*", "*", "dlg-*.json"))
+	recs, _ := ListOpen()
 	n := 0
-	for _, p := range paths {
-		rec, err := Load(p)
-		if err != nil || rec.Status.Final() {
-			continue
-		}
-		if rec, err = Reconcile(p); err == nil && !rec.Status.Final() {
+	for _, rec := range recs {
+		if rec, err := Reconcile(RecordPath(rec.Parent, rec.Folder, rec.Handle)); err == nil && !rec.Status.Final() {
 			n++
 		}
 	}
