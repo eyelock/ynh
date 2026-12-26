@@ -122,6 +122,7 @@ So when ynh launches Cursor non-interactively (`ynh run` with a prompt and no `-
 
 ```
 warning: hook event before_tool: ynh does not give Cursor's worker the harness's hooks, so they will not run this session; the tools they guard run unchecked by them
+  Fix: use another backend if the run depends on these hooks
 ```
 
 A non-interactive `ynh run` warning reads:
