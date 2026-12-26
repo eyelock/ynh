@@ -1,4 +1,4 @@
-//go:build !linux && !windows
+//go:build !linux && !windows && !darwin
 
 package presence
 
@@ -10,7 +10,7 @@ import (
 )
 
 // ProcessStart returns the process's start time in Unix seconds, from ps(1)
-// (macOS and the BSDs), or an error when no such process exists.
+// (the BSDs), or an error when no such process exists.
 func ProcessStart(pid int) (int64, error) {
 	cmd := exec.Command("ps", "-o", "lstart=", "-p", fmt.Sprint(pid))
 	cmd.Env = append(cmd.Environ(), "LC_ALL=C", "TZ=UTC")
