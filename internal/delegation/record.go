@@ -194,6 +194,9 @@ type Record struct {
 	FallbackAutoApprove     string `json:"fallback_auto_approve,omitempty"`
 	FallbackAutoApproveFrom string `json:"fallback_auto_approve_from,omitempty"`
 	AutoApproveFrom         string `json:"auto_approve_from,omitempty"`
+	// Opened is set once the delegate's own run has recorded the level it
+	// opened at; no later run rewrites it (ynh #1404).
+	Opened bool `json:"opened,omitempty"`
 	// Chain is the ancestry of the delegate: the canonical ids of the
 	// harnesses above it, root first, ending with Parent (Guard).
 	Chain []string `json:"chain,omitempty"`

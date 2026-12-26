@@ -76,7 +76,8 @@ A record is live only if the wrapper pid exists and its start time equals `start
 | OS | Source |
 |---|---|
 | Linux | `starttime` in `/proc/<pid>/stat` |
-| macOS and the BSDs | `ps -o lstart=` |
+| macOS | `sysctl kern.proc.pid`, with no `ps` process |
+| the BSDs | `ps -o lstart=` |
 | Windows | `GetProcessTimes` creation time, and the process must still be active |
 
 `last_beat` is a courtesy for people; liveness never depends on it.
