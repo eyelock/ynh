@@ -237,6 +237,8 @@ with the level it opens at and its source.
 `delegate_to_<name>` takes an optional `auto_approve` (`none`, `edits` or `all`), carried to the
 delegate as the A2A metadata `ynh.auto_approve`. `delegate_status` and the delegation's result carry
 `auto_approve` (the level the session opened at) and `auto_approve_from` (where it came from).
+The delegate's own run records both, and a `ynh run` started later from inside its session does not
+change them. A ynh from v0.19.3 or earlier, run there, can still rewrite them.
 
 ## Refusals when a delegate cannot be matched
 
