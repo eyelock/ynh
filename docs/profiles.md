@@ -63,27 +63,29 @@ Selecting `security-audit` produces:
 
 ## Profile-level Includes
 
-A profile can declare its own `includes` array that is appended to the base harness's `includes` when the profile is active. This lets one harness carry multiple artifact sets and swap them based on context — the obvious use case is a "user view" under the default profile and a "contributor view" under a dev profile.
+A profile can declare its own `includes` array that is appended to the base harness's `includes` when the profile is active. This lets one harness carry multiple artifact sets and swap them based on context — the obvious use case is a "user view" under the default profile and a "contributor view" under a `maintainer` profile.
 
 ```json
 {
-  "name": "ynh-guide",
+  "name": "ops-team",
   "version": "0.1.0",
   "profiles": {
-    "ynh-dev": {
+    "maintainer": {
       "includes": [
-        {"local": ".claude"}
+        {"local": "maintainer"}
       ]
     }
   }
 }
 ```
 
-With no profile selected, the assembled output uses only the artifacts at the harness root (`skills/`, `agents/`, `rules/`, `commands/`). With `--profile ynh-dev`, the artifacts under `.claude/skills/`, `.claude/agents/`, `.claude/rules/`, and `.claude/commands/` are merged into the output on top of the base set.
+With no profile selected, the assembled output uses only the artifacts at the harness root (`skills/`, `agents/`, `rules/`, `commands/`). With `--profile maintainer`, the artifacts under `maintainer/skills/`, `maintainer/agents/`, `maintainer/rules/`, and `maintainer/commands/` are merged into the output on top of the base set.
 
 Profile-level includes use the same shape as top-level includes — either `git` (remote) or `local` (path), with optional `path`, `ref`, and `pick`. See [Harness Manifest → includes](harnesses.md#includes-optional) for the full include schema.
 
 Artifact-collision behaviour: profile includes are appended after base includes, so a later artifact with the same name takes precedence over an earlier one. This lets a profile shadow a base artifact with an alternative implementation while keeping the rest of the base intact.
+
+Including the same plugin again in a profile, at the same git, path and ref as a base include, is one source: its sensors are read once. The same git and path at a different ref is a different source, and a sensor both declare is refused, by `ynh install` and by `ynh run --profile`, naming each include's path, ref and profile. See [Sensors from an include](sensors.md#the-same-include-twice-is-one-source). `ynh install` and `ynh update` fetch profile includes as well as top-level ones, and record the commit each Git include resolved to.
 
 ## Profile Selection
 

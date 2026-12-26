@@ -3,14 +3,16 @@ package agent
 import (
 	"os"
 	"strings"
+
+	"github.com/eyelock/ynh/internal/telemetry"
 )
 
 // SupportsRunRelay reports whether ynh points backend's own telemetry at a
 // relay under `ynh run`, where the vendor CLI is a child of ynh and the relay
-// lives as long as the session. Claude Code, Copilot CLI and Codex; Cursor
-// and OpenCode cannot send their telemetry to a relay (vendor parity, L19).
+// lives as long as the session. Claude Code, Copilot CLI, Codex and OpenCode;
+// Cursor cannot send its telemetry to a relay (vendor parity, L19).
 func SupportsRunRelay(backend string) bool {
-	return backend == "claude" || backend == "copilot" || backend == "codex"
+	return backend == "claude" || backend == "copilot" || backend == "codex" || backend == "opencode"
 }
 
 // RunRelayArgs is what `ynh run` adds to the vendor's command line to send
@@ -19,12 +21,12 @@ func SupportsRunRelay(backend string) bool {
 // gives it (codexTelemetryArgs), content and logs off. Claude Code gets the
 // same settings as `ynh agent run` as --settings JSON, which outranks the
 // user's own settings files (claudeSettingsArg). Others take none.
-func RunRelayArgs(backend, endpoint string) []string {
+func RunRelayArgs(backend, endpoint string, toolDetails bool) []string {
 	switch backend {
 	case "codex":
 		return codexTelemetryArgs(endpoint)
 	case "claude":
-		return []string{"--settings", claudeSettingsArg(endpoint)}
+		return []string{"--settings", claudeSettingsArg(endpoint, toolDetails)}
 	}
 	return nil
 }
@@ -41,9 +43,15 @@ func RunRelayArgs(backend, endpoint string) []string {
 // Claude Code gets the settings `ynh agent run` gives it
 // (claudeTelemetrySettings), content switches off, in the environment as well
 // as in --settings (RunRelayArgs).
-func RunRelayEnv(backend, endpoint string) [][2]string {
+//
+// OpenCode gets the settings `ynh agent run` gives it
+// (openCodeTelemetrySettings).
+func RunRelayEnv(backend, endpoint string, toolDetails bool) [][2]string {
 	if backend == "claude" {
-		return claudeTelemetrySettings(endpoint)
+		return claudeTelemetrySettings(endpoint, toolDetails)
+	}
+	if backend == "opencode" {
+		return openCodeTelemetrySettings(endpoint)
 	}
 	if backend != "copilot" {
 		return nil
@@ -52,6 +60,7 @@ func RunRelayEnv(backend, endpoint string) [][2]string {
 		{"COPILOT_OTEL_ENABLED", "true"},
 		{"COPILOT_OTEL_EXPORTER_TYPE", "otlp-http"},
 		{"OTEL_EXPORTER_OTLP_ENDPOINT", endpoint},
+		{telemetry.RelayWiredEnv, endpoint},
 		{"OTEL_EXPORTER_OTLP_PROTOCOL", "http/json"},
 		{"OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT", "NO_CONTENT"},
 		{"OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "false"},

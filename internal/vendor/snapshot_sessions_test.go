@@ -123,3 +123,47 @@ func TestSnapshotSessionVendors(t *testing.T) {
 		}
 	}
 }
+
+// A person's own Codex run in the project is found by its marker, in the
+// folder it started in: a newer session started there without ynh, one of
+// another harness and one in another folder are never picked (ynh #1116).
+func TestCodexResolveProjectSession_MarkerAndFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
+	now := time.Now()
+	dev := func(text string) string {
+		b, _ := json.Marshal(map[string]any{"type": "response_item", "payload": map[string]any{"role": "developer", "content": []map[string]any{{"type": "input_text", "text": text}}}})
+		return string(b)
+	}
+	write := func(name string, mod time.Time, meta map[string]any, second string) {
+		dir := filepath.Join(home, ".codex", "sessions", "2026", "12", "10")
+		_ = os.MkdirAll(dir, 0o755)
+		b, _ := json.Marshal(meta)
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(string(b)+"\n"+second+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chtimes(p, mod, mod)
+	}
+	mk := CodexHarnessMarker("local--seat")
+	write("rollout-1.jsonl", now.Add(-3*time.Hour), meta("mine-old", "/work/project"), dev("be kind\n\n"+mk))
+	write("rollout-2.jsonl", now.Add(-2*time.Hour), meta("mine", "/work/project"), dev(mk))
+	write("rollout-3.jsonl", now.Add(-1*time.Hour), meta("no-ynh", "/work/project"), dev("hello"))
+	write("rollout-4.jsonl", now.Add(-30*time.Minute), meta("other-harness", "/work/project"), dev(CodexHarnessMarker("local--other")))
+	write("rollout-5.jsonl", now.Add(-10*time.Minute), meta("elsewhere", "/work/project/sub"), dev(mk))
+	// The marker typed by a person is not a developer message.
+	write("rollout-6.jsonl", now.Add(-5*time.Minute), meta("typed", "/work/project"), `{"role":"user","text":"`+mk+`"}`)
+
+	c := &Codex{WorkDir: "/work/project", Marker: mk}
+	got, err := c.ResolveProjectSession("/work/project")
+	if err != nil || got != "mine" {
+		t.Fatalf("got %q, %v; want mine", got, err)
+	}
+	if _, err := c.ResolveProjectSession("/work/empty"); !errors.Is(err, ErrNoResumableSession) {
+		t.Errorf("other folder: err = %v, want ErrNoResumableSession", err)
+	}
+	if _, err := (&Codex{}).ResolveProjectSession("/work/project"); !errors.Is(err, ErrNoResumableSession) {
+		t.Errorf("no marker: err = %v, want ErrNoResumableSession", err)
+	}
+}

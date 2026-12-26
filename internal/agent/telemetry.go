@@ -29,10 +29,49 @@ type Telemetry interface {
 	// when there is none. It is asked once, just before the worker starts,
 	// so the relay can be started only for a backend that can use it.
 	RelayEndpoint(backend string) string
+	// RelayToolDetails reports whether that relay keeps tool inputs and
+	// error strings out, so Claude Code's tool details may be on. It is
+	// asked after RelayEndpoint.
+	RelayToolDetails() bool
 	// StartCall opens a span for one call of kind (CallCheck) on turn. It returns the environment for
 	// the process it starts, and a function that ends the span with the
 	// call's outcome; ok is false when the call itself could not run.
 	StartCall(kind string, turn int) (env []string, end func(outcome string, ok bool))
+	// TurnEnded records that worker turn ended. usage is the turn's own
+	// token use, or nil when the backend reported none.
+	TurnEnded(turn int, usage *Usage)
+	// SensorChecked records the gate's verdict (a gate status word) on one
+	// sensor after turn.
+	SensorChecked(turn int, sensor, verdict string)
+	// BudgetSpent records that the budget named by boundBy (a BudgetKind)
+	// ended the run after turn.
+	BudgetSpent(turn int, boundBy string)
+}
+
+// turnEnded, sensorChecked and budgetSpent are the Telemetry records for a
+// Telemetry that may be nil.
+func turnEnded(tel Telemetry, turn int, t Turn) {
+	if tel == nil {
+		return
+	}
+	if !t.UsageReported {
+		tel.TurnEnded(turn, nil)
+		return
+	}
+	u := t.Usage
+	tel.TurnEnded(turn, &u)
+}
+
+func sensorChecked(tel Telemetry, turn int, sensor, verdict string) {
+	if tel != nil {
+		tel.SensorChecked(turn, sensor, verdict)
+	}
+}
+
+func budgetSpent(tel Telemetry, turn int, kind BudgetType) {
+	if tel != nil {
+		tel.BudgetSpent(turn, string(kind))
+	}
 }
 
 // startCall is Telemetry.StartCall for a Telemetry that may be nil.

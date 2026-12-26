@@ -14,8 +14,10 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/eyelock/ynh/internal/agent"
 	"github.com/eyelock/ynh/internal/backend"
 	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/symlink"
 	"github.com/eyelock/ynh/internal/vendor"
 )
@@ -33,6 +35,28 @@ type vendorEntry struct {
 	Available             bool   `json:"available"`
 	SupportsInitialPrompt bool   `json:"supports_initial_prompt"`
 	SupportsResume        bool   `json:"supports_resume"`
+	// SupportsAgentRun is whether `ynh agent run` can drive it,
+	// SupportsEffort whether it takes a reasoning effort, and SupportsContext
+	// whether it takes a context level.
+	SupportsAgentRun bool `json:"supports_agent_run"`
+	SupportsEffort   bool `json:"supports_effort"`
+	SupportsContext  bool `json:"supports_context"`
+	// KeyEnv names the variables the vendor CLI reads a key or token from,
+	// and KeyRequired whether one must be set (false when a stored sign-in
+	// works too).
+	KeyEnv      []string `json:"key_env"`
+	KeyRequired bool     `json:"key_required"`
+}
+
+// vendorKeyEnv is each vendor CLI's key variables. OpenCode's depend on the
+// provider the model names, so it lists none. Every vendor also takes a stored
+// sign-in (or needs none), so no key is required.
+var vendorKeyEnv = map[string][]string{
+	"claude":   {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"},
+	"codex":    {"CODEX_API_KEY"},
+	"copilot":  {"COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"},
+	"cursor":   {"CURSOR_API_KEY"},
+	"opencode": {},
 }
 
 func cmdVendorsTo(args []string, stdout, stderr io.Writer) error {
@@ -117,6 +141,10 @@ func vendorEntries() ([]vendorEntry, error) {
 			Available:             lookErr == nil,
 			SupportsInitialPrompt: supportsIP,
 			SupportsResume:        adapter.SupportsResume(),
+			SupportsAgentRun:      agent.SupportsBackend(adapter.Name()),
+			SupportsEffort:        agent.SupportsEffort(adapter.Name()),
+			SupportsContext:       delegation.SupportsContext(adapter.Name()),
+			KeyEnv:                vendorKeyEnv[adapter.Name()],
 		})
 	}
 
@@ -166,6 +194,9 @@ func vendorEntries() ([]vendorEntry, error) {
 					Available:             lookErr == nil,
 					SupportsInitialPrompt: supportsIP,
 					SupportsResume:        adapter.SupportsResume(),
+					SupportsEffort:        agent.SupportsEffort(vn),
+					SupportsContext:       delegation.SupportsContext(vn),
+					KeyEnv:                []string{},
 				})
 				continue
 			}
@@ -179,6 +210,9 @@ func vendorEntries() ([]vendorEntry, error) {
 					Available:             lookErr == nil,
 					SupportsInitialPrompt: supportsIP,
 					SupportsResume:        adapter.SupportsResume(),
+					SupportsEffort:        agent.SupportsEffort(vn),
+					SupportsContext:       delegation.SupportsContext(vn),
+					KeyEnv:                []string{},
 				})
 			}
 		}

@@ -32,7 +32,7 @@
     },
     "spans": {"type": "array", "items": {"$ref": "#/$defs/span"}},
     "events": {"type": "array", "description": "Events: log records with an event name.", "items": {"$ref": "#/$defs/event"}},
-    "metrics": {"type": "array", "description": "Metrics ynh records. None yet.", "items": {"$ref": "#/$defs/metric"}}
+    "metrics": {"type": "array", "description": "Metrics ynh records, each with its instrument, unit and attributes.", "items": {"$ref": "#/$defs/metric"}}
   },
   "additionalProperties": false,
   "$defs": {

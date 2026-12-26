@@ -105,8 +105,8 @@ func TestOpenCodeLaunch(t *testing.T) {
 		run  func(o *OpenCode, cfg string) error
 		want []string
 	}{
-		{"interactive", func(o *OpenCode, c string) error { return o.LaunchInteractive(c, []string{"-m", "p/m"}) },
-			[]string{"opencode", "--standalone", "-m", "p/m"}},
+		{"interactive", func(o *OpenCode, c string) error { return o.LaunchInteractive(c, []string{"--auto"}) },
+			[]string{"opencode", "--standalone", "--auto"}},
 		{"initial prompt", func(o *OpenCode, c string) error { return o.LaunchWithInitialPrompt(c, "do it", []string{"--auto"}) },
 			[]string{"opencode", "--standalone", "--prompt", "do it", "--auto"}},
 		{"non-interactive", func(o *OpenCode, c string) error {

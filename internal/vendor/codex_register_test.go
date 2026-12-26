@@ -179,7 +179,7 @@ func TestCodexMCP_LoadsEachServerWithoutSecretsOnTheCommandLine(t *testing.T) {
 	line := strings.Join(got.Args, "\n")
 	for _, want := range []string{
 		`mcp_servers.local.command="ynh"`,
-		`"mcp-exec", "--env-file", "` + runDir,
+		`"mcp-exec", "--env-file", "` + CodexMCPEnvFile(runDir),
 		`"--", "py", "a b", "-x"]`,
 		`mcp_servers.local.env={"K" = "${YNH_MCP_`,
 		`mcp_servers.local.cwd="/w"`,
@@ -211,7 +211,7 @@ func TestCodexMCP_LoadsEachServerWithoutSecretsOnTheCommandLine(t *testing.T) {
 	if !strings.Contains(env, "=Bearer t0ken") || !strings.Contains(env, "=v") {
 		t.Errorf("env = %v, want the header values", got.Env)
 	}
-	file := filepath.Join(runDir, ".env.ynh")
+	file := CodexMCPEnvFile(runDir)
 	data, err := os.ReadFile(file)
 	if err != nil || !strings.Contains(string(data), `s3cret\"q`) {
 		t.Errorf("env file = %q, %v", data, err)
@@ -237,7 +237,7 @@ func TestCodexMCP_NumberingIsDeterministic(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := CodexMCP(runDir)
-	firstFile, _ := os.ReadFile(filepath.Join(runDir, ".env.ynh"))
+	firstFile, _ := os.ReadFile(CodexMCPEnvFile(runDir))
 	wantEnv := []string{"YNH_MCP_HEADER_SECRET_8=vh1", "YNH_MCP_HEADER_SECRET_9=vh2", "YNH_MCP_HEADER_SECRET_10=vh3", "YNH_MCP_HEADER_SECRET_11=vh4"}
 	sorted := append([]string(nil), first.Env...)
 	sort.Strings(sorted)
@@ -255,7 +255,7 @@ func TestCodexMCP_NumberingIsDeterministic(t *testing.T) {
 		if strings.Join(again.Args, "\n") != strings.Join(first.Args, "\n") || strings.Join(again.Env, "\n") != strings.Join(first.Env, "\n") {
 			t.Fatalf("call %d differs from the first:\n%v\n%v", i, again, first)
 		}
-		file, _ := os.ReadFile(filepath.Join(runDir, ".env.ynh"))
+		file, _ := os.ReadFile(CodexMCPEnvFile(runDir))
 		if string(file) != string(firstFile) {
 			t.Fatalf("call %d wrote a different env file", i)
 		}

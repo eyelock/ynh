@@ -3,9 +3,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -60,8 +64,9 @@ func cmdInstall(args []string) error {
 	// Determine source type using disambiguation rules:
 	// 1. Starts with . or /, or is an existing relative path such as
 	//    harnesses/x (isLocalPath stats it) → local path
-	// 2. Starts with git@ → Git SSH URL
-	// 3. Starts with https:// or http:// → Git HTTPS URL
+	// 2. Starts with git@ or ssh:// → Git SSH URL
+	// 3. Starts with https:// or file:// → Git URL (http://, git:// and other
+	//    schemes are refused by resolver.CheckGitURLScheme)
 	// 4. Contains @ (not matching 2/3) → registry lookup name@registry-name
 	// 5. Contains / → Git URL shorthand when host-qualified; a host-less
 	//    shorthand that isn't on disk is reported as a missing local path
@@ -137,7 +142,20 @@ func cmdInstall(args []string) error {
 		// entry that pinned a ref, honor it so the on-disk checkout matches
 		// what the marketplace declared. If a sha is also declared, verify
 		// it against the fetched HEAD.
-		result, err := resolver.EnsureRepo(cloneURL, resolved.ref)
+		// A bare repository (no harness name, no --path) whose root is not a
+		// harness is never synthesized from; list what it holds instead. The
+		// check runs while the cache lock is held, and a clone this install
+		// made is removed there, so a refusal never deletes what a concurrent
+		// install of the same URL is using.
+		var check func(resolver.RepoResult) error
+		if resolved.sourceType == "git" && pathFlag == "" && resolved.nameHint == "" {
+			check = func(r resolver.RepoResult) error { return refuseBareRepoRoot(source, r.Path) }
+		}
+		result, err := resolver.EnsureRepoChecked(cloneURL, resolved.ref, check)
+		var ce *resolver.CheckError
+		if errors.As(err, &ce) {
+			return ce.Err
+		}
 		if err != nil {
 			return fmt.Errorf("resolving %s: %w", cloneURL, err)
 		}
@@ -204,12 +222,21 @@ func cmdInstall(args []string) error {
 
 	// Scope to subdirectory if --path was specified
 	if pathFlag != "" {
-		if err := pathutil.CheckSubpath(pathFlag); err != nil {
-			return fmt.Errorf("invalid --path: %w", err)
-		}
-		srcDir = filepath.Join(srcDir, pathFlag)
-		if _, err := os.Stat(srcDir); os.IsNotExist(err) {
-			return fmt.Errorf("path %q not found in source", pathFlag)
+		if resolved.sourceType == "git" || resolved.sourceType == "registry" {
+			dir, err := fetchedSubdir(srcDir, pathFlag)
+			if err != nil {
+				return err
+			}
+			srcDir = dir
+		} else {
+			// The user's own folder: a link in it is theirs to follow.
+			if err := pathutil.CheckSubpath(pathFlag); err != nil {
+				return fmt.Errorf("invalid --path: %w", err)
+			}
+			srcDir = filepath.Join(srcDir, pathFlag)
+			if _, err := os.Stat(srcDir); os.IsNotExist(err) {
+				return fmt.Errorf("path %q not found in source", pathFlag)
+			}
 		}
 	}
 
@@ -224,6 +251,12 @@ func cmdInstall(args []string) error {
 		fmt.Printf("  note: %s\n", d)
 	}
 
+	// Refused before anything is removed or written: a fetched harness may
+	// not name a directory on this machine.
+	if err := checkFetchedSources(p); err != nil {
+		return err
+	}
+
 	// --trust records the acceptance as well as installing, so it refuses, with
 	// nothing written, unless what runs is pinned: a git or registry install at
 	// a full SHA, and every remote include that brings commands at one too
@@ -233,6 +266,13 @@ func cmdInstall(args []string) error {
 		if err := checkInstallTrust(p, cfg, isLocalInstall, resolved.ref); err != nil {
 			return err
 		}
+	}
+
+	// Refused here, before anything is removed or written, as the transport
+	// check below is. Only install and `ynd validate` refuse: an install made
+	// by an earlier ynh still loads.
+	if issues := plugin.ToolFilterIssues(p.ToolsDeny, p.MCPServers, p.Profiles); len(issues) > 0 {
+		return fmt.Errorf("invalid tool filter: %s", strings.Join(issues, "; "))
 	}
 
 	// A delegate set to transport: native needs a vendor with subagents; the
@@ -279,41 +319,6 @@ func cmdInstall(args []string) error {
 	// source tree — no copy. Tree-form installs (git, registry) copy
 	// content into installDir as before.
 	isLocal := resolved.sourceType == "local" || resolved.sourceType == "source"
-
-	if isLocal {
-		// Pre-schema-3 binaries left a copy dir at installDir for the
-		// same canonical id; remove it so reads land on the source tree.
-		// Skip when the user pointed install at the install dir itself
-		// (rare but possible — e.g. browsing an already-installed copy)
-		// since removing it would delete the source we're about to use.
-		absSrc, srcErr := filepath.Abs(srcDir)
-		absInstall, instErr := filepath.Abs(installDir)
-		if srcErr == nil && instErr == nil && absSrc != absInstall {
-			if err := os.RemoveAll(installDir); err != nil {
-				return fmt.Errorf("cleaning stale install copy: %w", err)
-			}
-		}
-	} else {
-		// If source == install dir, skip the clean+copy (already in place).
-		// Otherwise remove stale artifacts and copy fresh.
-		absSrc, srcErr := filepath.Abs(srcDir)
-		absInstall, instErr := filepath.Abs(installDir)
-		alreadyInstalled := srcErr == nil && instErr == nil && absSrc == absInstall
-		if !alreadyInstalled {
-			if err := os.RemoveAll(installDir); err != nil {
-				return fmt.Errorf("cleaning install dir: %w", err)
-			}
-			if err := os.MkdirAll(installDir, 0o755); err != nil {
-				return fmt.Errorf("creating install directory: %w", err)
-			}
-			if err := assembler.CopyTree(srcDir, installDir); err != nil {
-				return fmt.Errorf("copying harness to install directory: %w", err)
-			}
-		}
-		if _, err := migration.FormatChain().Run(installDir); err != nil {
-			return fmt.Errorf("migrating installed harness format: %w", err)
-		}
-	}
 
 	// Write install provenance to .agents/harness/installed.json (separate from plugin.json)
 	// For canonical-id installs (e.g. `ynh install github.com/org/repo/name`),
@@ -370,10 +375,14 @@ func cmdInstall(args []string) error {
 	// Pre-fetch includes and delegates so ynh run works offline.
 	// Capture each resolved SHA into ins.Resolved so floating-ref entries
 	// have a recorded commit for later update detection.
-	if len(p.Includes) > 0 || len(p.DelegatesTo) > 0 {
-		fmt.Printf("Fetching %d include(s) and %d delegate(s)...\n", len(p.Includes), len(p.DelegatesTo))
+	includes := declaredIncludes(p)
+	if len(includes) > 0 || len(p.DelegatesTo) > 0 {
+		fmt.Printf("Fetching %d include(s) and %d delegate(s)...\n", len(includes), len(p.DelegatesTo))
 	}
-	for _, inc := range p.Includes {
+	// Profile includes are fetched too, so the sensor check below can read
+	// them: an include left out of the cache would be skipped and its
+	// collision found only at `ynh run --profile`.
+	fetchInclude := func(inc harness.Include) error {
 		// Local-path includes are resolved on-demand from the harness dir
 		// at run time, so there is nothing to pre-fetch. One outside the
 		// harness is still a source the allow-list governs.
@@ -382,7 +391,7 @@ func cmdInstall(args []string) error {
 				return err
 			}
 			fmt.Printf("  Local  %s\n", inc.Local)
-			continue
+			return nil
 		}
 		// Every git source is governed, a local path included, so install
 		// refuses exactly what ynh run would refuse.
@@ -403,6 +412,18 @@ func cmdInstall(args []string) error {
 			SHA:  res.SHA,
 		})
 		fmt.Printf("  Fetched %s\n", resolver.ShortGitURL(gitURL))
+		return nil
+	}
+	for _, d := range includes {
+		if err := fetchInclude(d.inc); err != nil {
+			if d.profile != "" {
+				return fmt.Errorf("profile %s: %w", d.profile, err)
+			}
+			return err
+		}
+	}
+	if err := checkIncludeSensors(p); err != nil {
+		return err
 	}
 	for _, del := range p.DelegatesTo {
 		if err := cfg.CheckSource(del.Git, p.Dir); err != nil {
@@ -432,6 +453,50 @@ func cmdInstall(args []string) error {
 		fmt.Printf("  Fetched nested delegate %s\n", resolver.ShortGitURL(n.Git))
 	}
 
+	// Everything that can refuse the install has run, so only now is an
+	// existing install touched.
+	absSrc, srcErr := filepath.Abs(srcDir)
+	absInstall, instErr := filepath.Abs(installDir)
+	alreadyInstalled := srcErr == nil && instErr == nil && absSrc == absInstall
+	replaced := false
+	switch {
+	case isLocal:
+		// Pre-schema-3 binaries left a copy dir at installDir for the
+		// same canonical id; remove it so reads land on the source tree.
+		// Skip when the user pointed install at the install dir itself
+		// (rare but possible, e.g. browsing an already-installed copy)
+		// since removing it would delete the source we're about to use.
+		if srcErr == nil && instErr == nil && !alreadyInstalled {
+			if err := os.RemoveAll(installDir); err != nil {
+				return fmt.Errorf("cleaning stale install copy: %w", err)
+			}
+		}
+	case !alreadyInstalled && refuseToReplace(config.HarnessesDir(), installDir) == "":
+		// A reinstall: the new copy is built beside the old and swapped in,
+		// with its record, so a failed copy leaves the old one working.
+		if err := replaceInstalledCopy(installDir, srcDir, ins); err != nil {
+			return err
+		}
+		replaced = true
+	default:
+		// If source == install dir, the content is already in place.
+		if !alreadyInstalled {
+			if err := os.RemoveAll(installDir); err != nil {
+				return fmt.Errorf("cleaning install dir: %w", err)
+			}
+			if err := os.MkdirAll(installDir, 0o755); err != nil {
+				return fmt.Errorf("creating install directory: %w", err)
+			}
+			if err := assembler.CopyInstall(srcDir, installDir); err != nil {
+				_ = os.RemoveAll(installDir)
+				return fmt.Errorf("copying harness to install directory: %w", err)
+			}
+		}
+		if _, err := migration.FormatChain().Run(installDir); err != nil {
+			return fmt.Errorf("migrating installed harness format: %w", err)
+		}
+	}
+
 	if isLocal {
 		// Pointer-form: the install record lives in PointersDir, never in
 		// the user's source tree — the source stays free of ynh metadata.
@@ -448,7 +513,7 @@ func cmdInstall(args []string) error {
 		if err := harness.SavePointerByID(ptr); err != nil {
 			return fmt.Errorf("saving pointer: %w", err)
 		}
-	} else {
+	} else if !replaced {
 		if err := plugin.SaveInstalledJSON(installDir, ins); err != nil {
 			return fmt.Errorf("saving provenance: %w", err)
 		}
@@ -495,6 +560,41 @@ func cmdInstall(args []string) error {
 	}
 
 	return nil
+}
+
+// declaredInclude is one include a manifest names; profile is empty for a
+// top-level one.
+type declaredInclude struct {
+	inc     harness.Include
+	profile string
+}
+
+// declaredIncludes lists the includes install and update fetch and record:
+// the top level's, then each profile's in name order. The same git, ref and
+// path reached twice is listed once, at its first place.
+func declaredIncludes(p *harness.Harness) []declaredInclude {
+	var all []declaredInclude
+	seen := map[harness.GitSource]bool{}
+	add := func(inc harness.Include, profile string) {
+		if !inc.IsLocal() {
+			if seen[inc.GitSource] {
+				return
+			}
+			seen[inc.GitSource] = true
+		}
+		all = append(all, declaredInclude{inc: inc, profile: profile})
+	}
+	for _, inc := range p.Includes {
+		add(inc, "")
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Profiles)) {
+		for _, inc := range p.Profiles[name].Includes {
+			add(harness.Include{GitSource: harness.GitSource{
+				Git: inc.Git, Local: inc.Local, Ref: inc.Ref, Path: inc.Path,
+			}}, name)
+		}
+	}
+	return all
 }
 
 // bareNameSurvivors returns the canonical ids of installed harnesses that
@@ -618,6 +718,35 @@ func hashString(s string) uint64 {
 	return h
 }
 
+// checkFetchedSources holds every source p's manifest names, its profiles'
+// included, to resolver.CheckFetchedSource.
+func checkFetchedSources(p *harness.Harness) error {
+	for _, gs := range manifestSources(p) {
+		if err := resolver.CheckFetchedSource(gs, p.Dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// manifestSources lists every source p's manifest names, its profiles'
+// included.
+func manifestSources(p *harness.Harness) []harness.GitSource {
+	var sources []harness.GitSource
+	for _, inc := range p.Includes {
+		sources = append(sources, inc.GitSource)
+	}
+	for _, del := range p.DelegatesTo {
+		sources = append(sources, del.GitSource)
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Profiles)) {
+		for _, inc := range p.Profiles[name].Includes {
+			sources = append(sources, harness.GitSource{Git: inc.Git, Local: inc.Local})
+		}
+	}
+	return sources
+}
+
 // generateLauncher writes the per-harness launcher at ~/.ynh/bin/<name>.
 // The launcher delegates to `ynh run <canonical-id>` rather than the bare
 // name — schema 2 rejects bare names at the resolver, so the launcher must
@@ -641,5 +770,38 @@ exec ynh run %q "$@"
 		return err
 	}
 
+	return nil
+}
+
+// checkIncludeSensors refuses at install what would make the harness
+// unavailable at run: a sensor declared by two includes, at the top level or
+// in any profile, including one that reaches the same git and path at another
+// ref. Every include, profile ones too, is fetched before this runs, so each
+// is read; one still missing from the cache is skipped, as it cannot be read.
+func checkIncludeSensors(p *harness.Harness) error {
+	check := func(label string, h *harness.Harness) error {
+		c := *h
+		if _, err := resolver.WithIncludedSensors(&c); err != nil && errors.Is(err, resolver.ErrSensorCollision) {
+			return fmt.Errorf("%s: %w", label, err)
+		}
+		return nil
+	}
+	if err := check("the harness", p); err != nil {
+		return err
+	}
+	names := make([]string, 0, len(p.Profiles))
+	for n := range p.Profiles {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		rp, err := harness.ResolveProfile(p, n)
+		if err != nil {
+			continue
+		}
+		if err := check("profile "+n, rp); err != nil {
+			return err
+		}
+	}
 	return nil
 }

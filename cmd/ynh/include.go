@@ -141,6 +141,11 @@ func cmdIncludeAdd(args []string, stdout io.Writer, gate includeGate) error {
 	if local {
 		url, opts.Local = stored, true
 	} else {
+		// A Git URL with a scheme ynh does not accept is refused before any
+		// fetch or write (ynh #1179).
+		if err := resolver.CheckGitURLScheme(url); err != nil {
+			return err
+		}
 		// Fetch before writing so pick validation happens before any mutation.
 		needFetch := installed || len(opts.Pick) > 0
 		if needFetch {
@@ -478,6 +483,10 @@ func prepareLocalInclude(arg, dir string, forceGit bool, opts harness.AddOptions
 	}
 	stored, abs, err := localIncludeForm(arg, dir)
 	if err != nil {
+		return "", false, err
+	}
+	// The manifest would not run: refuse before writing it.
+	if err := resolver.CheckFetchedSource(harness.GitSource{Local: stored}, dir); err != nil {
 		return "", false, err
 	}
 	if opts.Ref != "" {

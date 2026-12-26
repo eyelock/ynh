@@ -70,12 +70,14 @@ func cmdBaseline(args []string, stdout, stderr io.Writer) error {
 	}
 	if harnessName == "" {
 		return cliError(stderr, structured, errCodeInvalidInput,
-			"usage: ynh baseline <harness> [--explain] [--cwd <dir>] [--format text|json]")
+			"usage: ynh baseline <harness-id|path> [--explain] [--cwd <dir>] [--format text|json]")
 	}
 
-	p, err := harness.LoadQualified(harnessName)
+	// An installed id or a folder path, loaded as ynh check loads it, so the same argument is
+	// accepted or refused with the same message (ynh #1082).
+	p, err := harness.LoadIDOrPath(harnessName)
 	if err != nil {
-		return cliError(stderr, structured, errCodeNotFound, err.Error())
+		return cliError(stderr, structured, errCodeNotFound, folderCheckHint(harnessName, err.Error()))
 	}
 	// --explain runs the harness's sensors, so it passes the one trust decision before any starts, as
 	// ynh check and ynh sensors run do, on the one harness loaded above that the sensors then run

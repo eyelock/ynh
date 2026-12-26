@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -24,10 +27,23 @@ type HarnessJSON struct {
 	// ("low", "medium" or "high") this harness opens with when a parent runs
 	// it as a delegate and neither the call nor the parent's delegates_to
 	// entry names one. Empty leaves it to the vendor's own default.
-	DefaultModel  string         `json:"default_model,omitempty"`
-	DefaultEffort string         `json:"default_effort,omitempty"`
-	Includes      []IncludeMeta  `json:"includes,omitempty"`
-	DelegatesTo   []DelegateMeta `json:"delegates_to,omitempty"`
+	DefaultModel  string `json:"default_model,omitempty"`
+	DefaultEffort string `json:"default_effort,omitempty"`
+	// DefaultMemory is the memory size ("small", "medium" or "large") a run of
+	// this harness passes to its session when the run names none and no
+	// context level. Empty falls back to DefaultContext.
+	DefaultMemory string `json:"default_memory,omitempty"`
+	// DefaultContext is the level ("small", "medium" or "large") at which a
+	// session of this harness compacts when the run names none. Empty passes
+	// nothing to the vendor.
+	DefaultContext string `json:"default_context,omitempty"`
+	// ModelTiers overrides the model tier table (vendor, then tier, then
+	// vendor model) for this harness: what fast, balanced and deep mean on
+	// each vendor, between the adapter's built-in row and the user's config.
+	// The trust digest does not cover it, as it covers neither model nor effort.
+	ModelTiers  map[string]map[string]string `json:"model_tiers,omitempty"`
+	Includes    []IncludeMeta                `json:"includes,omitempty"`
+	DelegatesTo []DelegateMeta               `json:"delegates_to,omitempty"`
 	// Transport is the default transport of the harness's delegates_to
 	// entries: "a2a" or "native". An entry's own transport wins; neither
 	// set means a2a.
@@ -62,12 +78,16 @@ type HarnessJSON struct {
 	OnLive string `json:"on_live,omitempty"`
 	// DelegateQuestions says where a delegate's question to this harness
 	// goes: "model" returns it in the tool result for the harness's
-	// model to put to the person, naming the asker; "client" puts it to the
-	// client's own prompts first (elicitation, Claude Code Tasks), where the
-	// client has them. Absent, it is auto by session: client for an
-	// interactive parent, model for a headless one. A launch concern, like
-	// OnLive.
+	// model, naming the asker; "client" puts it to the client's own prompts
+	// first (elicitation, Claude Code Tasks), where the client has them.
+	// Absent, it is "model" in every session. A launch concern, like OnLive.
 	DelegateQuestions string `json:"delegate_questions,omitempty"`
+	// IdleNudge makes `ynh run` own the vendor's terminal and type a one-line
+	// nudge into the session when it is idle and a task or a delegate's notice
+	// waits (docs/delegate-sessions.md, "The typed nudge"). Absent, it is on
+	// for a harness with A2A delegates and off otherwise. A launch concern,
+	// like OnLive.
+	IdleNudge *bool `json:"idle_nudge,omitempty"`
 	// Agent carries loop defaults a harness can set once rather than every
 	// caller passing flags.
 	Agent *AgentConfig `json:"agent,omitempty"`
@@ -85,6 +105,11 @@ type HarnessJSON struct {
 	// (docs/workspace.md). Relative entries resolve against the harness's own
 	// directory.
 	Workspace []string `json:"workspace,omitempty"`
+	// Tools limits the tools the vendor session has. Today only Deny: names
+	// the session must not have, in Claude Code's spelling (for example
+	// "Agent"). A deny only narrows, so it needs no trust. A launch concern,
+	// like Workspace; docs/tool-deny.md.
+	Tools *ToolsConfig `json:"tools,omitempty"`
 	// Labels are run labels (key to value) a run of this harness carries,
 	// when it is the root harness. Labels of included harnesses are ignored.
 	// Not keywords: a label is exported on the run's telemetry as
@@ -113,6 +138,12 @@ type HarnessJSON struct {
 	// `ynd lint` checks it.
 	Reads         map[string][]string `json:"reads,omitempty"`
 	InstalledFrom *ProvenanceMeta     `json:"installed_from,omitempty"`
+}
+
+// ToolsConfig is the manifest's tools block. Deny is its only member so far;
+// an allow-list or a per-server MCP filter would sit beside it.
+type ToolsConfig struct {
+	Deny []string `json:"deny,omitempty"`
 }
 
 // hjAlias has HarnessJSON's fields and none of its methods, so the JSON
@@ -653,6 +684,40 @@ type MCPServer struct {
 	Cwd     string            `json:"cwd,omitempty"`
 	URL     string            `json:"url,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
+	// Tools narrows the tools of this one server (docs/tool-deny.md). Nil
+	// leaves the server whole. A launch concern: it only narrows, so it needs
+	// no trust, and it is not written into any vendor's server document except
+	// where the vendor has a field for it (Copilot's "tools").
+	Tools *MCPToolFilter `json:"tools,omitempty"`
+}
+
+// MCPToolFilter is a per-server tool allow or deny list, in the server's own
+// tool names (no mcp__ prefix). Allow keeps only the named tools; Deny removes
+// the named ones.
+type MCPToolFilter struct {
+	Allow []string `json:"allow,omitempty"`
+	Deny  []string `json:"deny,omitempty"`
+}
+
+// MCPToolDenies lists each server's Deny as tool names, sorted, ready to join
+// tools.deny. name renders one (server, tool) pair; nil gives the plain
+// mcp__server__tool form, which Copilot CLI's rule is built from. Claude Code
+// names a plugin's tools differently, so its caller passes its own.
+func MCPToolDenies(servers map[string]MCPServer, name func(server, tool string) string) []string {
+	if name == nil {
+		name = func(server, tool string) string { return "mcp__" + server + "__" + tool }
+	}
+	var out []string
+	for server, s := range servers {
+		if s.Tools == nil {
+			continue
+		}
+		for _, t := range s.Tools.Deny {
+			out = append(out, name(server, t))
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Transport returns the effective transport: the declared Type, or the one
@@ -689,6 +754,9 @@ func ValidateMCPServers(servers map[string]MCPServer) []string {
 		if hasCommand && hasURL {
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have command or url, not both", name))
 		}
+		if f := server.Tools; f != nil {
+			issues = append(issues, mcpToolFilterIssues(name, *f)...)
+		}
 		switch server.Type {
 		case "":
 		case MCPTypeStdio:
@@ -701,6 +769,59 @@ func ValidateMCPServers(servers map[string]MCPServer) []string {
 			}
 		default:
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s: unknown type %q (valid: stdio, streamable-http, sse)", name, server.Type))
+		}
+	}
+	return issues
+}
+
+// mcpToolFilterIssues reports an empty tool name in either list of one
+// server's filter, and a tool named in both.
+func mcpToolFilterIssues(server string, f MCPToolFilter) []string {
+	var issues []string
+	for _, l := range []struct {
+		kind  string
+		names []string
+	}{{"allow", f.Allow}, {"deny", f.Deny}} {
+		if slices.Contains(l.names, "") {
+			issues = append(issues, fmt.Sprintf("mcp_servers.%s: tools.%s holds an empty tool name", server, l.kind))
+		}
+	}
+	return append(issues, MCPToolOverlaps(server, f)...)
+}
+
+// MCPToolOverlaps reports each tool of one server that is in both tools.allow
+// and tools.deny.
+func MCPToolOverlaps(server string, f MCPToolFilter) []string {
+	var issues []string
+	for _, a := range f.Allow {
+		if slices.Contains(f.Deny, a) {
+			issues = append(issues, fmt.Sprintf("mcp_servers.%s: tool %q is in both tools.allow and tools.deny", server, a))
+		}
+	}
+	return issues
+}
+
+// ToolFilterIssues checks a manifest's tool filters only: an empty name in
+// tools.deny, and the per-server lists of its servers and of each profile's.
+// Install runs it on a harness's own manifest.
+func ToolFilterIssues(deny []string, servers map[string]MCPServer, profiles map[string]Profile) []string {
+	var issues []string
+	if slices.Contains(deny, "") {
+		issues = append(issues, "tools.deny holds an empty tool name")
+	}
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		if f := servers[name].Tools; f != nil {
+			issues = append(issues, mcpToolFilterIssues(name, *f)...)
+		}
+	}
+	for _, profile := range slices.Sorted(maps.Keys(profiles)) {
+		own := profiles[profile].MCPServers
+		for _, name := range slices.Sorted(maps.Keys(own)) {
+			if s := own[name]; s != nil && s.Tools != nil {
+				for _, issue := range mcpToolFilterIssues(name, *s.Tools) {
+					issues = append(issues, fmt.Sprintf("profile %q: %s", profile, issue))
+				}
+			}
 		}
 	}
 	return issues
@@ -1078,8 +1199,40 @@ func SavePluginJSON(dir string, hj *HarnessJSON) error {
 	return nil
 }
 
+// CheckMetadataDir reports an error when dir's manifest directory, or a parent
+// of it below dir, is not a directory of dir's own. ynh keeps its metadata there.
+func CheckMetadataDir(dir string) error {
+	path := dir
+	for _, part := range strings.Split(PluginDir, "/") {
+		path = filepath.Join(path, part)
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%s must be a directory, not a symbolic link", path)
+		}
+	}
+	return nil
+}
+
+func isLink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&fs.ModeSymlink != 0
+}
+
 // LoadInstalledJSON reads installed.json from dir's manifest directory.
 func LoadInstalledJSON(dir string) (*InstalledJSON, error) {
+	if err := CheckMetadataDir(dir); err != nil {
+		return nil, fmt.Errorf("reading installed.json: %w", err)
+	}
+	if path := InstalledPath(dir); isLink(path) {
+		return nil, fmt.Errorf("reading installed.json: %s is a symbolic link", path)
+	}
+
 	data, err := os.ReadFile(InstalledPath(dir))
 	if err != nil {
 		return nil, fmt.Errorf("reading installed.json: %w", err)
@@ -1096,6 +1249,9 @@ func LoadInstalledJSON(dir string) (*InstalledJSON, error) {
 // SaveInstalledJSON writes ins to installed.json beside dir's plugin.json.
 func SaveInstalledJSON(dir string, ins *InstalledJSON) error {
 	path := manifestPath(dir, InstalledFile)
+	if err := CheckMetadataDir(dir); err != nil {
+		return fmt.Errorf("writing installed.json: %w", err)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("creating manifest dir: %w", err)
 	}
@@ -1106,6 +1262,12 @@ func SaveInstalledJSON(dir string, ins *InstalledJSON) error {
 	}
 	data = append(data, '\n')
 
+	// The record is a file of ynh's own: a link in its place is replaced.
+	if isLink(path) {
+		if err := os.Remove(path); err != nil {
+			return fmt.Errorf("writing installed.json: %w", err)
+		}
+	}
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("writing installed.json: %w", err)
 	}

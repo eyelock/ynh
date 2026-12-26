@@ -16,11 +16,12 @@ import (
 func TestDigestIgnoresUndeclaredAutoApprove(t *testing.T) {
 	sensors := map[string]plugin.Sensor{"lint": cmdSensor("golangci-lint run", "")}
 	p := harnessWithSensors(t, sensors)
-	// Pinned: the digest an earlier ynh recorded for this harness. It must
-	// not move, or every existing acceptance would read as changed.
-	const want = "sha256:8d0656778d8daf1d"
+	// Pinned: the digest this harness has under scheme 4, with no level
+	// declared. A level that is not declared adds nothing to it, so it must
+	// not move unless the scheme does.
+	const want = "sha256:8eb8729bfec3a6c92a083f01bda235a0ba3bd8ec6958c97e101819e81b9ba138"
 	if got := trustDigest(p); got != want {
-		t.Errorf("digest of a harness declaring no level = %s, want the pre-feature %s", got, want)
+		t.Errorf("digest of a harness declaring no level = %s, want the pinned %s", got, want)
 	}
 }
 
@@ -247,5 +248,14 @@ func TestRootNoteIsShownAtAllWhateverTheDefaultVendor(t *testing.T) {
 		if !strings.Contains(permission.RootAllNote, want) {
 			t.Errorf("the note must say %q", want)
 		}
+	}
+}
+
+// The refusal of a folder names every entry the pin rule covers (ynh #1349).
+func TestOneShotFolderRefusalNamesWhatMustBePinned(t *testing.T) {
+	err := oneShotFolderRefusal("", harnessWithSensors(t, nil))
+	const want = "its remote includes, a2a delegates and native delegates from other repositories must be pinned at a full SHA"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("refusal = %v, want it to say %q", err, want)
 	}
 }

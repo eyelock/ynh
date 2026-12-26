@@ -12,7 +12,9 @@ import (
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/pathutil"
 	"github.com/eyelock/ynh/internal/plugin"
+	"github.com/eyelock/ynh/internal/resolver"
 )
 
 // forkResult is the JSON shape for a successful ynh fork operation.
@@ -153,6 +155,12 @@ func cmdForkTo(args []string, stdout, stderr io.Writer) error {
 	// namespaced layouts (.ynh/harnesses/<ns--repo>/<name>/).
 	installDir := p.Dir
 
+	// Refused before anything is written.
+	if err := checkForkable(p); err != nil {
+		return cliError(stderr, structured, errCodeInvalidInput,
+			fmt.Sprintf("cannot fork %q: %v", p.Name, err))
+	}
+
 	// Copy harness files to destination
 	if mkErr := os.MkdirAll(absDestDir, 0o755); mkErr != nil {
 		return cliError(stderr, structured, errCodeIOError,
@@ -265,6 +273,32 @@ func cmdForkTo(args []string, stdout, stderr io.Writer) error {
 	}
 	if p.Version != "" {
 		_, _ = fmt.Fprintf(stdout, "  Version: %s\n", p.Version)
+	}
+	return nil
+}
+
+// checkForkable refuses to fork a fetched harness that holds what ynh refuses
+// to run from it. A fork counts as the user's own harness, so a symlink out of
+// the folder or a source naming a directory on this machine would be followed
+// there. A relative source that climbs out of the folder is refused too: in a
+// fork it names whatever sits beside the fork.
+func checkForkable(p *harness.Harness) error {
+	if !resolver.IsFetched(p.Dir) {
+		return nil
+	}
+	if err := pathutil.CheckLinks(p.Dir); err != nil {
+		return err
+	}
+	if err := checkFetchedSources(p); err != nil {
+		return err
+	}
+	for _, gs := range manifestSources(p) {
+		if !strings.HasPrefix(gs.Git, ".") {
+			continue
+		}
+		if clean := filepath.ToSlash(filepath.Clean(gs.Git)); clean == ".." || strings.HasPrefix(clean, "../") {
+			return fmt.Errorf("source %q leads out of the harness folder, and in a fork would read whatever sits beside it", gs.Git)
+		}
 	}
 	return nil
 }

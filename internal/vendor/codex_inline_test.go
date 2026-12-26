@@ -78,10 +78,10 @@ func TestCodexInlineArgsMergesExtraInstructionsIntoOneOverride(t *testing.T) {
 
 func TestCodexCommandStartsInWorkDirOrRunDir(t *testing.T) {
 	run, folder := t.TempDir(), t.TempDir()
-	if got := codexCommand("codex", run, "", nil).Dir; got != run {
+	if got := codexCommand("codex", run, "", nil, nil).Dir; got != run {
 		t.Errorf("no WorkDir: Dir = %q, want the run directory %q", got, run)
 	}
-	if got := codexCommand("codex", run, folder, nil).Dir; got != folder {
+	if got := codexCommand("codex", run, folder, nil, nil).Dir; got != folder {
 		t.Errorf("WorkDir set: Dir = %q, want the folder %q", got, folder)
 	}
 }

@@ -61,13 +61,14 @@ Commands:
 
   Gating
     check <harness-id|path>                Run every declared sensor and gate on the result
-    baseline <harness>                     Report what the ratchet currently forgives
+    baseline <harness-id|path>             Report what the ratchet currently forgives
     trust <ls|show|accept>                 What a harness will execute, and whether it changed
 
   Operating
     init                                   Show the ynh home path and setup instructions
     status                                 Show symlink installations across projects
     ps                                     List live sessions ynh has launched
+    logs                                   Print a running delegate session's output (--follow tails it)
     stop <session> | --owner <session>     Stop a live session, or all an owner started
     reap [--history] [--dry-run]           Stop orphaned sessions (delegates whose owner is gone)
     paths                                  Show resolved path roots
@@ -97,6 +98,8 @@ Run flags:
   --resume=<id>                Continue one specific session by id
                                A trailing prompt is sent to the resumed session
                                (not a --focus prompt); some vendors refuse it
+  --memory small|medium|large  Memory size for the session's hooks, as AGENT_MEMORY_SIZE (over --context and default_memory)
+  --context small|medium|large Where the session compacts (over default_context)
   --on-live refuse|allow       What to do when a session of the harness is already live (docs/presence.md)
   --no-workspace               Grant none of the harness's requested workspace folders for this run
   --label key:value            A label for the run (repeatable; key: removes one); see docs/telemetry.md

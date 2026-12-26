@@ -14,6 +14,7 @@ const testRelay = "http://127.0.0.1:4318"
 // what ynr ADR-004 records as verified, then every content switch off.
 var wantClaudeRelayEnv = []string{
 	"CLAUDE_CODE_ENABLE_TELEMETRY=1",
+	"YNH_TELEMETRY_RELAY_WIRED=" + testRelay,
 	"OTEL_TRACES_EXPORTER=otlp",
 	"OTEL_METRICS_EXPORTER=otlp",
 	"OTEL_LOGS_EXPORTER=otlp",
@@ -51,7 +52,7 @@ func TestWithRelayEnv(t *testing.T) {
 		"TRACEPARENT=00-run",
 		"ANTHROPIC_API_KEY=k",
 	}
-	got := withRelayEnv(in, testRelay)
+	got := withRelayEnv(in, testRelay, false)
 	want := append([]string{"YNH_AGENT_SESSION=s", "OTEL_RESOURCE_ATTRIBUTES=team=a", "TRACEPARENT=00-run", "ANTHROPIC_API_KEY=k"}, wantClaudeRelayEnv...)
 	if !slices.Equal(got, want) {
 		t.Errorf("env:\n got %q\nwant %q", got, want)
@@ -63,7 +64,7 @@ func TestClaudeSettingsArg(t *testing.T) {
 	var got struct {
 		Env map[string]string `json:"env"`
 	}
-	if err := json.Unmarshal([]byte(claudeSettingsArg(testRelay)), &got); err != nil {
+	if err := json.Unmarshal([]byte(claudeSettingsArg(testRelay, false)), &got); err != nil {
 		t.Fatal(err)
 	}
 	if len(got.Env) != len(wantClaudeRelayEnv) {
@@ -83,7 +84,7 @@ func TestBuildClaudeStreamArgs_TelemetrySettings(t *testing.T) {
 	}
 	args := buildClaudeStreamArgs(StartOptions{TelemetryEndpoint: testRelay})
 	i := slices.Index(args, "--settings")
-	if i < 0 || i+1 >= len(args) || args[i+1] != claudeSettingsArg(testRelay) {
+	if i < 0 || i+1 >= len(args) || args[i+1] != claudeSettingsArg(testRelay, false) {
 		t.Errorf("args lack --settings with the relay's settings: %v", args)
 	}
 }
@@ -166,18 +167,18 @@ func TestRunRelayClaude(t *testing.T) {
 	if !SupportsRunRelay("claude") {
 		t.Fatal("claude is not supported under ynh run")
 	}
-	for _, v := range []string{"cursor", "opencode"} {
+	for _, v := range []string{"cursor"} {
 		if SupportsRunRelay(v) {
 			t.Errorf("%s must not be supported under ynh run", v)
 		}
 	}
 	const ep = "http://127.0.0.1:4318"
-	args := RunRelayArgs("claude", ep)
-	if len(args) != 2 || args[0] != "--settings" || args[1] != claudeSettingsArg(ep) {
+	args := RunRelayArgs("claude", ep, false)
+	if len(args) != 2 || args[0] != "--settings" || args[1] != claudeSettingsArg(ep, false) {
 		t.Errorf("args = %q", args)
 	}
 	env := map[string]string{}
-	for _, kv := range RunRelayEnv("claude", ep) {
+	for _, kv := range RunRelayEnv("claude", ep, false) {
 		env[kv[0]] = kv[1]
 	}
 	for k, v := range map[string]string{

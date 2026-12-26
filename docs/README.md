@@ -4,12 +4,13 @@
 
 ```bash
 brew tap eyelock/tap && brew install ynh
-ynh install github.com/eyelock/ynh
-ynh trust accept github.com/eyelock/ynh/ynh-guide
-ynh-guide
+ynd create harness david     # your name, your harness
+ynh include add ./david github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+ynh install ./david --trust
+david
 ```
 
-That gets you a guided session that teaches you ynh — and helps you create your own harness. Once you have one:
+That makes a harness of your own, with one skill in it: `ynh-guide`, which teaches you ynh and helps you build the harness up. Ask it something: "use ynh-guide, what can I do with ynh?". When your harness is in a Git repository, install it anywhere:
 
 ```bash
 ynh install github.com/myorg/david
@@ -42,7 +43,7 @@ david -v codex                     # same harness, different vendor
 }
 ```
 
-**Nothing runs until you say so.** A harness can bring hooks, sensors and MCP servers: commands that run on your machine. ynh shows you every one of them and runs none until you accept the harness. Change a command, or install a new version, and ynh asks again.
+**You say what runs.** A harness can bring hooks, sensors and MCP servers: commands that run on your machine. For an installed harness, ynh shows you every one of them and runs none until you accept it. Change a command, or install a new version, and ynh asks again. A harness you run straight from a folder is treated as yours, and its own commands are not checked; what it brings from other repositories, through includes and native delegates, needs accepting, and a one-shot `ynh run` of a folder needs `--trust`.
 
 ```bash
 ynh trust show local/david         # read every command it will run
@@ -80,16 +81,16 @@ ynd marketplace build              # build a shareable marketplace
 # Install ynh
 brew tap eyelock/tap && brew install ynh
 
-# Try the ynh harness — it teaches you ynh
-ynh install github.com/eyelock/ynh
-ynh trust show github.com/eyelock/ynh/ynh-guide     # read the hooks and sensors it will run
-ynh trust accept github.com/eyelock/ynh/ynh-guide   # accept them
-ynh-guide
+# Make a harness of your own, with the skill that teaches you ynh
+ynd create harness david     # your name, your harness
+ynh include add ./david github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+ynh install ./david --trust
+david
 ```
 
-The ynh harness runs hooks and sensors, so until you accept it ynh refuses to start it, lists what it would run, and names these two commands.
+`--trust` accepts the harness as it is now: here that is one skill and the default vendor, with no hooks or sensors. See [Trust](trust.md).
 
-Inside the session, use `/ynh-create-harness` to build your own. Or do it manually:
+Inside the session, ask `ynh-guide` to help you create, adopt or fix a harness. Or do it all by hand:
 
 ```bash
 # Create a harness
@@ -99,26 +100,31 @@ echo '{"name":"david","version":"0.1.0","default_vendor":"claude"}' > david/.age
 # Install it
 ynh install ./david
 
+# default_vendor is a reviewed setting: accept it once
+ynh trust accept local/david
+
 # It's a command now
 david
 ```
 
-This harness runs no commands of its own, so it starts at once. Once you add a hook, a sensor or an MCP server, ynh asks you to accept it first: `ynh trust show local/david`, then `ynh trust accept local/david`.
+This harness sets `default_vendor`, which counts as something to review, so ynh refuses to start it until you accept it once: `ynh trust show local/david`, then `ynh trust accept local/david`. A harness that sets none of `env_passthrough`, `mcp_manual_approval` or `default_vendor` and runs no commands starts an interactive session at once; a one-shot run (`david "review this PR"`) still needs it accepted.
 
 Add skills, agents, rules, and commands to the harness directory. Pull from Git repos. Compose across sources. Switch vendors. Delegate to team harnesses.
 
 ## Guides
 
 - **[Harness Engineering](harness-engineering.md)** - Why harness management matters (Fowler, OpenAI, Anthropic)
-- **[Getting Started](getting-started.md)** - Install, try the ynh harness, then create your own
+- **[Getting Started](getting-started.md)** - Install, try ynh with its guide, then create your own
 - **[Tutorials](tutorial/README.md)** - Progressive tutorials: build, refine, share & scale
 - **[Artifacts Guide](artifacts.md)** - Skills, agents, rules, commands, and project instructions
 - **[Agent Skills Standard](skills-standard.md)** - Cross-platform spec, frontmatter fields, catalog budget, discovery paths
 - **[Harness Reference](harnesses.md)** - Harness manifest, includes, delegates, profiles
 - **[Trust](tutorial/first-trusted-harness.md)** - What a harness will run, accepting it, and when ynh asks again ([why](why-trust.md), [reference](trust.md))
 - **[Delegates](delegate-sessions.md)** - Hand work to another harness, as its own session ([how-to](how-to/add-a-delegate.md), [reference](delegates-reference.md))
+- **[Model, effort, context and memory](levers.md)** - what each vendor receives for each, where to set it, and which setting wins
 - **[Vendor Support](vendors.md)** - Claude Code, Codex, Cursor, Copilot CLI, OpenCode - capabilities and launch strategies
 - **[Vendor Feature Parity](vendor-parity.md)** - what each vendor gets from a harness, and whose each gap is
+- **[Telemetry Spec (Spec 8)](spec/telemetry.md)** - The normative telemetry contract: what ynh emits, identity, labels, privacy, the spool and relay ([guide](telemetry.md))
 - **[ynd Developer Tools](ynd.md)** - CLI for scaffolding, linting, formatting, compressing, inspecting, exporting, and marketplace building
 - **[Marketplace & Distribution](marketplace.md)** - Cross-vendor marketplace systems, distribution formats, and ynh's marketplace builder
 - **[Docker](docker.md)** - Run harnesses in containers, build harness appliance images for CI/CD

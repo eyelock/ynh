@@ -203,7 +203,7 @@ ynh ls --format json
 Expected (timestamps and paths will differ):
 ```json
 {
-  "capabilities": "0.11.0",
+  "capabilities": "0.15.0",
   "schema_version": 3,
   "ynh_version": "<version>",
   "harnesses": [
@@ -214,6 +214,8 @@ Expected (timestamps and paths will differ):
       "version_installed": "0.1.0",
       "description": "Tutorial harness",
       "default_vendor": "claude",
+      "auto_approve": "all",
+      "auto_approve_from": "default",
       "path": "/tmp/ynh-tutorial/my-harness",
       "is_pinned": false,
       "installed_from": {
@@ -240,7 +242,7 @@ Key points:
 - `kind` classifies the install source: `local` (installed from a local path), `local-fork` (registered via `ynh fork`), `local-fork-broken` (fork whose source directory is missing or has no manifest — see `broken_reason`), `git` (installed from a remote git URL), `registry` (installed via a registry reference), or `-` (pre-migration entries with no recorded source).
 - `broken_reason` is present only when `kind` is `local-fork-broken`. It contains the load error string explaining what is wrong (e.g. `"no harness manifest found in <path>"` or a stat error when the source directory is gone). Consumers should surface broken entries distinctly — they are still registered in `~/.ynh` and can be removed with `ynh uninstall <id>`.
 - `version_installed` is the version recorded in the harness manifest. Pass `--check-updates` to add `version_available` (and `ref_available`) by querying the upstream.
-- `is_pinned` is `true` when the installed Git ref is a resolved SHA (matches `^[0-9a-f]{7,40}$`); `false` for tags, branches, or local-only installs.
+- `is_pinned` is `true` when the installed Git ref is a full commit SHA (matches `^[0-9a-f]{40}$`); `false` for tags, branches, or local-only installs.
 - `path` is the absolute path to the harness directory. For a local install that is the source directory itself (a pointer install); for a remote install it is the copy under `~/.ynh/harnesses/`.
 - `artifacts` always includes all four counts (never omitted when zero).
 - `includes` and `delegates_to` are always present, even when empty (`[]`).
@@ -282,7 +284,7 @@ ynh ls --format json
 Expected (truncated):
 ```json
 {
-  "capabilities": "0.11.0",
+  "capabilities": "0.15.0",
   "schema_version": 3,
   "ynh_version": "<version>",
   "harnesses": []
@@ -378,7 +380,7 @@ ynh installed local/my-harness --format json
 Expected:
 ```json
 {
-  "capabilities": "0.11.0",
+  "capabilities": "0.15.0",
   "ynh_version": "0.3.x",
   "id": "local/my-harness",
   "installed": {
@@ -393,7 +395,7 @@ The `installed` object mirrors the on-disk record byte-for-byte (including any `
 
 ## Validate output against the published schema
 
-Every `--format json` command has a published JSON Schema. Inspect a schema with `ynh schema <name>`:
+Every `--format json` command except `ynh sensors run` has a published JSON Schema. Inspect a schema with `ynh schema <name>`:
 
 ```bash
 ynh schema list | jq '.["$id"]'

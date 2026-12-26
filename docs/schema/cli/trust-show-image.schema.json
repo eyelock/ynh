@@ -15,11 +15,12 @@
       "properties": {
         "harness": { "$ref": "#/$defs/Label", "description": "dev.ynh.harness: the harness the image carries." },
         "trust_digest": { "$ref": "#/$defs/Label", "description": "dev.ynh.harness.trust-digest: the digest of what the image executes, as the build host accepted it." },
+        "content_digest": { "$ref": "#/$defs/Label", "description": "dev.ynh.harness.content-digest: one digest over the per-source content digests the build host recorded (instructions, skills, agents, rules, commands)." },
         "trust_via": { "$ref": "#/$defs/Label", "description": "dev.ynh.harness.trust-via: how the build host accepted it." },
         "source": { "$ref": "#/$defs/Label", "description": "dev.ynh.harness.source: where the harness came from." },
         "sha": { "$ref": "#/$defs/Label", "description": "dev.ynh.harness.sha: the harness's commit." }
       },
-      "required": ["harness", "trust_digest", "trust_via", "source", "sha"],
+      "required": ["harness", "trust_digest", "content_digest", "trust_via", "source", "sha"],
       "additionalProperties": false
     },
     "trust": { "$ref": "trust-show.schema.json", "description": "Present with --full: the image's own trust show block." }

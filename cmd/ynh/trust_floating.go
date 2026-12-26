@@ -28,7 +28,11 @@ type floatingPin struct {
 func floatingPins(p *harness.Harness, remote []remoteInclude) []floatingPin {
 	var out []floatingPin
 	for _, r := range remote {
-		if why := notPinned(includeRef(r.Key)); why != "" {
+		// A delegate the harness declares itself is listed from its entry below.
+		if r.Delegate && !r.Nested {
+			continue
+		}
+		if why := notPinned(r.Ref); why != "" {
 			out = append(out, floatingPin{Entry: r.Key, Why: why, Commit: r.Commit})
 		}
 	}
@@ -37,7 +41,14 @@ func floatingPins(p *harness.Harness, remote []remoteInclude) []floatingPin {
 			continue
 		}
 		if why := notPinned(d.Ref); why != "" {
-			out = append(out, floatingPin{Entry: "native delegate " + d.Git, Why: why, Commit: delegateCommit(p, d)})
+			commit := delegateCommit(p, d)
+			// A folder reads its delegates from the cache.
+			if commit == "" && (p.InstalledFrom == nil || isFolderInstall(p)) {
+				if res, ok := resolver.LookupCache(resolver.GitSourceURL(d.Git, p.Dir), d.Ref); ok {
+					commit = res.SHA
+				}
+			}
+			out = append(out, floatingPin{Entry: "native delegate " + d.Git, Why: why, Commit: commit})
 		}
 	}
 	return out

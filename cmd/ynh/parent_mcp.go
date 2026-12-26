@@ -2,12 +2,9 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
-	"sort"
 	"strconv"
 	"syscall"
 	"time"
@@ -101,27 +98,6 @@ func parentAllowRule(name string) string {
 // one-shot `ynh run` and an `ynh agent run` worker share.
 func claudeOwnMCPAllowRule(name string, servers []string) string {
 	return vendor.ClaudeOwnMCPAllowRule(name, servers)
-}
-
-// mcpServerNames lists, sorted, the servers in runDir's .mcp.json: for a baked
-// image, the servers its harness declared when it was built.
-func mcpServerNames(runDir string) []string {
-	data, err := os.ReadFile(filepath.Join(runDir, ".mcp.json"))
-	if err != nil {
-		return nil
-	}
-	var doc struct {
-		MCPServers map[string]json.RawMessage `json:"mcpServers"`
-	}
-	if json.Unmarshal(data, &doc) != nil {
-		return nil
-	}
-	names := make([]string, 0, len(doc.MCPServers))
-	for n := range doc.MCPServers {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
 }
 
 // delegationNamesHarness reports whether this process runs inside a delegate's

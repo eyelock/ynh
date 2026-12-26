@@ -49,6 +49,11 @@ func lintDeclaredReads(manifestPath string) []lintIssue {
 	if root == "" {
 		return nil // a plugin.json outside a manifest directory is not ours to check
 	}
+	// Declared paths are relative to the tree's artifact root, which is the
+	// harness root or its .agents/ folder.
+	if artRoot, _, err := harness.ArtifactRoot(root); err == nil {
+		root = artRoot
+	}
 
 	var issues []lintIssue
 	for _, artifact := range sortedKeys(m.Reads) {

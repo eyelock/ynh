@@ -27,7 +27,7 @@ rules:
   # reading skills for no reason still fires.
 
   - id: "AS3"
-    path: "*ynd-compress/SKILL.md"
+    path: "*ynh-guide/references/compress.md"
     reason: "ynd compress operates ON skill and prompt files by design — reading them is the feature, not reconnaissance."
 
   - id: "AS3"
@@ -74,7 +74,7 @@ rules:
   # --- TM1 · Tool Misuse / Tool Parameter Abuse ---------------------------
   # Scoped to one file on purpose. `rm -rf` in an agent instruction is a real
   # risk class and this repo has the scar to prove it — see
-  # .claude/rules/destructive-operations.md. An unscoped rm -rf in any file
+  # .agents/rules/destructive-operations.md. An unscoped rm -rf in any file
   # must still fail the scan. (The agents/evals.md entry for its /tmp sandbox
   # was removed at SkillSpector 2.13.0, which no longer reports it.)
 
@@ -95,16 +95,16 @@ rules:
   # never covered.
 
   - id: "AS3"
-    path: "*ynh-adopt/SKILL.md"
-    reason: "ynh-adopt moves an existing .claude/skills and .claude/agents layout into a harness. Naming the directories it adopts is the entire skill."
+    path: "*ynh-guide/references/adopt.md"
+    reason: "The adopt workflow moves an existing .claude/skills and .claude/agents layout into a harness. Naming the directories it adopts is the entire workflow."
 
   - id: "AS3"
-    path: "*ynh-adopt/references/what-moves-where.md"
+    path: "*ynh-guide/references/what-moves-where.md"
     reason: "Shows the before and after layout of an adoption, so it must list skill and agent paths. Reference tables, not enumeration at run time."
 
   - id: "AS3"
-    path: "*ynh-create-harness/references/example-harness.md"
-    reason: "Worked example of a harness layout; cites skills/db-migration/SKILL.md as the illustrative path. Companion to the ynh-create-harness/SKILL.md entry above, which was scoped too narrowly to cover its own references."
+    path: "*ynh-guide/references/example-harness.md"
+    reason: "Worked example of a harness layout; cites skills/db-migration/SKILL.md as the illustrative path."
 
   # --- AR2 · Anti-Refusal Statement ---------------------------------------
   - id: "AR2"
@@ -131,7 +131,7 @@ rules:
 
   # --- RP1 · Unpinned MCP server reference --------------------------------
   - id: "RP1"
-    path: "*ynh-sensors/references/starter-sets.md"
+    path: "*ynh-guide/references/starter-sets.md"
     reason: "Misfire on two counts. These are sensor commands (npx prettier --check, npx eslint, npx tsc --noEmit), not MCP server references. And pinning them would be wrong: npx in a project that lists the tool in devDependencies resolves to that project's own pinned copy, whereas npx tool@version bypasses it and fetches from the registry. The starter set deliberately defers to the consuming project's lockfile."
 
   # ---------------------------------------------------------------------------

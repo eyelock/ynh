@@ -96,7 +96,8 @@ func timeoutWarnings(vendorName, event string, entries []plugin.HookEntry) []war
 }
 
 // matcherWarnings covers the vendors that scope a matcher on some native
-// events only. Claude and Codex pass a matcher through on every event.
+// events only, and a matcher Codex cannot parse. Claude and Codex pass a
+// matcher through on every event.
 func matcherWarnings(vendorName, event, nativeEvent string, entries []plugin.HookEntry) []warn.Warning {
 	var scoped map[string]bool
 	switch vendorName {
@@ -106,6 +107,8 @@ func matcherWarnings(vendorName, event, nativeEvent string, entries []plugin.Hoo
 		scoped = copilotMatcherEvents
 	case "opencode":
 		scoped = opencodeMatcherEvents
+	case "codex":
+		return codexMatcherWarnings(event, entries)
 	default:
 		return nil
 	}
@@ -126,6 +129,25 @@ func matcherWarnings(vendorName, event, nativeEvent string, entries []plugin.Hoo
 			warnings = append(warnings, warn.Warning{
 				Message: fmt.Sprintf("hook matcher %q on %s is written to Cursor as-is, but Cursor matches tool types such as Shell, Read and Write, so a Claude tool name like Bash will not match", e.Matcher, event),
 				Fix:     fmt.Sprintf("use Cursor's tool types in the matcher on %s, such as Shell for Bash and Write for Edit", event),
+			})
+		}
+	}
+	return warnings
+}
+
+// codexMatcherWarnings names each matcher Codex cannot parse. Generating
+// Codex's hook file fails on one, so `ynd validate` and `ynd lint` say so
+// ahead of the run.
+func codexMatcherWarnings(event string, entries []plugin.HookEntry) []warn.Warning {
+	if !codexMatcherEvents[event] {
+		return nil
+	}
+	var warnings []warn.Warning
+	for _, e := range entries {
+		if err := validateCodexMatcher(e.Matcher); err != nil {
+			warnings = append(warnings, warn.Warning{
+				Message: codexMatcherError(event, e.Matcher, err) + ". ynh refuses to run or export this harness for Codex",
+				Fix:     fmt.Sprintf("rewrite the matcher on %s in Rust regex syntax, which has no look-around or backreferences", event),
 			})
 		}
 	}

@@ -173,6 +173,7 @@ func buildClaudeStreamArgs(opts StartOptions) []string {
 		}
 
 		args = append(args, vendor.ClaudeDelegateAgentArgs(opts.ConfigPath)...)
+		args = append(args, opts.InstructionsArgs...)
 
 		if opts.IsolatedMCP {
 			args = append(args, vendor.ClaudeIsolationArgs(opts.ConfigPath)...)
@@ -180,6 +181,7 @@ func buildClaudeStreamArgs(opts StartOptions) []string {
 	}
 
 	args = append(args, workspaceArgs(vendorClaude, opts.Workspace)...)
+	args = append(args, opts.ToolDenyArgs...)
 
 	// A worker has no one to approve an MCP tool call, so allow the tools of
 	// the harness's own servers, as a one-shot `ynh run` does (one rule on
@@ -194,6 +196,7 @@ func buildClaudeStreamArgs(opts StartOptions) []string {
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
 	}
+	args = append(args, opts.ContextArgs...)
 	// The neutral levels are Claude Code's own words for them.
 	if opts.Effort != "" {
 		args = append(args, "--effort", opts.Effort)
@@ -207,7 +210,7 @@ func buildClaudeStreamArgs(opts StartOptions) []string {
 	// for one session, so no settings file but the organisation's managed
 	// settings can turn content on or move the endpoint.
 	if opts.TelemetryEndpoint != "" {
-		args = append(args, "--settings", claudeSettingsArg(opts.TelemetryEndpoint))
+		args = append(args, "--settings", claudeSettingsArg(opts.TelemetryEndpoint, opts.TelemetryToolDetails))
 	}
 
 	return args

@@ -6,8 +6,10 @@ A harness is defined by a `.agents/harness/plugin.json` manifest and artifact di
 
 `.agents/` is the cross-vendor configuration directory that Codex and the
 [Agent Skills](skills-standard.md) standard already use, so the harness
-manifest sits beside `.agents/skills/` and `.agents/plugins/` rather than
-claiming another dot-directory at the project root.
+manifest lives in `.agents/harness/` rather than claiming another
+dot-directory at the project root. The harness's skills, agents, rules and
+commands sit either at the harness root, the default, or under `.agents/`
+beside the manifest: see [Directory Structure](#directory-structure).
 
 > **Still on `.ynh-plugin/`?** That was the manifest directory before it
 > moved under `.agents/`. ynh no longer reads it from a tree you own: it
@@ -33,6 +35,57 @@ david/
 └── commands/                 # optional - embedded commands
     └── check.md
 ```
+
+That is the **root layout**, the default: `ynd create harness` writes it, and it is the shape of a
+Claude Code, Codex or Agent Plugins package, which all keep `skills/` at the root
+([ynh #1201](https://github.com/eyelock/ynh/issues/1201)).
+
+The same folders can sit under `.agents/` instead, beside the manifest. This is the **`.agents/`
+layout**, for a harness that lives inside a project as the project's own guide layer, where the
+project root belongs to the project's code:
+
+```
+my-project/
+├── .agents/
+│   ├── harness/plugin.json
+│   ├── skills/
+│   │   └── review/
+│   │       └── SKILL.md
+│   ├── agents/
+│   │   └── code-reviewer.md
+│   ├── rules/
+│   │   └── always-test.md
+│   └── commands/
+│       └── check.md
+├── AGENTS.md
+└── src/                      # the project's own code
+```
+
+ynh reads the four folders from one place for each tree: from `.agents/` when any of
+`.agents/skills/`, `.agents/agents/`, `.agents/rules/` or `.agents/commands/` holds an artifact
+and the root folders hold none, and from the root otherwise. Both layouts read the same: `ynh install`, `ynh info`, `ynd validate`, `ynd preview` and
+`ynd export` were run on the `.agents/` layout above on 2026-12-21 (ynh develop 178b6b40) and found
+its skill and agent, and the other readers go through the same function
+(`harness.ArtifactRoot`, `internal/harness/artifactroot.go`). The output a vendor is given does not
+change: `ynd preview -v claude` still writes `.claude/skills/`, and `ynd export` still puts
+`skills/` at the plugin root. A [`pick`](#includes-optional) names an artifact
+the same way in either layout (`skills/review`), so a harness that moves its folders needs no change
+in the harnesses that include it.
+
+A tree's artifacts are in one layout or the other, never both. A tree with artifacts at the root
+and under `.agents/` (say `skills/review/` and `.agents/skills/lint/`) is refused, as ynh refuses
+`.ynh-plugin/` beside `.agents/harness/`: it will not guess which of the two is meant
+([ynh #1235](https://github.com/eyelock/ynh/pull/1235)). `ynd validate` marks the tree `INVALID`,
+with the refusal as an issue and on its `artifacts` row, and `ynd preview` and `ynh install` stop with
+the same error (run on ynh develop 178b6b40, 2026-12-21), naming the tree's folder and the artifact folders found in each place:
+
+```text
+Error: my-harness holds artifacts in both the root folders (skills/) and .agents/ (skills/): ynh reads one layout, not both; move them all into one of the two
+```
+
+Move every artifact folder into one of the two layouts, then run `ynd validate` again. `ynd migrate`
+does not move a tree from one layout to the other: move the folders yourself. An empty folder does not
+count: only a folder that holds an artifact decides the layout.
 
 ## Harness Manifest (`.agents/harness/plugin.json`)
 
@@ -99,12 +152,72 @@ Which vendor CLI to launch by default. Overridable with `-v` flag.
 
 If omitted, falls back to `~/.ynh/config.json` default.
 
+Setting it, `env_passthrough` or `mcp_manual_approval` is something to review: ynh refuses the installed harness until you accept it (`ynh trust accept`), even when it runs no commands ([Trust](trust.md)).
+
 ### default_model and default_effort (optional)
 
 From v0.18.1; v0.18.0 does not read them. The model and the reasoning effort (`low`, `medium` or `high`) this harness opens with when a parent runs it as a
 delegate, and neither the parent's call nor its `delegates_to` entry names one. Unset leaves the vendor's own
-default. They apply to a delegate session only, not to a plain `ynh run`. See
-[Model and effort](delegates-reference.md#model-and-effort).
+default. `default_model` may be a model tier word (`fast`, `balanced` or `deep`; see [model_tiers](#model-tiers-optional)). They apply to a delegate session and, from v0.20.0, to
+[`ynh agent run`](agent.md#choosing-the-vendor-model-and-effort), not to a plain `ynh run`. See
+[Model and effort](delegates-reference.md#model-and-effort), and [Model, effort, context and memory](levers.md) for what
+each vendor receives.
+
+### default_context (optional)
+
+The level at which a session of this harness compacts: `small` (100,000 tokens), `medium` (200,000) or
+`large` (400,000); any other value is refused when the harness is installed or loaded. It does not change the
+model's context window.
+
+```json
+{
+  "default_context": "medium"
+}
+```
+
+`--context` on `ynh run` or `ynh agent run` wins over it, as does the level a resumed `ynh agent run` session
+recorded, and the vendor's own setting given by hand. With no `default_memory`, it is the memory size too.
+A vendor that cannot take a level (Copilot CLI, Cursor, or OpenCode with no known model) starts anyway, and
+ynh says so on stderr. Older releases of ynh refuse a manifest with this field. What each vendor receives is in
+[Model, effort, context and memory](levers.md#context).
+
+### default_memory (optional)
+
+The memory size a run of this harness asks for: `small`, `medium` or `large`; any other value is refused
+when the harness is installed or loaded.
+
+```json
+{
+  "default_memory": "medium"
+}
+```
+
+ynh passes the size to the session as the `AGENT_MEMORY_SIZE` environment variable, for its hooks to read.
+ynh does not call a memory tool or check that one is there, and no memory tool is required: a session with
+nothing that reads the variable behaves as before. A profile cannot change it, and it is the root
+harness's value that counts, never an included harness's.
+
+For each run, in this order:
+
+1. `--memory small|medium|large` on `ynh run` or `ynh agent run`.
+2. The context level named for the run (`--context`, or one a resumed `ynh agent run` session was given by
+   name). Memory follows context, never the reverse.
+3. The harness's `default_memory`.
+4. The harness's [`default_context`](#default-context-optional).
+5. None of these: ynh sets nothing. `ynh run` leaves an `AGENT_MEMORY_SIZE` already in your environment as it is.
+   `ynh agent run` starts its worker from a [restricted environment](agent.md), which carries the variable
+   only if `env_passthrough` names it (OpenCode's session-start hooks run from ynh itself, so they see your
+   environment's).
+
+Cursor does not run a harness's hooks, so ynh warns when a size is chosen for it. What each vendor's
+session-start hook was seen to get is in [Model, effort, context and memory](levers.md#what-a-session-start-hook-saw).
+
+An [`a2a` delegate](#transport) never gets its parent's size: ynh removes `AGENT_MEMORY_SIZE` from the
+environment of the delegate's `ynh run`, so the delegate's own `default_memory`, else its `default_context`, applies, or nothing is set.
+A `native` delegate is a subagent of the parent's session: it gets the parent's `AGENT_MEMORY_SIZE`, and its
+own `default_memory` is not read.
+
+Every place a memory size can be set, vendor by vendor, is in [Model, effort, context and memory](levers.md).
 
 ### auto_approve (optional)
 
@@ -129,6 +242,17 @@ Additional sources to pull artifacts from. Each include is either a remote
 Git source (`git`) or a local filesystem source (`local`) — exactly one of
 the two must be set.
 
+A symlink in content fetched from a Git source must lead to somewhere inside
+that repository. ynh refuses a repository holding one that leads out of it, or
+into `.git`, whether or not a `path` or `pick` reaches the link; this covers an
+installed harness, its includes and its delegates. An install of a subfolder
+(`--path`) leaves behind a link that points elsewhere in the repository, and
+says so. A `local` include, or a `git` source that is a directory on your
+machine, is your own and is not checked for links.
+
+A harness fetched from elsewhere may not name a directory on your machine: see
+[Sources a fetched harness may not name](#sources-a-fetched-harness-may-not-name).
+
 ```json
 {
   "includes": [
@@ -152,7 +276,7 @@ the two must be set.
 | `local` | one of git/local | Local filesystem path. Absolute, or relative to the harness root. |
 | `ref` | no | Git tag, branch, or a full 40-character commit SHA (Git sources only). A short SHA is refused at install; only a full SHA pins. See [What Pinning Means Here](factory-pattern.md#what-pinning-means-here) |
 | `path` | no | Subdirectory within the resolved source. Must be a relative path with no `..` traversal. |
-| `pick` | no | Specific artifact paths to include, in `type/name` form (`skills/<name>`, `agents/<name>.md`, `rules/<name>.md`, `commands/<name>.md`), or a top-level skill folder by its name alone (see [Skills at the top level of a repository](#skills-at-the-top-level-of-a-repository)). If omitted, includes all. |
+| `pick` | no | Specific artifact paths to include, in `type/name` form (`skills/<name>`, `agents/<name>.md`, `rules/<name>.md`, `commands/<name>.md`), or a top-level skill folder by its name alone (see [Skills at the top level of a repository](#skills-at-the-top-level-of-a-repository)). If omitted, includes all. A `type/name` pick is relative to the include's artifact folders, wherever they are: `skills/<name>` finds `.agents/skills/<name>` in an include that uses the [`.agents/` layout](#directory-structure). A pick written `.agents/skills/<name>` is refused, naming the form to write. |
 | `instructions` | no | Boolean, default `true`. `false` leaves the include's `instructions.md` / `AGENTS.md` out of the composed instructions; its skills, agents, rules and commands still come through. See [Artifacts](artifacts.md#project-instructions). |
 | `sensors` | no | Boolean, default `true`. `false` drops the sensors the include declares; its skills, agents, rules and commands still come through. See [sensors](sensors.md#taking-an-include-without-its-sensors). |
 | `hooks` | no | `true` to let the included harness's hooks run in the session. Absent or `false` keeps them off, and only absent warns (`false` is your choice); a harness reached through another needs it at every link, on every route (see [When routes disagree](#when-routes-disagree)). See [Hooks from Included Harnesses](hooks.md#hooks-from-included-harnesses). |
@@ -236,7 +360,32 @@ directory (see [Profiles](#profiles) for profile-level includes).
 > the source tree (e.g. `../sibling`) is not copied and the include fails
 > to resolve post-install. Use an absolute path or fold the content into
 > the harness if you need it after install. Absolute paths are resolved
-> as-is and are unaffected by the install copy.
+> as-is and are unaffected by the install copy, in your own harness only.
+
+### Sources a fetched harness may not name
+
+A harness that came from a Git or registry source, and any harness it
+includes or delegates to from there, may not name a directory on your machine,
+in `includes`, `delegates_to` or a profile:
+
+- a `local` include at an absolute path
+- a `git` source that is an absolute path or a `file://` URL
+- a relative `git` source that leads out of the harness's repository
+
+ynh refuses to install, update, run or export it, and `ynh include add` refuses
+to add an absolute `local` path to an installed copy. The
+[allow-list](getting-started.md#restrict-remote-sources) does not lift this: it
+says which sources you trust, not which ones someone else's harness may name.
+`ynh fork` does not get round this. A fork counts as your own, so ynh refuses to
+fork a fetched harness that names such a source or any relative source that
+leads out of its folder, or that holds a [symlink leading out of it](#includes-optional).
+Nothing is written. To use your own folder with a fetched harness, `ynh fork` it
+and then add the folder to the fork. If you had already added the folder to the
+installed harness, run `ynh include remove` first.
+
+Harnesses of your own (installed from a folder, forked, or run by path) are not
+affected. A harness that itself came from a repository on disk (a `file://` URL,
+or a path) may name `file://` URLs.
 
 **Git URL formats:**
 
@@ -263,7 +412,8 @@ harnesses that each name `./inc` get their own repos. The same applies to
 
 An include or delegate whose source is the harness's own repo (`"git": "."`)
 is refreshed from that repo on every run, so one committed after the first run
-is found without `ynh update`. Uncommitted work is not picked up: a `path` that
+is found without `ynh update`. `ynh info` shows the same commit without
+refreshing the cache. Uncommitted work is not picked up: a `path` that
 is on disk but not committed fails the run, and `ynh doctor` says so. A harness in a
 subfolder of its repository works too: a `"."` source means the repository the
 harness came from, fetched at its root, and the entry's `path` is taken
@@ -282,7 +432,8 @@ Fetching 1 include(s) and 0 delegate(s)...
 Relative Git sources suit harnesses installed from a local path, which run
 from the source tree. A harness installed from Git runs from its installed
 copy, which holds no nested repos, so a relative Git source there has
-nothing to resolve to.
+nothing to resolve to (an image built by `ynh image` is the exception: it
+carries the clone).
 
 See [Private Repositories](getting-started.md#private-repositories) for authentication setup and [Restrict Remote Sources](getting-started.md#restrict-remote-sources) to control which Git repos are allowed.
 
@@ -334,10 +485,10 @@ Other harnesses this one can invoke as subagents.
 | `path` | no | Subdirectory within the repo (monorepo support). Must be a relative path with no `..` traversal. |
 | `profile` | no | One of the delegate harness's own profiles, applied to it. Not with `focus`. |
 | `focus` | no | One of the delegate harness's own focuses: its profile is applied, and its prompt becomes standing instructions in the delegate's agent. Not with `profile`. |
-| `model` | no | From v0.18.1. The model the delegate opens with unless the call names its own; wins over the delegate's `default_model`. See [Model and effort](delegates-reference.md#model-and-effort). |
+| `model` | no | From v0.18.1. The model the delegate opens with unless the call names its own; wins over the delegate's `default_model`. A model tier word (`fast`, `balanced`, `deep`) is allowed. See [Model and effort](delegates-reference.md#model-and-effort). |
 | `effort` | no | From v0.18.1. The reasoning effort (`low`, `medium` or `high`) the delegate opens with unless the call names its own; wins over the delegate's `default_effort`. |
 | `transport` | no | How the parent reaches this delegate: `a2a` (its own detached ynh session) or `native` (the vendor's subagents). Overrides the harness's `transport`; `a2a` when neither says. See [Transport](#transport). |
-| `auto_approve` | no | `none`, `edits` or `all`: the most this delegate's session may open at when this harness starts it. Narrows the delegate's own [`auto_approve`](#auto-approve-optional), never widens it. Part of this harness's trust review. It takes effect on `a2a` entries only: on a `native` entry it is accepted but does nothing, since a native delegate runs at its parent's level. See [Permission levels](permission-levels.md). |
+| `auto_approve` | no | `none`, `edits` or `all`: the most this delegate's session may open at when this harness starts it. Narrows the delegate's own [`auto_approve`](#auto-approve-optional), never widens it. Part of this harness's trust review. For `a2a` entries only: on a `native` entry it is refused at load, since a native delegate runs at its parent's level ([ynh #1091](https://github.com/eyelock/ynh/pull/1091)). See [Permission levels](permission-levels.md). |
 
 #### Transport
 
@@ -376,14 +527,14 @@ A delegate is resolved as a harness: its own `includes` are followed, against it
 Delegates form a graph too, and ynh flattens it: starting from the root's `delegates_to`, it follows each delegate's own `delegates_to` and makes every harness it reaches **one top-level agent, exactly once**. An agent does not nest inside another. They all sit beside one another in the session's agents, so any of them can be asked for.
 
 - **A diamond is one agent.** When B and C both name D as a delegate, D is one agent, and both B's and C's prompts list it.
-- **A cycle ends.** When A names B and B names A, each is one agent and each lists the other. This is how the agent list is built for `native` delegates and `ynh doctor`, and **it is not a runtime guard**: an `a2a` delegate is its own session, so a loop in `delegates_to` is stopped at runtime, by [limits on delegation](delegate-sessions.md#limits-on-delegation) (a return to a harness already in the chain, a depth of 4 and 16 live delegate sessions by default).
+- **A cycle ends.** When A names B and B names A, each is one agent and each lists the other. This is how the agent list is built for `native` delegates and `ynh doctor`, and **it is not a runtime guard**: an `a2a` delegate is its own session, so a loop in `delegates_to` is stopped at runtime, by [limits on delegation](delegate-sessions.md#limits-on-delegation) (a return to a harness already in the chain, a depth of 4 and 16 live sessions of any kind under the same `YNH_HOME` by default, interactive ones included; a delegation past that is refused, and a plain `ynh run` never is).
 - **The root is never its own delegate.** A `delegates_to` entry that reaches the root harness, however far down, is skipped, and a `ynh run`, `ynd preview` or image build prints a `note:` line naming the harness that declared it. The root is the session itself, not an agent. It is recognised the way any delegate is (by source, below) or by its name. A root with uncommitted changes, or at a commit its clone does not hold, differs in source, so there it is recognised by its name.
 - **What makes two routes one agent.** A delegate is known by its source: the repository it comes from, the commit and its path in that repository, not the folder it was fetched into. The same repository, commit and path is one agent however it is reached, including a seat that names a sibling by a relative `git` source such as `"../.."` from inside a clone of the root's repository (that is cloned again, into another folder, from the first clone). The same repository and path at two commits is two harnesses, so it is the name clash below. A harness in no git repository is known by its folder.
 - **A harness naming itself is skipped** the same way.
 - **Each agent's prompt lists the delegates it declares itself**, under "Delegates", and tells it to hand back to the main session: it reports to the session that invoked it. It does not list the root or itself.
 - **One harness, one selection.** A [profile or focus](#profile-or-focus-of-a-delegate) is per entry. The same harness reached with two different selections (or one with a selection and one without) is an error naming both routes, as one agent cannot be both. Two different harnesses with the same `name` are an error too.
 
-A delegate's relative `git` source resolves against the delegate's own directory. `ynh trust` lists the MCP servers of every `native` delegate reached this way. The parent's trust digest covers what runs inside the parent's process. A `native` delegate is a subagent of the parent's session, so its MCP servers and its selected focus prompt are in the digest. An `a2a` delegate is its own ynh session under its own trust grant, so its servers and focus prompt are reviewed there, not in the parent's digest. A native entry must also be at a full 40-character SHA for `--trust` to accept it (`ynh trust accept` accepts a floating one at the commit it is at now and records it), whether its `git` is a URL or a path to another repository; only the harness's own repository (`.`) is exempt. For every delegate, of either transport, the digest covers the entry as written (git URL, local folder, path, ref), its selection (profile, focus) and its settled transport, so repointing an entry, or flipping it between `a2a` and `native`, changes the digest, since it changes what the parent may start or run. A parent accepted before v0.18.0 that has delegates reads `changed` once. `ynh install` and `ynh update` fetch the whole graph, and each delegate's own includes, each nested source checked against `allowed_remote_sources`, so `ynh trust` can read every delegate's servers before the first run.
+A delegate's relative `git` source resolves against the delegate's own directory. For an installed harness, `ynh trust` lists the MCP servers of every `native` delegate reached this way (a folder run [does not check them](trust.md#folder-runs)). The parent's trust digest covers what runs inside the parent's process. A `native` delegate is a subagent of the parent's session, so its MCP servers and its selected focus prompt are in the digest. An `a2a` delegate is its own ynh session under its own trust grant, so its servers and focus prompt are reviewed there, not in the parent's digest. A native entry must also be at a full 40-character SHA for `--trust` to accept it (`ynh trust accept` accepts a floating one at the commit it is at now and records it), whether its `git` is a URL or a path to another repository; only the harness's own repository (`.`) is exempt. For every delegate, of either transport, the digest covers the entry as written (git URL, local folder, path, ref), its selection (profile, focus) and its settled transport, so repointing an entry, or flipping it between `a2a` and `native`, changes the digest, since it changes what the parent may start or run. A parent accepted before v0.18.0 that has delegates reads `changed` once. `ynh install` and `ynh update` fetch the whole graph, and each delegate's own includes, each nested source checked against `allowed_remote_sources`, so `ynh trust` can read every delegate's servers before the first run.
 
 #### Profile or focus of a delegate
 
@@ -453,11 +604,29 @@ Boolean, default `false`. A one-shot Codex run (`ynh run -v codex "prompt"`, or 
 
 ### delegate_questions (optional)
 
-`"model"` or `"client"`; auto by session when absent. Where a question from one of this harness's delegates goes. Absent, an interactive parent gets `client` and a headless parent (`claude -p`, `codex exec`, `copilot -p`, `opencode run`) gets `model`. `model` returns it in the delegate tool's result (state `input-required`, the delegate's name, how long it has waited), and the harness's model puts it to the person in the parent's chat and answers with `delegate_reply`. `client` first puts it to the client's own question prompts (elicitation, and Claude Code's Tasks), for a client that has them; a client with none, or one that declines, falls back to the result. Set `model` or `client` to force one whatever the session. See [Questions from a delegate](delegate-sessions.md#questions-from-a-delegate).
+`"model"` or `"client"`; `"model"` when absent, in every session. Where a question from one of this harness's delegates goes. `model` gives it to the harness's model: an interactive session is told in its [ynh inbox](delegate-sessions.md#notices-to-the-owning-session), the model reads it with `delegate_status` (state `input-required`, the delegate's name, how long it has waited) and answers with `delegate_reply`. The model may answer it itself, ask another delegate, or put it to the person in the parent's chat first; no dialog is raised. A delegate that needs a person's answer says so itself ([`needs_human`](delegate-sessions.md#a-question-only-a-person-can-answer)), whatever this is set to. `client` first puts it to the client's own question prompts (elicitation, and Claude Code's Tasks), for a client that has them; a client with none, or one that declines or cancels, falls back to the result. See [Questions from a delegate](delegate-sessions.md#questions-from-a-delegate).
+
+Before v0.20.0 an absent value meant `client` in an interactive parent. Set `"client"` to keep that.
+
+> **Known issue.** An interactive Codex parent (codex-cli 0.177.1) cancels ynh's question prompt without showing it under `client`; its model may then ask the person itself or answer in their place ([ynh #1297](https://github.com/eyelock/ynh/issues/1297)).
+
+### idle_nudge (optional)
+
+`true` or `false`; absent, it is on for a harness with [A2A delegates](delegate-sessions.md) and off otherwise (before v0.20.0, always off). Makes `ynh run` own the vendor's terminal and type a one-line nudge into the session when it is idle and a delegated task, or a [notice from one of its own delegates](delegate-sessions.md#notices-to-the-owning-session), waits in its inbox, so the session acts without a person prompting it. Set `false` to turn it off. Nothing is typed when it is off, and the vendor keeps the terminal. It acts only on an interactive session that takes tasks (Claude Code, Codex, Copilot CLI); when the session takes no tasks, or the platform is unsupported, a harness that sets `true` is told why no nudge will be typed, and the default says nothing. It is silent, and the vendor keeps the terminal, for a one-shot run (a prompt given), a run whose stdin or stdout is not a terminal, and a run whose output ynh filters (a stream mode). It holds while a person is typing or has unsent text. macOS and Linux; on another platform ynh leaves the terminal alone. With it on, the vendor runs in its own session, so **Ctrl-Z does not suspend it**: the vendor prints "suspended" and nothing stops. A Wheelhouse sets it on every seat. A launch-time setting; it does not change an export. See [The typed nudge](delegate-sessions.md#the-typed-nudge).
 
 ### workspace (optional)
 
 Extra folders the vendor CLI should be able to reach, such as sibling repositories: `"workspace": ["../ynh", "~/code/shared"]`. A request, not a grant. The operator's allow-list (`workspace_roots`, `YNH_WORKSPACE_ROOTS`) or `ynh trust accept` grants it, and some paths are never granted. See [Workspace Folders](workspace.md).
+
+### tools (optional)
+
+Limits on the session's tools: `"tools": {"deny": ["Agent"]}` names tools the session must not have, passed to each vendor that can deny them. See [Tool Deny](tool-deny.md).
+
+### model_tiers (optional)
+
+From v0.19.0. This harness's layer of the model tier table: which vendor model the reserved words `fast`, `balanced` and `deep` stand for, as an object of vendor, then tier, then the vendor's model. A layer may set a single cell: `"model_tiers": {"codex": {"deep": "gpt-5.6-terra"}}`.
+
+It wins over the vendor adapter's built-in row and loses to `model_tiers` in `config.json`. It applies to the delegation of this harness as a delegate, and to `ynh run` and `ynh agent run` of it, and to the `model` of the delegates it names itself. Any tier other than `fast`, `balanced` or `deep`, or a model that is empty, starts with `-` or holds white space, is refused when the harness loads. A model tier word with no cell on its vendor is refused with a reason. The trust digest does not cover it. `ynh info` shows the model a tier word resolves to and the layer that set it (`model_tier`, `model_table_from`), and the delegation record carries the same two fields. See [Model tiers](delegates-reference.md#model-tiers).
 
 ### labels (optional)
 
@@ -532,28 +701,28 @@ place of the basic one, and keeps any base hooks on other events.
 
 Profiles can pull in additional artifact sources that are only active when
 the profile is selected. This is how a single harness can ship a
-"user-facing" view by default and a "contributor" view under a `dev`
-profile:
+"user-facing" view by default and a "contributor" view under a
+`maintainer` profile:
 
 ```json
 {
-  "name": "ynh-guide",
+  "name": "ops-team",
   "version": "0.1.0",
   "default_vendor": "claude",
   "profiles": {
-    "ynh-dev": {
+    "maintainer": {
       "includes": [
-        {"local": ".claude"}
+        {"local": "maintainer"}
       ]
     }
   }
 }
 ```
 
-Running `ynh-guide` gives users the base artifact set (whatever sits at the
+Running `ops-team` gives users the base artifact set (whatever sits at the
 harness root under `skills/`, `agents/`, `rules/`, `commands/`). Running
-`ynh-guide --profile ynh-dev` additionally includes everything from the
-harness's `.claude/` directory on top of the base set.
+`ops-team --profile maintainer` additionally includes everything from the
+harness's `maintainer/` directory on top of the base set.
 
 Profile-level includes use the same schema as top-level `includes` — either
 a remote Git source (`git`) or a local path (`local`), with optional

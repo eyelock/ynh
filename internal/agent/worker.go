@@ -86,6 +86,12 @@ type StartOptions struct {
 	// vendor's flag through vendor.WorkspaceArgs; one whose vendor has none
 	// never receives any, because the decision reports it before this point.
 	Workspace []string
+	// ToolDenyArgs and ToolDenyEnv are the harness's tools.deny in the
+	// backend vendor's own form, rendered by vendor.ToolDenyArgs, the one
+	// function `ynh run` uses. A tool the vendor cannot deny is not here: the
+	// loop has already named it on stderr.
+	ToolDenyArgs []string
+	ToolDenyEnv  []string
 	// TrustedHooks is set when the operator's trust record accepts the
 	// harness (cmd/ynh decides), so a backend that must be told to run its
 	// hooks does. Only codex reads it: its worker runs in the worktree, so it
@@ -98,6 +104,14 @@ type StartOptions struct {
 	// HarnessName is the harness the run loaded, which names its MCP tools to
 	// Claude Code (mcp__plugin_<harness>_<server>). Empty when none was loaded.
 	HarnessName string
+	// Instructions is the run's --instructions text, for a backend that
+	// passes it inline: codex's worker runs in the worktree and so never reads
+	// the instructions ynh composed into ConfigPath.
+	Instructions string
+	// InstructionsArgs are the vendor arguments the runtime instructions asked
+	// of assembler.Build (claude's --append-system-prompt); other backends
+	// carry the text in the assembled tree or in Instructions.
+	InstructionsArgs []string
 	// ConfigPath is the assembled harness directory (contains .claude/, CLAUDE.md, etc.).
 	ConfigPath string
 	// Sandbox is "srt" or "none".
@@ -125,6 +139,9 @@ type StartOptions struct {
 	// Effort is "", "low", "medium" or "high": the reasoning effort to ask
 	// for, already validated for this backend. Empty passes no effort setting.
 	Effort string
+	// ContextArgs and ContextEnv set where the vendor compacts (--context).
+	ContextArgs []string
+	ContextEnv  []string
 	// ResumeToken, when non-empty, starts the worker in resume mode against a
 	// prior conversation rather than a fresh one. The value is a backend-native
 	// handle previously obtained from WorkerSession.ResumeToken (claude session
@@ -151,6 +168,9 @@ type StartOptions struct {
 	// vendor CLI's telemetry there; its environment already carries the
 	// settings, and this is for what has to go on the command line.
 	TelemetryEndpoint string
+	// TelemetryToolDetails is true when that relay keeps tool inputs and
+	// error strings out, so Claude Code's tool details may be on.
+	TelemetryToolDetails bool
 	// Stderr captures subprocess stderr if non-nil.
 	Stderr io.Writer
 }

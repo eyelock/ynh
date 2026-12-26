@@ -19,6 +19,9 @@ const codexWritableRootsKey = "sandbox_workspace_write.writable_roots"
 
 // codexUserConfigPath is the user's Codex config.toml: $CODEX_HOME, else ~/.codex.
 func codexUserConfigPath() string {
+	if h := os.Getenv(UserCodexHomeEnv); h != "" {
+		return filepath.Join(h, "config.toml")
+	}
 	if h := os.Getenv("CODEX_HOME"); h != "" {
 		return filepath.Join(h, "config.toml")
 	}
@@ -73,7 +76,7 @@ func codexExecResumeExtraArgs(extraArgs []string, userConfig string, w io.Writer
 	}
 
 	// A caller's earlier -c on the key would be overridden by ours: fold it in.
-	out := make([]string, 0, len(rest)+2)
+	out := make([]string, 0, len(rest))
 	for i := 0; i < len(rest); i++ {
 		if (rest[i] == "-c" || rest[i] == "--config") && i+1 < len(rest) {
 			if v, found := strings.CutPrefix(rest[i+1], codexWritableRootsKey+"="); found {
@@ -305,8 +308,9 @@ func readTOMLString(s string) (string, int, bool) {
 					if i+w >= len(s) {
 						return "", 0, false
 					}
-					n, err := strconv.ParseUint(s[i+1:i+1+w], 16, 32)
-					if err != nil {
+					// 31 bits so rune(n) cannot wrap; TOML wants a Unicode scalar value.
+					n, err := strconv.ParseUint(s[i+1:i+1+w], 16, 31)
+					if err != nil || !utf8.ValidRune(rune(n)) {
 						return "", 0, false
 					}
 					b.WriteRune(rune(n))

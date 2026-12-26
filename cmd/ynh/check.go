@@ -155,6 +155,13 @@ func cmdCheck(args []string, stdout, stderr io.Writer) error {
 		// Exit 1, a refusal, not 2: the check was not unable to run, it was not allowed to.
 		return cliError(stderr, structured, errCodeUntrusted, gerr.Error())
 	}
+	// A change to what the harness tells the model never fails a check (D5):
+	// it narrows what a run is granted, so say so, on stderr, as a notice.
+	if id := gateRef(harnessName); id != "" && stderr != nil {
+		if line := decideTrust(id, asLoaded, purposeCheck, nil).contentLine(false, ""); line != "" {
+			_, _ = fmt.Fprintf(stderr, "ynh: notice: %s\n", line)
+		}
+	}
 	p, err := reshapeLoaded(asLoaded, profileName)
 	if err != nil {
 		return checkExecErr(cliError(stderr, structured, errCodeNotFound, folderCheckHint(harnessName, err.Error())))

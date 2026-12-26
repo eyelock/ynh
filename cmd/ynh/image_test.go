@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -472,5 +473,136 @@ func TestCmdImage_UnknownFlag(t *testing.T) {
 	err := cmdImage([]string{"demo", "--turst"})
 	if err == nil || !strings.Contains(err.Error(), "unknown flag: --turst") {
 		t.Fatalf("want unknown flag refusal, got %v", err)
+	}
+}
+
+// ynh #1025, D2: every image carries the trust labels, a harness that executes
+// nothing included, so an expectation can always be set.
+func TestGenerateDockerfile_TrustLabelsOnEveryImage(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	out, err := generateDockerfile(imageTemplateData{
+		Base: "b", Name: "demo", DefaultVendor: "claude", Entrypoint: "run",
+		TrustDigest: digest, TrustVia: "image", Source: "github.com/org/h",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`dev.ynh.harness.trust-digest="` + digest + `"`,
+		`dev.ynh.harness.trust-via="image"`,
+		`dev.ynh.harness.source="github.com/org/h"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("label missing: %s\n%s", want, out)
+		}
+	}
+	// A harness with nothing baked still gets all three labels.
+	out, err = generateDockerfile(imageTemplateData{Base: "b", Name: "demo", DefaultVendor: "claude", Entrypoint: "run", TrustDigest: digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`dev.ynh.harness.trust-digest="` + digest + `"`, `dev.ynh.harness.trust-via=""`, `dev.ynh.harness.source=""`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("label missing: %s\n%s", want, out)
+		}
+	}
+}
+
+func TestParseImageArgs_Format(t *testing.T) {
+	ia, err := parseImageArgs([]string{"demo", "--format", "json"})
+	if err != nil || ia.format != "json" {
+		t.Errorf("got %q (err %v), want json", ia.format, err)
+	}
+	if _, err := parseImageArgs([]string{"demo", "--format", "yaml"}); err == nil {
+		t.Error("an unknown format must be rejected")
+	}
+	if _, err := parseImageArgs([]string{"demo", "--format"}); err == nil {
+		t.Error("--format with no value must error")
+	}
+	if _, err := parseImageArgs([]string{"demo", "--format", "json", "--dry-run"}); err == nil {
+		t.Error("--format json with --dry-run must be rejected: no image is built")
+	}
+}
+
+func TestWriteImageJSON(t *testing.T) {
+	var b bytes.Buffer
+	digest := "sha256:" + strings.Repeat("b", 64)
+	if err := writeImageJSON(&b, "demo:latest", "demo", digest); err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]string
+	if err := json.Unmarshal(b.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["image"] != "demo:latest" || got["harness"] != "demo" || got["trust_digest"] != digest {
+		t.Errorf("got %v", got)
+	}
+}
+
+// envelopeCode decodes the JSON error envelope an image error left on stderr
+// and returns its code, failing the test if stderr is anything else.
+func envelopeCode(t *testing.T, stderr *bytes.Buffer) string {
+	t.Helper()
+	var env struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stderr.Bytes(), &env); err != nil {
+		t.Fatalf("stderr is not a JSON error envelope: %v\n%s", err, stderr.String())
+	}
+	if env.Error.Message == "" {
+		t.Errorf("envelope has no message: %s", stderr.String())
+	}
+	return env.Error.Code
+}
+
+// Under --format json an error after argument parsing is the JSON error
+// envelope (ynh #1275), one per path: harness not found, a failed build and a
+// failed trust step.
+func TestCmdImage_JSONErrorEnvelope_HarnessNotFound(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var stdout, stderr bytes.Buffer
+	err := cmdImageTo([]string{"local/nope", "--format", "json"}, &stdout, &stderr)
+	if !errors.Is(err, errStructuredReported) || !errors.Is(err, harness.ErrNotFound) {
+		t.Fatalf("err = %v, want errStructuredReported wrapping ErrNotFound", err)
+	}
+	if got := envelopeCode(t, &stderr); got != errCodeNotFound {
+		t.Errorf("code = %q, want %q", got, errCodeNotFound)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
+	}
+}
+
+func TestCmdImage_JSONErrorEnvelope_FailedBuild(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	acceptForTest(t, installTestHarness(t, "envbuild"))
+	t.Setenv("PATH", t.TempDir()) // no docker: the build step fails
+	var stdout, stderr bytes.Buffer
+	err := cmdImageTo([]string{"local/envbuild", "--format", "json"}, &stdout, &stderr)
+	if !errors.Is(err, errStructuredReported) {
+		t.Fatalf("err = %v, want errStructuredReported", err)
+	}
+	if got := envelopeCode(t, &stderr); got != errCodeIOError {
+		t.Errorf("code = %q, want %q", got, errCodeIOError)
+	}
+	if !strings.Contains(stderr.String(), "docker not found") {
+		t.Errorf("envelope lacks the cause: %s", stderr.String())
+	}
+}
+
+func TestCmdImage_JSONErrorEnvelope_TrustRefusal(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YNH_HOME", home)
+	id, _ := installHookedWithScript(t, home)
+	var stdout, stderr bytes.Buffer
+	err := cmdImageTo([]string{id, "--format", "json"}, &stdout, &stderr)
+	if !errors.Is(err, errStructuredReported) || !isUntrusted(err) {
+		t.Fatalf("err = %v, want errStructuredReported wrapping an untrusted refusal", err)
+	}
+	if got := envelopeCode(t, &stderr); got != errCodeUntrusted {
+		t.Errorf("code = %q, want %q", got, errCodeUntrusted)
 	}
 }

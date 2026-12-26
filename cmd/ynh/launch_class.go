@@ -33,6 +33,7 @@ var commandClasses = map[string]launchClass{
 	"parent-mcp":       {false, "internal: the parent's MCP server for a delegate session an admitted run started"},
 	"permission-check": {false, "internal: a hook of an admitted one-shot run that reports the permission mode the vendor opened in; it runs no harness executable"},
 	"inbox-hook":       {false, "internal: a hook of an admitted interactive run that reads the inbox; it runs no harness executable"},
+	"stop-hook":        {false, "internal: a hook of an admitted delegate run that tells it its parent asked it to stop; it runs no harness executable"},
 	"inbox-mcp":        {false, "internal: the inbox MCP server of an admitted run; it reads and writes messages, runs no harness executable"},
 
 	// Not launching: they read or change ynh's own state, or print, and run nothing a harness declares.
@@ -51,6 +52,7 @@ var commandClasses = map[string]launchClass{
 	"paths":      {false, "prints paths"},
 	"status":     {false, "prints status"},
 	"ps":         {false, "lists running sessions"},
+	"logs":       {false, "prints a delegate session's output"},
 	"stop":       {false, "stops a session"},
 	"reap":       {false, "removes finished session records"},
 	"search":     {false, "searches registries"},

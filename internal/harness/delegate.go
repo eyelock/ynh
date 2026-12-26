@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/eyelock/ynh/internal/delegation"
+	"github.com/eyelock/ynh/internal/modeltier"
 )
 
 // DelegateFocus is a focus a delegates_to entry names: its prompt becomes
@@ -118,6 +119,11 @@ func (h *Harness) CheckDelegateSettings() error {
 	if err := delegation.CheckEffort(h.DefaultEffort); err != nil {
 		return fmt.Errorf("default_effort: %w", err)
 	}
+	if h.Manifest != nil {
+		if err := modeltier.Check(h.Manifest.ModelTiers, "model_tiers"); err != nil {
+			return err
+		}
+	}
 	for i, d := range h.DelegatesTo {
 		if err := delegation.CheckModel(d.Model); err != nil {
 			return fmt.Errorf("delegates_to[%d] (%s): model: %w", i, d.Label(), err)
@@ -127,4 +133,13 @@ func (h *Harness) CheckDelegateSettings() error {
 		}
 	}
 	return nil
+}
+
+// ModelTiers is the harness's own model_tiers: the harness layer of the model
+// tier table. Nil when the manifest sets none.
+func (h *Harness) ModelTiers() map[string]map[string]string {
+	if h == nil || h.Manifest == nil {
+		return nil
+	}
+	return h.Manifest.ModelTiers
 }

@@ -57,13 +57,36 @@
       ]
     },
     "default_model": {
-      "description": "The model this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one. Passed to the vendor as --model. Unset leaves the vendor's own default. Applies to delegate sessions only, not to a plain ynh run.",
+      "description": "The model this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one, and under ynh agent run when --model is not given. Passed to the vendor as --model; a tier word (fast, balanced, deep) is refused under ynh agent run where the vendor has no model for it. Unset leaves the vendor's own default. Not read by a plain ynh run.",
       "type": "string",
       "minLength": 1,
       "pattern": "^[^\\s-][^\\s]*$"
     },
+    "default_memory": {
+      "description": "The memory size a run of this harness passes to its session as AGENT_MEMORY_SIZE when the run names none with --memory and no context level: small, medium or large. ynh only passes the value; it calls no memory tool and needs none installed. Unset falls back to default_context. Applies to ynh run and ynh agent run.",
+      "type": "string",
+      "enum": ["small", "medium", "large"]
+    },
+    "default_context": {
+      "description": "The level at which a session of this harness compacts when the run names none with --context: small (100,000 tokens), medium (200,000) or large (400,000). It does not change the model's context window. A vendor that cannot take a level (Copilot CLI, Cursor, or OpenCode with no known model) starts anyway and ynh says so on stderr; the vendor's own setting given by hand wins. Unset passes nothing. Applies to ynh run and ynh agent run.",
+      "type": "string",
+      "enum": ["small", "medium", "large"]
+    },
+    "model_tiers": {
+      "description": "Overrides for the model tier table, per vendor and per tier: which vendor model the reserved words fast, balanced and deep stand for. A layer between the vendor adapter's built-in row and the user's config model_tiers (which wins). For a delegate it is the delegate harness's own table; for a native delegate, the parent's. Not part of the trust digest.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {"enum": ["fast", "balanced", "deep"]},
+        "additionalProperties": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\s-][^\\s]*$"
+        }
+      }
+    },
     "default_effort": {
-      "description": "The reasoning effort this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one: low, medium or high. Honoured on Claude Code and Codex; a delegate on another vendor refuses to start with one. Unset leaves the vendor's own default. Applies to delegate sessions only, not to a plain ynh run.",
+      "description": "The reasoning effort this harness opens with when a parent runs it as a delegate and neither the parent's call nor its delegates_to entry names one, and under ynh agent run when --effort is not given (it wins over agent.effort): low, medium or high. Honoured on Claude Code and Codex, and by a delegate on Copilot CLI; a delegate or an agent run on any other vendor refuses to start with one. Unset leaves agent.effort under ynh agent run, else the vendor's own default. Not read by a plain ynh run.",
       "type": "string",
       "enum": ["low", "medium", "high"]
     },
@@ -98,7 +121,7 @@
         "effort": {
           "type": "string",
           "enum": ["low", "medium", "high"],
-          "description": "Reasoning effort the worker is asked to run with, mapped to each backend's own setting (claude --effort, codex model_reasoning_effort). A backend with no effort control (cursor) refuses the run rather than ignoring it. --effort wins over this."
+          "description": "Reasoning effort the worker is asked to run with, mapped to each backend's own setting (claude --effort, codex model_reasoning_effort). A backend with no effort control (cursor) refuses the run rather than ignoring it. --effort and then the harness's default_effort win over this."
         }
       }
     },
@@ -116,6 +139,18 @@
       "items": {
         "type": "string",
         "minLength": 1
+      }
+    },
+    "tools": {
+      "description": "Limits on the tools the vendor session has. A deny only narrows, so it needs no trust. Not carried into exports.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deny": {
+          "description": "Tools the session must not have, in Claude Code's spelling (for example Agent, Task, Bash, Write, Edit, WebFetch, or mcp__server__tool). Passed to each vendor in the form it supports; a vendor that cannot deny a tool is warned about on stderr at launch and the tool stays available (docs/tool-deny.md).",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
       }
     },
     "labels": {
@@ -156,8 +191,12 @@
       "enum": ["refuse", "allow"]
     },
     "delegate_questions": {
-      "description": "Where a question from one of this harness's delegates goes. Absent, it is auto by session: an interactive parent gets `client` and a headless parent (`claude -p`, `codex exec`, `copilot -p`, `opencode run`) gets `model`. `model`: the question comes back in the delegate tool's result, naming the delegate that asked, and the harness's model puts it to the person in the parent's chat. `client`: ynh first puts it to the client's own question prompts, for a client that has them (Claude Code's Tasks, and elicitation in the interactive UIs of Codex, Copilot CLI and OpenCode); a client with none, or one that declines, falls back to the result. Set either to force it whatever the session. A launch-time setting; it does not change an export.",
+      "description": "Where a question from one of this harness's delegates goes. Absent, it is `model` in every session. `model`: the harness's model gets it: an interactive session is told in its ynh inbox, reads it with delegate_status and answers with delegate_reply; it may answer itself, ask another delegate, or put it to the person in the parent's chat, and no dialog is raised. `client`: ynh first puts it to the client's own question prompts, for a client that has them (Claude Code's Tasks, and elicitation in the interactive UIs of Copilot CLI and OpenCode); a client with none, or one that declines or cancels, falls back to the result. An interactive Codex parent (0.177.1) cancels the prompt without showing it, so there its model decides. A launch-time setting; it does not change an export.",
       "enum": ["model", "client"]
+    },
+    "idle_nudge": {
+      "description": "Make `ynh run` own the vendor's terminal and type a one-line nudge into the session when it is idle and a delegated task, or a notice from one of its own delegates, waits in its inbox. Absent: true for a harness with A2A delegates, otherwise false. It acts only on an interactive session that takes tasks (Claude Code, Codex, Copilot CLI), with the vendor's own idle signal from ynh's inbox hooks; it holds while a person is typing or has unsent text. If the session takes no tasks or the platform is unsupported, a harness that sets true is told why no nudge will be typed; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output are silent and the vendor keeps the terminal. macOS and Linux. With it on, Ctrl-Z does not suspend the session. A Wheelhouse sets it on every seat. A launch-time setting; it does not change an export.",
+      "type": "boolean"
     },
     "profiles": {
       "description": "Named configuration variants. Merge semantics: mcp_servers are deep-merged (profile keys win), hooks use per-event replace (profile event replaces default, absent events inherited), includes are appended to the base harness's includes when the profile is active. Set a server to null to remove it.",
@@ -636,6 +675,15 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "tools": {
+                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them on Claude Code and refuses a call to them on Copilot CLI, which still lists them (Claude Code and Copilot CLI; Codex, Cursor and OpenCode have no way to name an MCP tool, so ynh names it on stderr as not enforced). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allow": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "deny": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+                }
               }
             },
             "oneOf": [
@@ -701,6 +749,15 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "tools": {
+                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them on Claude Code and refuses a call to them on Copilot CLI, which still lists them (Claude Code and Copilot CLI; Codex, Cursor and OpenCode have no way to name an MCP tool, so ynh names it on stderr as not enforced). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allow": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "deny": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+                }
               }
             },
             "oneOf": [
@@ -743,7 +800,7 @@
           },
           "pick": {
             "type": "array",
-            "description": "Artifact paths in canonical type/name form. Skills use the bare name (they are directories): skills/<name>. Flat artifacts include the .md extension: agents/<name>.md, rules/<name>.md, commands/<name>.md. A folder at the include's top level with its SKILL.md at its root, in a repository with no skills/ directory, is picked by its name alone (<name>) and becomes the skill skills/<name>.",
+            "description": "Artifact paths in canonical type/name form. Skills use the bare name (they are directories): skills/<name>. Flat artifacts include the .md extension: agents/<name>.md, rules/<name>.md, commands/<name>.md. A folder at the include's top level with its SKILL.md at its root, in a repository with no skills/ directory, is picked by its name alone (<name>) and becomes the skill skills/<name>. A pick is relative to the include's artifact folders: skills/x finds .agents/skills/x when the include keeps its artifacts under .agents/. A pick that starts with .agents/ is refused.",
             "items": {
               "type": "string",
               "pattern": "^(skills/[^/]+|(agents|rules|commands)/[^/]+\\.md|[^/.][^/]*)$"
@@ -829,7 +886,7 @@
           "effort": {
             "type": "string",
             "enum": ["low", "medium", "high"],
-            "description": "The reasoning effort the delegate opens with, unless the parent's call names its own. Wins over the delegate harness's default_effort. Honoured on Claude Code and Codex."
+            "description": "The reasoning effort the delegate opens with, unless the parent's call names its own. Wins over the delegate harness's default_effort. Honoured on Claude Code, Codex and, under transport a2a, Copilot CLI."
           }
         },
         "not": {

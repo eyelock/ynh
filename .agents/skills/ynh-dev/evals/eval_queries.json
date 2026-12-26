@@ -1,0 +1,10 @@
+[
+  { "query": "I changed internal/assembler in the ynh repo, what do I run before pushing?", "should_trigger": true },
+  { "query": "how do I build ynh from source and run its tests?", "should_trigger": true },
+  { "query": "fix this bug in ynh's resolver package and add a test", "should_trigger": true },
+  { "query": "give me a tour of the ynh codebase before I change anything", "should_trigger": true },
+  { "query": "create a ynh harness for my data team", "should_trigger": false },
+  { "query": "my ynh harness won't install, what's wrong?", "should_trigger": false },
+  { "query": "build and test my React app", "should_trigger": false },
+  { "query": "what is a focus in ynh?", "should_trigger": false }
+]

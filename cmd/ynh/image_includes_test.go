@@ -181,6 +181,13 @@ func TestBakeIncludeCache(t *testing.T) {
 				}
 			}
 			t.Setenv("YNH_HOME", imgHome)
+			// An image built from a fetched source carries its install
+			// record, so the copy is a fetched harness at runtime.
+			record := `{"source_type":"git","source":"file:///a/b","path":"harnesses/h"}`
+			mustMkdir(t, filepath.Join(runtimeDir, ".agents", "harness"))
+			if err := os.WriteFile(filepath.Join(runtimeDir, ".agents", "harness", "installed.json"), []byte(record), 0o644); err != nil {
+				t.Fatal(err)
+			}
 
 			rt := &harness.Harness{Name: "h", Dir: runtimeDir, Includes: all}
 			if resolver.IsOwnRepoSource(all[0].GitSource, runtimeDir) {

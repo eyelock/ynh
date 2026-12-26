@@ -1,5 +1,7 @@
 # Telemetry
 
+The normative contract for everything here is [Spec 8: Telemetry](spec/telemetry.md); this page is the guide.
+
 `ynh agent run` emits OpenTelemetry: one span per run with a child span for
 each sensor check, and an event when the run starts and when it ends. A factory
 can then follow a run from the step that started it, through the run, into the
@@ -9,7 +11,7 @@ vendor CLI and the sensors.
 a `ynh.session` span with a started and a finished event ([What a launch
 emits](#what-a-launch-emits)). It carries no tokens, cost, paths or content;
 a vendor's own telemetry is a separate matter ([Vendor telemetry through the
-relay](#vendor-telemetry-through-the-relay), `ynh agent run`, and `ynh run` for Claude Code, Codex and Copilot CLI).
+relay](#vendor-telemetry-through-the-relay), `ynh agent run`, and `ynh run` for Claude Code, Codex, Copilot CLI and OpenCode).
 The other commands that launch a vendor CLI emit nothing.
 
 ynh stays the parent process while the vendor CLI runs as its child, on every
@@ -31,12 +33,31 @@ ynh chooses when the run starts, in this order:
    resource and the same 2-second bound on every flush as the spool, and writes
    nothing to the spool. Settings that name no endpoint, such as a lone
    `OTEL_EXPORTER_OTLP_TIMEOUT`, ask for nothing, and the order goes on.
+   The endpoints ynh itself set to point a vendor at a
+   [relay](#vendor-telemetry-through-the-relay) are not the operator's. `ynh run`
+   sets them in its own environment, and that same process starts the sessions
+   of its A2A delegates, so a delegate's `ynh run` inherits them, whether or not
+   the vendor passes them on to the processes it starts. ynh sets
+   `YNH_TELEMETRY_RELAY_WIRED` to the relay beside them, and a ynh process that
+   inherits both reads each endpoint that still points there as unset, so it
+   records where a launch from your own shell would. An endpoint you set to
+   anything else is still yours.
 2. **The spool.** `YNR_SPOOL` names a spool folder, or the laptop default
    `$XDG_STATE_HOME/ynr/spool/local` exists (`~/.local/state/ynr/spool/local`
    when `XDG_STATE_HOME` is unset). ynh writes OTLP JSON lines into it.
 3. **Nothing.** With neither, ynh uses OpenTelemetry's no-op providers: nothing
    is written, nothing is printed, and the vendor CLI's environment is exactly
-   what it was before telemetry existed.
+   what it was before telemetry existed, except that `ynh run` removes an
+   [enclosing run's per-launch relay](#under-an-enclosing-relay) settings.
+
+### Turning telemetry off
+
+`OTEL_SDK_DISABLED=true`, the OpenTelemetry standard switch, turns ynh's
+telemetry off whatever else is set, a spool included. ynh then writes no
+record, starts no relay (a standing relay endpoint included, so the vendor is
+not pointed at one) and leaves the vendor's environment exactly as it found it.
+It does not look for the spool either. Any other value, or none, leaves the
+order above as it was.
 
 A run that found nothing looks again for the spool folder once a minute, in
 the background, as a long-lived process should (ynr ADR-004): an agent run can
@@ -161,10 +182,14 @@ always have, with nothing added or removed.
 | `ynh.run.started` | event (log record) | the run begins, before any worker starts |
 | `ynh.run` | span | the run, from start to end |
 | `ynh.check` | span, child of `ynh.run` | each `ynh check` between turns, and each one that runs the convergence verifiers |
+| `ynh.run.turn.ended` | event (log record) | each worker turn ends, before the gate runs |
+| `ynh.sensor.checked` | event (log record) | the gate's verdict on one sensor, after each turn |
+| `ynh.budget.spent` | event (log record) | a budget (the turn cap, the token budget or the wall clock) is spent and ends the run |
+| `ynh.item.claimed`, `ynh.item.released`, `ynh.item.closed` | event (log record) | declared in the registry for a seat that takes, gives up or finishes a work item; ynh itself does not emit them, any tool that holds the run's `ynh.session.id` may. Each carries `ynh.item.key`, `ynh.session.id` and `ynh.harness.name`, and `user.name` when known. ynr reads them |
 | `ynh.run.finished` | event (log record) | the run ends |
 
-A run refused before any worker starts still emits all three, with the outcome
-`refused`. An argument error is not a run and emits nothing.
+A run refused before any worker starts still emits `ynh.run.started`, the
+`ynh.run` span and `ynh.run.finished`, with the outcome `refused`. An argument error is not a run and emits nothing.
 
 Every record carries the resource `service.name=ynh`, `service.version`, and
 `service.instance.id`, a random id per process. `OTEL_RESOURCE_ATTRIBUTES` adds
@@ -173,6 +198,20 @@ those three: they say which registry describes the records.
 
 Each [run label](#run-labels) is a resource attribute too, `ynh.label.<key>`,
 on every record.
+
+### Metrics
+
+Three counters, written to the same destination as the spans and events. Each
+has only enum attributes, so each has a fixed number of series.
+
+| Metric | Unit | Attributes | Counts |
+|---|---|---|---|
+| `ynh.run.turn.count` | `{turn}` | none | worker turns, as each ends |
+| `ynh.sensor.verdict.count` | `{verdict}` | `ynh.sensor.verdict` | sensor verdicts, one per sensor that ran on each turn |
+| `ynh.budget.spent.count` | `{budget}` | `ynh.run.bound_by` | budgets spent |
+
+A sensor the gate skipped gives no verdict. A turn's events and counts are
+written when it ends, so a run killed mid-turn shows the turns before it.
 
 ### Attributes
 
@@ -188,7 +227,7 @@ zero.
 | `ynh.run.bound_by` | span, finished | the cap that ended the run: `turns`, `tokens` or `wall_clock` |
 | `ynh.run.turns` | span, finished | turns taken |
 | `ynh.run.session_id` | span, finished | the run's session id, as in the run result |
-| `ynh.run.vendor` | all | the backend: `claude`, `codex` or `cursor` |
+| `ynh.run.vendor` | all | the backend: `claude`, `codex`, `cursor` or `opencode` |
 | `gen_ai.request.model` | all | the model asked for with `--model` |
 | `gen_ai.response.model` | span, finished | the model the backend reported running |
 | `ynh.run.effort.requested` | all | the effort asked for |
@@ -204,7 +243,11 @@ zero.
 | `ynh.run.focus` | all | the `--focus` given |
 | `ynh.run.profile` | all | the `--profile` given |
 | `ynh.run.resumed` | all | `true` for a `--resume` |
-| `ynh.run.turn` | call spans | the turn the call follows |
+| `ynh.run.turn` | call spans, `ynh.run.turn.ended`, `ynh.sensor.checked`, `ynh.budget.spent` | the turn the record follows or ends |
+| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | also `ynh.run.turn.ended` | that turn's own tokens, absent when the backend reported none |
+| `ynh.sensor.name` | `ynh.sensor.checked` | the sensor's name, as the harness declares it |
+| `ynh.sensor.verdict` | `ynh.sensor.checked` | the status the gate gave the sensor: `pass`, `fail`, `known`, `reported` or `deferred` |
+| `ynh.run.bound_by` | also `ynh.budget.spent` | the budget that was spent |
 | `ynh.call.outcome` | call spans | the gate's verdict (`pass`, `blocked`), the sensor's status word, or `error` when the call could not run; an `error` call has an error status |
 
 On a `--resume`, the harness, focus and profile are the ones the checkpoint
@@ -242,7 +285,8 @@ ynh refuses still emits all three, with the outcome `refused`.
 
 | Attribute | On | Meaning |
 |---|---|---|
-| `ynh.session.id` | all | a new random id for each launch (32 hex digits) |
+| `ynh.session.id` | all, and the launch's own resource | a new random id for each launch (32 hex digits). The launch's resource carries its own id, replacing one inherited from an enclosing launch (which is kept only as `ynh.session.parent_id`); an `ynh agent run` is not a launch, so its resource keeps the id it inherited, if any |
+| `ynh.session.parent_id` | launches that inherit an id | the `ynh.session.id` the launch inherited in `OTEL_RESOURCE_ATTRIBUTES` (an enclosing ynh launch: a delegate's or a nested run's parent), on the span, `ynh.session.started` and `ynh.session.finished`; absent when none was inherited |
 | `ynh.session.outcome` | span, finished | `exited` (the vendor exited 0), `failed` (it exited non-zero), `signalled` (a signal ended it) or `refused` (ynh did not start it) |
 | `process.exit.code` | span, finished | the code `ynh run` exits with: the vendor's, `128+n` for a signal as a shell reports it, `1` for `refused` |
 | `ynh.session.signal` | span, finished | the signal's name, such as `SIGTERM`, when `signalled` |
@@ -271,7 +315,8 @@ it launches, gets:
 
 ynh sets these in its own environment before the launch, so they reach the
 vendor on every vendor. `YNR_SPOOL` is not set. When there is no destination,
-the vendor's environment is exactly what it was, an operator's `ynh.label.*` in
+the vendor's environment is exactly what it was (except that an
+[enclosing run's per-launch relay](#under-an-enclosing-relay) settings are removed), an operator's `ynh.label.*` in
 `OTEL_RESOURCE_ATTRIBUTES` included (it is removed only once telemetry has a
 destination, [below](#where-they-go)). A spool that appears mid-launch does not
 reach a vendor already running, as for `ynh agent run`; when it appears, ynh
@@ -358,8 +403,7 @@ Every name above is declared in ynh's telemetry registry, an
 (ynr ADR-007): `manifest.yaml` names the tool and pins the upstream semantic
 conventions, `attributes.yaml` defines ynh's own `ynh.*` attributes with their
 types, enum members and examples, and `signals.yaml` lists each span and event
-with the attributes it carries and their requirement levels. ynh records no
-metrics yet.
+with the attributes it carries and their requirement levels, and each metric.
 
 The registry is embedded in the binary, and `ynh telemetry registry` prints it:
 
@@ -388,9 +432,9 @@ may still change, and when one does, the registry says so.
 
 ## Vendor telemetry through the relay
 
-Claude Code, Codex and Copilot CLI can report their own spans, metrics and events, but only
-over the network. Claude Code and Codex are collected under `ynh agent run`, and Claude Code, Copilot CLI
-and Codex under `ynh run`. The telemetry relay setting lets a run collect them into its spool
+Claude Code, Codex, Copilot CLI and OpenCode can report their own spans, metrics and events, but
+only over the network. Claude Code, Codex and OpenCode are collected under `ynh agent run`, and all
+four under `ynh run`. The telemetry relay setting lets a run collect them into its spool
 too: ynh starts [`ynr relay`](https://github.com/eyelock/ynr), a small OTLP/HTTP
 receiver on a random loopback port, points the vendor CLI at it, and stops it
 when the run ends. The relay writes what it receives into the run's spool
@@ -415,8 +459,8 @@ The setting is off by default. The first of these that says anything decides:
 With the setting on, ynh starts the relay only when all of these hold, just
 before the worker starts:
 
-- the backend is `claude` or `codex` under `ynh agent run`, or `claude`, `copilot` or `codex` under
-  `ynh run` (see [Other vendors](#other-vendors))
+- the backend is `claude`, `codex` or `opencode` under `ynh agent run`, or one of those or `copilot`
+  under `ynh run` (see [Other vendors](#other-vendors))
 - the run's telemetry goes to the spool: an operator's `OTEL_EXPORTER_OTLP_*`
   means the vendor's telemetry is theirs to direct, so ynh leaves it alone,
   and with no spool there is nowhere to write. This holds whatever protocol
@@ -478,6 +522,33 @@ prints something other than a loopback endpoint) or dies during the run costs
 the run only the vendor's telemetry, with one note on stderr. The run's
 result, output and exit code are the same as without the relay.
 
+### Under an enclosing relay
+
+A delegate's `ynh run`, or a `ynh run` started inside a session, can inherit
+the relay settings of the run above it. What its vendor then does:
+
+- **It wires a relay of its own** (per-launch or standing): the inherited
+  settings are replaced, and its vendor's telemetry goes to its own relay.
+- **It wires none, and the inherited relay is per-launch:** ynh removes the
+  inherited settings before the vendor starts, so the vendor's telemetry is not
+  sent there. That relay would write it under the other run's
+  `ynh.session.id`. This covers every reason for wiring none: the relay is off,
+  ynh does not configure the vendor (Cursor), there is no spool or no
+  `ynr`, or the relay fails to start. A relay switched on by
+  `--telemetry-relay` alone is not inherited, so a delegate then needs
+  `YNH_TELEMETRY_RELAY` or `telemetry_relay` in `config.json` for its vendor to
+  have one.
+- **It wires none, and the inherited relay is standing:** the settings stay. A
+  standing relay stamps nothing, so the vendor's records keep this run's own
+  `ynh.session.id`.
+
+An `OTEL_EXPORTER_OTLP_*` endpoint you set since stays, with the vendor's other
+settings. With `OTEL_SDK_DISABLED=true` ynh leaves the environment as it found
+it.
+
+`ynh run` marks what it sets with `YNH_TELEMETRY_RELAY_SETUP`, the kind of
+relay and the vendor, such as `per-launch:claude`.
+
 ### What Claude Code receives
 
 The same settings reach Claude Code under `ynh agent run` and under `ynh run`; the difference is how. Under `ynh agent run` ynh builds the worker's environment. Under `ynh run` ynh adds them to its own environment, which Claude Code inherits, after removing any variable the settings own that was already there (an inherited `OTEL_LOG_USER_PROMPTS=1`, say), and passes the same settings as `--settings` JSON, so a user's `~/.claude/settings.json` cannot undo them. A `--settings` the operator passes to Claude Code through ynh comes after ynh's.
@@ -494,6 +565,8 @@ endpoints:
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | the relay, such as `http://127.0.0.1:41234` |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `_METRICS_ENDPOINT`, `_LOGS_ENDPOINT` | the relay with each signal's OTLP/HTTP path: `/v1/traces`, `/v1/metrics`, `/v1/logs` |
 | `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA` | `1`; without it Claude Code sends no spans |
+| `YNH_TELEMETRY_RELAY_WIRED` | the relay; it tells a nested ynh the endpoints above are not the operator's |
+| `YNH_TELEMETRY_RELAY_SETUP` | under `ynh run`, the kind of relay and the vendor ([Under an enclosing relay](#under-an-enclosing-relay)) |
 | `TRACEPARENT` | the run's span, as for every run with telemetry on |
 
 The per-signal endpoints repeat the generic one because Claude Code uses a
@@ -501,13 +574,14 @@ per-signal endpoint "instead of the generic variable for that signal"
 ([monitoring](https://code.claude.com/docs/en/monitoring-usage)): one set in
 the operator's user settings would otherwise send that signal elsewhere.
 
-It also carries every content switch Claude Code documents, forced off:
+It also carries every content switch Claude Code documents, forced off except as
+[tool details](#tool-details) says:
 
 | Variable | Value | What it would export |
 |---|---|---|
 | `OTEL_LOG_USER_PROMPTS` | `0` | prompts, the system prompt, and model output under detailed tracing |
 | `OTEL_LOG_ASSISTANT_RESPONSES` | `0` | the model's responses |
-| `OTEL_LOG_TOOL_DETAILS` | `0` | Bash commands, tool arguments, error strings |
+| `OTEL_LOG_TOOL_DETAILS` | `0`, or `1` behind a relay that keeps content out | skill and subagent names, Bash commands, tool arguments, error strings |
 | `OTEL_LOG_TOOL_CONTENT` | `0` | file contents, command output, fetched pages |
 | `OTEL_LOG_RAW_API_BODIES` | `0` | whole API requests and responses |
 | `OTEL_LOG_MANAGED_SETTINGS` | `0` | the organisation's managed settings, redacted |
@@ -518,6 +592,21 @@ harness's `env_passthrough` would otherwise pass: any `OTEL_EXPORTER_OTLP_*`,
 any `OTEL_LOG_*`, the exporter selectors, `BETA_TRACING_ENDPOINT` and both
 telemetry switches. A harness cannot turn content back on, or send the
 vendor's telemetry somewhere else, by passing a variable through.
+
+#### Tool details
+
+Without `OTEL_LOG_TOOL_DETAILS=1`, Claude Code can report a skill as `custom_skill`
+or `third-party`, and reports a custom subagent as `custom`. ynh sets it to `1` only when the
+telemetry goes to a `ynr relay` that drops the content it adds: `ynr info`
+reports capabilities `0.2.0` or later. That means the `ynr` on `PATH` for a relay
+ynh starts itself, or, for a [standing relay](#a-standing-relay), the running relay
+at the configured endpoint, as `ynr info` shows it from the same spool. With an
+older `ynr`, a relay `ynr info` does not show, or any error reading it, the value
+is `0`. No release of `ynr` up to 0.6.1 reports `0.2.0`.
+
+A nested `ynh run` removes the value it inherited, and sets it again only for a
+relay it has checked itself. An organisation's managed settings outrank
+`--settings`: one that moves the endpoint also receives these details.
 
 The same settings also go on the command line, as
 `claude --settings '{"env":{...}}'`, for the reason below.
@@ -661,6 +750,8 @@ environment, which Copilot inherits (`copilot help monitoring`, Copilot CLI 1.0.
 | `COPILOT_OTEL_EXPORTER_TYPE` | `otlp-http` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | the relay |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/json` |
+| `YNH_TELEMETRY_RELAY_WIRED` | the relay; it tells a nested ynh the endpoint is not the operator's |
+| `YNH_TELEMETRY_RELAY_SETUP` | the kind of relay and `copilot` ([Under an enclosing relay](#under-an-enclosing-relay)) |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` | `NO_CONTENT`, so no prompt, response or tool argument |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `false` |
 
@@ -678,7 +769,8 @@ path, and no relay was left running.
 
 Codex under `ynh run` is given the same `-c` overrides as under `ynh agent run` ([What Codex
 receives](#what-codex-receives)), added to its command line, since Codex reads nothing from
-`OTEL_*` variables; ynh's environment is left as it was. This was verified before `ynh run` wrote
+`OTEL_*` variables; ynh adds none to its environment (an
+[enclosing run's relay](#under-an-enclosing-relay) settings are still removed). This was verified before `ynh run` wrote
 its own `ynh.session` span, when there was no `TRACEPARENT` to join and `codex.exec` started its
 own trace; whether Codex's records now join the `ynh.session` trace has not been checked. The relay lives as long as the
 Codex child and is stopped when it exits.
@@ -688,6 +780,44 @@ relay`: `ynh run local/<harness> --telemetry-relay -v codex` with a one-shot pro
 `codex_exec` spans and `codex.*` metrics into the spool, with no prompt, response or email
 address, and no relay was left running. The spool held one source path, the build-time path of
 Codex's own MCP library.
+
+### What OpenCode receives
+
+OpenCode takes its settings from the environment. Under `ynh run` ynh adds these to its own
+environment, which OpenCode inherits; under `ynh agent run` it adds them to the worker's, in
+place of any `OTEL_EXPORTER_OTLP_*` the harness passes through:
+
+| Variable | Value |
+|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | the relay, with `/opencode` |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/json` |
+| `YNH_TELEMETRY_RELAY_WIRED` | the relay; it tells a nested ynh the endpoint is not the operator's |
+
+`ynh run` also sets `YNH_TELEMETRY_RELAY_SETUP`, as for every vendor. ynh passes `--standalone`
+to OpenCode, so each run has a private server that reads this environment.
+
+The `/opencode` path is what keeps content out. OpenCode's own export holds the prompt and
+paths under the home folder, and has no setting that leaves them out, so ynr serves it apart
+and keeps only the model call: the model, tokens, cost and finish reason
+([ynr #214](https://github.com/eyelock/ynr/issues/214)). OpenCode's logs and metrics are
+dropped there. A `ynr` without that path answers 404 and stores nothing, so an older one shows
+no OpenCode telemetry and leaks none.
+
+Every process OpenCode starts, its shell tool included, inherits the same endpoint. A tool
+that exports OTLP to it has that telemetry dropped by the relay. A nested `ynh` is not
+affected: it knows the endpoint is its parent's.
+
+Under `ynh agent run` OpenCode's spans do not join the run's trace and carry no
+`ynh.session.id` or run labels, so they cannot be attributed to the run. Under `ynh run` they
+carry the launch's `ynh.session.id` and labels.
+
+Verified on 2026-12-25 with OpenCode 2.5.1 and `opencode/big-pickle`, a free model (so its cost
+reads 0), against a real `ynr relay` (a build holding ynr #214): under `ynh run
+--telemetry-relay`, a one-shot prompt, an interactive session with a first prompt that read a
+file with a tool, a `--resume` run and a run that used the shell tool; a one-shot run with
+`--telemetry-relay-endpoint` and a run label; and a one-turn `ynh agent run`. Each spool held
+the `SessionStep.attempt` spans with model and tokens, and neither the prompt nor a path under
+the home folder.
 
 ### A standing relay
 
@@ -702,21 +832,22 @@ these that says anything decides:
 The value must be plain `http` on a loopback address with a port, such as
 `http://127.0.0.1:4318`; anything else is a note on stderr, and the setting stays off, so
 this setting never sends a vendor's telemetry off the host. With it set, `ynh run` points
-Claude Code, Codex or Copilot CLI at that endpoint exactly as it would at its own relay
+Claude Code, Codex, Copilot CLI or OpenCode at that endpoint exactly as it would at its own relay
 ([What Claude Code receives](#what-claude-code-receives)), and starts no relay. The relay
 switch is not needed, and the standing endpoint wins over it. The same conditions apply:
-an operator's `OTEL_EXPORTER_OTLP_*` wins and leaves the vendor alone, and Cursor and
-OpenCode get one note. The standing relay writes to its own spool, so `ynh run` needs no
+an operator's `OTEL_EXPORTER_OTLP_*` wins and leaves the vendor alone, and Cursor
+gets one note. The standing relay writes to its own spool, so `ynh run` needs no
 spool folder of its own for it, and `ynr` need not be on `PATH`. Nothing starts because `ynr`
-exists: with neither the switch nor the endpoint, the environment is unchanged.
+exists: with neither the switch nor the endpoint, the environment is unchanged, except that an
+[enclosing run's per-launch relay](#under-an-enclosing-relay) settings are removed.
 
 Under `ynh run` there is no `--sandbox` flag, so the srt condition above is an `ynh agent run` matter only.
 
 ### Other vendors
 
-OpenCode and Cursor cannot send their telemetry to the run's relay
+Cursor cannot send its telemetry to the run's relay
 ([vendor parity, L19](vendor-parity.md#l19-vendor-telemetry-through-the-relay)). With the
-setting on, their runs start no relay and print one note, "ynh does not configure
+setting on, its runs start no relay and print one note, "ynh does not configure
 <vendor>'s telemetry yet".
 
 ## No content
@@ -732,8 +863,8 @@ particular it never carries:
 - people's names or email addresses
 
 A vendor's own telemetry through the relay is held to the same rules
-([ynr ADR-006, rule 10](https://github.com/eyelock/ynr/blob/develop/docs/adr/006-sibling-instrumentation-contract.md)). ynh turns the vendor's content options off,
-turns off Codex's logs (they carry the account's email), and the relay drops
+([ynr ADR-006, rule 10](https://github.com/eyelock/ynr/blob/develop/docs/adr/006-sibling-instrumentation-contract.md)). ynh turns the vendor's content options off
+(except as [tool details](#tool-details) says), turns off Codex's logs (they carry the account's email), and the relay drops
 paths and host names before the spool (see
 [What Codex receives](#what-codex-receives)).
 
@@ -744,7 +875,7 @@ checks ynh's telemetry against the instrumentation contract (ynr ADR-006), with
 no model and no secret. Its scenarios are in
 [`.ynr/conformance.yaml`](https://github.com/eyelock/ynh/blob/develop/.ynr/conformance.yaml).
 Each runs `ynh agent run` against ynr's stub vendor, which answers as `claude`,
-on a harness in `testdata/conformance/`. The four scenarios end converged, at the
+on a harness in `testdata/conformance/`. The four scenarios (which also exercise the turn, sensor and budget events and the counters) end converged, at the
 turn cap, at the token budget, and refused before any worker starts. Each plants
 a prompt and a credential, and the check fails if either reaches a record.
 
@@ -771,11 +902,11 @@ exports to the operator's `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
 These are still to come:
 
-- **Cursor's telemetry** through the relay, once its behaviour is examined.
-- **More events**, such as one per turn, per sensor verdict or per budget
-  threshold, and metrics.
+- A **warning before a budget is spent**: `ynh.budget.spent` fires only when a
+  budget ends the run.
 
 ## See also
 
+- [Spec 8: Telemetry](spec/telemetry.md): the normative contract, with the vector each statement is tested by
 - [Agent Loop](agent.md): what `ynh agent run` does, and its run result
 - [The Factory Pattern](factory-pattern.md): where a run sits in a factory

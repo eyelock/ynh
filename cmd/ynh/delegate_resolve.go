@@ -6,6 +6,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/modeltier"
+	"github.com/eyelock/ynh/internal/vendor"
+
 	"github.com/eyelock/ynh/internal/backend"
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
@@ -85,6 +88,9 @@ func realDir(p string) string {
 // source is a local folder, the same as a local entry.
 func delegateEntrySource(parent *harness.Harness, d harness.Delegate) (delegateSource, error) {
 	src := delegateSource{ref: d.Ref, path: cleanSubpath(d.Path)}
+	if err := resolver.CheckFetchedSource(d.GitSource, parent.Dir); err != nil {
+		return src, err
+	}
 	switch {
 	case d.Git != "" && strings.HasPrefix(d.Git, "."):
 		if harnessHasRemoteSource(parent) && cleanSubpath(d.Git) == "" {
@@ -259,4 +265,36 @@ func delegateVendor(h *harness.Harness) (string, error) {
 		return "", err
 	}
 	return vs.Vendor, nil
+}
+
+// delegateModelTiers is the model tier table's harness layer for a delegate's
+// own harness: its manifest's model_tiers, nil when it has none.
+func delegateModelTiers(h *harness.Harness) modeltier.Table {
+	if h == nil {
+		return nil
+	}
+	return h.ModelTiers()
+}
+
+// resolveDelegateModel turns a model a delegation was given (the call's, the
+// entry's or the delegate's default_model) into the vendor model: a model
+// tier word through the user's config, the delegate harness's model_tiers and
+// the vendor adapter's row, any other value unchanged. A tier with no cell on
+// the vendor is refused with the reason, before anything starts.
+func resolveDelegateModel(vendorName, model string, h *harness.Harness) (string, error) {
+	r, err := resolveDelegateModelFrom(vendorName, model, h)
+	return r.Model, err
+}
+
+// resolveDelegateModelFrom is resolveDelegateModel that also reports the tier
+// named and the layer of the table that set its cell.
+func resolveDelegateModelFrom(vendorName, model string, h *harness.Harness) (modeltier.Resolution, error) {
+	if !modeltier.Is(model) {
+		return modeltier.Resolution{Model: model}, nil
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return modeltier.Resolution{}, err
+	}
+	return vendor.ResolveModelFrom(vendorName, model, delegateModelTiers(h), cfg)
 }

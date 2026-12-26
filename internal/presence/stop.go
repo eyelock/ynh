@@ -75,6 +75,25 @@ func Stop(e Entry, wait time.Duration) error {
 	return nil
 }
 
+// StopGroup is Stop for an orphaned delegate: when its wrapper leads a process
+// group of its own, the whole group is stopped (TERM, then KILL after wait), so
+// a background child of the vendor cannot keep the wrapper alive by holding its
+// output pipe. The record is checked against the process table first, as Stop
+// does. Any session whose wrapper leads no group of its own is stopped by Stop.
+func StopGroup(e Entry, wait time.Duration) error {
+	if e.Ended || !Alive(e.Record) {
+		return fmt.Errorf("%s: %w", e.Address, ErrNotLive)
+	}
+	if stopGroupOf(e.Record, wait) {
+		time.Sleep(200 * time.Millisecond)
+		if Alive(e.Record) {
+			return fmt.Errorf("stopping %s: the wrapper (pid %d) is still running after its group was killed", e.Address, e.WrapperPID)
+		}
+		return nil
+	}
+	return Stop(e, wait)
+}
+
 // StopTarget is the process Stop signals: the vendor, but only while the
 // process at its pid is still the one recorded (it started when the record
 // says). A vendor pid that was never given a start time, is gone, or now

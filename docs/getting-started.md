@@ -24,20 +24,22 @@ The `~/.ynh/` directory is created automatically on first use. To customize the 
 export YNH_HOME="$HOME/.config/ynh"
 ```
 
-## Try the ynh Harness
+## Try ynh with Its Guide
 
-The fastest way to see what ynh does is to install the ynh harness itself:
+The fastest way to see what ynh does is to make a harness of your own and put ynh's guide in it:
 
 ```bash
-ynh install github.com/eyelock/ynh
-ynh trust show github.com/eyelock/ynh/ynh-guide    # review what it will run
-ynh trust accept github.com/eyelock/ynh/ynh-guide  # record that you did: it accepts the commit just installed
-ynh-guide
+ynd create harness david     # your name, your harness
+ynh include add ./david github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+ynh install ./david --trust
+david
 ```
 
-The ynh harness declares hooks and sensors, so ynh refuses to launch it until you have accepted what it executes (exit 1, with the exact commands to run). Review it with `ynh trust show`, then `ynh trust accept`. See [Trust](trust.md).
+`ynh-guide` is one skill. It answers questions about ynh and walks you through adopting a setup you already have, creating a harness, sharing it with a team and fixing one that does not work. Ask for it by name: "use ynh-guide to help me adopt my .claude folder".
 
-This gives you an AI session with skills that teach you ynh — including `/ynh-create-harness` to build your own harness interactively.
+The include takes that one skill and nothing else, so there are no hooks or sensors to review. `--trust` accepts the harness as it is now. See [Trust](trust.md).
+
+To use the guide without ynh installed, add it to your vendor from [ynh's own marketplace](marketplace.md#ynh-s-own-marketplace).
 
 ## Create a Harness
 
@@ -71,7 +73,7 @@ david                              # interactive session
 david "explain what this function does"   # one-shot
 ```
 
-A harness that declares commands (sensors, hooks or MCP servers) or requests workspace folders is refused until you accept it: run `ynh trust show local/david` to read what it executes, then `ynh trust accept local/david`, or install it with `ynh install ./david --trust` to do both in one step. A harness with nothing to review runs at once. See [Trust](trust.md).
+A harness that declares commands (sensors, hooks or MCP servers), requests workspace folders, or sets `env_passthrough`, `mcp_manual_approval` or `default_vendor` (as this one does) is refused until you accept it: run `ynh trust show local/david` to read what it executes, then `ynh trust accept local/david`, or install it with `ynh install ./david --trust` to do both in one step. A harness with nothing to review starts an interactive session at once; a one-shot run of it still needs accepting, because it runs with nobody to approve. See [Trust](trust.md).
 
 ## Switch Vendors
 
@@ -129,6 +131,8 @@ david --verbose "fix this bug"                    # --verbose, prompt "fix this 
 david --verbose "fix this bug" --model=opus       # --verbose --model=opus, prompt "fix this bug"
 ```
 
+The one flag ynh reads is `--model`: a model tier word (`fast`, `balanced` or `deep`) is swapped for the vendor's model of that tier, and any other value is passed unchanged (see [Model tiers](delegates-reference.md#model-tiers)).
+
 Put the prompt after `--`, or write a value with `=`, whenever the last word would otherwise be read the wrong way. Before `--`, a word right after a passed-through flag is always that flag's value:
 
 ```bash
@@ -180,6 +184,8 @@ Use `--path` to install a harness from a subdirectory:
 ynh install github.com/org/assistants --path harnesses/david
 ynh install ./local-monorepo --path plugins/my-plugin
 ```
+
+A Git source installed without `--path` must hold a harness at its root. When it does not, ynh installs nothing and lists the harnesses it found, each with the `--path` command that installs it.
 
 ### Private Repositories
 
@@ -266,7 +272,7 @@ https://github.com/user/repo.git  →  github.com/user/repo
 
 #### Local paths
 
-An include or delegate whose source is a local path (`"git": "/srv/shared/skills"`, or a `"local"` include at an absolute path) is code from outside the harness, so the allow-list governs it like a network repo. `ynh run` re-resolves includes from their sources on every launch, so a local path is checked on every run, not only at install.
+An include or delegate whose source is a local path (`"git": "/srv/shared/skills"`, or a `"local"` include at an absolute path) is code from outside the harness, so the allow-list governs it like a network repo. Only your own harness may name one: a harness fetched from elsewhere is [refused whatever the list says](harnesses.md#sources-a-fetched-harness-may-not-name). `ynh run` re-resolves includes from their sources on every launch, so a local path is checked on every run, not only at install.
 
 List a local source by its absolute path. `*` and `**` work as for URLs:
 
@@ -295,13 +301,15 @@ The key keeps the name `allowed_remote_sources` so existing configs keep working
 
 ### Symlink Installation (Codex/Cursor)
 
-Vendors without native plugin support need symlinks installed into your project:
+`ynh run` writes nothing into your project. If you want the harness's files there for a vendor without native plugin support, such as to use the vendor CLI on its own, plant symlinks with `--install`:
 
 ```bash
-david -v cursor --install     # creates .cursor/ symlinks
-david -v cursor               # launches normally
+david -v cursor --install     # creates .cursor/ symlinks: skills, agents, rules, commands
+david -v cursor               # runs in your project
 david -v cursor --clean       # removes symlinks
 ```
+
+`--install` links skills, agents, rules and commands only, not instructions, hooks or MCP servers. On Cursor that matters: a plain `david -v cursor` carries none of the harness into the session (see [Vendor Support](vendors.md#vendor-notes)).
 
 Use `ynh status` to see all symlink installations and `ynh prune` to clean up orphaned ones.
 
@@ -338,8 +346,9 @@ ynh resolves install arguments in this order:
 | Argument form | Resolution |
 |---|---|
 | Starts with `.` or `/`, or a relative path that exists on disk | Local path |
-| Starts with `git@` | Git SSH URL |
-| Starts with `https://` or `http://` | Git HTTPS URL |
+| Starts with `git@` or `ssh://` | Git SSH URL |
+| Starts with `https://` | Git HTTPS URL |
+| Starts with `http://`, `git://` or any other scheme | Refused before anything is fetched; see [Git URL forms](reference.md#ynh-commands) |
 | Contains `@` (not SSH) | Registry lookup as `name@registry-name` |
 | Contains `/`, first segment has a `.` or `:` (a host) | Git URL shorthand (e.g., `github.com/user/repo`) |
 | Contains `/`, first segment has no `.` or `:`, not on disk | Error: reported as a missing local path (e.g. `harnesses/x`, or a bare `org/repo`). Pass `./harnesses/x`, a host-qualified `github.com/org/repo`, or `git@alias:org/repo.git` for an SSH alias |

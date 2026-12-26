@@ -86,6 +86,7 @@ func TestInboxMCPEntryIsTheSameForEveryRun(t *testing.T) {
 
 const inboxClaudeHarness = `{"name":"ibx","version":"0.1.0","default_vendor":"claude"}`
 
+// default_vendor alone is reviewable, so the fixture is accepted first.
 // An interactive run is a taker: it gets the ynh-inbox server's allow rule,
 // its session id in the environment and a presence record that accepts tasks.
 // A one-shot run is none of these.
@@ -93,7 +94,7 @@ func TestRunInteractiveSessionAcceptsTasks(t *testing.T) {
 	isolateRun(t)
 	t.Chdir(t.TempDir())
 	home := os.Getenv("YNH_HOME")
-	id := installListTestHarness(t, home, "ibx", inboxClaudeHarness)
+	id := installTrustedTestHarness(t, home, "ibx", inboxClaudeHarness)
 
 	var args []string
 	var env string
@@ -138,7 +139,7 @@ func TestRunInteractiveSessionGetsTheInboxHooks(t *testing.T) {
 	isolateRun(t)
 	t.Chdir(t.TempDir())
 	home := os.Getenv("YNH_HOME")
-	id := installListTestHarness(t, home, "ibx", inboxClaudeHarness)
+	id := installTrustedTestHarness(t, home, "ibx", inboxClaudeHarness)
 	var hooks string
 	old := launchSessionFn
 	t.Cleanup(func() { launchSessionFn = old })
@@ -157,7 +158,7 @@ func TestRunInteractiveSessionGetsTheInboxHooks(t *testing.T) {
 	}
 
 	// OpenCode takes no task: no hooks, and the presence record says why.
-	oc := installListTestHarness(t, home, "ibo", `{"name":"ibo","version":"0.1.0","default_vendor":"opencode"}`)
+	oc := installTrustedTestHarness(t, home, "ibo", `{"name":"ibo","version":"0.1.0","default_vendor":"opencode"}`)
 	var why string
 	launchSessionFn = func(_ vendor.Adapter, runDir, _ string, _ runArgs, _, _ string, _ []string, _ io.Writer) error {
 		for _, e := range liveSessionsOf("local--ibo") {

@@ -141,7 +141,7 @@ instructions, in file-name order:
 |---|---|
 | Claude | `CLAUDE.md`, which ynh passes as appended system prompt |
 | Copilot | `AGENTS.md`, projected into `.github/instructions/ynh-harness.instructions.md` |
-| Codex | the run directory's instructions file, written as `AGENTS.md`, which Codex reads ([ynh #689](https://github.com/eyelock/ynh/pull/689)); an exported Codex plugin cannot carry instructions |
+| Codex | the run directory's instructions file, `AGENTS.md`, which `ynh run` passes to Codex as `developer_instructions`; an exported Codex plugin cannot carry instructions |
 
 Rules folded this way are always on: a rule's frontmatter, including Claude
 Code's `paths` scoping, is dropped. No plugin package carries a rule that these
@@ -190,7 +190,7 @@ the vendor's own file — there is no `AGENTS.md` to import, and no import.
 | Copilot | Yes | `AGENTS.md` | none: a Copilot plugin cannot carry instructions, so the export writes no `AGENTS.md` and warns |
 | OpenCode | Yes (`AGENTS.md` only; its `instructions` key is ignored) | `.opencode/AGENTS.md`, composed at launch from the instructions, the rules and the runtime context | `AGENTS.md` |
 
-Verified by running both commands per vendor, not read from the adapters.
+Verified by running both commands per vendor, not read from the adapters. The Cursor cell of the third column is what `ynd preview` writes: a person's own `ynh run` on Cursor starts in the project and delivers none of the harness's artifacts or instructions ([Vendors](vendors.md#vendor-notes)).
 
 So a reader who follows the export description and then inspects a *previewed*
 harness will look for an import that is not there. Check which command produced
@@ -233,6 +233,10 @@ my-harness/
 ├── skills/review/SKILL.md     <- embedded
 └── rules/concise.md           <- embedded
 ```
+
+Or, in the [`.agents/` layout](harnesses.md#directory-structure), under `.agents/` beside the
+manifest: `.agents/skills/review/SKILL.md` and `.agents/rules/concise.md`. ynh reads them the same
+way, and a `pick` still names them `skills/review` and `rules/concise.md`.
 
 ### 2. External Git repos
 

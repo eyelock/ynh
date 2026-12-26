@@ -82,6 +82,7 @@ func cmdDelegateMCP(args []string) error {
 	defer stop()
 	return delegatemcp.New(delegatemcp.Config{
 		Parent: parent, Folder: folder, Delegates: ds, MaxWait: maxWait, Version: config.Version, Questions: questions,
+		Session: os.Getenv(inboxSessionEnv),
 	}).Serve(ctx, os.Stdin, os.Stdout)
 }
 
@@ -106,22 +107,15 @@ func delegatesFromEnv(get func(string) string) ([]delegatemcp.Delegate, error) {
 	return out, nil
 }
 
-// delegateQuestionsFor resolves delegate_questions for a session. Unset, it
-// is auto by session: an interactive parent has a person at its client, so
-// the question goes to the client's own prompts (elicitation, Claude Code
-// Tasks) where the client has them; a headless parent (oneShot: a prompt and
-// no --interactive, `claude -p` and the like) has no one to ask, so the
-// question comes back in the tool result for its model. A harness that sets
-// model or client keeps its choice.
-func delegateQuestionsFor(declared string, oneShot bool) string {
-	switch {
-	case declared != "":
+// delegateQuestionsFor resolves delegate_questions. Unset, it is model in
+// every session: a delegate's question goes to the parent's model, which can
+// answer it, ask another delegate or ask the person, and nothing stops for a
+// dialog. client keeps putting it to the client's own prompts first.
+func delegateQuestionsFor(declared string) string {
+	if declared != "" {
 		return declared
-	case oneShot:
-		return delegatemcp.QuestionsModel
-	default:
-		return delegatemcp.QuestionsClient
 	}
+	return delegatemcp.QuestionsModel
 }
 
 // delegateMCPEntry is the server `ynh run` adds to the parent's MCP config
@@ -143,6 +137,10 @@ func delegateMCPEntry(eps []*a2aserve.Endpoint, parentID, folder, questions stri
 	// may give its MCP servers a trimmed environment (Codex does), so the home
 	// goes in the entry too.
 	env := map[string]string{"YNH_HOME": config.HomeDir()}
+	// The run's session id, so the server knows whose notices a read clears.
+	if id := os.Getenv(inboxSessionEnv); id != "" {
+		env[inboxSessionEnv] = id
+	}
 	for _, kv := range all {
 		k, v, _ := strings.Cut(kv, "=")
 		if k == "YNH_DELEGATES" || strings.HasPrefix(k, "YNH_DELEGATE_") {

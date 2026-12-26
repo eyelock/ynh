@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eyelock/ynh/internal/harness"
 )
 
 func readOpenCodeFixture(t *testing.T, name string) string {
@@ -279,30 +281,42 @@ func TestOpenCodeSession_CleanExitWithNoOutputIsEOF(t *testing.T) {
 	}
 }
 
-// Start prepares the harness the way a launch does: the composed
-// .opencode/AGENTS.md carries the instructions and the rules.
-func TestOpenCodeBackend_StartComposesInstructionsAndRules(t *testing.T) {
+// The harness is prepared the way a launch does by assembler.Build, when the
+// loop assembles it: the composed .opencode/AGENTS.md carries the instructions
+// and the rules. Start then only checks the version and writes nothing.
+func TestOpenCodeBackend_AssemblyComposesInstructionsAndRules(t *testing.T) {
 	fakeOpenCode(t, "opencode v2.0.27", "", "", 0)
-	cfg := t.TempDir()
-	rules := filepath.Join(cfg, ".opencode", "rules")
+	t.Setenv("YNH_HOME", t.TempDir())
+	src := t.TempDir()
+	rules := filepath.Join(src, "rules")
 	if err := os.MkdirAll(rules, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cfg, "AGENTS.md"), []byte("Base.\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(src, "AGENTS.md"), []byte("Base.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(rules, "r.md"), []byte("---\nx: y\n---\nRule R.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (&OpenCodeBackend{}).Start(context.Background(), StartOptions{ConfigPath: cfg}); err != nil {
+	cfg, _, _, _, err := assembleHarness(&harness.Harness{Name: "oc", Dir: src}, "opencode", harness.Selection{}, nil, "", nil)
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = os.RemoveAll(cfg) })
 	got, err := os.ReadFile(filepath.Join(cfg, ".opencode", "AGENTS.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(got) != "Base.\n\nRule R.\n" {
 		t.Errorf("composed AGENTS.md = %q", got)
+	}
+
+	bare := t.TempDir()
+	if _, err := (&OpenCodeBackend{}).Start(context.Background(), StartOptions{ConfigPath: bare}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(bare, ".opencode", "AGENTS.md")); !os.IsNotExist(err) {
+		t.Errorf("Start composed AGENTS.md, which Build does now (stat err %v)", err)
 	}
 }
 

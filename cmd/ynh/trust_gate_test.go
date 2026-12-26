@@ -18,7 +18,7 @@ import (
 const hookedHarness = `{"name":"hooked","version":"0.1.0","default_vendor":"claude",` +
 	`"hooks":{"on_stop":[{"command":"echo done"}]}}`
 
-const plainHarness = `{"name":"plain","version":"0.1.0","default_vendor":"claude"}`
+const plainHarness = `{"name":"plain","version":"0.1.0"}`
 
 func loadInstalled(t *testing.T, id string) *harness.Harness {
 	t.Helper()
@@ -441,7 +441,9 @@ func TestTrustGate_ProjectAndRegularScriptsDoNotBlock(t *testing.T) {
 	}
 }
 
-// A folder run's remote include is refused for a script it cannot read.
+// A folder run's remote include whose script is a link out of the repository is
+// refused when it is fetched and kept out of the cache, so the gate cannot read
+// the include and refuses the run.
 func TestTrustGate_FolderRunRefusesAnUnreadableScriptOfARemoteInclude(t *testing.T) {
 	folder, src := remoteIncludeFolder(t)
 	hooky := `{"name":"inc","version":"1.0.0","hooks":{"on_stop":[{"command":"./hooks/x.sh"}]}}`
@@ -451,8 +453,8 @@ func TestTrustGate_FolderRunRefusesAnUnreadableScriptOfARemoteInclude(t *testing
 	mustSymlink(t, "/dev/zero", src, "hooks/x.sh")
 	runGitInDir(t, src, "add", "-A")
 	runGitInDir(t, src, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "hook")
-	if _, err := resolver.EnsureRepo("file://"+src, ""); err != nil {
-		t.Fatal(err)
+	if _, err := resolver.EnsureRepo("file://"+src, ""); err == nil || !strings.Contains(err.Error(), "hooks/x.sh") {
+		t.Fatalf("fetch err = %v, want the link refused", err)
 	}
 	manifest := `{"name":"folderh","version":"0.1.0","includes":[{"git":"file://` + src + `","hooks":true}]}`
 	if err := writePluginJSONFile(folder, []byte(manifest)); err != nil {
@@ -463,8 +465,8 @@ func TestTrustGate_FolderRunRefusesAnUnreadableScriptOfARemoteInclude(t *testing
 		t.Fatal(err)
 	}
 	gerr := gateErr("", p, io.Discard)
-	if !isUntrusted(gerr) || !strings.Contains(gerr.Error(), "x.sh") || !strings.Contains(gerr.Error(), "Fix:") {
-		t.Fatalf("err = %v", gerr)
+	if !isUntrusted(gerr) || !strings.Contains(gerr.Error(), "not in the include cache") {
+		t.Fatalf("err = %v, want the run refused", gerr)
 	}
 }
 
@@ -596,5 +598,58 @@ func TestTrustGate_WorkspaceOnlyRefusalListsFolders(t *testing.T) {
 	}
 	if strings.Contains(msg, "what it executes") || strings.Contains(msg, "It executes:") {
 		t.Errorf("refusal claims it executes something:\n%s", msg)
+	}
+}
+
+// The result of ynh agent run --format json always carries a warnings list,
+// [] when the run printed none (ynh #807).
+func TestAgentRunResultCarriesAWarningsList(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YNH_HOME", home)
+	t.Setenv("YNH_AGENT_SESSION", "")
+	vendorShims(t, "a refused run must not start a worker")
+	id := installListTestHarness(t, home, "hooked", hookedHarness)
+
+	_, raw, _ := runAgentRefused(t, "--task", "t", "--no-plan", "--harness", id)
+	var res struct {
+		Warnings []struct {
+			Message string `json:"message"`
+			Fix     string `json:"fix"`
+		} `json:"warnings"`
+	}
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Warnings == nil || !strings.Contains(raw, `"warnings": [`) {
+		t.Errorf("result has no warnings list:\n%s", raw)
+	}
+}
+
+// A warning the run printed on stderr reaches the result's warnings list,
+// including a telemetry notice printed before the run starts.
+func TestAgentRunResultListsTheWarningsTheRunPrinted(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YNH_HOME", home)
+	t.Setenv("YNH_AGENT_SESSION", "")
+	t.Setenv("YNH_TELEMETRY_RELAY", "bogus")
+	vendorShims(t, "a refused run must not start a worker")
+	id := installListTestHarness(t, home, "hooked", hookedHarness)
+
+	var stdout, stderr bytes.Buffer
+	_ = cmdAgentRun([]string{"--format", "json", "--worktree", t.TempDir(), "--task", "t", "--no-plan", "--harness", id}, &stdout, &stderr, strings.NewReader(""))
+	var res struct {
+		Warnings []struct {
+			Message string `json:"message"`
+			Fix     string `json:"fix"`
+		} `json:"warnings"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &res); err != nil {
+		t.Fatalf("no result: %v\n%s", err, stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "warning: YNH_TELEMETRY_RELAY=") {
+		t.Fatalf("the run printed no relay warning:\n%s", stderr.String())
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0].Message, "YNH_TELEMETRY_RELAY=") || res.Warnings[0].Fix == "" {
+		t.Errorf("the printed warning is not in the result's warnings: %+v", res.Warnings)
 	}
 }

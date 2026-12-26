@@ -1,0 +1,5 @@
+{
+  "image": "ynh-harness-david:latest",
+  "harness": "david",
+  "trust_digest": "sha256:3f2a9c1e7b6d4a8f0e5c2b9d1a7f4e6c8b0d3a5f7e9c1b2d4a6f8e0c3b5d7a9f"
+}

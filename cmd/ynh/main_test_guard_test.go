@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -31,7 +32,11 @@ func TestMain(m *testing.M) {
 		os.Exit(fakeClaude(record))
 	}
 	// Run as a delegation's supervisor, for a test that needs a live record.
-	if os.Getenv("YNH_TEST_SUPERVISE") == "1" {
+	// A supervisor started by delegate-run start is this test binary (os.Executable), which
+	// would otherwise re-run the whole suite as an orphan that never ends (ynh #1257): it is a
+	// supervisor with a stub run, unless a test asked for ynh's own main (execMainEnv).
+	superviseArgv := len(os.Args) >= 4 && os.Args[1] == "delegate-run" && os.Args[2] == "supervise"
+	if os.Getenv("YNH_TEST_SUPERVISE") == "1" || (superviseArgv && os.Getenv(execMainEnv) != "1") {
 		err := delegation.Supervise(os.Args[len(os.Args)-1], func(r *delegation.Record) *exec.Cmd {
 			return exec.Command("sh", "-c", r.Task)
 		})
@@ -58,6 +63,9 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	// A test never rings the developer's terminal or posts a notification.
+	idleNoticeTTY = func() io.WriteCloser { return nil }
+	idleNoticeNotify = func(string, string) {}
 	dockerImageLabels = func(image string) ([]byte, error) {
 		return nil, fmt.Errorf("docker is not consulted in tests (%s)", image)
 	}

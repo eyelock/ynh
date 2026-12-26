@@ -66,8 +66,18 @@ func (m HarnessFormatMigrator) Run(dir string) error {
 	if err != nil {
 		return fmt.Errorf("reading .harness.json: %w", err)
 	}
+	// The conversion writes into the manifest directory: see that it, and the
+	// manifest to be written, are dir's own.
+	if err := plugin.CheckMetadataDir(dir); err != nil {
+		return err
+	}
+	if info, err := os.Lstat(plugin.PluginPath(dir)); err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("not converting %s: %s is not a regular file", dir, plugin.PluginPath(dir))
+	}
 
-	if hj.InstalledFrom != nil {
+	// A record already there is ynh's and stands.
+	_, statErr := os.Lstat(plugin.InstalledPath(dir))
+	if hj.InstalledFrom != nil && os.IsNotExist(statErr) {
 		ins := &plugin.InstalledJSON{
 			SourceType:   hj.InstalledFrom.SourceType,
 			Source:       hj.InstalledFrom.Source,

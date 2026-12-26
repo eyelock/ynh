@@ -26,6 +26,8 @@ func TestDelegateRunArgs(t *testing.T) {
 			[]string{"run", "local/rev", "--", "go", "--model=opus", "--effort", "high"}},
 		{"codex effort", delegation.Record{Delegate: "local/rev", Task: "go", Vendor: "codex", Effort: "low"},
 			[]string{"run", "local/rev", "--", "go", "-c", `model_reasoning_effort="low"`}},
+		{"copilot effort", delegation.Record{Delegate: "local/rev", Task: "go", Vendor: "copilot", Model: "gpt-5.6", Effort: "medium"},
+			[]string{"run", "local/rev", "--", "go", "--model=gpt-5.6", "--reasoning-effort", "medium"}},
 		{"profile", delegation.Record{Delegate: "local/rev", Task: "go", Profile: "ci"},
 			[]string{"run", "local/rev", "--profile", "ci", "--", "go"}},
 		{"a task that starts with a dash is still the prompt", delegation.Record{Delegate: "local/rev", Task: "--help me"},
@@ -56,15 +58,42 @@ func TestDelegateLauncherDropsTheParentsSelectors(t *testing.T) {
 	t.Setenv("YNH_FOCUS", "the-parents-focus")
 	t.Setenv("YNH_HARNESS_FILE", "/elsewhere")
 	t.Setenv("YNH_HOME", t.TempDir())
+	t.Setenv("YNH_EXPECT_TRUST_DIGEST", "sha256:"+strings.Repeat("a", 64))
 	rec := &delegation.Record{Handle: "dlg-1", Parent: "local/p", Delegate: "local/d", Folder: "/x", Task: "t"}
 	cmd := delegateLauncher(rec)
 	for _, kv := range cmd.Env {
-		if strings.HasPrefix(kv, "YNH_FOCUS=") || strings.HasPrefix(kv, "YNH_HARNESS_FILE=") {
+		if strings.HasPrefix(kv, "YNH_FOCUS=") || strings.HasPrefix(kv, "YNH_HARNESS_FILE=") || strings.HasPrefix(kv, "YNH_EXPECT_TRUST_DIGEST=") {
 			t.Errorf("the delegate inherits %s", kv)
 		}
 	}
 	if !contains(cmd.Env, "YNH_DELEGATION_HANDLE=dlg-1") {
 		t.Errorf("env lacks the handle: %v", cmd.Env)
+	}
+}
+
+// The parent's memory size is not the delegate's: its own default_memory, or
+// nothing, applies.
+func TestDelegateLauncherDropsTheParentsMemorySize(t *testing.T) {
+	t.Setenv(harness.MemorySizeEnv, "small")
+	t.Setenv("YNH_HOME", t.TempDir())
+	rec := &delegation.Record{Handle: "dlg-1", Parent: "local/p", Delegate: "local/d", Folder: "/x", Task: "t"}
+	for _, kv := range delegateLauncher(rec).Env {
+		if strings.HasPrefix(kv, harness.MemorySizeEnv+"=") {
+			t.Errorf("the delegate inherits %s", kv)
+		}
+	}
+}
+
+// The delegate is a `ynh run` of its own; it learns who its parent is from the
+// parent's ynh.session.id, which rides in OTEL_RESOURCE_ATTRIBUTES. The
+// launcher must keep that variable.
+func TestDelegateLauncherKeepsTheParentsSessionID(t *testing.T) {
+	const attrs = "a=b,ynh.session.id=0123456789abcdef0123456789abcdef"
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", attrs)
+	t.Setenv("YNH_HOME", t.TempDir())
+	rec := &delegation.Record{Handle: "dlg-1", Parent: "local/p", Delegate: "local/d", Folder: "/x", Task: "t"}
+	if cmd := delegateLauncher(rec); !contains(cmd.Env, "OTEL_RESOURCE_ATTRIBUTES="+attrs) {
+		t.Errorf("the delegate's environment lacks the parent's session id: %v", cmd.Env)
 	}
 }
 

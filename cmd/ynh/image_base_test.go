@@ -33,6 +33,8 @@ func TestBaseVersionWarning(t *testing.T) {
 		{"v prefix matches", `{"dev.ynh.version":"0.7.0"}`, "v0.7.0", false},
 		{"newer base is silent", `{"dev.ynh.version":"0.9.0"}`, "0.8.0", false},
 		{"dev build against a release warns", `{"dev.ynh.version":"0.7.0"}`, "dev-feat-x-abc1234-dirty", true},
+		{"dev build on a locally built base of the same code is silent", `{"dev.ynh.version":"0.18.0-may-check"}`, "dev-HEAD-311b82e0", false},
+		{"dev build on a pre-release base is silent", `{"dev.ynh.version":"0.18.0-rc.1"}`, "dev-HEAD-311b82e0", false},
 		{"plain dev build warns", `{"dev.ynh.version":"0.7.0"}`, "dev", true},
 		{"pre-release builder is newer than older release", `{"dev.ynh.version":"0.7.0"}`, "0.8.0-rc.1", true},
 		{"release base is newer than its pre-release", `{"dev.ynh.version":"0.8.0"}`, "0.8.0-rc.1", false},
@@ -146,5 +148,37 @@ func TestCmdImage_BaseVersionWarning(t *testing.T) {
 	}
 	if len(dockerfiles) == 2 && dockerfiles[0] != dockerfiles[1] {
 		t.Error("the warning changed the generated Dockerfile")
+	}
+}
+
+func TestBaseTrustGateWarning(t *testing.T) {
+	tests := []struct {
+		name   string
+		labels string
+		warn   bool
+	}{
+		{"older than the gate", `{"dev.ynh.version":"0.17.1"}`, true},
+		{"the gate's release", `{"dev.ynh.version":"0.18.0"}`, false},
+		{"a pre-release of the gate", `{"dev.ynh.version":"0.18.0-rc.1"}`, false},
+		{"newer", `{"dev.ynh.version":"0.19.2"}`, false},
+		{"a dev build is unknown", `{"dev.ynh.version":"dev"}`, false},
+		{"not a local image", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stubBaseLabels(t, tt.labels)
+			w, ok := baseTrustGateWarning("ghcr.io/eyelock/ynh:old")
+			if ok != tt.warn {
+				t.Fatalf("warning = %+v, want warn=%v", w, tt.warn)
+			}
+			if tt.warn {
+				got := w.Message + "\n" + w.Fix
+				for _, want := range []string{"ghcr.io/eyelock/ynh:old", "ynh 0.17.1", "no trust check", "--base <image>"} {
+					if !strings.Contains(got, want) {
+						t.Errorf("warning missing %q:\n%s", want, got)
+					}
+				}
+			}
+		})
 	}
 }

@@ -25,6 +25,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"golang.org/x/term"
@@ -89,8 +90,107 @@ func modeFor(isTerminal bool, noColor string) Mode {
 	}
 }
 
-// Print writes each warning to w in the form w calls for.
+// recorder holds the warnings printed since Record was called. It is
+// process-wide because the print sites are many and deep, and each takes only
+// the stream it writes to.
+var recorder struct {
+	mu  sync.Mutex
+	on  bool
+	all []Warning
+}
+
+// Record starts keeping every warning that Print and PrintNumbered write, in
+// order, for a command that reports them again in its --format json response.
+// It clears what an earlier Record kept. The returned function stops
+// recording; call it when the response has been built.
+func Record() (stop func()) {
+	recorder.mu.Lock()
+	recorder.on, recorder.all = true, nil
+	recorder.mu.Unlock()
+	return func() {
+		recorder.mu.Lock()
+		recorder.on, recorder.all = false, nil
+		recorder.mu.Unlock()
+	}
+}
+
+// Recorded returns a copy of the warnings printed since Record, never nil, so
+// it marshals as [] when there are none. Without Record it is empty.
+func Recorded() []Warning {
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	return append([]Warning{}, recorder.all...)
+}
+
+func record(ws []Warning) {
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	if recorder.on {
+		recorder.all = append(recorder.all, ws...)
+	}
+}
+
+// holder keeps the warnings Print wrote to os.Stderr while Hold is on, for
+// Flush to print together.
+var holder struct {
+	mu   sync.Mutex
+	on   bool
+	held []Warning
+}
+
+// Hold starts keeping every warning Print writes to os.Stderr instead of
+// printing it, so ynh run can show them all, numbered, as the last thing
+// before the vendor starts (Flush). Warnings to any other stream print at once.
+// The returned function stops holding and prints what is still held, so an
+// early return never loses a warning; Flush may have emptied it already.
+func Hold() (release func()) {
+	holder.mu.Lock()
+	holder.on, holder.held = true, nil
+	holder.mu.Unlock()
+	return func() {
+		holder.mu.Lock()
+		holder.on = false
+		holder.mu.Unlock()
+		Flush(os.Stderr)
+	}
+}
+
+// holdIt takes the warnings for later when they are bound for os.Stderr and
+// Hold is on, and says whether it did.
+func holdIt(w io.Writer, ws []Warning) bool {
+	if w != io.Writer(os.Stderr) {
+		return false
+	}
+	holder.mu.Lock()
+	defer holder.mu.Unlock()
+	if !holder.on {
+		return false
+	}
+	holder.held = append(holder.held, ws...)
+	return true
+}
+
+// Flush prints what Hold kept, numbered ("warning 1 of 2"), to w and clears
+// it. Holding goes on, so a warning raised later is held for the next Flush.
+// Nothing held prints nothing. The warnings were recorded when they were
+// printed, so Flush does not record them again.
+func Flush(w io.Writer) {
+	holder.mu.Lock()
+	ws := holder.held
+	holder.held = nil
+	holder.mu.Unlock()
+	if len(ws) > 0 {
+		Render(w, ModeFor(w), true, ws...)
+	}
+}
+
+// Print writes each warning to w in the form w calls for, and records it when
+// Record is on. While Hold is on, a warning bound for os.Stderr waits for Flush.
 func Print(w io.Writer, ws ...Warning) {
+	record(ws)
+	if holdIt(w, ws) {
+		return
+	}
 	Render(w, ModeFor(w), false, ws...)
 }
 
@@ -98,6 +198,7 @@ func Print(w io.Writer, ws ...Warning) {
 // the end of ynh run's setup. A single warning is numbered too, so the run
 // reads the same whatever its length.
 func PrintNumbered(w io.Writer, ws ...Warning) {
+	record(ws)
 	Render(w, ModeFor(w), true, ws...)
 }
 

@@ -281,7 +281,7 @@ is sufficient is your determination.
 
 ```
 Co-Authored-By: <backend/model>
-YNH-Session: 20260829-190412-a3f9
+YNH-Session: 9f2c4b7a1e03d5c8
 ```
 
 In the message, not the pull request. A squash merge keeps the message and
@@ -391,14 +391,15 @@ sandbox you installed; where a backend cannot honour it, ynh fails rather than
 proceeding unsandboxed. A containment control that cannot be applied is an
 error, not a warning.
 
-ynh still does not contain or isolate a worker, and by default it passes no
-permission flag: the worker gets what the vendor CLI and the project grant it.
-`ynh agent run --auto-approve edits|all` lets a worker act without prompting,
-and it exists for exactly the runs described above, inside containment the
-operator owns (container, egress policy, diff gate, human review). Used outside
-such containment, it hands an unattended agent your credentials. The project's
-own permission setting wins over the flag, a vendor refusal ends the run, and
-the level is recorded on the trajectory. See
+ynh still does not contain or isolate a worker. From v0.18.2,
+`ynh agent run --harness` opens the worker at the harness's permission level,
+which is `all` unless the manifest declares less, so it acts without prompting
+unless you narrow it (`--auto-approve none|edits`, or `auto_approve` in the
+manifest). That exists for exactly the runs described above, inside containment
+the operator owns (container, egress policy, diff gate, human review). Used
+outside such containment, `all` hands an unattended agent your credentials. A
+project permission mode narrower than the run's level wins, a vendor refusal
+ends the run, and the level is recorded on the trajectory. See
 [Permissions](agent.md#permissions-and-auto-approve).
 
 One property is worth relying on when you build the pipeline around it:

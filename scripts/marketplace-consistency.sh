@@ -18,8 +18,9 @@ cd "$(dirname "$0")/.."
 fail=0
 note() { printf "  %-9s %s\n" "$1" "$2"; }
 
-# plugin dir -> expected name.  The repo root is the ynh-guide plugin; .claude
-# is the ynh-dev plugin. Both are real directories, not copies.
+# plugin dir -> expected name.  The repo root is the ynh-guide plugin, whose
+# manifest names the one skill it exposes; .agents is the ynh-dev plugin. Both are
+# real directories, not copies.
 check_plugin() {
 	local dir="$1" want="$2" vendor="$3"
 	local manifest="$dir/.${vendor}-plugin/plugin.json"
@@ -77,8 +78,35 @@ fi
 echo "==> plugin manifests match what the indexes claim"
 check_plugin "."       "ynh-guide" claude
 check_plugin "."       "ynh-guide" cursor
-check_plugin ".claude" "ynh-dev"   claude
-check_plugin ".claude" "ynh-dev"   cursor
+check_plugin ".agents" "ynh-dev"   claude
+check_plugin ".agents" "ynh-dev"   cursor
+
+# The guide plugin is the whole repository with one skill named in its manifest.
+# A missing or wrong path installs a plugin with nothing in it, and no vendor says so.
+echo "==> ynh-guide exposes its one skill, and the indexes point at both plugins"
+for vendor in claude cursor; do
+	manifest=".${vendor}-plugin/plugin.json"
+	skills=$(python3 -c "import json; print(' '.join(json.load(open('$manifest')).get('skills',[])))")
+	if [ "$skills" = "./.agents/skills/ynh-guide" ] && [ -f "$skills/SKILL.md" ]; then
+		note "ok" "$manifest skills=[$skills]"
+	else
+		note "FAIL" "$manifest skills=[$skills], want ./.agents/skills/ynh-guide with a SKILL.md"
+		fail=1
+	fi
+done
+for idx in .claude-plugin/marketplace.json .cursor-plugin/marketplace.json \
+           .agents/plugins/marketplace.json .github/plugin/marketplace.json; do
+	got=$(python3 -c "
+import json
+for p in sorted(json.load(open('$idx'))['plugins'], key=lambda p: p['name']):
+    s=p['source']; print(p['name']+'='+(s['path'] if isinstance(s,dict) else s), end=' ')")
+	if [ "$got" = "ynh-dev=./.agents ynh-guide=./ " ]; then
+		note "ok" "$idx sources"
+	else
+		note "FAIL" "$idx sources [$got], want [ynh-dev=./.agents ynh-guide=./ ]"
+		fail=1
+	fi
+done
 
 # Cursor's index is a different shape from Claude's — metadata.description
 # rather than a top-level description, and no per-plugin version. ynh's own

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -35,10 +37,19 @@ type imageTemplateData struct {
 	// orchestrator reads both with `docker inspect`, without running anything.
 	HarnessVersion string
 	HarnessSHA     string
-	// TrustDigest is the trust digest the image carries (also in its
-	// trust.json), "" when the image bakes no trust record. An orchestrator
-	// reads it with `docker inspect`, as it does the SHA.
+	// TrustDigest is the trust digest of the harness the image carries, for
+	// every image: the digest of a harness that executes nothing is still a
+	// digest, so an expectation can always be set (ynh #1025, D2). An
+	// orchestrator reads it with `docker inspect`, as it does the SHA.
 	TrustDigest string
+	// ContentDigest is one digest over the per-source content digests the
+	// baked record carries (ynh #1026, D6), "" when none is baked.
+	ContentDigest string
+	// TrustVia and Source are the baked acceptance's way and where the
+	// harness came from, "" when there is none. Informational: the gate never
+	// reads the labels.
+	TrustVia string
+	Source   string
 	// Entrypoint is "run" (interactive vendor session) or "agent" (the
 	// autonomous loop). A factory image that can only start an interactive
 	// session cannot do batch work.
@@ -88,9 +99,10 @@ LABEL dev.ynh.harness="{{.Name}}" \
       dev.ynh.harness.default-vendor="{{.DefaultVendor}}" \
       dev.ynh.harness.version="{{.HarnessVersion}}" \
       dev.ynh.harness.sha="{{.HarnessSHA}}" \
-{{- if .TrustDigest}}
       dev.ynh.harness.trust-digest="{{.TrustDigest}}" \
-{{- end}}
+      dev.ynh.harness.content-digest="{{.ContentDigest}}" \
+      dev.ynh.harness.trust-via="{{.TrustVia}}" \
+      dev.ynh.harness.source="{{.Source}}" \
       dev.ynh.entrypoint="{{.Entrypoint}}" \
       dev.ynh.assembled-by="{{.YnhVersion}}"
 `))
@@ -138,8 +150,11 @@ func profileOnlyIncludes(p *harness.Harness) ([]harness.Include, error) {
 // through the cache and a miss there is a network fetch. Local includes need
 // nothing: they are read from the harness directory, which is baked.
 //
-// Delegates are not baked: they are assembled into the vendor layouts at build
-// time, and nothing reads them from the cache at runtime.
+// This copies no delegate. A native delegate is written into the vendor layouts
+// at build time and its clone is not baked, although the trust gate reads it
+// from the cache, so a build with one from another repository fails the image's
+// own check. An a2a delegate's install and includes cache are baked by
+// bakeImageDelegates.
 //
 // The clone is copied with its .git, which assembler.CopyDir skips: the cache
 // lookup requires it, and a shallow clone keeps it small.
@@ -260,13 +275,16 @@ type imageArgs struct {
 	// trust is --trust: with --from, accept what the source executes and bake
 	// the acceptance (via: image), refusing a source that is not pinned.
 	trust bool
+	// format is --format: text (default) or json, which prints the built
+	// image's tag and trust digest on stdout for a CI job to capture.
+	format string
 	// sha is the commit resolved from --from, filled in during the build
 	// rather than parsed from a flag.
 	sha string
 }
 
 // imageUsage is the usage line shown for a missing name or an unknown flag.
-const imageUsage = "usage: ynh image <name> [--tag <tag>] [--base <image>] [--from <source>] [--path <subdir>] [--ref <commit|tag|branch>] [--entrypoint run|agent] [--trust] [--dry-run]"
+const imageUsage = "usage: ynh image <name> [--tag <tag>] [--base <image>] [--from <source>] [--path <subdir>] [--ref <commit|tag|branch>] [--entrypoint run|agent] [--trust] [--format text|json] [--dry-run]"
 
 // parseImageArgs parses flags for the image command.
 func parseImageArgs(args []string) (imageArgs, error) {
@@ -304,6 +322,17 @@ func parseImageArgs(args []string) (imageArgs, error) {
 			ia.dryRun = true
 		case "--trust":
 			ia.trust = true
+		case "--format":
+			if i+1 >= len(args) {
+				return ia, fmt.Errorf("--format requires a value")
+			}
+			i++
+			switch args[i] {
+			case "text", "json":
+				ia.format = args[i]
+			default:
+				return ia, fmt.Errorf("invalid --format value %q (want text or json)", args[i])
+			}
 		case "--from":
 			if i+1 >= len(args) {
 				return ia, fmt.Errorf("--from requires a value")
@@ -337,6 +366,9 @@ func parseImageArgs(args []string) (imageArgs, error) {
 
 	if ia.ref != "" && ia.from == "" {
 		return ia, fmt.Errorf("--ref is for an image built with --from")
+	}
+	if ia.format == "json" && ia.dryRun {
+		return ia, fmt.Errorf("--format json reports a built image; --dry-run builds none and prints the Dockerfile")
 	}
 	if ia.trust && ia.from == "" {
 		return ia, fmt.Errorf("--trust is for an image built with --from; an installed harness is accepted with 'ynh trust accept %s' before it is built", ia.name)
@@ -372,9 +404,28 @@ func cmdImage(args []string) error {
 func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 	ia, err := parseImageArgs(args)
 	if err != nil {
+		// An argument error under --format json is the error envelope.
+		return cliError(stderr, detectJSONFormat(args), errCodeInvalidInput, err.Error())
+	}
+	err = buildImage(ia, stdout, stderr)
+	if err == nil || ia.format != "json" {
 		return err
 	}
+	// Under --format json every error after the arguments are parsed is the
+	// JSON error envelope (docs/cli-structured.md). The original error stays
+	// in the chain, so errors.Is/As still see it; main.go prints nothing more.
+	code := errCodeIOError
+	switch {
+	case errors.Is(err, harness.ErrNotFound):
+		code = errCodeNotFound
+	case isUntrusted(err):
+		code = errCodeUntrusted
+	}
+	return errors.Join(cliError(stderr, true, code, err.Error()), err)
+}
 
+// buildImage is cmdImageTo after the arguments are parsed.
+func buildImage(ia imageArgs, stdout, stderr io.Writer) error {
 	if err := config.EnsureDirs(); err != nil {
 		return err
 	}
@@ -432,7 +483,7 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 			// --trust refuses a floating source before anything is fetched.
 			if ia.trust {
 				if why := notPinned(resolved.ref); why != "" {
-					return refuseUnpinned("this image", "--trust", []string{"the source's own ref: " + why})
+					return refuseUnpinnedWith("this image", "--trust", []string{"the source's own ref: " + why}, imageSourceUnpinnedClosing)
 				}
 			}
 			if err := cfg.CheckSource(source, ""); err != nil {
@@ -511,6 +562,7 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 			// The same verb every other way of accepting prints. It goes to
 			// stderr: with --dry-run stdout is the Dockerfile.
 			_, _ = fmt.Fprintf(stderr, "Accepted local/%s (%s): %d command(s), %s\n", p.Name, viaImage, rec.Commands, rec.Digest)
+			printUnlocks(stderr, manualApprovalOf(p))
 		}
 	}
 
@@ -545,13 +597,6 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("resolving includes: %w", err)
 	}
 
-	// Check delegates against remote source allow-list
-	for _, del := range p.DelegatesTo {
-		if err := cfg.CheckSource(del.Git, p.Dir); err != nil {
-			return fmt.Errorf("delegate %q: %w", del.Git, err)
-		}
-	}
-
 	// Includes a profile adds are not in the resolve above. Fetch them too, so
 	// they are in the cache to bake.
 	profileIncs, err := profileOnlyIncludes(p)
@@ -582,13 +627,24 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("getting vendor %q: %w", name, err)
 		}
 
-		vendorDir := filepath.Join(vendorsDir, adapter.Name())
-		if err := assembler.AssembleTo(vendorDir, adapter, content); err != nil {
+		// Everything a run assembles, but MCP: its servers hold expanded
+		// values, which must not reach an image layer, so the run in the
+		// container composes them. Nothing is prepared for a launch, which
+		// would also run OpenCode's session_start hooks on the build host.
+		if _, err := assembler.Build(assembler.BuildOptions{
+			Dir:                     filepath.Join(vendorsDir, adapter.Name()),
+			Adapter:                 adapter,
+			Harness:                 p,
+			Resolved:                resolved,
+			Content:                 content,
+			Config:                  cfg,
+			SkipMCP:                 true,
+			SkipDelegateLaunch:      true,
+			SkipDataDir:             true,
+			SkipCodexEnvPassthrough: true,
+			SkipPrepareLaunch:       true,
+		}); err != nil {
 			return fmt.Errorf("assembling %s layout: %w", adapter.Name(), err)
-		}
-
-		if _, err := assembler.AssembleDelegates(vendorDir, adapter, p.DelegatesTo, p.Dir, assembler.DelegateOptions{Config: cfg, RootName: p.Name, RootTransport: p.Transport}); err != nil {
-			return fmt.Errorf("assembling %s delegates: %w", adapter.Name(), err)
 		}
 	}
 
@@ -613,12 +669,23 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 
 	// Bake the accepted trust record, so the gate the image's entrypoint goes
 	// through finds what the operator accepted at build time.
-	trustDigest := ""
+	trustDigest, trustVia, trustSource := imageTrustDigest(p), "", ""
+	contentDigest := ""
+	if pr := p.InstalledFrom; pr != nil {
+		trustSource = pr.Source
+	}
+	if fromProv != nil {
+		trustSource = fromProv.Source
+	}
 	if bakedTrust != nil {
 		if err := writeImageTrust(homeDir, p.Name, *bakedTrust, bakedTree.Records()); err != nil {
 			return err
 		}
-		trustDigest = bakedTrust.Digest
+		trustDigest, trustVia = bakedTrust.Digest, bakedTrust.Via
+		contentDigest = contentSetDigest(bakedTrust.Content)
+		if bakedTrust.Source != "" {
+			trustSource = bakedTrust.Source
+		}
 	}
 
 	// Determine default vendor
@@ -637,6 +704,9 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 		HarnessSHA:     harnessSHA(p, ia),
 		Entrypoint:     ia.entrypoint,
 		TrustDigest:    trustDigest,
+		ContentDigest:  contentDigest,
+		TrustVia:       trustVia,
+		Source:         trustSource,
 	}
 
 	dockerfile, err := generateDockerfile(data)
@@ -648,6 +718,15 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 	// labels only, so this neither pulls nor runs anything, in a dry run too.
 	if w, ok := baseVersionWarning(ia.base, config.Version); ok {
 		warn.Print(stderr, w)
+	}
+
+	// An image that bakes a trust record relies on the base's ynh to check it. A
+	// real build asks the built image and fails; a dry run builds none, so it
+	// warns from the label.
+	if bakedTrust != nil && ia.dryRun {
+		if w, ok := baseTrustGateWarning(ia.base); ok {
+			warn.Print(stderr, w)
+		}
 	}
 
 	if imageContextHook != nil {
@@ -671,14 +750,20 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 
 	// Build image
 	_, _ = fmt.Fprintf(stderr, "Building harness image %s...\n", ia.tag)
-	cmd := exec.Command("docker", "build", "-t", ia.tag, tmpDir)
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("docker build failed: %w", err)
+	buildOut := stdout
+	if ia.format == "json" {
+		// stdout carries the one JSON document.
+		buildOut = stderr
+	}
+	if err := buildCheckedImage(tmpDir, ia.tag, ia.base, p.Name, bakedTrust, buildOut, stderr); err != nil {
+		return err
 	}
 
 	_, _ = fmt.Fprintf(stderr, "\nHarness image built: %s\n", ia.tag)
+	_, _ = fmt.Fprintf(stderr, "Trust digest: %s\n", trustDigest)
+	if ia.format == "json" {
+		return writeImageJSON(stdout, ia.tag, p.Name, trustDigest)
+	}
 	_, _ = fmt.Fprintf(stderr, "Run: docker run --rm -v $(pwd):/workspace -e ANTHROPIC_API_KEY %s -- \"your prompt\"\n", ia.tag)
 	return nil
 }
@@ -761,4 +846,28 @@ func installedProvenance(id string, p *harness.Harness) *plugin.InstalledJSON {
 		}
 	}
 	return ins
+}
+
+// imageTrustDigest is the digest of what the harness executes, for the label
+// every image carries. It is the digest the image's own ynh computes at start
+// from the same harness, so an expectation set from it matches.
+func imageTrustDigest(p *harness.Harness) string {
+	return trustStatusFor("local/"+p.Name, p, trustStore{Version: 1, Harnesses: map[string]trustRecord{}}, nil).Digest
+}
+
+// imageJSON is `ynh image --format json`: what a CI job captures to pin the
+// image's trust digest at run time (YNH_EXPECT_TRUST_DIGEST).
+type imageJSON struct {
+	Image       string `json:"image"`
+	Harness     string `json:"harness"`
+	TrustDigest string `json:"trust_digest"`
+}
+
+func writeImageJSON(w io.Writer, tag, name, digest string) error {
+	data, err := json.MarshalIndent(imageJSON{Image: tag, Harness: name, TrustDigest: digest}, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(w, string(data))
+	return err
 }

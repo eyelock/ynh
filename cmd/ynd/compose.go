@@ -319,7 +319,7 @@ func buildComposeOutput(h *harness.Harness, srcDir string, resolved []resolver.R
 	}
 
 	// Collect artifacts from main harness dir
-	mainArts, _ := harness.ScanArtifactsDir(srcDir)
+	mainArts, _ := harness.ScanArtifacts(srcDir)
 	mainSource := h.Name
 
 	var allSkills, allAgents, allRules, allCommands []composeArtifact
@@ -342,7 +342,7 @@ func buildComposeOutput(h *harness.Harness, srcDir string, resolved []resolver.R
 		// r.Source names a local include by its path, and a git one by its
 		// short URL; a local include has no Git URL, so ShortGitURL would
 		// leave every artifact from one unattributed. `local` is the
-		// low-friction adoption path the shipped ynh-adopt skill teaches,
+		// low-friction adoption path the shipped ynh-guide skill (references/adopt.md) teaches,
 		// which makes this the attribution a new adopter hits first. Results
 		// also include the includes of included harnesses, so they cannot be
 		// matched to h.Includes by position.
@@ -352,7 +352,7 @@ func buildComposeOutput(h *harness.Harness, srcDir string, resolved []resolver.R
 		}
 
 		// Scan the resolved base path for artifacts
-		incArts, _ := harness.ScanArtifactsDir(r.Content.BasePath)
+		incArts, _ := harness.ScanArtifacts(r.Content.BasePath)
 
 		// If pick is specified, filter to only those names
 		pickSet := make(map[string]bool)

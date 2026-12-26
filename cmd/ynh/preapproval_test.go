@@ -201,7 +201,8 @@ func TestRunCopilotOneShotFollowsTrust(t *testing.T) {
 		if err := cmdRun([]string{dir, "-v", "copilot", "--trust", "--auto-approve", "edits", "--", "hi"}); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Join(got, " ") != "--no-ask-user --allow-tool write --deny-tool shell" {
+		// ynh reads the run as Copilot's JSON stream to report a refusal (ynh #1227).
+		if strings.Join(got, " ") != "--output-format json --no-ask-user --allow-tool write --deny-tool shell" {
 			t.Errorf("vendor args = %q", got)
 		}
 	})

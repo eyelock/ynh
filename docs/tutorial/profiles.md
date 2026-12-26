@@ -154,7 +154,7 @@ Expected output of the accept: `Accepted local/profile-demo (accept): 4 command(
 
 Launch interactively with the `ci` profile:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--profile-demo/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--profile-demo/.../**) --append-system-prompt You are a deployment assistant. ... procedures for all environments.`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--profile-demo/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--profile-demo/.../**) --append-system-prompt You are a deployment assistant. ... procedures for all ... --allowedTools=mcp__plugin_profile-demo_ynh-inbox`
 ```bash
 profile-demo --profile ci
 ```
@@ -230,17 +230,19 @@ Only in claude:
 Only in cursor:
   .cursor/hooks.json
   .cursor/mcp.json
+Different content:
+  CLAUDE.md
 Same content, vendor-specific rendering:
   .claude/rules/safety.md ↔ .cursor/rules/safety.mdc
 Identical:
   .claude-plugin/plugin.json
   .claude/skills/deploy/SKILL.md
-  CLAUDE.md
 ```
 
 The differences are vendor-specific, with the `ci` profile applied to both:
 - Claude: hooks in `.claude/hooks/hooks.json`, MCP in `.claude/.mcp.json`
 - Cursor: hooks in `.cursor/hooks.json`, MCP in `.cursor/mcp.json`
+- The instructions file differs because Claude's carries the harness's rule inline and Cursor keeps it in the `.mdc` file only
 
 Compare with no profile to see what the profile adds:
 

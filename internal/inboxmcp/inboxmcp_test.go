@@ -152,3 +152,42 @@ func TestDeclineRejects(t *testing.T) {
 		t.Fatalf("record = %+v", rec)
 	}
 }
+
+// A 2026-07-28 client (Codex) loads no tools from a reply that lacks the
+// revision's fields (ynh #1292).
+func TestRepliesTakeTheShapeOfTheRevisionAsked(t *testing.T) {
+	setup(t)
+	r := start(t, Config{Harness: "local--eno", Session: "eno-1", Cwd: "/work"})
+	meta := map[string]any{"io.modelcontextprotocol/protocolVersion": "2026-07-28"}
+	result := func(method string, params map[string]any) map[string]any {
+		r.n++
+		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": r.n, "method": method, "params": params})
+		if _, err := fmt.Fprintln(r.in, string(b)); err != nil {
+			t.Fatal(err)
+		}
+		line, err := r.out.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		var resp struct {
+			Result map[string]any `json:"result"`
+		}
+		if err := json.Unmarshal([]byte(line), &resp); err != nil {
+			t.Fatal(err, line)
+		}
+		return resp.Result
+	}
+	for _, method := range []string{"server/discover", "tools/list"} {
+		m := result(method, map[string]any{"_meta": meta})
+		if m["resultType"] != "complete" || m["ttlMs"] != float64(0) || m["cacheScope"] != "private" {
+			t.Errorf("%s = %v", method, m)
+		}
+	}
+	m := result("tools/call", map[string]any{"name": ToolList, "_meta": meta})
+	if m["resultType"] != "complete" || m["isError"] != false {
+		t.Errorf("tools/call = %v", m)
+	}
+	if m := result("tools/list", map[string]any{}); m["resultType"] != nil || m["ttlMs"] != nil {
+		t.Errorf("tools/list for an earlier revision = %v", m)
+	}
+}

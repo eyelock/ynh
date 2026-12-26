@@ -47,12 +47,18 @@ type mockBackend struct {
 	// loop's context is cancelled, as a write to a worker killed by the
 	// interrupt does.
 	interruptOnSend bool
+
+	// onStart runs inside Start with the options the loop gave the worker.
+	onStart func(StartOptions)
 }
 
 func (m *mockBackend) Name() string { return m.name }
 
 func (m *mockBackend) Start(ctx context.Context, opts StartOptions) (WorkerSession, error) {
 	m.startOpts = append(m.startOpts, opts)
+	if m.onStart != nil {
+		m.onStart(opts)
+	}
 	return &mockSession{backend: m, ctx: ctx}, nil
 }
 

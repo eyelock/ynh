@@ -243,3 +243,27 @@ func writeFile(t *testing.T, path, content string) {
 		t.Fatal(err)
 	}
 }
+
+func TestHarnessFormatMigrator_KeepsAnExistingRecord(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, plugin.PluginDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacy := `{"name":"x","version":"0.1.0","installed_from":{"source_type":"git","source":"legacy"}}`
+	if err := os.WriteFile(filepath.Join(dir, plugin.HarnessFile), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := plugin.SaveInstalledJSON(dir, &plugin.InstalledJSON{SourceType: "git", Source: "recorded"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := (HarnessFormatMigrator{SourceTrees: true}).Run(dir); err != nil {
+		t.Fatal(err)
+	}
+	ins, err := plugin.LoadInstalledJSON(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ins.Source != "recorded" {
+		t.Errorf("source = %q, want recorded", ins.Source)
+	}
+}

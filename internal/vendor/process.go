@@ -138,6 +138,9 @@ func runChildProcess(cmd *exec.Cmd) error {
 	childStartMu.Lock()
 	filter := childStdoutFilter
 	childStartMu.Unlock()
+	if src := currentNudgeSource(); src != nil && filter == nil && NudgeSupported && nudgeTerminal() {
+		return runChildPTY(cmd, src)
+	}
 	var stdoutPipe io.ReadCloser
 	if filter != nil {
 		pipe, err := cmd.StdoutPipe()

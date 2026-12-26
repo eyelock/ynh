@@ -7,6 +7,7 @@ import (
 
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/registry"
+	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/sources"
 )
 
@@ -41,13 +42,20 @@ func resolveInstallSource(source, existingPath string, cfg *config.Config) (reso
 		return resolvedSource{sourceType: "local"}, nil
 	}
 
+	// A scheme ynh does not accept (http://, git://, ftp://, ...) is refused
+	// here, before a fetch or a write, whichever rule would have read it
+	// (ynh #1179). A local path was matched above and stays accepted.
+	if err := resolver.CheckGitURLScheme(source); err != nil {
+		return resolvedSource{}, err
+	}
+
 	// Rule 2: Git SSH URL
-	if strings.HasPrefix(source, "git@") {
+	if strings.HasPrefix(source, "git@") || strings.HasPrefix(strings.ToLower(source), "ssh://") {
 		return resolvedSource{sourceType: "git"}, nil
 	}
 
-	// Rule 3: Git HTTPS/HTTP/file URL
-	if strings.HasPrefix(source, "https://") || strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "file://") {
+	// Rule 3: Git HTTPS/file URL
+	if lower := strings.ToLower(source); strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "file://") {
 		return resolvedSource{sourceType: "git"}, nil
 	}
 

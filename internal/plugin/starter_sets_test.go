@@ -26,7 +26,7 @@ func starterSetsPath(t *testing.T) string {
 	}
 	// internal/plugin -> repo root
 	root := filepath.Dir(filepath.Dir(filepath.Dir(thisFile)))
-	return filepath.Join(root, "skills", "ynh-sensors", "references", "starter-sets.md")
+	return filepath.Join(root, ".agents", "skills", "ynh-guide", "references", "starter-sets.md")
 }
 
 var jsonFence = regexp.MustCompile("(?s)```json\n(.*?)```")

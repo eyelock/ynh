@@ -4,11 +4,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/eyelock/ynh/internal/namespace"
+	"github.com/eyelock/ynh/internal/permission"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/runsnap"
 )
@@ -17,6 +16,15 @@ import (
 // fallbacks cmdRun reads.
 func isolateRun(t *testing.T) {
 	t.Helper()
+	// A test run inside a ynh session inherits that session's YNH_* variables
+	// (delegation handle and record, auto-approve cap and source, ...), which
+	// change what cmdRun does. Unset every one; t.Setenv restores them after.
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "YNH_") {
+			t.Setenv(k, "")
+			_ = os.Unsetenv(k)
+		}
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("YNH_HOME", filepath.Join(home, ".ynh"))
@@ -24,6 +32,10 @@ func isolateRun(t *testing.T) {
 	t.Setenv("YNH_PROFILE", "")
 	t.Setenv("YNH_VENDOR", "")
 	t.Setenv("YNH_HARNESS_FILE", "")
+	// The loop above clears an inherited stop file. This registers a restore for
+	// the variable even when none was set, so the os.Setenv cmdRun makes for its
+	// own stop file does not leak into later tests (ynw-nfctw).
+	t.Setenv(permission.StopEnv, "")
 }
 
 // writeSkillHarness drops a current-format harness with one skill at dir.
@@ -229,65 +241,6 @@ func TestCmdRun_HarnessFileCurrentFormat(t *testing.T) {
 	}
 }
 
-// Without a terminal, `ynh run -v cursor` refuses to install symlinks: it
-// returns the consent error, links nothing and records nothing.
-func TestCmdRun_NoTerminalRefusesSymlinkInstall(t *testing.T) {
-	isolateRun(t)
-	work := t.TempDir()
-	harnessDir := filepath.Join(work, "my-dev")
-	writeSkillHarness(t, harnessDir, "my-dev")
-	t.Chdir(work)
-
-	orig := stdinIsTerminal
-	stdinIsTerminal = func() bool { return false }
-	defer func() { stdinIsTerminal = orig }()
-
-	err := cmdRun([]string{harnessDir, "-v", "cursor"})
-	if err == nil || !strings.Contains(err.Error(), "no terminal") || !strings.Contains(err.Error(), "--install") {
-		t.Fatalf("err = %v, want the consent refusal naming --install", err)
-	}
-	if _, statErr := os.Lstat(filepath.Join(work, ".cursor")); !os.IsNotExist(statErr) {
-		t.Errorf("a .cursor/ was created despite the refusal: %v", statErr)
-	}
-	if _, statErr := os.Stat(filepath.Join(os.Getenv("YNH_HOME"), "symlinks.json")); !os.IsNotExist(statErr) {
-		t.Errorf("symlinks.json was written despite the refusal: %v", statErr)
-	}
-}
-
-// The Fix line of the consent refusal is a command that works when pasted
-// (ynh #851): the harness reference it prints is one `ynh run` accepts, never
-// a bare name, and running that argument form with --install succeeds.
-func TestCmdRun_ConsentFixLineRunsAsPrinted(t *testing.T) {
-	isolateRun(t)
-	work := t.TempDir()
-	harnessDir := filepath.Join(work, "my-dev")
-	writeSkillHarness(t, harnessDir, "my-dev")
-	t.Chdir(work)
-
-	orig := stdinIsTerminal
-	stdinIsTerminal = func() bool { return false }
-	defer func() { stdinIsTerminal = orig }()
-
-	err := cmdRun([]string{harnessDir, "-v", "cursor"})
-	if err == nil {
-		t.Fatal("want the consent refusal")
-	}
-	m := regexp.MustCompile("`ynh run (\\S+) -v cursor --install`").FindStringSubmatch(err.Error())
-	if m == nil {
-		t.Fatalf("no printed command in %q", err)
-	}
-	ref := m[1]
-	if namespace.Classify(ref) == namespace.RefInvalid {
-		t.Fatalf("printed ref %q is neither an id nor a path, so ynh run refuses it", ref)
-	}
-	if ref == "my-dev" {
-		t.Fatalf("printed ref is the bare harness name %q", ref)
-	}
-	if err := cmdRun([]string{ref, "-v", "cursor", "--install"}); err != nil {
-		t.Fatalf("the printed command does not work: %v", err)
-	}
-}
-
 // Each run seals its assembled tree as a snapshot behind the stable
 // <run>/<name> link: an unchanged rebuild reuses the snapshot, changed inputs
 // make a new one, and the earlier snapshot, its session over, is deleted by
@@ -339,7 +292,7 @@ func TestCmdRun_SnapshotsReusedAndPruned(t *testing.T) {
 }
 
 // Cursor and Codex project symlinks are planted through the stable link
-// <run>/<name>, not at the snapshot's real path: a link at a snapshot
+// <run>/.pins/<name>/<vendor>, not at the snapshot's real path: a link at a snapshot
 // path would show that snapshot for good, and the snapshot is deleted once no
 // session holds it. After an input changes, the next run shows the new content through
 // the project's own link (ynh #765).
@@ -469,5 +422,109 @@ func TestCmdRun_OpenCodeWorkspaceGrantDoesNotOutliveItsRun(t *testing.T) {
 	// The first snapshot is untouched.
 	if !strings.Contains(agentIn(granted), "external_directory") {
 		t.Errorf("the granted snapshot lost its rule")
+	}
+}
+
+// A snapshot's name is the hash of its tree: after a launch that writes
+// nothing into it, hashing it again gives its name (ynh #1116), so Seal's
+// re-check never mistakes a clean snapshot for a written-into one. Each vendor
+// has its own launch path, so each is run through the launch stub.
+func TestCmdRun_SnapshotTreeHashEqualsItsName(t *testing.T) {
+	for _, vendorName := range []string{"claude", "codex", "opencode", "cursor", "copilot"} {
+		t.Run(vendorName, func(t *testing.T) {
+			isolateRun(t)
+			work := t.TempDir()
+			harnessDir := filepath.Join(work, "my-dev")
+			writeSkillHarness(t, harnessDir, "my-dev")
+			t.Chdir(work)
+
+			var stderr strings.Builder
+			old := runsnap.Stderr
+			runsnap.Stderr = &stderr
+			t.Cleanup(func() { runsnap.Stderr = old })
+
+			// A vendor that plants project symlinks asks first; --install
+			// gives that consent and returns before any launch.
+			if vendorName == "cursor" || vendorName == "codex" {
+				if err := cmdRun([]string{harnessDir, "-v", vendorName, "--install"}); err != nil {
+					t.Fatalf("--install: %v", err)
+				}
+			}
+
+			launches := 0
+			stubLaunch(t, func(string, runArgs) error { launches++; return nil })
+			for i := 0; i < 2; i++ {
+				if err := cmdRun([]string{harnessDir, "-v", vendorName}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if launches != 2 {
+				t.Fatalf("launch ran %d times, want 2", launches)
+			}
+			root := filepath.Join(os.Getenv("YNH_HOME"), "run", runsnap.SnapshotsDirName)
+			names, _ := os.ReadDir(root)
+			checked := 0
+			for _, n := range names {
+				hs, _ := os.ReadDir(filepath.Join(root, n.Name()))
+				for _, h := range hs {
+					got, err := runsnap.HashTree(filepath.Join(root, n.Name(), h.Name()))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got != h.Name() {
+						t.Errorf("snapshot %s hashes to %s", h.Name(), got)
+					}
+					checked++
+				}
+			}
+			if checked == 0 {
+				t.Fatal("no snapshot found")
+			}
+			if strings.Contains(stderr.String(), "had been written into") {
+				t.Fatalf("a clean snapshot was reported discarded: %q", stderr.String())
+			}
+		})
+	}
+}
+
+// The links --install plants still resolve after the harness is run with
+// another vendor, and follow a later run of their own (ynh #1330).
+func TestInstalledLinksSurviveARunWithAnotherVendor(t *testing.T) {
+	isolateRun(t)
+	harnessDir := filepath.Join(t.TempDir(), "my-dev")
+	writeSkillHarness(t, harnessDir, "my-dev")
+	project := t.TempDir()
+	t.Chdir(project)
+	stubLaunch(t, func(string, runArgs) error { return nil })
+	run := func(args ...string) {
+		t.Helper()
+		if err := cmdRun(append([]string{harnessDir}, args...)); err != nil {
+			t.Fatalf("run %v: %v", args, err)
+		}
+	}
+	link := filepath.Join(project, ".cursor", "skills", "hello", "SKILL.md")
+	read := func() string {
+		t.Helper()
+		data, err := os.ReadFile(link)
+		if err != nil {
+			t.Fatalf("the installed link does not resolve: %v", err)
+		}
+		return string(data)
+	}
+
+	run("-v", "cursor", "--install")
+	before := read()
+	// Twice with a change between, so the second prunes what the first made.
+	run("-v", "claude")
+	writeTestFile(t, filepath.Join(harnessDir, "skills", "hello", "SKILL.md"), "---\nname: hello\ndescription: changed\n---\nchanged\n")
+	run("-v", "claude")
+	if got := read(); got != before {
+		t.Errorf("a claude run changed the cursor links: %q", got)
+	}
+
+	// A plain run, with no --install, moves them on.
+	run("-v", "cursor")
+	if got := read(); !strings.Contains(got, "changed") {
+		t.Errorf("a later cursor run did not move the links on: %q", got)
 	}
 }

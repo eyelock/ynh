@@ -68,6 +68,11 @@ EOF
 
 ## Create the marketplace config
 
+This config (a `marketplace.json` listing `harnesses` with typed entries) is a
+**build config, read for this release only**: every build below prints a warning
+naming `ynd migrate`, which folds it into the
+[registry index](../ynd.md#from-the-registry-index), and the next release refuses it.
+
 ```bash
 cat > /tmp/ynh-tutorial/marketplace-src/marketplace.json << 'EOF'
 {
@@ -103,8 +108,19 @@ ynd marketplace build -o /tmp/ynh-tutorial/marketplace-out
 
 Expected output:
 ```
+warning: marketplace.json: the build config (a marketplace.json that lists "harnesses" with typed entries) is read for this release only: run `ynd migrate` to fold it into the registry index (.agents/harness/marketplace.json); the next release refuses it
+warning: reviewer: claude: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: reviewer: codex: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: reviewer: copilot: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
+warning: reviewer: cursor: plugins cannot carry instructions, so the harness's are not delivered to it
+  Fix: use `ynh run`, or put the instructions in the project's own instructions file
 Marketplace built → /tmp/ynh-tutorial/marketplace-out (2 plugins)
 ```
+
+The later builds print the same warnings; they are left out of the expected output below.
 
 ## Verify the output
 
@@ -116,22 +132,26 @@ find /tmp/ynh-tutorial/marketplace-out -not -path '*/.git/*' -type f | sort
 
 Expected (`.git/` excluded from listing — it's auto-created by the build):
 ```
-.agents/plugins/marketplace.json
-.claude-plugin/marketplace.json
-.cursor-plugin/marketplace.json
-.github/plugin/marketplace.json
-.ynd-marketplace
-plugins/formatter/.claude-plugin/plugin.json
-plugins/formatter/.codex-plugin/plugin.json
-plugins/formatter/.cursor-plugin/plugin.json
-plugins/formatter/skills/auto-format/SKILL.md
-plugins/reviewer/.claude-plugin/plugin.json
-plugins/reviewer/.codex-plugin/plugin.json
-plugins/reviewer/.cursor-plugin/plugin.json
-plugins/reviewer/skills/dev-quality/SKILL.md
-plugins/reviewer/skills/dev-review/SKILL.md
-README.md
+/tmp/ynh-tutorial/marketplace-out/.agents/plugins/marketplace.json
+/tmp/ynh-tutorial/marketplace-out/.claude-plugin/marketplace.json
+/tmp/ynh-tutorial/marketplace-out/.cursor-plugin/marketplace.json
+/tmp/ynh-tutorial/marketplace-out/.github/plugin/marketplace.json
+/tmp/ynh-tutorial/marketplace-out/.ynd-marketplace
+/tmp/ynh-tutorial/marketplace-out/plugins/formatter/.claude-plugin/plugin.json
+/tmp/ynh-tutorial/marketplace-out/plugins/formatter/.codex-plugin/plugin.json
+/tmp/ynh-tutorial/marketplace-out/plugins/formatter/.cursor-plugin/plugin.json
+/tmp/ynh-tutorial/marketplace-out/plugins/formatter/skills/auto-format/SKILL.md
+/tmp/ynh-tutorial/marketplace-out/plugins/reviewer/.claude-plugin/plugin.json
+/tmp/ynh-tutorial/marketplace-out/plugins/reviewer/.codex-plugin/plugin.json
+/tmp/ynh-tutorial/marketplace-out/plugins/reviewer/.cursor-plugin/plugin.json
+/tmp/ynh-tutorial/marketplace-out/plugins/reviewer/AGENTS.md
+/tmp/ynh-tutorial/marketplace-out/plugins/reviewer/skills/dev-quality/SKILL.md
+/tmp/ynh-tutorial/marketplace-out/plugins/reviewer/skills/dev-review/SKILL.md
+/tmp/ynh-tutorial/marketplace-out/README.md
 ```
+
+`reviewer` has instructions, so its plugin also holds an `AGENTS.md`, which only OpenCode reads
+from a plugin; the warnings above name the vendors that do not.
 
 `.ynd-marketplace` marks the directory as one ynd built. It is what lets a later
 `--clean` rebuild into it while keeping the `.git` history.

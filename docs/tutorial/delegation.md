@@ -92,6 +92,14 @@ Fetching 0 include(s) and 2 delegate(s)...
 Installed harness "team-lead"
 ```
 
+ynh runs nothing of a harness you have not accepted, so accept it:
+
+```bash
+ynh trust accept local/team-lead
+```
+
+It prints `Accepted local/team-lead`, then names each delegate under `Floating, accepted at what is installed now`, because neither entry pins a `ref`.
+
 ```bash
 ynh ls
 ```
@@ -108,7 +116,7 @@ local/team-lead  local  claude  /tmp/ynh-tutorial/team-lead  0          -       
 
 Delegate repos are fetched at install time and cached locally. Agent files are generated at runtime from the cached repos. Run the harness to trigger assembly:
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p list your available agents`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p list your available agents ...`
 ```bash
 team-lead "list your available agents"
 ```
@@ -119,7 +127,7 @@ Check what was generated:
 ls ~/.ynh/run/local--team-lead/.claude/agents/
 ```
 
-Expected: `specialist.md` and `researcher.md` — generated agent files with each delegate's instructions, rules, and skill list inlined, for whichever of those the delegate has of its own. The researcher harness has none of its own (its skills come from includes, which a delegate's agent file does not list), so `researcher.md` is only its frontmatter and the line `You are the **researcher** harness, invoked as a delegate.`
+Expected: `specialist.md` and `researcher.md` — generated agent files with each delegate's instructions, rules, and skill list inlined, for whichever of those the delegate has of its own. Most of the researcher harness's skills come from includes, which a delegate's agent file does not list, so `researcher.md` is short: its frontmatter, the line `You are the **researcher** harness, invoked as a delegate.`, and a list of whatever skills the harness holds itself.
 
 ```bash
 cat ~/.ynh/run/local--team-lead/.claude/agents/specialist.md
@@ -129,14 +137,14 @@ Expected: frontmatter with name/description, then an Instructions section and an
 
 ## Test delegation
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p delegate to the specialist agent and ask it to analyze this project's main.go`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p delegate to the specialist agent and ask it to analyze this project's main.go ...`
 ```bash
 team-lead "delegate to the specialist agent and ask it to analyze this project's main.go"
 ```
 
 The specialist's `instructions.md` says to provide detailed technical analysis with file paths. If you see that style of response, delegation is working.
 
-*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p ask the researcher delegate to review the project structure`
+*This launches:* `claude --plugin-dir ~/.ynh/run/.snapshots/local--team-lead/.../.claude --allowedTools=Read(/~/.ynh/run/.snapshots/local--team-lead/.../**) --append-system-prompt You are a team lead. ... -p ask the researcher delegate to review the project structure ...`
 ```bash
 team-lead "ask the researcher delegate to review the project structure"
 ```

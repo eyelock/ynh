@@ -69,6 +69,7 @@ func formatErrorCases() []formatErrorCase {
 		{name: "trust ls", run: cmdTrustTo, prefix: []string{"ls"}},
 		{name: "trust show", run: cmdTrustTo, prefix: []string{"show", "local/nope"}},
 		{name: "trust accept", run: cmdTrustTo, prefix: []string{"accept", "local/nope"}},
+		{name: "image", run: cmdImageTo, prefix: []string{"local/nope"}},
 		{name: "version", run: cmdVersionTo},
 	}
 }

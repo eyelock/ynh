@@ -78,9 +78,10 @@ harness() {
 }
 
 # publish <repo> [tag...]: commit the working tree, tag it with each tag given, and serve it as a bare repository.
+# Its branch is $BRANCH, main unless set, so it matches the real repository's default.
 publish() {
 	local src=$REMOTES/src/$1 bare=$REMOTES/repos/github.com/$1.git
-	git -C "$src" init --quiet --initial-branch=main
+	git -C "$src" init --quiet --initial-branch="${BRANCH:-main}"
 	git -C "$src" add -A
 	git -C "$src" -c commit.gpgsign=false commit --quiet -m "fixtures for $1"
 	local t
@@ -169,7 +170,7 @@ Y=eyelock/ynh
 YNH_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 mkdir -p "$REMOTES/src/$Y/docs/tutorial"
 cp -R "$YNH_ROOT/docs/tutorial/harnesses" "$REMOTES/src/$Y/docs/tutorial/harnesses"
-publish $Y
+BRANCH=develop publish $Y
 
 # Served from the sandbox's own home, so only this sandbox's git sees it.
 cp "$REMOTES/gitconfig" "$SANDBOX/home/.gitconfig"

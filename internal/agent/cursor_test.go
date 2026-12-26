@@ -151,3 +151,20 @@ func TestCursorSession_FirstTurnOmitsResume(t *testing.T) {
 		t.Error("expected firstTurn=false after first turn")
 	}
 }
+
+// The result line as cursor-agent 2026.11.22 writes it. Written out, not
+// marshalled from cursorUsage, so a wrong field name fails here.
+func TestParseCursorOutput_LiveUsageFieldNames(t *testing.T) {
+	raw := `{"type":"result","subtype":"success","is_error":false,"result":"OK","usage":{"inputTokens":8727,"outputTokens":25,"cacheReadTokens":5248,"cacheWriteTokens":7,"reasoningTokens":24}}` + "\n"
+	turn, err := parseCursorOutput(strings.NewReader(raw))
+	if err != nil {
+		t.Fatalf("parseCursorOutput: %v", err)
+	}
+	u := turn.Usage
+	if u.InputTokens != 8727 || u.OutputTokens != 25 || u.CacheTokens != 5248 || u.CacheCreationTokens != 7 {
+		t.Errorf("unexpected usage: %+v", u)
+	}
+	if !turn.UsageReported || !turn.CacheReported || !turn.CacheCreationReported {
+		t.Errorf("usage, cache reads and cache writes must all be reported: %+v", turn)
+	}
+}

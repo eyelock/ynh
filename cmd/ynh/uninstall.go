@@ -11,6 +11,7 @@ import (
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/namespace"
+	"github.com/eyelock/ynh/internal/runsnap"
 	"github.com/eyelock/ynh/internal/warn"
 )
 
@@ -114,6 +115,10 @@ func resolveUninstallTarget(ref string) (uninstallTarget, error) {
 	// namespaced) via the manifest.
 	p, err := harness.LoadQualified(ref)
 	if err != nil {
+		// An install that no longer loads is still installed (ynh #1328).
+		if e, ok := installedTree(ref); ok {
+			return uninstallTarget{ref: ref, bareName: e.Name, dir: e.Dir}, nil
+		}
 		return uninstallTarget{}, fmt.Errorf("harness %q is not installed", ref)
 	}
 	return uninstallTarget{ref: ref, bareName: p.Name, dir: p.Dir}, nil
@@ -155,6 +160,10 @@ func (t uninstallTarget) remove() error {
 	}
 	for id := range uninstalledIDs {
 		_ = os.RemoveAll(filepath.Join(config.RunDir(), namespace.IDToFSName(id)))
+		// The pins are what --install's project links go through.
+		if err := runsnap.RemovePins(config.RunDir(), namespace.IDToFSName(id)); err != nil {
+			warn.Print(os.Stderr, warn.Warning{Message: fmt.Sprintf("could not remove the run pins of %s: %v", id, err)})
+		}
 	}
 
 	// The launcher (~/.ynh/bin/<name>), legacy bare-name run path

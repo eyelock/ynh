@@ -133,7 +133,6 @@ cat > fresh-demo/.agents/harness/plugin.json <<'EOF'
 {
   "name": "fresh-demo",
   "version": "0.1.0",
-  "default_vendor": "claude",
   "sensors": {
     "e2e": {
       "category": "behaviour",
@@ -569,8 +568,8 @@ fast sensors in it**. A gate that adds thirty seconds to every turn — includin
 turns that only asked a question — is the reason someone disables it. Keep the
 slow suite (`ynh check` with no `--only`) for CI.
 
-Vendor support differs: where a vendor fires `on_stop` once per session, or
-cannot block on it, the edit-time loop does not exist and the CI gate is the
+Vendor support differs: where a vendor does not fire `on_stop` (Cursor in print
+mode), or cannot block on it, the edit-time loop does not exist and the CI gate is the
 one that matters.
 
 ## Cleanup

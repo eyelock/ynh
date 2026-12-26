@@ -47,9 +47,10 @@ You know two ynh terms:
    once the parent is installed elsewhere. Because the entry holds a machine-specific path, keep it out of
    anything you publish: switch to route 2 before you do.
 
-3. Read what the delegate would run, then accept it. A delegate that runs nothing shows `no-commands`
-   (**run**) and needs no accepting; when `ynh trust` shows `unreviewed`, read and accept (**intended, not
-   run** for a delegate with commands):
+3. Read what the delegate would run, then accept it. A delegate that runs nothing and sets none of `env_passthrough`,
+   `mcp_manual_approval` or `default_vendor` shows `no-commands` in `ynh trust` (**run**), and it still needs
+   accepting: its session is a one-shot run, which is refused until then. One that shows `unreviewed` needs it too
+   (**intended, not run** for a delegate with commands). Accepting the parent, below, accepts its delegates with it:
 
    ```
    ynh trust show local/<name>

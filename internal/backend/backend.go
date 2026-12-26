@@ -190,11 +190,12 @@ func applyCodex(backendName string, conn config.BackendConnection, model string)
 		}
 	}
 
-	if err := ensureCodexProvider(backendName, conn); err != nil {
+	provider := codexProviderID(backendName)
+	if err := ensureCodexProvider(provider, conn); err != nil {
 		return nil, err
 	}
 
-	args := []string{"-c", "model_provider=" + backendName}
+	args := []string{"-c", "model_provider=" + provider}
 	if model != "" {
 		args = append(args, "-c", "model="+model)
 	}
@@ -212,6 +213,52 @@ func codexConfigPath() (string, error) {
 }
 
 var tomlSectionHeader = regexp.MustCompile(`^\[(.+)\]$`)
+
+// codexReservedProviders are provider IDs Codex builds in. Codex refuses to
+// load a config.toml that defines openai, ollama or lmstudio, and accepts only
+// a few fields under amazon-bedrock, none of them the ones ynh writes
+// (verified with codex-cli 0.177.1).
+var codexReservedProviders = []string{"amazon-bedrock", "lmstudio", "ollama", "openai"}
+
+// codexProviderID is the provider ID ynh uses in Codex's config.toml for the
+// backend named backendName: the name itself, prefixed when Codex reserves it.
+func codexProviderID(backendName string) string {
+	if slices.Contains(codexReservedProviders, backendName) {
+		return "ynh-" + backendName
+	}
+	return backendName
+}
+
+// removeReservedCodexProviders drops the reserved-name sections earlier ynh
+// versions wrote, which stop Codex from starting. Only a section holding
+// exactly what ynh wrote is removed; anything else under that header may be
+// the user's own, so it is left alone.
+func removeReservedCodexProviders(content string) string {
+	for _, name := range codexReservedProviders {
+		lines := strings.Split(content, "\n")
+		start, end := findTOMLSection(lines, "[model_providers."+name+"]")
+		if start == -1 || !isYnhProviderSection(lines[start+1:end], name) {
+			continue
+		}
+		content = strings.Join(slices.Delete(lines, start, end), "\n")
+	}
+	return content
+}
+
+// isYnhProviderSection reports whether body is the name, base_url and
+// wire_api lines ensureCodexProvider writes, and nothing else.
+func isYnhProviderSection(body []string, name string) bool {
+	var got []string
+	for _, line := range body {
+		if line = strings.TrimSpace(line); line != "" {
+			got = append(got, line)
+		}
+	}
+	return len(got) == 3 &&
+		got[0] == "name = "+tomlQuote(name) &&
+		strings.HasPrefix(got[1], `base_url = "`) &&
+		got[2] == `wire_api = "responses"`
+}
 
 // ensureCodexProvider idempotently writes a [model_providers.<name>] section
 // into ~/.codex/config.toml, replacing any existing section with the same
@@ -238,7 +285,7 @@ func ensureCodexProvider(name string, conn config.BackendConnection) error {
 	body.WriteString("base_url = " + tomlQuote(conn.BaseURL) + "\n")
 	body.WriteString("wire_api = \"responses\"\n")
 
-	updated := upsertTOMLSection(existing, header, body.String())
+	updated := upsertTOMLSection(removeReservedCodexProviders(existing), header, body.String())
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("creating %s: %w", filepath.Dir(path), err)
@@ -249,27 +296,32 @@ func ensureCodexProvider(name string, conn config.BackendConnection) error {
 	return nil
 }
 
+// findTOMLSection returns the line range of the section starting with header:
+// from the header up to, not including, the next "[...]" line or the end.
+// start is -1 when there is no such section.
+func findTOMLSection(lines []string, header string) (start, end int) {
+	end = len(lines)
+	for i, line := range lines {
+		if strings.TrimSpace(line) != header {
+			continue
+		}
+		for j := i + 1; j < len(lines); j++ {
+			if tomlSectionHeader.MatchString(strings.TrimSpace(lines[j])) {
+				return i, j
+			}
+		}
+		return i, end
+	}
+	return -1, end
+}
+
 // upsertTOMLSection replaces the section starting with header (up to but not
 // including the next top-level "[...]" line, or EOF) with newSection. If no
 // such section exists, newSection is appended, separated by a blank line
 // from any existing content.
 func upsertTOMLSection(content string, header string, newSection string) string {
 	lines := strings.Split(content, "\n")
-
-	start := -1
-	end := len(lines)
-	for i, line := range lines {
-		if strings.TrimSpace(line) == header {
-			start = i
-			for j := i + 1; j < len(lines); j++ {
-				if tomlSectionHeader.MatchString(strings.TrimSpace(lines[j])) {
-					end = j
-					break
-				}
-			}
-			break
-		}
-	}
+	start, end := findTOMLSection(lines, header)
 
 	newSection = strings.TrimRight(newSection, "\n")
 

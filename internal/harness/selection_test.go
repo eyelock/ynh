@@ -137,3 +137,86 @@ func TestAddInclude_As(t *testing.T) {
 		t.Error("an alias with a colon should be refused")
 	}
 }
+
+func TestResolveSelection(t *testing.T) {
+	t.Run("flags", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "")
+		sel, err := ResolveSelection([]string{"work", "github:ci"}, "")
+		if err != nil || sel.Profile != "work" || sel.Included["github"] != "ci" {
+			t.Errorf("got %+v, %v", sel, err)
+		}
+	})
+	t.Run("YNH_PROFILE fallback", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "envp")
+		sel, err := ResolveSelection(nil, "")
+		if err != nil || sel.Profile != "envp" {
+			t.Errorf("got %+v, %v", sel, err)
+		}
+	})
+	t.Run("YNH_PROFILE may be qualified", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "github:ci")
+		sel, err := ResolveSelection(nil, "")
+		if err != nil || sel.Profile != "" || sel.Included["github"] != "ci" {
+			t.Errorf("got %+v, %v", sel, err)
+		}
+	})
+	t.Run("flag beats YNH_PROFILE", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "envp")
+		sel, err := ResolveSelection([]string{"flagp"}, "")
+		if err != nil || sel.Profile != "flagp" {
+			t.Errorf("got %+v, %v", sel, err)
+		}
+	})
+	t.Run("focus excludes profile flag", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "")
+		if _, err := ResolveSelection([]string{"p"}, "f"); err == nil || !strings.Contains(err.Error(), "--focus and --profile") {
+			t.Errorf("err = %v", err)
+		}
+	})
+	t.Run("focus excludes YNH_PROFILE", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "envp")
+		if _, err := ResolveSelection(nil, "f"); err == nil {
+			t.Error("want an error")
+		}
+	})
+	t.Run("qualified focus", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "")
+		sel, err := ResolveSelection(nil, "github:triage")
+		if err != nil || sel.FocusNS != "github" || sel.FocusName != "triage" {
+			t.Errorf("got %+v, %v", sel, err)
+		}
+	})
+	t.Run("bad qualified value", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "")
+		if _, err := ResolveSelection([]string{"a:b:c"}, ""); err == nil {
+			t.Error("want an error")
+		}
+	})
+}
+
+func TestResolveFocus(t *testing.T) {
+	h := &Harness{Focuses: map[string]plugin.Focus{
+		"review": {Profile: "strict", Prompt: "review it"},
+		"plain":  {Prompt: "just this"},
+	}}
+	tests := []struct {
+		name, focus         string
+		sel                 Selection
+		wantProfile, wantPr string
+		wantErr             bool
+	}{
+		{"no focus keeps profile", "", Selection{Profile: "p"}, "p", "", false},
+		{"focus binds profile and prompt", "review", Selection{}, "strict", "review it", false},
+		{"focus without profile", "plain", Selection{}, "", "just this", false},
+		{"unknown focus", "nope", Selection{}, "", "", true},
+		{"included focus is left to the resolver", "github:triage", Selection{FocusNS: "github", FocusName: "triage", Profile: "p"}, "p", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			profile, prompt, err := ResolveFocus(h, tt.sel, tt.focus)
+			if (err != nil) != tt.wantErr || profile != tt.wantProfile || prompt != tt.wantPr {
+				t.Errorf("got %q, %q, %v", profile, prompt, err)
+			}
+		})
+	}
+}

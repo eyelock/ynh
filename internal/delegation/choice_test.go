@@ -14,13 +14,13 @@ func TestResolveEachLayerOverridesTheNext(t *testing.T) {
 		call, entry, deflt string
 		want               Setting
 	}{
-		{"call over entry, delegate default and vendor", "c", "e", "d", Setting{"c", FromCall}},
-		{"entry over delegate default and vendor", "", "e", "d", Setting{"e", FromEntry}},
-		{"delegate default over vendor", "", "", "d", Setting{"d", FromDelegateDefault}},
-		{"vendor default when nothing is named", "", "", "", Setting{"", FromVendorDefault}},
-		{"call alone", "c", "", "", Setting{"c", FromCall}},
-		{"call over delegate default", "c", "", "d", Setting{"c", FromCall}},
-		{"entry alone", "", "e", "", Setting{"e", FromEntry}},
+		{"call over entry, delegate default and vendor", "c", "e", "d", Setting{Value: "c", From: FromCall}},
+		{"entry over delegate default and vendor", "", "e", "d", Setting{Value: "e", From: FromEntry}},
+		{"delegate default over vendor", "", "", "d", Setting{Value: "d", From: FromDelegateDefault}},
+		{"vendor default when nothing is named", "", "", "", Setting{From: FromVendorDefault}},
+		{"call alone", "c", "", "", Setting{Value: "c", From: FromCall}},
+		{"call over delegate default", "c", "", "d", Setting{Value: "c", From: FromCall}},
+		{"entry alone", "", "e", "", Setting{Value: "e", From: FromEntry}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -64,10 +64,13 @@ func TestVendorEffortArgs(t *testing.T) {
 	if got, err := VendorEffortArgs("codex", "low"); err != nil || !reflect.DeepEqual(got, []string{"-c", `model_reasoning_effort="low"`}) {
 		t.Errorf("codex = %q, %v", got, err)
 	}
+	if got, err := VendorEffortArgs("copilot", "medium"); err != nil || !reflect.DeepEqual(got, []string{"--reasoning-effort", "medium"}) {
+		t.Errorf("copilot = %q, %v", got, err)
+	}
 	if got, err := VendorEffortArgs("cursor", ""); err != nil || got != nil {
 		t.Errorf("no effort must be no arguments on any vendor: %q, %v", got, err)
 	}
-	for _, v := range []string{"cursor", "opencode", "copilot", ""} {
+	for _, v := range []string{"cursor", "opencode", ""} {
 		if _, err := VendorEffortArgs(v, "high"); err == nil || !strings.Contains(err.Error(), "cannot be honoured") {
 			t.Errorf("%s: want a refusal, got %v", v, err)
 		}

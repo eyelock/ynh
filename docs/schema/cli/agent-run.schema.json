@@ -3,7 +3,7 @@
   "$id": "https://eyelock.github.io/ynh/schema/cli/agent-run.schema.json",
   "title": "ynh agent run --format json",
   "description": "Final result of `ynh agent run --format json`. One object per run, emitted on every path \u2014 converged or not, because a run that did not converge is the one worth investigating. Distinct from `--emit-jsonl`, which is an event stream. Goes to stderr when `--emit-jsonl -` is streaming the trajectory to stdout, so NDJSON stays clean.",
-  "x-capabilities": "0.11",
+  "x-capabilities": "0.15",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,7 +14,8 @@
     "budgets",
     "budget_sources",
     "consumed",
-    "changed_files"
+    "changed_files",
+    "warnings"
   ],
   "properties": {
     "capabilities": {
@@ -63,7 +64,7 @@
     },
     "model_requested": {
       "type": "string",
-      "description": "The model this run asked for with --model, as given. Absent when none was pinned and the backend chose its default. Not restored by --resume, as --model is not."
+      "description": "The model this run asked for, from --model or the harness's default_model, as given. Absent when neither named one and the backend chose its default. A --model is not restored by --resume."
     },
     "auto_approve": {
       "type": "string",
@@ -84,10 +85,23 @@
       "type": "string",
       "description": "The reasoning effort the worker reported it ran with, in the backend's own terms (Claude Code: low, medium, high, xhigh, max). Absent means the backend did not report one, not that none was in force. Never inferred from the model name, and never filled in from `effort_requested`."
     },
+    "context": {
+      "type": "string",
+      "enum": ["small", "medium", "large"],
+      "description": "The context level asked for: where the session compacts. Absent when none was asked for."
+    },
+    "context_from": {
+      "type": "string",
+      "description": "Where the level came from: flag (--context), checkpoint (a resumed session's) or delegate_default (the harness's default_context). Consumers must tolerate other values."
+    },
+    "context_applied": {
+      "type": "boolean",
+      "description": "Whether the backend was given the level. False when a default could not be honoured, or the run was refused."
+    },
     "effort_requested": {
       "type": "string",
       "enum": ["low", "medium", "high"],
-      "description": "The reasoning effort this run asked the worker for, from --effort or the harness's agent.effort. Absent when none was asked for. Compare with `effort`: a backend that applied another level shows as the two disagreeing. Not restored by --resume."
+      "description": "The reasoning effort this run asked the worker for, from --effort, the harness's default_effort or its agent.effort. Absent when none was asked for. Compare with `effort`: a backend that applied another level shows as the two disagreeing. An --effort is not restored by --resume."
     },
     "harness": {
       "type": "object",
@@ -279,6 +293,19 @@
       "description": "The final gate result \u2014 the evidence behind `converged`. Same per-sensor shape as `ynh check --format json`.",
       "items": {
         "type": "object"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "description": "Every warning the run printed on stderr, in order. `fix` is the command or edit that clears it, and an empty string when none does. Always present, `[]` when there were none. Not the integer `warnings` count of `ynh doctor`.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["message", "fix"],
+        "properties": {
+          "message": { "type": "string" },
+          "fix": { "type": "string" }
+        }
       }
     },
     "changed_files": {

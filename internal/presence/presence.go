@@ -66,12 +66,30 @@ type Record struct {
 	AcceptsTasks bool `json:"accepts_tasks"`
 	// NoTasksReason says why an interactive session takes no task, when it
 	// does not (a task for its harness then goes headless, and says why).
-	NoTasksReason string    `json:"no_tasks_reason,omitempty"`
-	OwnerSession  string    `json:"owner_session,omitempty"`
-	Address       string    `json:"address"`
-	State         string    `json:"state"`
-	LastBeat      time.Time `json:"last_beat"`
-	Ended         bool      `json:"ended"`
+	NoTasksReason string `json:"no_tasks_reason,omitempty"`
+	OwnerSession  string `json:"owner_session,omitempty"`
+	// Bead is the work item a delegate session was started for, from the
+	// delegate call's bead argument; empty for any other session.
+	Bead string `json:"bead,omitempty"`
+	// Log is the file holding a delegate session's output (the delegation
+	// record's log), which `ynh logs` tails; empty for any other session.
+	Log string `json:"log,omitempty"`
+	// Endpoints are the A2A delegate endpoints this session opened, so `ynh ps`
+	// can ask each whether it still answers (docs/presence.md). The card URL
+	// is the endpoint's base, which serves its agent card without a token; the
+	// bearer token is never recorded.
+	Endpoints []Endpoint `json:"endpoints,omitempty"`
+	Address   string     `json:"address"`
+	State     string     `json:"state"`
+	LastBeat  time.Time  `json:"last_beat"`
+	Ended     bool       `json:"ended"`
+}
+
+// Endpoint is one A2A delegate endpoint a session opened.
+type Endpoint struct {
+	Name     string `json:"name"`               // the delegate's name, as its agent card names it
+	Delegate string `json:"delegate,omitempty"` // the delegate's id, as the delegation record names it
+	Card     string `json:"card"`               // the endpoint's base URL
 }
 
 // Entry is a Record with its derived status, the shape `ynh ps` lists.
@@ -88,7 +106,7 @@ func path(id string) string { return filepath.Join(Dir(), id+".json") }
 // SideFileSuffixes are the small files other ynh processes keep beside a
 // session's record (the inbox hooks' announced tasks, its turn activity). They
 // go when the session ends or its record is removed, so none is kept for ever.
-var SideFileSuffixes = []string{".announced", ".activity"}
+var SideFileSuffixes = []string{".announced", ".activity", ".idle"}
 
 // removeSideFiles deletes the files kept beside session id's record.
 func removeSideFiles(id string) {
@@ -284,4 +302,43 @@ func Alive(r Record) bool {
 		return false
 	}
 	return start == r.StartTime
+}
+
+// idlePath is the marker the inbox hooks keep for session id: the file exists
+// while the vendor has said, through its stop hook, that the session's turn
+// ended and nothing has begun since. It is the vendor's own idle signal, the
+// one the typed nudge waits for (docs/delegate-sessions.md, "The typed nudge").
+func idlePath(id string) string {
+	if id == "" || strings.ContainsAny(id, `/\`) {
+		return ""
+	}
+	return filepath.Join(Dir(), id+".idle")
+}
+
+// SetIdle records that the vendor reported session id idle (true) or busy
+// (false). It never fails the caller: a marker that cannot be written reads as
+// busy, which only holds a nudge back.
+func SetIdle(id string, idle bool) {
+	p := idlePath(id)
+	if p == "" {
+		return
+	}
+	if !idle {
+		_ = os.Remove(p)
+		return
+	}
+	if _, err := os.Stat(Dir()); err != nil {
+		return // no record dir: the session is not recorded, so nothing waits on it
+	}
+	_ = os.WriteFile(p, nil, 0o644)
+}
+
+// IsIdle reports whether the vendor last reported session id idle.
+func IsIdle(id string) bool {
+	p := idlePath(id)
+	if p == "" {
+		return false
+	}
+	_, err := os.Stat(p)
+	return err == nil
 }

@@ -242,3 +242,58 @@ func TestCmdAgentRun_RepeatedProfileRules(t *testing.T) {
 		})
 	}
 }
+
+// YNH_PROFILE reaches `ynh agent run` only with --harness and no --resume.
+// A malformed value is the probe: it fails the selection exactly when read.
+func TestCmdAgentRun_YNHProfileFallback(t *testing.T) {
+	t.Setenv("YNH_FOCUS", "")
+	t.Setenv("YNH_PROFILE", "")
+
+	t.Run("read with --harness", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "a:b:c")
+		err := cmdAgentRunTo(t, []string{"--harness", "x", "--task", "t"})
+		if err == nil || !strings.Contains(err.Error(), `invalid selection "a:b:c"`) {
+			t.Fatalf("expected YNH_PROFILE to be read, got: %v", err)
+		}
+	})
+
+	t.Run("focus with --harness conflicts with YNH_PROFILE", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "ci")
+		err := cmdAgentRunTo(t, []string{"--harness", "x", "--focus", "f"})
+		if err == nil || !strings.Contains(err.Error(), "--focus and --profile") {
+			t.Fatalf("expected --focus + YNH_PROFILE rejection, got: %v", err)
+		}
+	})
+
+	t.Run("not read with no --harness", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "a:b:c")
+		// --trust needs --harness, and is checked right after the selection.
+		err := cmdAgentRunTo(t, []string{"--task", "t", "--trust"})
+		if err == nil || !strings.Contains(err.Error(), "--trust needs --harness") {
+			t.Fatalf("YNH_PROFILE must not reach a run with no harness, got: %v", err)
+		}
+	})
+
+	t.Run("no --harness: no message naming flags not passed", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "ci")
+		err := cmdAgentRunTo(t, []string{"--task", "t", "--trust"})
+		if err == nil || strings.Contains(err.Error(), "--focus and --profile") {
+			t.Fatalf("got a message naming flags that were not passed: %v", err)
+		}
+	})
+
+	t.Run("not read on --resume", func(t *testing.T) {
+		t.Setenv("YNH_PROFILE", "a:b:c")
+		err := cmdAgentRunTo(t, []string{"--resume", "no-such-run", "--focus", "f", "--trust"})
+		if err == nil || !strings.Contains(err.Error(), "--trust needs --harness") {
+			t.Fatalf("YNH_PROFILE must not reach a resumed run, got: %v", err)
+		}
+	})
+
+	t.Run("flag still wins on --resume", func(t *testing.T) {
+		err := cmdAgentRunTo(t, []string{"--resume", "r", "--focus", "f", "--profile", "p"})
+		if err == nil || !strings.Contains(err.Error(), "--focus and --profile") {
+			t.Fatalf("explicit flags must still be checked, got: %v", err)
+		}
+	})
+}

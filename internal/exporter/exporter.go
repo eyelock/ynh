@@ -214,6 +214,9 @@ func Export(opts ExportOptions) ([]ExportResult, error) {
 			if opts.delegates, a2aLeftOut, err = ResolveExportDelegatesBy(p.DelegatesTo, p.Dir, p.Name, p.Transport, true, opts.Config); err != nil {
 				return nil, err
 			}
+			for i := range opts.delegates {
+				opts.delegates[i].rootTiers = p.ModelTiers()
+			}
 			break
 		}
 	}
@@ -560,7 +563,7 @@ func skippedArtifactTypeWarnings(vendorName string, adapter VendorExporter, expo
 			continue
 		}
 		for _, rc := range content {
-			skippedCounts[artifactType] += countDir(filepath.Join(rc.BasePath, artifactType))
+			skippedCounts[artifactType] += countDir(harness.ArtifactDir(rc.BasePath, artifactType))
 		}
 	}
 	var warnings []warn.Warning

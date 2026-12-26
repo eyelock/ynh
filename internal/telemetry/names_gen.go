@@ -30,14 +30,22 @@ const (
 	AttrRunProfile attribute.Key = "ynh.run.profile"
 	// True for a run that resumes an earlier session.
 	AttrRunResumed attribute.Key = "ynh.run.resumed"
+	// The sensor's name, as the harness declares it.
+	AttrSensorName attribute.Key = "ynh.sensor.name"
+	// The status the gate gave one sensor on a turn.
+	AttrSensorVerdict attribute.Key = "ynh.sensor.verdict"
 	// The harness's canonical id.
 	AttrHarnessName attribute.Key = "ynh.harness.name"
 	// The harness's declared version.
 	AttrHarnessVersion attribute.Key = "ynh.harness.version"
 	// The commit the harness was installed from.
 	AttrHarnessCommit attribute.Key = "ynh.harness.commit"
-	// A new random id for each ynh run launch. It joins the launch's record to the vendor's own, through OTEL_RESOURCE_ATTRIBUTES.
+	// The key of the work item a seat claimed, released or closed, such as a bead id. Read by ynr; emitted by whatever tool holds the run's ynh.session.id.
+	AttrItemKey attribute.Key = "ynh.item.key"
+	// A new random id for each ynh run launch. It is on the launch's span and events and on its own resource (replacing any id inherited from an enclosing launch), and it joins the launch's records to the vendor's own, through OTEL_RESOURCE_ATTRIBUTES. An agent run is not a launch: its resource keeps the id it inherited, if any.
 	AttrSessionID attribute.Key = "ynh.session.id"
+	// The ynh.session.id the launch inherited in OTEL_RESOURCE_ATTRIBUTES, so the launch of an enclosing ynh run (a delegate's or a nested run's parent). Absent when nothing was inherited: ynh never guesses it.
+	AttrSessionParentID attribute.Key = "ynh.session.parent_id"
 	// How the launch ended. It also sets the span's status, ok for exited and an error otherwise.
 	AttrSessionOutcome attribute.Key = "ynh.session.outcome"
 	// The signal that ended the vendor CLI, when one did.
@@ -55,6 +63,7 @@ const (
 	AttrGenAIUsageInputTokens              attribute.Key = "gen_ai.usage.input_tokens"
 	AttrGenAIUsageOutputTokens             attribute.Key = "gen_ai.usage.output_tokens"
 	AttrProcessExitCode                    attribute.Key = "process.exit.code"
+	AttrUserName                           attribute.Key = "user.name"
 )
 
 // Span names.
@@ -77,6 +86,28 @@ const (
 	EventSessionStarted = "ynh.session.started"
 	// A `ynh run` launch ended. It carries the started event's attributes and how the launch ended.
 	EventSessionFinished = "ynh.session.finished"
+	// One worker turn ended, before the gate ran. The tokens are the turn's own, when the backend reported them.
+	EventRunTurnEnded = "ynh.run.turn.ended"
+	// The gate's verdict on one sensor after a turn. A sensor the gate skipped has none.
+	EventSensorChecked = "ynh.sensor.checked"
+	// A budget (the turn cap, the token budget or the wall clock) was spent, and the run ends.
+	EventBudgetSpent = "ynh.budget.spent"
+	// A seat took a work item. ynr reads it; any tool that holds the run's ynh.session.id may emit it.
+	EventItemClaimed = "ynh.item.claimed"
+	// A seat gave a work item up without finishing it. ynr reads it; any tool that holds the run's ynh.session.id may emit it.
+	EventItemReleased = "ynh.item.released"
+	// A seat finished a work item. ynr reads it; any tool that holds the run's ynh.session.id may emit it.
+	EventItemClosed = "ynh.item.closed"
+)
+
+// Metric names.
+const (
+	// Worker turns taken, counted as each ends.
+	MetricRunTurnCount = "ynh.run.turn.count"
+	// Sensor verdicts the gate gave, one for each sensor that ran on each turn.
+	MetricSensorVerdictCount = "ynh.sensor.verdict.count"
+	// Budgets spent, which end the run.
+	MetricBudgetSpentCount = "ynh.budget.spent.count"
 )
 
 // Values of ynh.run.outcome.
@@ -119,6 +150,20 @@ const (
 	RunBoundByTokens = "tokens"
 	// The wall-clock budget.
 	RunBoundByWallClock = "wall_clock"
+)
+
+// Values of ynh.sensor.verdict.
+const (
+	// The sensor passed.
+	SensorVerdictPass = "pass"
+	// The sensor failed.
+	SensorVerdictFail = "fail"
+	// The sensor failed, but every failure is in the baseline.
+	SensorVerdictKnown = "known"
+	// The sensor surfaced content and gave no verdict.
+	SensorVerdictReported = "reported"
+	// The sensor needs an agent runtime ynh does not own.
+	SensorVerdictDeferred = "deferred"
 )
 
 // Values of ynh.session.outcome.

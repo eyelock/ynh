@@ -435,3 +435,61 @@ func TestCmdDelegateAdd_DotPath(t *testing.T) {
 		t.Errorf("expected 1 delegate, got %+v", dels)
 	}
 }
+
+// ---- URL scheme (ynh #1175) -----------------------------------------
+
+func TestCmdDelegateAdd_RefusesUnacceptedSchemes(t *testing.T) {
+	dir := t.TempDir()
+	writeDelegateTestHarness(t, dir, "h")
+
+	for _, src := range []string{
+		"http://example.com/org/agent.git",
+		"HTTP://example.com/org/agent.git",
+		"git://example.com/org/agent.git",
+		"ftp://example.com/org/agent.git",
+	} {
+		var buf bytes.Buffer
+		err := cmdDelegateTo([]string{"add", dir, src}, &buf)
+		if err == nil || !strings.Contains(err.Error(), "not accepted") ||
+			!strings.Contains(err.Error(), "https://") || !strings.Contains(err.Error(), "git@host:owner/repo.git") || !strings.Contains(err.Error(), "ssh://") {
+			t.Errorf("%q: expected refusal naming the accepted forms, got: %v", src, err)
+		}
+	}
+	if dels := loadTestDelegates(t, dir); len(dels) != 0 {
+		t.Errorf("expected no delegates written, got %+v", dels)
+	}
+}
+
+func TestCmdDelegateUpdate_RefusesUnacceptedSchemes(t *testing.T) {
+	dir := t.TempDir()
+	writeDelegateTestHarness(t, dir, "h")
+
+	for _, src := range []string{"http://example.com/org/agent.git", "git://example.com/org/agent.git"} {
+		var buf bytes.Buffer
+		err := cmdDelegateTo([]string{"update", dir, src, "--ref", "v2"}, &buf)
+		if err == nil || !strings.Contains(err.Error(), "not accepted") {
+			t.Errorf("%q: expected refusal, got: %v", src, err)
+		}
+	}
+}
+
+func TestCmdDelegateAdd_AcceptsHTTPSAndSSHForms(t *testing.T) {
+	for _, src := range []string{
+		"https://example.com/org/agent.git",
+		"HTTPS://example.com/org/agent.git",
+		"git@example.com:org/agent.git",
+		"ssh://git@example.com/org/agent.git",
+		"example.com/org/agent",
+	} {
+		dir := t.TempDir()
+		writeDelegateTestHarness(t, dir, "h")
+		var buf bytes.Buffer
+		if err := cmdDelegateTo([]string{"add", dir, src}, &buf); err != nil {
+			t.Errorf("%q: expected accepted, got: %v", src, err)
+			continue
+		}
+		if dels := loadTestDelegates(t, dir); len(dels) != 1 {
+			t.Errorf("%q: expected one delegate written, got %+v", src, dels)
+		}
+	}
+}

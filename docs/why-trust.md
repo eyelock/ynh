@@ -39,15 +39,20 @@ The digest covers everything `ynh trust show` prints, for the harness and for ev
 - the **scripts** those commands run, when they live in the harness: the whole folder a script sits
   in, every file in it. That is why, in the tutorial, changing the body of `guard.sh` was noticed;
 - the workspace folders the harness asks for, its launch focus prompt, and the delegates it hands
-  work to, with the focus prompts it picks for them.
+  work to, with the focus prompts it picks for them;
+- the settings that widen what runs, or what runs without asking: `env_passthrough`,
+  `mcp_manual_approval` and `default_vendor`.
 
 The commands that included harnesses bring are covered as well, because they run in the same session.
-A harness that brings none of these needs no review, and runs at once.
+A harness that brings none of these needs no review to start an interactive session. A one-shot run
+still needs it accepted, because nobody is there to approve what the session does.
 
-What the review does not cover is the harness's words: its instructions, skills, agents, rules and
-commands. They steer the assistant, but they run nothing by themselves. For a harness installed from
-Git, though, your acceptance is also of the commit you reviewed, so an update to a new commit asks
-again whatever it changed.
+What the review does not block on is the harness's words: its instructions, skills, agents, rules and
+commands. They steer the assistant, but they run nothing by themselves. ynh still notices when they
+change: the harness runs, but [without the approvals it had](trust.md#content-digests) until you
+accept again, because words you have not read are now steering a session. For a harness installed from
+Git, your acceptance is also of the commit you reviewed, so an update to a new commit asks again
+whatever it changed.
 
 ## What it leaves to you
 
@@ -85,14 +90,15 @@ The same idea explains the other routes to acceptance:
 
 There is one case where ynh does not check a harness's own commands: a run named by a path, such as
 `ynh run ./my-harness`. A folder you name on the command line is yours, and you are looking at it, so
-ynh says once that its own commands are not trust-checked and runs it. The commands its remote
-includes bring are checked, because they come from somewhere else.
+ynh says once that its own commands are not trust-checked and runs it. The commands it brings
+from other repositories, through includes and native delegates, are checked, because they come from
+somewhere else.
 
 That holds for an interactive run, where you approve what the session does. A one-shot run of a folder
 (`ynh run ./my-harness -- "<task>"`) has nobody to approve and opens at a
 [permission level](permission-levels.md), `all` unless the harness declares less, so ynh asks you to
-say so: it runs only with `--trust`, which also accepts the folder's remote includes and its a2a
-delegates, each pinned to a full commit SHA.
+say so: it runs only with `--trust`, which also accepts what the folder brings from other repositories and
+its a2a delegates, each pinned to a full commit SHA.
 
 Because nothing vouches for a folder run, ynh never gives it the extras an accepted harness earns, such
 as pre-approved MCP tools: see [What an accepted harness gets, by vendor](trust-by-vendor.md). To get

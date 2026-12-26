@@ -4,7 +4,8 @@
   "owner": { "name": "Acme", "email": "dev@acme.test" },
   "metadata": { "description": "Acme's tools", "harnessRoot": "./harnesses" },
   "harnesses": [
-    { "name": "reviewer", "source": "./reviewer", "description": "Code reviewer", "version": "1.0.0" }
+    { "name": "reviewer", "source": "./reviewer", "description": "Code reviewer", "version": "1.0.0" },
+    { "name": "remote-reviewer", "source": { "type": "github", "repo": "github.com/acme/harnesses", "path": "reviewer" }, "description": "A harness in a monorepo" }
   ],
   "plugins": [
     { "name": "lint-tools", "source": "./plugins/lint-tools", "description": "Linters", "version": "1.2.0" },

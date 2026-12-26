@@ -39,6 +39,12 @@ func copyMCPServer(s plugin.MCPServer) plugin.MCPServer {
 	s.Args = slices.Clone(s.Args)
 	s.Env = maps.Clone(s.Env)
 	s.Headers = maps.Clone(s.Headers)
+	if s.Tools != nil {
+		t := *s.Tools
+		t.Allow = slices.Clone(t.Allow)
+		t.Deny = slices.Clone(t.Deny)
+		s.Tools = &t
+	}
 	return s
 }
 

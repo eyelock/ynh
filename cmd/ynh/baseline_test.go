@@ -166,3 +166,78 @@ func TestGatedCommandsFailClosedWhenTheHarnessCannotBeLoaded(t *testing.T) {
 		t.Error("a sensor ran for a harness that could not be loaded")
 	}
 }
+
+// baselineFolder writes the fixture harness as a folder and returns its path.
+func baselineFolder(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	pluginDir := filepath.Join(dir, ".agents/harness")
+	if err := os.MkdirAll(pluginDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(baselineReadHarness), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// `ynh baseline` takes a folder as `ynh check` does, and reports the same as for the installed
+// harness, in JSON and text, with and without --explain (ynh #1082).
+func TestBaseline_AcceptsAFolder(t *testing.T) {
+	work := baselineFixture(t)
+	folder := baselineFolder(t)
+
+	for _, extra := range [][]string{nil, {"--explain"}} {
+		for _, format := range []string{"json", "text"} {
+			run := func(ref string) string {
+				var out bytes.Buffer
+				args := append([]string{ref, "--cwd", work, "--format", format}, extra...)
+				if err := cmdBaseline(args, &out, io.Discard); err != nil {
+					t.Fatalf("cmdBaseline(%v): %v", args, err)
+				}
+				return out.String()
+			}
+			installed, fromFolder := run("local/blr"), run(folder)
+			if installed != fromFolder {
+				t.Errorf("%s %v: folder report differs from the installed one\ninstalled:\n%s\nfolder:\n%s",
+					format, extra, installed, fromFolder)
+			}
+		}
+	}
+
+	explained := readBaselineRef(t, folder, work, "--explain")
+	if len(explained.Sensors) != 2 || explained.Summary.Forgiven != 2 {
+		t.Errorf("folder --explain summary = %+v", explained.Summary)
+	}
+}
+
+func readBaselineRef(t *testing.T, ref, work string, extra ...string) gate.BaselineReport {
+	t.Helper()
+	var out bytes.Buffer
+	args := append([]string{ref, "--cwd", work, "--format", "json"}, extra...)
+	if err := cmdBaseline(args, &out, io.Discard); err != nil {
+		t.Fatalf("cmdBaseline: %v", err)
+	}
+	var env gate.BaselineReport
+	if err := json.Unmarshal(out.Bytes(), &env); err != nil {
+		t.Fatalf("decoding: %v\n%s", err, out.String())
+	}
+	return env
+}
+
+// An argument `ynh check` refuses, `ynh baseline` refuses with the same message.
+func TestBaseline_RefusesAsCheckDoes(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	empty := t.TempDir()
+	for _, ref := range []string{empty, "no-such-harness", "./does-not-exist"} {
+		var checkErr, baseErr bytes.Buffer
+		cerr := cmdCheck([]string{ref, "--format", "json"}, io.Discard, &checkErr)
+		berr := cmdBaseline([]string{ref, "--format", "json"}, io.Discard, &baseErr)
+		if cerr == nil || berr == nil {
+			t.Fatalf("%q: check err %v, baseline err %v; both must refuse", ref, cerr, berr)
+		}
+		if checkErr.String() != baseErr.String() {
+			t.Errorf("%q: messages differ\ncheck:    %s\nbaseline: %s", ref, checkErr.String(), baseErr.String())
+		}
+	}
+}

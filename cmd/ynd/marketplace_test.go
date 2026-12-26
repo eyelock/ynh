@@ -190,6 +190,7 @@ func TestCmdMarketplaceUnknownSubcommand(t *testing.T) {
 
 func writeTestJSON(t *testing.T, path string, v any) {
 	t.Helper()
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -471,7 +472,12 @@ func TestCmdMarketplaceBuild_PrintsEntryWarnings(t *testing.T) {
 			if err := cmdMarketplaceBuild([]string{configFile, "-o", filepath.Join(dir, "out")}, &stderr); err != nil {
 				t.Fatalf("cmdMarketplaceBuild: %v", err)
 			}
-			if got := stderr.String(); got != tt.want {
+			// The build config itself warns first (ynh #395, M3); this test is about the entry's own warnings.
+			got := stderr.String()
+			if first, rest, ok := strings.Cut(got, "\n"); ok && strings.Contains(first, "ynd migrate") {
+				got = rest
+			}
+			if got != tt.want {
 				t.Errorf("stderr = %q, want %q", got, tt.want)
 			}
 		})
@@ -505,7 +511,7 @@ func TestCmdMarketplaceBuild_NoArgumentReadsTheRegistryIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := `{"$schema":"https://eyelock.github.io/ynh/schema/marketplace.schema.json","name":"acme","owner":{"name":"Acme"},
-	"harnesses":[{"name":"reviewer","source":"./harnesses/reviewer"}],
+	"harnesses":[{"name":"reviewer","source":"./harnesses/reviewer"},{"name":"remote-reviewer","source":{"type":"github","repo":"github.com/acme/harnesses","path":"reviewer"}}],
 	"plugins":[{"name":"formatter","source":{"type":"github","repo":"github.com/acme/formatter"}}]}`
 	if err := os.WriteFile(filepath.Join(idxDir, "marketplace.json"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
@@ -527,7 +533,7 @@ func TestCmdMarketplaceBuild_NoArgumentReadsTheRegistryIndex(t *testing.T) {
 		}
 	}
 	claude, _ := os.ReadFile(filepath.Join(root, ".claude-plugin", "marketplace.json"))
-	if !strings.Contains(string(claude), `"repo": "acme/formatter"`) || !strings.Contains(string(claude), `"./harnesses/reviewer"`) {
+	if !strings.Contains(string(claude), `"repo": "acme/formatter"`) || strings.Contains(string(claude), "reviewer") {
 		t.Errorf("claude index:\n%s", claude)
 	}
 

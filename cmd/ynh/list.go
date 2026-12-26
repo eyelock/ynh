@@ -169,10 +169,16 @@ type listDelegate struct {
 	// FromVendorDefault; a call's own choice is made per call, so is never
 	// here). ynh list knows only the entry's own; ynh info also reads the
 	// delegate harness's default, and says nothing of one it cannot read.
-	Model      string `json:"model,omitempty"`
-	ModelFrom  string `json:"model_from,omitempty"`
-	Effort     string `json:"effort,omitempty"`
-	EffortFrom string `json:"effort_from,omitempty"`
+	Model     string `json:"model,omitempty"`
+	ModelFrom string `json:"model_from,omitempty"`
+	// ModelTier is the model tier word (fast, balanced or deep) Model was
+	// resolved from, and ModelTableFrom the layer of the model tier table that
+	// set its cell (builtin, harness or user). Both absent for a direct value;
+	// only ynh info resolves, so ynh list never has them.
+	ModelTier      string `json:"model_tier,omitempty"`
+	ModelTableFrom string `json:"model_table_from,omitempty"`
+	Effort         string `json:"effort,omitempty"`
+	EffortFrom     string `json:"effort_from,omitempty"`
 	// AutoApprove is the level the entry declares for the delegate's
 	// unattended runs; AutoApproveFrom is "entry". Both absent when the entry
 	// declares none (the delegate's own level then applies).
@@ -581,7 +587,7 @@ func buildListEntry(p *harness.Harness) listEntry {
 }
 
 func scanArtifactCounts(dir string) listArtifacts {
-	arts, _ := harness.ScanArtifactsDir(dir)
+	arts, _ := harness.ScanArtifacts(dir)
 	return listArtifacts{
 		Skills:   len(arts.Skills),
 		Agents:   len(arts.Agents),
@@ -665,7 +671,7 @@ func buildDelegates(p *harness.Harness) []listDelegate {
 
 // formatArtifactSummaryDir formats the ARTIFACTS column for ynh ls from an explicit directory.
 func formatArtifactSummaryDir(dir string) string {
-	arts, _ := harness.ScanArtifactsDir(dir)
+	arts, _ := harness.ScanArtifacts(dir)
 	if arts.Total() == 0 {
 		return "0"
 	}

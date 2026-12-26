@@ -179,21 +179,23 @@ Only in claude:
 Only in cursor:
   .cursor/hooks.json
   .cursor/mcp.json
+Different content:
+  CLAUDE.md
 Same content, vendor-specific rendering:
   .claude/rules/safety.md ↔ .cursor/rules/safety.mdc
 Identical:
   .claude-plugin/plugin.json
   .claude/skills/deploy/SKILL.md
-  CLAUDE.md
 ```
 
-Read the four groups as answers to different questions. **Identical** is the
-interesting one: the plugin manifest, the skill and the instructions file are
-byte-for-byte the same, so the vendors differ less than the directory names
-suggest. **Same content, vendor-specific rendering** pairs files that say the
-same thing under names each vendor requires — `safety.md` against `safety.mdc`.
-Only the first two groups are genuine divergence, and here it is confined to
-how hooks and MCP config are laid out.
+Read the groups as answers to different questions. **Identical** is the
+interesting one: the plugin manifest and the skill are byte-for-byte the same,
+so the vendors differ less than the directory names suggest. **Same content,
+vendor-specific rendering** pairs files that say the same thing under names each
+vendor requires — `safety.md` against `safety.mdc`. The genuine divergence is how
+hooks and MCP config are laid out, and the instructions file: Claude's carries
+the harness's rule inline, and Cursor keeps the rule in its `.mdc` file only
+([Artifacts: Rules](../artifacts.md#rules)).
 
 `ynd diff` normalises each vendor's prefixes before comparing — `.claude/`,
 `.claude-plugin/` and `CLAUDE.md` against `.cursor/`, `.cursor-plugin/` and

@@ -37,12 +37,21 @@ func (e *RefusedError) Error() string {
 	return fmt.Sprintf("%s cannot hold auto-approve %s exactly: %s", e.Vendor, e.Level, e.Why)
 }
 
+// codexAskPolicy is the approval policy a Codex run at none is passed: it asks
+// for everything it can, which `codex exec` rejects at once.
+const codexAskPolicy = `approval_policy={granular={sandbox_approval=true,rules=true,mcp_elicitations=true,request_permissions=true}}`
+
 const noEditsOnly = "it has no mode that approves file edits while still withholding commands; use all, or a different vendor"
 
 // opencodePermission is OpenCode's permission block, passed in
 // OPENCODE_CONFIG_CONTENT. Without --standalone, `opencode run` goes through a
 // background service that ignores it (P0, ynh #1059), so the mapping carries
 // --standalone beside it.
+//
+// A denied tool is "ask", not "deny": a deny leaves the tool out of what
+// OpenCode offers the model, so nothing is refused and nothing can be reported
+// (ynh #1227), while an ask offers it, and `opencode run` rejects every ask
+// at once ("This non-interactive run cannot ask the user for permission").
 func opencodePermission(edit, bash string) string {
 	return fmt.Sprintf(`OPENCODE_CONFIG_CONTENT={"permission":{"edit":%q,"bash":%q}}`, edit, bash)
 }
@@ -60,18 +69,28 @@ func For(vendor string, level Level) (Mapping, error) {
 		// none and edits hold (ynh #1059, ynw-sg5jw, ynw-22war, ynw-mpnjz):
 		// sh -c, touch and mkdir are refused at edits, Write works. none also
 		// disallows Bash (ynh #1099): in default mode Claude Code runs read-only
-		// commands such as ls without asking, and none means no commands.
+		// commands such as ls without asking, and none means no commands. The
+		// deny is the pattern Bash(**), not Bash: a whole-tool deny leaves Bash
+		// out of the model's tools, so nothing is refused and nothing can be
+		// reported (ynh #1227); the pattern offers Bash and refuses every command,
+		// and Claude Code reports each as a permission_denied event.
 		switch level {
 		case None:
-			return Mapping{Args: []string{"--permission-mode", "default", "--disallowedTools", "Bash"}}, nil
+			return Mapping{Args: []string{"--permission-mode", "default", "--disallowedTools", "Bash(**)"}}, nil
 		case Edits:
-			return Mapping{Args: []string{"--permission-mode", "acceptEdits", "--disallowedTools", "Bash"}}, nil
+			return Mapping{Args: []string{"--permission-mode", "acceptEdits", "--disallowedTools", "Bash(**)"}}, nil
 		}
 		return Mapping{Args: []string{"--permission-mode", "bypassPermissions"}}, nil
 	case Codex:
 		switch level {
 		case None:
-			return Mapping{Args: []string{"--sandbox", "read-only"}}, nil
+			// The granular policy asks about everything the sandbox would
+			// refuse, and a one-shot run rejects every ask, so Codex offers a
+			// command, starts it and reports it failed with no exit code. With
+			// no approval policy a command is blocked by the sandbox and the
+			// stream holds no item for it, so nothing could be reported
+			// (ynh #1227).
+			return Mapping{Args: []string{"--sandbox", "read-only", "-c", codexAskPolicy}}, nil
 		case Edits:
 			return Mapping{}, &RefusedError{vendor, level, noEditsOnly}
 		}
@@ -90,9 +109,9 @@ func For(vendor string, level Level) (Mapping, error) {
 	case OpenCode:
 		switch level {
 		case None:
-			return Mapping{Args: []string{"--standalone"}, Env: []string{opencodePermission("deny", "deny")}}, nil
+			return Mapping{Args: []string{"--standalone"}, Env: []string{opencodePermission("ask", "ask")}}, nil
 		case Edits:
-			return Mapping{Args: []string{"--standalone"}, Env: []string{opencodePermission("allow", "deny")}}, nil
+			return Mapping{Args: []string{"--standalone"}, Env: []string{opencodePermission("allow", "ask")}}, nil
 		}
 		return Mapping{Args: []string{"--auto"}}, nil
 	case Copilot:

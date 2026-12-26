@@ -56,9 +56,14 @@ else
 	@# Run with YNH_HOME exported to a scratch directory, then fail if a test wrote into it: a test
 	@# that sets only HOME must not reach a developer's real ynh home (ynh #865). A directory that
 	@# is not empty is left in place to inspect.
-	@scratch=$$(mktemp -d) && \
-	  YNH_HOME=$$scratch $(GO) test ./... -cover -race; status=$$?; \
+	@# YNH_PERMISSION_STOP is exported the same way, to a file in a scratch directory of its own,
+	@# and the run fails if the file exists afterwards: CI never runs inside a ynh session, so a
+	@# test that writes the session's stop file passes there and fails a delegate running make
+	@# test (ynw-nfctw).
+	@scratch=$$(mktemp -d) && stopdir=$$(mktemp -d) && \
+	  YNH_HOME=$$scratch YNH_PERMISSION_STOP=$$stopdir/stop $(GO) test ./... -cover -race; status=$$?; \
 	  if [ -n "$$(ls -A $$scratch)" ]; then echo "tests wrote into an exported YNH_HOME, left at $$scratch:"; ls -A $$scratch; status=1; else find $$scratch -maxdepth 0 -empty -delete; fi; \
+	  if [ -n "$$(ls -A $$stopdir)" ]; then echo "tests wrote the file an exported YNH_PERMISSION_STOP names, left at $$stopdir/stop:"; cat $$stopdir/stop; status=1; else find $$stopdir -maxdepth 0 -empty -delete; fi; \
 	  exit $$status
 endif
 
@@ -98,10 +103,10 @@ check-tidy: ## Fail if go.mod or go.sum is not tidy (read-only; CI's `go mod tid
 	@# when the module cache is cold.
 	$(GO) mod tidy -diff
 
-# The harness artifacts this repo ships (skills/ agents/ rules/) plus the one it
-# uses on itself (.claude/). testdata/ is deliberately excluded: its fixtures are
-# malformed on purpose, so `ynd lint .` at the repo root can never be green.
-ARTIFACT_DIRS := skills agents rules .claude
+# The harness artifacts this repo ships and uses on itself (.agents/), and its
+# Claude Code folder (.claude/). testdata/ is deliberately excluded: its fixtures
+# are malformed on purpose, so `ynd lint .` at the repo root can never be green.
+ARTIFACT_DIRS := .agents .claude
 
 # NVIDIA SkillSpector — security scanner for agent skills — run through the
 # eyelock/actions/skillspector gate image, the same gate CI runs. Pinned by
@@ -111,7 +116,7 @@ ARTIFACT_DIRS := skills agents rules .claude
 SKILLSPECTOR_IMAGE := ghcr.io/eyelock/skillspector:1.1.0@sha256:729992e6f4e82c269330affe6e3f189a1395ae15022e60a50fe70e4fd6d7b31c
 # Skills are found wherever a SKILL.md is; these are scanned as one unit each.
 # Keep in step with the Skill Security job in .github/workflows/ci.yml.
-SKILLSPECTOR_ARGS := --include agents --include rules --include .claude --exclude 'testdata/*'
+SKILLSPECTOR_ARGS := --include .agents/agents --include .agents/rules --include .agents/commands --include .claude --exclude 'testdata/*'
 
 # govulncheck. Pinned so a toolchain-side change cannot silently alter what
 # gates a merge, the same reasoning as the SkillSpector pin above.

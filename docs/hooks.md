@@ -14,6 +14,8 @@ OpenAI's harness engineering guidance emphasizes that hook blocking messages sho
 
 A session that takes delegated tasks gets two hooks of ynh's own, `before_prompt` and `on_stop`, each running `ynh inbox-hook`, added to its assembled hook config beside the harness's own. They tell the session a task is waiting in its inbox, so a reader of the generated config will find entries the harness never declared. See [Telling the session a task is waiting](delegate-sessions.md#telling-the-session-a-task-is-waiting).
 
+A delegate's session (one `ynh run` starts with a delegation record) also gets two of ynh's own stop hooks, `after_tool` and `before_prompt`, each running `ynh stop-hook`. They print the stop message to the model when the parent has asked the delegate to stop, and are silent otherwise. They are written by `ynh run` only, not by `ynh agent run` or `ynd preview` (the drift table in `test/assembly` records it). See [Stopping a delegate](delegate-sessions.md#stopping-a-delegate).
+
 ## Canonical Events
 
 ynh defines six canonical hook events. Each vendor translates these to its native event names.
@@ -73,7 +75,11 @@ When the grant is withheld, ynh prints one line on stderr saying Codex will skip
 
 Nothing is written to your `~/.codex/config.toml`. The overrides are table-form, and they merge with the entries you persisted there rather than replacing them: your own Codex hooks stay trusted and other trusted projects still load during an `ynh run`. This was checked on codex-cli 0.166.0 with a separate Codex home (`hooks/list` through `codex app-server`), and `config.toml` was byte-identical afterwards. It has not been re-checked on other Codex versions. Trusting the run directory as a project also lets Codex load the rest of what ynh wrote under its `.codex/` (for example the agent files), and ynh is the only writer there. The hash is Codex's own and undocumented; ynh reproduces it and a test pins it against values Codex reported. If a Codex release changes it, hooks go back to being skipped rather than run untrusted.
 
-`ynh agent run --backend codex` follows the same rule, passing the hooks a different way. Its worker runs in the task's worktree, so Codex never reads the run directory's `.codex/hooks.json`; for an accepted harness ynh declares each hook inline (`-c hooks.<Event>=[...]`) with its hash trusted (`hooks.state`), on every turn including resumed ones, and trusts no project. A harness that is not accepted gets the same stderr line and no hooks. A package from `ynd export` is a plugin: Codex reads its hooks only after you trust them with `/hooks`.
+`ynh agent run --backend codex` follows the same rule, passing the hooks a different way. Its worker runs in the task's worktree, so Codex never reads the run directory's `.codex/hooks.json`; for an accepted harness ynh declares each hook inline (`-c hooks.<Event>=[...]`) with its hash trusted (`hooks.state`), on every turn including resumed ones, and trusts no project. A `./` command is anchored to the run directory, as for any inline hook ([Hook script paths](#hook-script-paths)). A harness that is not accepted gets the same stderr line and no hooks. A package from `ynd export` is a plugin: Codex reads its hooks only after you trust them with `/hooks`.
+
+#### Codex logs `hook: SessionStart Failed` or `hook: Stop Failed`
+
+Codex runs every hook it finds, not only the harness's: the user's own `~/.codex/hooks.json` runs beside the harness's `.codex/hooks.json`, each reported on its own line. When a one-shot run logs `hook: SessionStart` twice, once `Failed` and once `Completed`, the failed one is almost always a global hook whose command no longer exists or exits non-zero, not the harness's hook ([ynh #1101](https://github.com/eyelock/ynh/issues/1101)). To tell which, run once with `CODEX_HOME` pointing at a copy of `~/.codex` without `hooks.json`: a harness whose hooks are accepted logs only `Completed`. Fix or remove the failing entry in `~/.codex/hooks.json`; ynh does not touch it.
 
 ### on_session_end semantics
 
@@ -97,7 +103,7 @@ Per vendor:
 
 ## Hooks Cursor's CLI does not run
 
-Cursor's docs do not say which hooks the CLI runs. Tested live in print mode (`ynh run -v cursor --trust -- "<prompt>"`, recorded before `ynh run --trust` became ynh's own flag for a folder run's remote includes; today, install and accept the harness so Cursor's workspace trust is granted by the gate, cursor-agent 2026.10.01-e373342, 2026-10-30, [ynh #621](https://github.com/eyelock/ynh/pull/621)) with all six events in `.cursor/hooks.json`:
+Cursor's docs do not say which hooks the CLI runs. Tested live in print mode (`ynh run -v cursor --trust -- "<prompt>"`, recorded when a person's run started in the run directory and before `ynh run --trust` became ynh's own flag for a folder run's remote includes; cursor-agent 2026.10.01-e373342, 2026-10-30, [ynh #621](https://github.com/eyelock/ynh/pull/621)) with all six events in `.cursor/hooks.json`:
 
 | Canonical event | Cursor event | Print mode |
 |-----------------|--------------|------------|
@@ -112,7 +118,7 @@ This is Cursor's behaviour, not ynh's: `cursor-agent -p` run directly, without y
 
 Also CONFIRMED there: a `Shell` matcher fires only for shell calls, a `Bash` matcher never fires, and a hook script runs with the run directory as its working directory, so a bare `./scripts/x.sh` works. Interactive CLI and IDE behaviour is untested.
 
-So when ynh launches Cursor non-interactively (`ynh run` with a prompt and no `--interactive`, and the Cursor worker of `ynh agent run`, which uses `--print`) and the assembled hooks include `before_prompt` or `on_stop`, it prints a warning naming each event:
+So when ynh launches Cursor non-interactively (`ynh run` with a prompt and no `--interactive`, and the Cursor worker of `ynh agent run`, which uses `--print`) and the assembled hooks include `before_prompt` or `on_stop`, it prints a warning naming each event. A person's own `ynh run -v cursor` starts in your project from v0.19.0, so **none** of the harness's hooks reach that session, whichever events they are (see [Hook script paths](#hook-script-paths)), although the warnings about individual events still print. The `ynh agent run` worker starts in the task's worktree, and a harness's `on_session_start` hook was seen not to run there either ([what was seen](levers.md#what-a-session-start-hook-saw)):
 
 ```
 warning: hook event on_stop: Cursor's CLI does not run stop hooks in print mode (confirmed live), so those hooks will not fire this session
@@ -127,6 +133,19 @@ warning: hook event on_session_end has no equivalent on cursor, so it is not wri
 ```
 
 `ynd validate` and `ynd lint` report the same thing as a **warning**, not an error, for the vendors the harness targets (its `default_vendor`, or every vendor when it sets none). Today all six events map on Claude Code, Codex, Cursor and Copilot; OpenCode maps five and declares `on_session_end` unsupported, so this fires for an `on_session_end` hook on OpenCode and for a matcher the vendor cannot honour (see [Matchers](#matchers)). `make check-vendor-parity` requires every canonical event to be either mapped or declared unsupported, with a reason, for every vendor, so a new event cannot be forgotten on one of them.
+
+### How `ynh run` prints these warnings
+
+The samples above show a warning on its own, as `ynd preview`, `ynd export` and `ynh agent run` print it. `ynh run` holds every warning its setup raises (assembly, workspace folders, hooks, isolation and the vendor adapter's own launch) and prints them together, numbered, after the `Launching ...` line (which names the vendor's CLI, so `agent` for Cursor) and just before the vendor starts, so none scrolls away behind the vendor's own output:
+
+```
+Launching agent...
+warning 1 of 2: hook matcher "Bash" on before_tool is written to Cursor as-is, but Cursor matches tool types such as Shell, Read and Write, so a Claude tool name like Bash will not match
+  Fix: use Cursor's tool types in the matcher on before_tool, such as Shell for Bash and Write for Edit
+warning 2 of 2: hook event on_stop: Cursor's CLI does not run stop hooks in print mode (confirmed live), so those hooks will not fire this session
+```
+
+Cursor's print-mode hooks above are one adapter launch warning. The ones that are not in the batch: a warning raised after the vendor's process has started, and the plain notes ynh prints as it goes ("ynh: ... runs from a folder", "auto-approve: ...", the `session:` notes, a tool a vendor cannot deny, the telemetry relay's own notes), which are not warnings and print where they happen. The telemetry notices, and the notice about a relay setting that is neither on nor off, are warnings: `ynh run` raises them during setup, so it holds them and they join the numbered batch. Under `ynh agent run` they are not held: each prints as it is raised and is also listed in the result's `warnings` (see [Agent](agent.md)). A run that stops before it launches prints what it held, still numbered, as it ends.
 
 ## Manifest Format
 
@@ -163,7 +182,6 @@ Each hook entry has:
 |-------|----------|-------------|
 | `command` | Yes | Shell command to execute |
 | `matcher` | No | Pattern to scope the hook. Tool name for `before_tool` and `after_tool`; on Claude Code and Codex it also filters the `on_session_start` source and the `on_session_end` reason. See [Matchers](#matchers) |
-
 | `timeout` | No | Most seconds the vendor lets the command run: a whole number from 1 to 3600. See [Timeout](#timeout) |
 
 ### Timeout
@@ -207,6 +225,18 @@ A matcher is written exactly as declared. Claude Code and Codex take it on every
 | OpenCode | `before_tool` and `after_tool` only (ynh warns when a matcher is set on another event) | an anchored regex tested against OpenCode's tool id and the Claude names that map to it (`Bash` matches `shell`); see [OpenCode hooks are a generated plugin](#opencode-hooks-are-a-generated-plugin) |
 
 On a Cursor event with no documented matcher the matcher is left out and a warning says the hook runs unfiltered. On Cursor `preToolUse`, a Claude tool name such as `Bash` will not match (Cursor calls it `Shell`); ynd writes the matcher as-is and warns when it sees `Bash`, `Edit` or `MultiEdit`.
+
+#### Codex matcher syntax
+
+Codex reads a matcher in one of three ways:
+
+- `""` or `*` matches everything.
+- ASCII letters, digits, `_` and `|` only, such as `Bash` or `Edit|Write`, are exact names.
+- Anything else is a [Rust regex](https://docs.rs/regex/1.12.3/regex/#syntax). It has no look-around (`(?=…)`, `(?!…)`, `(?<=…)`, `(?<!…)`) and no backreferences (`\1`), and a literal `{` must be written `\{`.
+
+Codex only warns about a matcher it cannot parse, drops that hook and carries on, so a guard would not be enforced. ynh instead refuses to run or export such a harness for Codex, naming the matcher and its event. `ynd validate` and `ynd lint` report the same matcher as a warning when the harness targets Codex. This applies to `before_tool`, `after_tool`, `on_session_start` and `on_session_end`; Codex ignores a matcher on `before_prompt` and `on_stop`.
+
+Two limits of the check: a `\p{…}` class must name a Unicode general category or script (ynh refuses other property names, including ones Codex knows), and the Rust crate's compiled-size limit is not checked.
 
 ## Vendor Translation
 
@@ -312,7 +342,7 @@ A command such as `./scripts/guard.sh` names a script relative to the harness th
 |--------|--------------------------------------------------|-----------------------------------------------|
 | Claude Code | `"${CLAUDE_PLUGIN_ROOT}"/scripts/guard.sh`, script copied to `.claude/scripts/guard.sh`: the `--plugin-dir` plugin root | `"${CLAUDE_PLUGIN_ROOT}"/scripts/guard.sh`: the installed plugin ([code.claude.com/docs/en/plugins-reference](https://code.claude.com/docs/en/plugins-reference)) |
 | Cursor | `./scripts/guard.sh`, unchanged, script copied to `scripts/guard.sh` in the run directory | `"${CURSOR_PLUGIN_ROOT}"/scripts/guard.sh`, which Cursor expands in a plugin hook command ([cursor.com/docs/reference/plugins](https://cursor.com/docs/reference/plugins)) |
-| Codex | `./scripts/guard.sh`, unchanged, script copied to `scripts/guard.sh` in the run directory | `"${PLUGIN_ROOT}"/scripts/guard.sh`; Codex exports `PLUGIN_ROOT` to plugin hook commands ([developers.openai.com/codex/plugins/build](https://developers.openai.com/codex/plugins/build)) |
+| Codex | script copied to `scripts/guard.sh` in the run directory; in a session the hook is declared inline, with the command anchored to the run directory's absolute path (`'/path/to/run-dir'/scripts/guard.sh`), because Codex starts elsewhere | `"${PLUGIN_ROOT}"/scripts/guard.sh`; Codex exports `PLUGIN_ROOT` to plugin hook commands ([developers.openai.com/codex/plugins/build](https://developers.openai.com/codex/plugins/build)) |
 | Copilot | `"${PLUGIN_ROOT}"/scripts/guard.sh`, script copied to `.copilot/scripts/guard.sh`: the `--plugin-dir` plugin root (CONFIRMED to expand) | `"${PLUGIN_ROOT}"/scripts/guard.sh`; in a merged package with Claude it reads `hooks/claude.json`, with Claude's `${CLAUDE_PLUGIN_ROOT}`, which Copilot also sets |
 | OpenCode | `./scripts/guard.sh`, script copied to `.opencode/scripts/guard.sh`; the generated plugin anchors the command to its own location (`YNH_HOOK_ROOT`), not the working directory | none: no OpenCode plugin export |
 
@@ -340,7 +370,7 @@ Where the copy goes follows where each vendor runs session hooks from:
 
 - **Claude Code** reads the session hooks from the `.claude/` directory `ynh run` passes as `--plugin-dir`. Claude loads a `--plugin-dir` plugin in place and sets `${CLAUDE_PLUGIN_ROOT}` to it for that plugin's hook commands ([code.claude.com/docs/en/plugins/loading](https://code.claude.com/docs/en/plugins/loading)), so the script is copied to `.claude/scripts/guard.sh` and the command is anchored there. `ynh run` still starts Claude in your project, so the command no longer depends on the agent's working directory.
 - **Copilot** reads the session hooks from the same `.copilot/` plugin directory, so the script is copied to `.copilot/scripts/guard.sh` and anchored with `${PLUGIN_ROOT}` (CONFIRMED to expand).
-- **Cursor** runs project hooks from the project root ([cursor.com/docs/hooks](https://cursor.com/docs/hooks)), and **Codex** runs hooks in the session's working directory ([developers.openai.com/codex/hooks](https://developers.openai.com/codex/hooks)). `ynh run` launches both with the run directory as their working directory, so the script is copied to the run directory's root and the bare `./scripts/guard.sh` reaches it.
+- **Cursor** runs project hooks from the project root ([cursor.com/docs/hooks](https://cursor.com/docs/hooks)), and **Codex** runs hooks in the session's working directory ([developers.openai.com/codex/hooks](https://developers.openai.com/codex/hooks)). A person's own `ynh run` on Cursor starts in your project from v0.19.0 (ynh writes nothing into it, so the harness's hooks do not come with it: ynh prints a line saying so), and for a Cursor session that starts in a run directory the script is copied to the run directory's root, so the bare `./scripts/guard.sh` reaches it (an `ynh agent run` worker starts in the task's worktree instead: [what was seen](levers.md#what-a-session-start-hook-saw)). Every Codex session starts elsewhere: a person's `ynh run` in your project, a delegate session in its parent's folder, and each turn of `ynh agent run --backend codex` in the task's worktree. There the hooks are declared inline, and a bare `./scripts/guard.sh` would name a file in that folder, not the harness's copy, which could be a script of the project's own run under the harness's acceptance. So ynh anchors a `./` command to the run directory's absolute path, quoted as one word, and the hash Codex is told to trust is the hash of that anchored text. An absolute command, or one already anchored, is left as declared. Only a command that begins with `./` is anchored: a script named after another word (`bash ./scripts/guard.sh`) is not, so write the harness's own script as the command's first word.
 
 A `./` command therefore means the harness's script in a session too, not a file in your project. To run a script that belongs to the project, anchor it yourself (`$CLAUDE_PROJECT_DIR/scripts/x.sh` on Claude Code) or give an absolute path, and it is left alone. `ynh hook export`, which writes your project's own `.claude/settings.json`, is the exception: there the hooks belong to the project, and a `./` command is anchored to `$CLAUDE_PROJECT_DIR` (see [Running hooks in a plain Claude session](#running-hooks-in-a-plain-claude-session)).
 

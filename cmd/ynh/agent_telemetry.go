@@ -17,6 +17,7 @@ import (
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/namespace"
 	"github.com/eyelock/ynh/internal/telemetry"
+	"github.com/eyelock/ynh/internal/warn"
 )
 
 // telemetryOptions tunes the spool. Production uses the format's defaults;
@@ -141,9 +142,28 @@ func (r runTelemetry) WorkerEnv() []string { return r.run.WorkerEnv() }
 
 func (r runTelemetry) RelayEndpoint(backend string) string { return r.relay.endpoint(backend) }
 
+func (r runTelemetry) RelayToolDetails() bool { return r.relay != nil && r.relay.toolDetails }
+
 func (r runTelemetry) StartCall(_ string, turn int) ([]string, func(string, bool)) {
 	return r.run.StartCall(telemetry.SpanCheck, telemetry.AttrRunTurn.Int(turn))
 }
+
+func (r runTelemetry) TurnEnded(turn int, u *agent.Usage) {
+	var attrs []attribute.KeyValue
+	if u != nil {
+		// As on the run: gen_ai.usage.input_tokens includes cached tokens.
+		attrs = append(attrs,
+			telemetry.AttrGenAIUsageInputTokens.Int64(u.InputTokens+u.CacheTokens+u.CacheCreationTokens),
+			telemetry.AttrGenAIUsageOutputTokens.Int64(u.OutputTokens))
+	}
+	r.run.TurnEnded(turn, attrs...)
+}
+
+func (r runTelemetry) SensorChecked(turn int, sensor, verdict string) {
+	r.run.SensorChecked(turn, sensor, verdict)
+}
+
+func (r runTelemetry) BudgetSpent(turn int, boundBy string) { r.run.BudgetSpent(turn, boundBy) }
 
 // The relay's bounds. Tests shorten them.
 var (
@@ -175,7 +195,10 @@ func telemetryRelaySetting(flag bool, stderr io.Writer) bool {
 		case "0", "false", "no", "off":
 			return false
 		}
-		_, _ = fmt.Fprintf(stderr, "ynh: %s=%q is not on or off; the telemetry relay stays off\n", telemetryRelayEnv, v)
+		warn.Print(stderr, warn.Warning{
+			Message: fmt.Sprintf("%s=%q is not on or off; the telemetry relay stays off", telemetryRelayEnv, v),
+			Fix:     fmt.Sprintf("set %s to on or off", telemetryRelayEnv),
+		})
 		return false
 	}
 	cfg, err := config.Load()
@@ -214,6 +237,9 @@ type runRelay struct {
 	// stamps on every record it writes (ynr's --resource-attr). Empty means
 	// none is passed. A standing relay gets nothing: it serves many seats.
 	sessionID string
+	// toolDetails is set when Claude Code is pointed at a relay that keeps
+	// tool inputs and error strings out (telemetry.RelayKeepsContentOut).
+	toolDetails bool
 	// endpointURL is the standing endpoint once it has passed the checks.
 	endpointURL string
 
@@ -242,6 +268,10 @@ func (r *runRelay) endpoint(backend string) string {
 }
 
 func (r *runRelay) start(backend string) {
+	// OTEL_SDK_DISABLED=true: no relay, no standing endpoint, no note.
+	if telemetry.SDKDisabled() {
+		return
+	}
 	what := "the telemetry relay is on"
 	if r.standing != "" {
 		what = "a standing relay endpoint is set"
@@ -281,6 +311,9 @@ func (r *runRelay) start(backend string) {
 		// A standing relay writes to its own spool: no spool folder here,
 		// and no relay to start or stop.
 		r.endpointURL = r.standing
+		if bin, err := exec.LookPath("ynr"); err == nil && backend == "claude" {
+			r.toolDetails = telemetry.RelayKeepsContentOut(bin, r.standing)
+		}
 		return
 	}
 	switch r.tel.Destination() {
@@ -301,6 +334,7 @@ func (r *runRelay) start(backend string) {
 	r.sigs = make(chan os.Signal, 1)
 	signal.Notify(r.sigs, syscall.SIGINT, syscall.SIGTERM)
 	r.relay = relay
+	r.toolDetails = backend == "claude" && telemetry.RelayKeepsContentOut(bin, "")
 }
 
 // startWithSession starts the per-launch relay with the launch's session id

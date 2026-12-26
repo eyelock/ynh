@@ -131,12 +131,13 @@ func TestTrustAccept_FloatingOwnRefAndFloatingInclude(t *testing.T) {
 			id := installRemote(t, "git", "main", tc.sha)
 			remote := filepath.Join(t.TempDir(), "remote")
 			gitRepo(t, remote, "remote-sensor")
+			url := networkURL(t, "remote", remote)
 			manifest := `{"name":"hooked","version":"0.1.0","default_vendor":"claude","hooks":{"on_stop":[{"command":"echo done"}]},` +
-				`"includes":[{"git":"file://` + remote + `","ref":"main"}]}`
+				`"includes":[{"git":"` + url + `","ref":"main"}]}`
 			if err := writePluginJSONFile(harness.InstalledDirByID(id), []byte(manifest)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := resolver.EnsureRepo("file://"+remote, "main"); err != nil {
+			if _, err := resolver.EnsureRepo(url, "main"); err != nil {
 				t.Fatal(err)
 			}
 			var out, errb bytes.Buffer

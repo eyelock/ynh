@@ -413,3 +413,14 @@ func TestComposeMCPServers_RootDecisionsPrecedeIncludeExpansionAndConflicts(t *t
 		})
 	}
 }
+
+// Composing copies a server's tools filter, so a change to the composed copy
+// never reaches the harness it came from.
+func TestCopyMCPServer_ClonesToolsFilter(t *testing.T) {
+	orig := plugin.MCPServer{Command: "x", Tools: &plugin.MCPToolFilter{Allow: []string{"a"}, Deny: []string{"b"}}}
+	cp := copyMCPServer(orig)
+	cp.Tools.Allow[0], cp.Tools.Deny[0] = "changed", "changed"
+	if cp.Tools == orig.Tools || orig.Tools.Allow[0] != "a" || orig.Tools.Deny[0] != "b" {
+		t.Errorf("the tools filter is shared: %+v", orig.Tools)
+	}
+}

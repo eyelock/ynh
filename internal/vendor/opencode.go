@@ -79,6 +79,10 @@ func (o *OpenCode) Name() string        { return "opencode" }
 func (o *OpenCode) DisplayName() string { return "OpenCode" }
 func (o *OpenCode) CLIName() string     { return opencodeCLI }
 
+// ModelTiers: OpenCode has no built-in row yet (see Adapter.ModelTiers), so a
+// model tier word is refused on it unless the harness or the config sets the cell.
+func (o *OpenCode) ModelTiers() map[string]string { return nil }
+
 func (o *OpenCode) ConfigDir() string { return ".opencode" }
 
 func (o *OpenCode) ArtifactDirs() map[string]string { return DefaultArtifactDirs() }
@@ -585,8 +589,10 @@ func composeOpencodeAgents(configPath string) error {
 	return nil
 }
 
+// LaunchInteractive starts the interactive screen. A --model among extraArgs
+// reaches it through its config (takeOpencodeModel).
 func (o *OpenCode) LaunchInteractive(configPath string, extraArgs []string) error {
-	return launchOpencode(configPath, extraArgs)
+	return launchOpencode(configPath, nil, extraArgs)
 }
 
 // LaunchNonInteractive runs `opencode run --standalone <extra> -- <prompt>`.
@@ -601,7 +607,7 @@ func (o *OpenCode) LaunchNonInteractive(configPath string, prompt string, extraA
 // LaunchWithInitialPrompt passes the prompt with --prompt, which pre-fills the
 // first message of an interactive session.
 func (o *OpenCode) LaunchWithInitialPrompt(configPath string, prompt string, extraArgs []string) error {
-	return launchOpencode(configPath, append([]string{"--prompt", prompt}, extraArgs...))
+	return launchOpencode(configPath, []string{"--prompt", prompt}, extraArgs)
 }
 
 func (o *OpenCode) SupportsInitialPrompt() bool { return true }
@@ -631,7 +637,19 @@ func (o *OpenCode) ResolveLastSession(cwd string, notBefore time.Time) (string, 
 //   - one-shot: `opencode run --standalone -s <id> -- <prompt>` (and -c)
 //   - interactive: `opencode --standalone -s <id> --prompt <prompt>`, which
 //     submits the prompt into the resumed session
+//
+// A model is refused on an interactive resume (errOpencodeModelResume), here
+// and when -c or -s is passed through to an interactive launch.
 func (o *OpenCode) LaunchResume(configPath, sessionID, prompt string, interactive bool, extraArgs []string) error {
+	if prompt == "" || interactive {
+		_, _, named, err := takeOpencodeModel(extraArgs)
+		if err != nil {
+			return err
+		}
+		if named {
+			return errOpencodeModelResume
+		}
+	}
 	return launchOpencodeArgs(configPath, opencodeResumeArgs(sessionID, prompt, interactive, extraArgs))
 }
 
@@ -1236,10 +1254,12 @@ func checkOpencodeVersion(bin string) error {
 // harness assembled at configPath: bin is OpenCode 2.x, and
 // <configPath>/.opencode/AGENTS.md is composed from the instructions, rules,
 // runtime text and the output of the on_session_start hooks, which run here
-// (runOpencodeSessionStart; composeOpencodeAgents). Every way of starting OpenCode, the
-// adapter's launches and the `ynh agent run` worker, goes through it; a worker
-// that skipped it ran without the harness's instructions and rules and against
-// whatever version was installed. An empty configPath only checks the version.
+// (runOpencodeSessionStart; composeOpencodeAgents). That composition is
+// PrepareLaunch, which assembler.Build calls for `ynh run` and `ynh agent run`
+// alike; the adapter's own launches call PrepareOpenCode with a configPath. The
+// `ynh agent run` worker (internal/agent/opencode.go) calls it with an empty
+// configPath, because Build has already composed the files: an empty configPath
+// only checks the version.
 func PrepareOpenCode(configPath, bin string) error {
 	if err := checkOpencodeVersion(bin); err != nil {
 		return err
@@ -1273,11 +1293,30 @@ func opencodeEnviron(env []string, dir string) []string {
 	return append(out, prefix+dir)
 }
 
-func launchOpencode(configPath string, args []string) error {
-	return launchOpencodeArgs(configPath, append([]string{"--standalone"}, args...))
+// launchOpencode starts the interactive screen with ynh's own args followed by
+// the user's, from which a model is taken: the screen has no flag for one.
+func launchOpencode(configPath string, args, extraArgs []string) error {
+	rest, model, named, err := takeOpencodeModel(extraArgs)
+	if err != nil {
+		return err
+	}
+	if named && ContinuesSession(rest) {
+		return errOpencodeModelResume
+	}
+	args = append(append([]string{"--standalone"}, args...), rest...)
+	if !named {
+		return launchOpencodeArgs(configPath, args)
+	}
+	return launchOpencodeModel(configPath, args, model)
 }
 
 func launchOpencodeArgs(configPath string, args []string) error {
+	return launchOpencodeModel(configPath, args, "")
+}
+
+// launchOpencodeModel is launchOpencodeArgs with a model, when one is given,
+// set in the launch's config.
+func launchOpencodeModel(configPath string, args []string, model string) error {
 	bin, err := exec.LookPath(opencodeCLI)
 	if err != nil {
 		return err
@@ -1288,7 +1327,13 @@ func launchOpencodeArgs(configPath string, args []string) error {
 		return err
 	}
 	dir := filepath.Join(configPath, ".opencode")
-	return opencodeExec(bin, append([]string{opencodeCLI}, onceStandalone(args)...), opencodeEnviron(os.Environ(), dir))
+	env := opencodeEnviron(os.Environ(), dir)
+	if model != "" {
+		if env, err = opencodeModelEnv(bin, env, model); err != nil {
+			return err
+		}
+	}
+	return opencodeExec(bin, append([]string{opencodeCLI}, onceStandalone(args)...), env)
 }
 
 // onceStandalone keeps the first --standalone and drops any repeat before the

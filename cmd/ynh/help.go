@@ -80,8 +80,9 @@ ynh run writes the entry that calls this; it is not meant to be typed.`,
 
 Internal. The MCP server a vendor starts over stdio for a delegate session: one
 tool, ask_parent, which puts a question to the parent that started the delegate
-and waits for the answer (docs/delegate-sessions.md, "Questions from a
-delegate"). The question goes on the delegation record at --record.
+and waits for the answer, or, with needs_human, records it for a person and
+returns at once (docs/delegate-sessions.md, "Questions from a delegate"). The
+question goes on the delegation record at --record.
 
   --record <path>      The delegation record of this session.
   --max-wait <seconds> The longest one call may be held (45, or YNH_PARENT_ASK_MAX_WAIT).
@@ -94,6 +95,12 @@ meant to be typed.`,
 Internal. The hook ynh adds to an interactive session that can take delegated
 tasks: it prints a line telling the model a task is waiting in the harness's
 inbox, in the form the vendor passes to the model, and nothing otherwise.`,
+
+	"stop-hook": `ynh stop-hook --vendor <vendor> --event <after_tool|before_prompt>
+
+Internal. The hook ynh adds to a delegate's session: it prints the stop message
+when the parent has asked the delegate to stop (in the form the vendor passes to
+the model), and nothing otherwise.`,
 
 	"inbox-mcp": `ynh inbox-mcp --harness <run name> [--session <session id>]
 
@@ -124,12 +131,16 @@ Creates ~/.ynh and its subdirectories if they do not exist.`,
 
 Install a harness from a Git URL, a registry id, or a local path.
 
+A Git URL is https://host/owner/repo, git@host:owner/repo.git, ssh://host/owner/repo
+or the host/owner/repo shorthand. http://, git:// and any other scheme are refused.
+
 Flags:
   --path <subdir>    Install from a subdirectory of the repository
   --ref <ref>        Pin to a tag, branch or commit
   --trust            Accept what the harness executes as part of the install; only
                      at a full 40-character commit SHA, with every remote include
-                     that brings commands pinned to one too. Recorded as
+                     that brings commands and every native delegate from another
+                     repository pinned to one too. Recorded as
                      'install --trust'. Without it, the harness runs only after
                      'ynh trust accept'
   --allow-shadow     Install even when the harness's name matches a command on PATH
@@ -176,7 +187,7 @@ whose only manifest is a legacy .harness.json is refused with the
 'ynd migrate' fix.
 
 Flags:
-  -v <vendor>              Override vendor (` + strings.Join(vendor.Available(), ", ") + `), or
+  -v, --vendor <vendor>    Override vendor (` + strings.Join(vendor.Available(), ", ") + `), or
                            "<backend>/<vendor>[/<model>]" to redirect at a local
                            model backend (see: ynh backend)
   --focus <name>           Load a named focus (sets prompt and profile; implies
@@ -188,28 +199,45 @@ Flags:
   --instructions "<text>"  Inject per-invocation context after harness instructions
   --harness-file <path>    Load a harness from one manifest file, of any name
                            except a legacy .harness.json
-  --trust                  For a run from a folder only: accept the commands its
-                           remote includes bring, if each is pinned to a full
-                           commit SHA. An installed harness refuses it (accept
-                           it with 'ynh trust accept' or 'ynh install --trust')
+  --trust                  For a run from a folder only: accept the commands it
+                           brings from other repositories, if each source is
+                           pinned to a full commit SHA. An installed harness
+                           refuses it (accept it with 'ynh trust accept' or
+                           'ynh install --trust')
   --session-name <name>    Claude: bind --resume to this name's session (a fresh
                            launch starts a new one). Other vendors: a label
   --resume                 Continue the previous session in this directory
   --resume=<id>            Continue one specific session by id
                            A trailing prompt is sent to the resumed session,
                            a --focus prompt is not; some vendors refuse it
+  --memory small|medium|large
+                           How much memory the session should load: set as
+                           AGENT_MEMORY_SIZE for its hooks. Without it the
+                           --context level applies, then default_memory,
+                           then default_context; with none, the caller's
+                           AGENT_MEMORY_SIZE is left as it is
+  --context small|medium|large
+                           Where the session compacts: 100k, 200k or 400k
+                           tokens. Without it the harness's default_context
+                           applies; unset, ynh passes nothing. Copilot CLI,
+                           Cursor, and OpenCode with no --model refuse it;
+                           any other value goes to the vendor
   --on-live refuse|allow   When a session of the harness is already live (ynh ps):
                            refuse stops this run, allow starts it quietly. Without
                            it the harness's on_live applies; unset, ynh warns
                            and starts it
   --no-workspace           Grant none of the harness's requested workspace folders
                            for this run (see docs/workspace.md)
+  --auto-approve none|edits|all
+                           Narrow the permission level of a one-shot run; on an
+                           interactive session, cap the delegates it starts. May
+                           only narrow (see docs/permission-levels.md)
   --label key:value        A label for the run (repeatable; key: removes one).
                            Merged over config.json, the harness manifest and
                            YNH_LABELS; see docs/telemetry.md
   --telemetry-relay        Start ynr relay for the session and send the vendor's
                            own telemetry to the spool (claude, copilot,
-                           codex). Also
+                           codex, opencode). Also
                            YNH_TELEMETRY_RELAY, or "telemetry_relay": true in
                            config.json
   --telemetry-relay-endpoint <url>
@@ -232,10 +260,16 @@ flag, never the prompt. Every later word is forwarded to the vendor, so
 itself starts with "-" cannot be given this way. The safest form for a value
 is "--model=gpt-5".
 
+Only --model is read by ynh: its value may be a model tier word (fast,
+balanced or deep), which ynh swaps for the vendor's model of that tier, or
+refuses with a reason when the vendor has none. Any other value, and any other
+flag that names a model (such as -m for Codex), is passed unchanged.
+
 Examples:
   ynh run local/david
   ynh run local/david "review this PR"
   ynh run local/david --model haiku -- "say ok"    # claude -p "say ok" --model haiku
+  ynh run local/david --model=fast -- "say ok"     # claude -p "say ok" --model=haiku
   ynh run local/david --focus code-review
   ynh run local/david -v codex -- "refactor auth"
   ynh run ./my-harness -v claude`,
@@ -349,27 +383,56 @@ Show symlink installations across projects.
 Flags:
   --format text|json   Output format (default text)`,
 
-	"ps": `ynh ps [flags]
+	"ps": `ynh ps [flags] [<session>]
 
 List the sessions ynh has launched that are live or orphaned (a delegate whose
-owner session is gone). Each row has the harness, vendor, launch mode
+owner session is gone), and the delegates their A2A endpoints answer for: a
+delegate known only from its endpoint (source endpoint) is idle, or live while
+a task of it runs, and a delegate whose endpoint stopped answering is
+unreachable. Each row has the harness, vendor, launch mode
 (interactive, one-shot, delegate), wrapper and vendor pid, start time and
 address. A session whose process is gone, or whose pid now belongs to another
 process, is dead and is not listed without --all.
 
+With <session> (its id or address, as ynh ps shows it) only that session is
+listed, whatever its status; an unknown session is an error. --owner <session>
+lists only the sessions that session started (its delegates), including
+delegates known only from an A2A endpoint (source endpoint), which have no
+record and which ynh stop --owner does not stop; none is an empty list, not
+an error.
+
 Flags:
   --all                Include ended and dead sessions (history)
+  --owner <session>    Only the sessions <session> started (its delegates)
   --format text|json   Output format (default text)
   --json               Same as --format json`,
 
-	"stop": `ynh stop <session> | ynh stop --owner <session>
+	"logs": `ynh logs <address> [--follow]
 
-Stop a live session: ask its vendor process to terminate, and kill it if it
-has not gone within a few seconds. A session is named by its id or its address
-(ynh:<id>), as ynh ps shows it. --owner stops every live session that session
-started (its delegates).
+Print the output of a running delegate session: what its vendor wrote to
+standard output and error since it started. <address> is the session's address
+(ynh:<id>) or id, as ynh ps shows it.
+
+With --follow the command keeps printing as the session writes, and ends when
+the session does. A session that has finished, one that is not a delegate, or an
+address ynh does not know is refused with a Fix line.
 
 Flags:
+  --follow, -f         Keep printing new output until the session ends`,
+
+	"stop": `ynh stop [--grace <seconds>] <session> | ynh stop [--grace <seconds>] --owner <session>
+
+Stop a live session in two steps. A delegate's session is told to finish its
+current step, record where it got to and hand back; it is killed only if it has
+not ended within the grace period (5 minutes, or YNH_STOP_GRACE), and the line
+printed says which: "finished on request" or "killed after the grace period".
+A session with no delegation record has no channel for a message: its vendor
+process is asked to terminate and killed if it has not gone within a few
+seconds. A session is named by its id or its address (ynh:<id>), as ynh ps
+shows it. --owner stops every live session that session started (its delegates).
+
+Flags:
+  --grace <seconds>    How long a delegate has to finish before it is killed
   --owner <session>    Stop every live session owned by that session`,
 
 	"reap": `ynh reap [flags]
@@ -547,9 +610,10 @@ Flags:
   --calibrate           Run each sensor against its reference fixture instead
                         (not with --profile, --sensor-overlay or baseline flags)
   --sensor-overlay <j>  Substitute sensor declarations from a JSON object
-  --trust               For a folder: fetch each remote include missing from
-                        the cache (only at a full 40-character SHA) and
-                        accept it; not for an installed id
+  --trust               For a folder: fetch each remote include and native
+                        delegate missing from the cache (only at a full
+                        40-character SHA) and accept what they bring; not for
+                        an installed id
   --format text|json    Output format (default text)
 
 Exit codes:
@@ -573,9 +637,9 @@ are shown and covered by what you accept.
 
   ynh trust                      State of every installed harness
   ynh trust show <harness>       Every command it will run, with provenance
-  ynh trust show <dir>           A folder's remote includes that bring commands,
-                                 with each one's state, to review before
-                                 'ynh trust accept <dir>'
+  ynh trust show <dir>           What a folder brings from other repositories
+                                 that executes, with each one's state, to review
+                                 before 'ynh trust accept <dir>'
   ynh trust show --image <ref>   An image's trust labels, read without starting
                                  it; --full runs the image's own ynh (no
                                  network, no mounts) to list what it executes
@@ -602,12 +666,13 @@ starts: exit 1, with the error code untrusted under --format json. The refusal
 lists what the harness executes and names 'ynh trust show' and 'ynh trust
 accept'. A script the digest cannot read in full blocks the run even once
 accepted. A run from a folder ('ynh run ./dir', 'ynh check ./dir') does not
-check the folder's own commands, but refuses the commands its remote includes
-bring until you run 'ynh trust accept <dir>', or pass --trust to 'ynh run',
-'ynh check' or 'ynh agent run --harness' to fetch and accept them in the same
-step (each include pinned to a full SHA). Review them first with
-'ynh trust show <dir>'. A harness with nothing to review
-(no-commands) needs no acceptance to run interactively; a one-shot run, a
+check the folder's own commands, but refuses the commands it brings from other
+repositories until you run 'ynh trust accept <dir>', or pass --trust to
+'ynh run', 'ynh check' or 'ynh agent run --harness' to fetch and accept them in
+the same step (each source pinned to a full SHA). Those are its remote
+includes, under every profile, and what its native delegates bring, themselves
+or through what they include. Review them first with 'ynh trust show <dir>'. A harness with nothing to review
+(no-commands: no commands, folders, focuses or settings such as default_vendor) needs no acceptance to run interactively; a one-shot run, a
 delegate session and 'ynh agent run' need it accepted, since acceptance covers
 the level they open at. 'ynh trust accept' of an installed harness
 whose ref floats (a branch or tag) records the exact commit that was installed,
@@ -621,9 +686,13 @@ The record lives in $YNH_HOME/trust.json, deliberately outside the harness
 directory: a harness carrying its own trust record would be authorising
 itself.`,
 
-	"baseline": `ynh baseline <harness> [flags]
+	"baseline": `ynh baseline <harness-id|path> [flags]
 
 Report what a harness's ratchet currently forgives.
+
+Takes an installed id ("local/demo") or a path to a harness directory
+(".", "./my-harness", an absolute path), as ynh check does. A path needs no
+prior install.
 
 Flags:
   --explain            Re-run the sensors to resolve fingerprints into findings
@@ -641,17 +710,33 @@ Flags:
   --task <text|@file>         The task to work on
   --focus <name>              Load a named focus instead of a task
   --profile <name>            Apply a named profile overlay
-  --backend <name>            Worker backend: claude (default), codex, cursor,
-                              opencode.
+  --vendor, -v <name>         Vendor: claude, codex, cursor or opencode. Default:
+                              YNH_VENDOR, the harness's default_vendor, your
+                              configured default_vendor, then claude.
+                              --backend is the older spelling.
                               On --resume, the session's own backend is
                               used; naming a different one is refused.
-  --model <name>              Model override
+  --model <name>              Model override: a backend model, or a model tier
+                              word (fast, balanced, deep) resolved to the
+                              backend's model, or refused with a reason when it
+                              has none. Default: the harness's default_model
+  --instructions <text>       Per-run context added to the worker's instructions
+                              (claude, codex, opencode; not cursor).
   --effort low|medium|high    Reasoning effort, mapped to the backend's own
                               setting (claude, codex; refused on cursor and
                               opencode).
-                              Overrides the harness's agent.effort. Not
-                              restored on --resume.
+                              Default: the harness's default_effort, then its
+                              agent.effort. Not restored on --resume.
   --worktree <path>          Run against a specific worktree
+  --memory small|medium|large How much memory the worker should load: set as
+                              AGENT_MEMORY_SIZE for it. Without it a named
+                              context level applies, then default_memory,
+                              then default_context; with none, ynh sets none.
+  --context small|medium|large Where the worker compacts: 100k, 200k or 400k
+                              tokens. Without it a --resume keeps the
+                              session's level, else default_context applies;
+                              unset, ynh passes nothing. Refused on cursor,
+                              and on opencode with no known model.
   --max-turns <n>             Stop after n turns
   --max-wall <duration>       Stop after a wall-clock budget
   --max-tokens <n>            Stop after a token budget
@@ -661,15 +746,19 @@ Flags:
   --sandbox none|srt          Wrap the worker in srt with ynh's network and
                               write allowlist (claude, codex, cursor; opencode
                               on Linux only, refused on macOS); none by default
-  --trust                     For a run from a folder only (--harness <path>):
-                              accept the commands its remote includes bring, if
-                              each is pinned to a full commit SHA. Refused for
-                              an installed harness
-  --auto-approve edits|all    Approve the worker's file edits, or everything,
-                              without prompting (off by default; claude,
-                              codex, cursor, opencode). Only for runs inside
-                              containment you own; refused if the project sets
-                              its own permission mode. Not restored on --resume.
+  --trust                     For a run from a folder only (--harness <path>),
+                              which is refused without it, includes or none,
+                              on --resume too. Accepts the folder for this run,
+                              and the commands it brings from other
+                              repositories, if each source is pinned to a full
+                              commit SHA. Refused for an installed harness
+  --auto-approve none|edits|all
+                              Narrow the worker's permission level for this
+                              run. With --harness the default is the harness's
+                              level (all unless it declares less); without it,
+                              no level. A request may only narrow, and a narrower
+                              project permission mode wins. Not restored on
+                              --resume. See docs/permission-levels.md
   --convergence-sensor <name> Sensor that decides the run is done
   --sensor-overlay <json>     Substitute sensor declarations
   --emit-jsonl <path>         Write the trajectory as NDJSON
@@ -677,8 +766,8 @@ Flags:
   --resume <dir>              Continue a run from its --emit-jsonl folder
   --telemetry-relay           Start ynr relay for the run and send the
                               vendor's own telemetry to the spool (claude,
-                              codex). Also YNH_TELEMETRY_RELAY, or
-                              "telemetry_relay": true in config.json
+                              codex, opencode). Also YNH_TELEMETRY_RELAY,
+                              or "telemetry_relay": true in config.json
   --label key:value           A label for the run (repeatable; key: removes
                               one). Merged over config.json, the harness
                               manifest and YNH_LABELS; see docs/telemetry.md
@@ -689,8 +778,17 @@ Flags:
 Build a Docker image with a harness baked in.
 
 Flags:
+  --tag <tag>       The tag to give the built image
+  --base <image>    The ynh base image to build on (default ghcr.io/eyelock/ynh:latest)
   --from <source>   Build from a Git URL or local path instead of an installed harness
+  --path <subdir>   The harness's subdirectory within a --from source
   --ref <ref>       The commit, tag or branch of a remote --from source
+  --entrypoint <run|agent>
+                    What the image starts: "run" (default) or "agent"
+  --dry-run         Print the Dockerfile and build nothing
+  --format text|json
+                    Output format (default text); json reports the built image and
+                    cannot be used with --dry-run
   --trust           With --from, accept what the harness executes and bake the
                     acceptance (via: image). Needs --ref at a full 40-character
                     commit SHA for a remote source and its remote includes.

@@ -198,7 +198,7 @@ func Load(fsys fs.FS, version string) (*Registry, error) {
 		return 0
 	}
 	uses := func(g groupDoc) ([]Use, error) {
-		var out []Use
+		out := []Use{}
 		for _, a := range g.Attributes {
 			if a.Ref == "" {
 				return nil, fmt.Errorf("group %s: an attribute is defined here, not referenced", g.ID)

@@ -36,7 +36,7 @@ type runPermission struct {
 // delegate is run with the level its delegation resolved, and the source of
 // it in permission.SourceEnv, so isDelegate names the harness's declaration
 // delegate_default.
-func resolveRunPermission(p *harness.Harness, vendorName, flag, dir string, isDelegate bool, getenv func(string) string, euid int) (*runPermission, error) {
+func resolveRunPermission(p *harness.Harness, vendorName, flag, dir string, isDelegate bool, getenv func(string) string, euid int, contentChanged bool) (*runPermission, error) {
 	// The words of auto_approve_from are permission's, in one place.
 	base := permission.Step{Level: permission.Level(p.AutoApproveOf()), From: permission.SourceDefault}
 	if p.AutoApprove != "" {
@@ -58,6 +58,11 @@ func resolveRunPermission(p *harness.Harness, vendorName, flag, dir string, isDe
 		return nil, err
 	}
 	cur = cur.Narrowed(permission.Step{Level: limit, From: permission.SourceCallerCap})
+	// What the harness tells the model changed since it was accepted: it still
+	// runs, at none (ynh #1026, C1).
+	if contentChanged {
+		cur = cur.Narrowed(permission.Step{Level: permission.None, From: permission.SourceContent})
+	}
 
 	res, err := permission.Resolve(dir, vendorName, cur.Level)
 	if err != nil {
@@ -73,6 +78,9 @@ func resolveRunPermission(p *harness.Harness, vendorName, flag, dir string, isDe
 	}
 	m, err := res.Mapping(vendorName)
 	if err != nil {
+		if cur.From == permission.SourceContent {
+			return nil, contentRefusal(vendorName, res.Level, err)
+		}
 		return nil, fmt.Errorf("--auto-approve %s (%s): %w", res.Level, cur.From, err)
 	}
 	out.Args, out.Env, out.OpenedMode = m.Args, m.Env, res.OpenedMode(vendorName)
@@ -85,22 +93,8 @@ func resolveRunPermission(p *harness.Harness, vendorName, flag, dir string, isDe
 // merged into OPENCODE_CONFIG_CONTENT by permission.MergeEnv, which keeps the
 // caller's own nested keys.
 func (rp *runPermission) applyEnv() error {
-	if len(rp.Env) > 0 {
-		merged, err := permission.MergeEnv(os.Environ(), rp.Env)
-		if err != nil {
-			return err
-		}
-		for _, kv := range rp.Env {
-			name, _, _ := strings.Cut(kv, "=")
-			for i := len(merged) - 1; i >= 0; i-- {
-				if v, ok := strings.CutPrefix(merged[i], name+"="); ok {
-					if err := os.Setenv(name, v); err != nil {
-						return err
-					}
-					break
-				}
-			}
-		}
+	if err := setMergedEnv(rp.Env); err != nil {
+		return err
 	}
 	return os.Setenv(permission.CapEnv, string(rp.Level))
 }
@@ -296,4 +290,37 @@ func stoppedByOpenedModeCheck(stopFile string, launchErr error) error {
 		return fmt.Errorf("the session was stopped by the opened-mode check: %s", msg)
 	}
 	return launchErr
+}
+
+// setMergedEnv sets add in the process environment, merging OpenCode's inline
+// config into the one already there instead of replacing it.
+func setMergedEnv(add []string) error {
+	if len(add) == 0 {
+		return nil
+	}
+	merged, err := permission.MergeEnv(os.Environ(), add)
+	if err != nil {
+		return err
+	}
+	for _, kv := range add {
+		name, _, _ := strings.Cut(kv, "=")
+		for i := len(merged) - 1; i >= 0; i-- {
+			if v, ok := strings.CutPrefix(merged[i], name+"="); ok {
+				if err := os.Setenv(name, v); err != nil {
+					return err
+				}
+				break
+			}
+		}
+	}
+	return nil
+}
+
+// contentRefusal words the one case where a content change cannot narrow a
+// run: a vendor that cannot hold the level it narrows to (Cursor cannot hold
+// none exactly). It fails closed and names the content change, not
+// --auto-approve, which the caller never passed (ynh #1026, K2; an exception
+// to design D5, docs/permission-levels.md).
+func contentRefusal(vendorName string, level permission.Level, cause error) error {
+	return fmt.Errorf("the harness's content changed since you accepted it, so it would open at %s, which %s cannot hold exactly; run ynh trust accept after reading the change: %w", level, vendorName, cause)
 }

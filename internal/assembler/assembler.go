@@ -1,6 +1,7 @@
 package assembler
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -11,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/pathutil"
+	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/resolver"
 	"github.com/eyelock/ynh/internal/warn"
 )
@@ -79,6 +82,8 @@ func Assemble(adapter LayoutProvider, content []resolver.ResolvedContent) (strin
 	}
 
 	if err := assembleInto(workDir, adapter, content); err != nil {
+		// The caller gets no path on failure, so nothing else could remove it.
+		_ = os.RemoveAll(workDir)
 		return "", err
 	}
 	return workDir, nil
@@ -254,6 +259,11 @@ func CopyPicked(repoBase string, picked string, targetBaseDir string, artifactDi
 		return copyArtifactDir("skills", filepath.Join(repoBase, name), filepath.Join(targetBaseDir, targetDir, name))
 	}
 
+	// A pick is logical ("skills/x"), never the physical .agents/ folder.
+	if hint := harness.PickLayoutHint(picked); hint != "" {
+		return errors.New(hint)
+	}
+
 	// Determine which artifact type this belongs to
 	parts := strings.SplitN(picked, "/", 2)
 	if len(parts) < 2 {
@@ -290,7 +300,7 @@ func CopyPicked(repoBase string, picked string, targetBaseDir string, artifactDi
 		}
 	}
 
-	src := filepath.Join(repoBase, picked)
+	src := filepath.Join(harness.ArtifactDir(repoBase, artifactType), parts[1])
 
 	info, err := os.Stat(src)
 	if err != nil {
@@ -357,7 +367,7 @@ func pickHint(repoBase, picked string) string {
 // or pluginRoot/ for export).
 func CopyAllArtifacts(repoBase string, targetBaseDir string, artifactDirs map[string]string, transform ArtifactTransform) error {
 	for artifactType, targetDir := range artifactDirs {
-		srcDir := filepath.Join(repoBase, artifactType)
+		srcDir := harness.ArtifactDir(repoBase, artifactType)
 		if _, err := os.Stat(srcDir); os.IsNotExist(err) {
 			continue
 		}
@@ -443,6 +453,12 @@ func CopyFile(src, dst string) error {
 // harness source. Output that must be self-contained (vendor layouts,
 // marketplace plugins, preview output) uses CopyDirDeref instead.
 func CopyDir(src, dst string) error {
+	return copyDir(src, dst, nil)
+}
+
+// copyDir is CopyDir leaving out the files skip names, by their path relative
+// to src and their path in dst.
+func copyDir(src, dst string, skip func(rel, target string) bool) error {
 	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -460,7 +476,10 @@ func CopyDir(src, dst string) error {
 		target := filepath.Join(dst, relPath)
 
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return mkdirWithin(dst, relPath)
+		}
+		if skip != nil && skip(relPath, target) {
+			return nil
 		}
 
 		return copyEntry(path, target, d.Type())
@@ -563,9 +582,52 @@ func copyDeref(src, dst string, ancestors []string, skipTop []string) error {
 // Use it for a whole harness source. Artifact copies stay on CopyDir: they
 // are a directory the harness already chose, not a working tree.
 func CopyTree(src, dst string) error {
+	return copyTree(src, dst, nil)
+}
+
+// CopyInstall is CopyTree for a harness source copied into an install. The
+// install record is ynh's own: the source's is not copied, and one already in
+// dst is left as it is. The copy is refused if it leaves dst without a manifest
+// directory of its own. A link that leads out of src is left behind: in the
+// copy it would point at whatever happens to be there. The manifest directory
+// is copied as it is, so that a link there is refused.
+func CopyInstall(src, dst string) error {
+	record := filepath.Join(filepath.FromSlash(plugin.PluginDir), plugin.InstalledFile)
+	// A source that is itself a link is copied as what it links to: recreated
+	// as a link, dst would be that folder, and writes to it would land there.
+	src, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		return err
+	}
+	manifestDir := filepath.FromSlash(plugin.PluginDir)
+	err = copyTree(src, dst, func(rel, target string) bool {
+		onManifestPath := strings.HasPrefix(manifestDir+string(filepath.Separator), rel+string(filepath.Separator))
+		if !onManifestPath && pathutil.LinkLeaves(src, rel) {
+			fmt.Fprintf(os.Stderr, "  Warning: not copying %s: it links outside the harness folder\n", filepath.ToSlash(rel))
+			return true
+		}
+		// By name whatever its case, for filesystems that ignore it, and by
+		// identity, for any other path that arrives at the same file.
+		if strings.EqualFold(rel, record) {
+			return true
+		}
+		kept, err := os.Stat(filepath.Join(dst, record))
+		if err != nil {
+			return false
+		}
+		at, err := os.Lstat(target)
+		return err == nil && os.SameFile(kept, at)
+	})
+	if err != nil {
+		return err
+	}
+	return plugin.CheckMetadataDir(dst)
+}
+
+func copyTree(src, dst string, skip func(rel, target string) bool) error {
 	files, ok := gitVisibleFiles(src)
 	if !ok {
-		return CopyDir(src, dst)
+		return copyDir(src, dst, skip)
 	}
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return err
@@ -581,6 +643,12 @@ func CopyTree(src, dst string) error {
 		}
 		if fi.IsDir() {
 			continue // a submodule: git lists the directory, not its files
+		}
+		if skip != nil && skip(rel, filepath.Join(dst, rel)) {
+			continue
+		}
+		if err := mkdirWithin(dst, filepath.Dir(rel)); err != nil {
+			return err
 		}
 		if err := copyEntry(from, filepath.Join(dst, rel), fi.Mode().Type()); err != nil {
 			return err
@@ -612,6 +680,31 @@ func gitVisibleFiles(dir string) ([]string, bool) {
 		}
 	}
 	return files, true
+}
+
+// mkdirWithin makes the directory rel inside root, and root itself. A symlink
+// inside root where a directory belongs is replaced by one, never followed, so
+// what is copied there stays inside root.
+func mkdirWithin(root, rel string) error {
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	if rel == "." {
+		return nil
+	}
+	path := root
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		path = filepath.Join(path, part)
+		if info, err := os.Lstat(path); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			if err := os.Remove(path); err != nil {
+				return err
+			}
+		}
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // copyEntry copies one non-directory entry. A symlink is recreated as a
