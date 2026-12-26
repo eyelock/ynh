@@ -8,6 +8,8 @@ func TestFetchEachRemoteOnce(t *testing.T) {
 	t.Setenv("YNH_HOME", t.TempDir())
 	src := t.TempDir()
 	runGit(t, src, "init")
+	runGit(t, src, "config", "user.email", "test@test.com")
+	runGit(t, src, "config", "user.name", "Test")
 	runGit(t, src, "commit", "--allow-empty", "-m", "v1")
 	url := "file://" + src
 
