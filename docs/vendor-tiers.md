@@ -4,8 +4,10 @@ ynh supports each vendor at one of two tiers: **core** or **extended**. The tier
 of ynh guarantees for that vendor, and whether a gap on it can hold a release back.
 
 - **Decided:** 2026-11-15, recorded on [ynh #881](https://github.com/eyelock/ynh/issues/881).
-- **In force from:** the decision, 2026-11-15. The first release after it is
-  [v0.18.0](https://github.com/eyelock/ynh/releases/tag/v0.18.0), 2026-11-27.
+- **In force from:** the decision, 2026-11-15. The rule on a core vendor's **U** and **N** cells
+  ([rule 2](#the-release-rule)) was decided on 2026-12-26, recorded on
+  [ynh #1421](https://github.com/eyelock/ynh/issues/1421), after
+  [v0.19.3](https://github.com/eyelock/ynh/releases/tag/v0.19.3) (2026-12-25) shipped.
 - **Checked against:** `develop` at [c3ee7d20](https://github.com/eyelock/ynh/commit/c3ee7d20),
   2026-12-26.
 
@@ -17,7 +19,7 @@ launched is in [Vendor Support](vendors.md).
 
 | Tier | Vendors (`ynh vendors` name) | Guarantee | A gap on it |
 |---|---|---|---|
-| **Core** | Claude Code (`claude`), Codex (`codex`), Copilot CLI (`copilot`), OpenCode (`opencode`) | Every feature the release claims is to be shown live on each core vendor before the release ships. Cells not shown live or not working today are [listed below](#the-core-vendors-under-this-rule). | Blocks the release, when it is in a feature the release claims. |
+| **Core** | Claude Code (`claude`), Codex (`codex`), Copilot CLI (`copilot`), OpenCode (`opencode`) | Every feature the release claims is to be shown live on each core vendor before the release ships. Cells not shown live or not working today are [listed below](#the-core-vendors-under-this-rule). | Blocks the release when it is in a feature the release claims. A cell marked **U** (not shown live) blocks it even when the release does not claim the feature; a cell marked **N** (does not work) for a feature it does not claim does not. |
 | **Extended** | Cursor (`cursor`), and any open-source or other harness beyond the four core vendors | Best effort. A feature may ship without being shown live on it. | Never blocks a release. |
 
 Every vendor `ynh vendors` lists is in exactly one tier. A vendor that is not named in the core row
@@ -27,7 +29,10 @@ is extended.
 
 1. A release's **Done-when** names **core vendors only**. Each feature it claims is to be shown live
    on Claude Code, Codex, Copilot CLI and OpenCode, and a gap on any of the four blocks the release.
-2. **Extended vendors** are listed in the release's record with their own **evidence level** for
+2. A core vendor's cell on [Vendor Feature Parity](vendor-parity.md) for a feature the release does
+   **not** claim blocks the release when it is marked **U**, until it is shown live. Marked **N**, it
+   does not block.
+3. **Extended vendors** are listed in the release's record with their own **evidence level** for
    that release, one of:
 
    | Evidence level | Meaning |
@@ -38,7 +43,7 @@ is extended.
 
    At `deferred` and `unverified` the feature may ship, and the release does not claim that it works
    on that vendor.
-3. An extended vendor at `unverified` or `deferred` is allowed. It is not a waiver and needs no
+4. An extended vendor at `unverified` or `deferred` is allowed. It is not a waiver and needs no
    decision: the tier already allows it.
 
 [Vendor Feature Parity](vendor-parity.md#legend) has one mark, **U**, for both `deferred` and
@@ -62,14 +67,15 @@ fix) on [Vendor Feature Parity](vendor-parity.md). The counts are the same in
 | Limit | Cells | Issue |
 |---|---|---|
 | [L43](vendor-parity.md#l43-permission-levels-not-yet-shown-live-through-ynh), permission levels | 15 U, on all four | [ynh #1333](https://github.com/eyelock/ynh/issues/1333), v0.20.0 |
-| [L46](vendor-parity.md#l46-opencode-tool-deny-not-shown-live), OpenCode tool deny | 2 U | none |
+| [L46](vendor-parity.md#l46-opencode-tool-deny-not-shown-live), OpenCode tool deny | 2 U | [ynh #1421](https://github.com/eyelock/ynh/issues/1421), v0.20.0 |
 | [L42](vendor-parity.md#l42-a-delegate-s-model-and-effort), a native delegate's model and effort | 2 N, on Copilot CLI and OpenCode | none open |
 | [L14](vendor-parity.md#l14-copilot-is-not-a-backend), Copilot CLI as an `ynh agent run` backend | 1 N | [ynh #425](https://github.com/eyelock/ynh/issues/425), post-1.0 |
 
-> **Note:** whether a **U** or **N** cell stated here blocks a release that does not claim that feature
-> is not decided.
+By [rule 2](#the-release-rule), the 17 **U** cells (L43 and L46) block
+[v0.20.0](https://github.com/eyelock/ynh/milestone/8) until each is shown live. The 3 **N** cells (L42
+and L14) do not block a release that does not claim those features.
 
-Recorded uses of the core rule, both in v0.19.0:
+Recorded uses of rule 1, both in v0.19.0:
 
 - [ynh #1292](https://github.com/eyelock/ynh/issues/1292), Codex loading none of ynh's MCP tools: found
   by the release gate and fixed before the release.
@@ -128,9 +134,8 @@ vendor.
 
 ## Not yet defined here
 
-Whether a core vendor's stated **U** or **N** cell blocks a release that does not claim that feature is
-open on [ynh #881](https://github.com/eyelock/ynh/issues/881). The other parts of the tiers are their
-own issues, on the same milestone, and will be added to or linked from this page when they merge:
+The other parts of the tiers are their own issues, on the same milestone, and will be added to or
+linked from this page when they merge:
 
 - Where open-source and other harnesses are placed, and the reason for the default:
   [ynh #882](https://github.com/eyelock/ynh/issues/882).
