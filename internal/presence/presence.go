@@ -103,6 +103,12 @@ func Dir() string { return filepath.Join(config.HomeDir(), "presence") }
 
 func path(id string) string { return filepath.Join(Dir(), id+".json") }
 
+// endedDir holds the records of sessions that ended, apart from the rest, so
+// that a listing without all never opens them.
+func endedDir() string { return filepath.Join(Dir(), "ended") }
+
+func endedPath(id string) string { return filepath.Join(endedDir(), id+".json") }
+
 // SideFileSuffixes are the small files other ynh processes keep beside a
 // session's record (the inbox hooks' announced tasks, its turn activity). They
 // go when the session ends or its record is removed, so none is kept for ever.
@@ -121,19 +127,24 @@ func removeSideFiles(id string) {
 // Address is the name a session answers to in `ynh ps`.
 func Address(sessionID string) string { return "ynh:" + sessionID }
 
-// Save writes r atomically (temp file, then rename).
+// Save writes r atomically (temp file, then rename). An ended record is kept
+// under endedDir, and its copy beside the running ones is removed.
 func Save(r Record) error {
 	if r.SessionID == "" || strings.ContainsAny(r.SessionID, `/\`) {
 		return fmt.Errorf("presence: invalid session id %q", r.SessionID)
 	}
-	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+	dir, dest := Dir(), path(r.SessionID)
+	if r.Ended {
+		dir, dest = endedDir(), endedPath(r.SessionID)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("creating presence dir: %w", err)
 	}
 	data, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(Dir(), r.SessionID+".*.tmp")
+	tmp, err := os.CreateTemp(dir, r.SessionID+".*.tmp")
 	if err != nil {
 		return fmt.Errorf("writing presence record: %w", err)
 	}
@@ -143,9 +154,14 @@ func Save(r Record) error {
 		_ = os.Remove(tmp.Name())
 		return fmt.Errorf("writing presence record: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), path(r.SessionID)); err != nil {
+	if err := os.Rename(tmp.Name(), dest); err != nil {
 		_ = os.Remove(tmp.Name())
 		return fmt.Errorf("writing presence record: %w", err)
+	}
+	if r.Ended {
+		if err := os.Remove(path(r.SessionID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("writing presence record: %w", err)
+		}
 	}
 	return nil
 }
@@ -232,30 +248,47 @@ func (s *Session) End() {
 	removeSideFiles(s.rec.SessionID)
 }
 
-// List reads every record and derives each one's status. Without all it
-// returns live and orphaned sessions only. Unreadable files are skipped.
+// List reads the records and derives each one's status. Without all it
+// returns live and orphaned sessions only, and does not open the records of
+// ended ones, so it costs no more as they accumulate. Unreadable files are
+// skipped.
 func List(all bool) ([]Entry, error) {
-	files, err := os.ReadDir(Dir())
+	recs, err := readRecords(Dir())
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return []Entry{}, nil
-		}
-		return nil, fmt.Errorf("reading presence dir: %w", err)
+		return nil, err
 	}
-	var recs []Record
-	for _, f := range files {
-		if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") {
+	// A record that says ended but still sits beside the running ones was
+	// written by an earlier ynh: it is moved, so it is read here only once.
+	running := recs[:0]
+	var moved []Record
+	for _, r := range recs {
+		if !r.Ended {
+			running = append(running, r)
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(Dir(), f.Name()))
+		if os.MkdirAll(endedDir(), 0o755) == nil {
+			_ = os.Rename(path(r.SessionID), endedPath(r.SessionID))
+		}
+		moved = append(moved, r)
+	}
+	recs = running
+	if all {
+		// Read after the running ones, so a session ending meanwhile is in one
+		// of the two; the ended copy wins when it is in both.
+		ended, err := readRecords(endedDir())
 		if err != nil {
-			continue
+			return nil, err
 		}
-		var r Record
-		if json.Unmarshal(data, &r) != nil || r.SessionID == "" {
-			continue
+		byID := map[string]Record{}
+		for _, group := range [][]Record{recs, moved, ended} {
+			for _, r := range group {
+				byID[r.SessionID] = r
+			}
 		}
-		recs = append(recs, r)
+		recs = recs[:0]
+		for _, r := range byID {
+			recs = append(recs, r)
+		}
 	}
 	liveIDs := map[string]bool{}
 	for _, r := range recs {
@@ -288,6 +321,33 @@ func List(all bool) ([]Entry, error) {
 		return out[i].SessionID < out[j].SessionID
 	})
 	return out, nil
+}
+
+// readRecords reads the records in dir, none when it does not exist.
+func readRecords(dir string) ([]Record, error) {
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("reading presence dir: %w", err)
+	}
+	var recs []Record
+	for _, f := range files {
+		if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, f.Name()))
+		if err != nil {
+			continue
+		}
+		var r Record
+		if json.Unmarshal(data, &r) != nil || r.SessionID == "" {
+			continue
+		}
+		recs = append(recs, r)
+	}
+	return recs, nil
 }
 
 // Alive reports whether the record's wrapper process is still the one that

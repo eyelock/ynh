@@ -129,7 +129,7 @@ func Stop(ctx context.Context, path string, grace, wait time.Duration) (*Record,
 // is not yet final, or nil. It is how `ynh stop` finds the record of a
 // delegate's session.
 func FindRunning(pid int) (string, *Record) {
-	all, err := ListAll()
+	all, err := ListOpen()
 	if err != nil {
 		return "", nil
 	}
