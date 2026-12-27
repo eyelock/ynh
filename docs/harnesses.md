@@ -213,7 +213,8 @@ Cursor does not run a harness's hooks, so ynh warns when a size is chosen for it
 session-start hook was seen to get is in [Model, effort, context and memory](levers.md#what-a-session-start-hook-saw).
 
 An [`a2a` delegate](#transport) never gets its parent's size: ynh removes `AGENT_MEMORY_SIZE` from the
-environment of the delegate's `ynh run`, so the delegate's own `default_memory`, else its `default_context`, applies, or nothing is set.
+environment of the delegate's `ynh run`. A [`context` level](delegates-reference.md#context-level) from the call or the entry is then the
+size; with neither, the delegate's own `default_memory`, else its `default_context`, applies, or nothing is set.
 A `native` delegate is a subagent of the parent's session: it gets the parent's `AGENT_MEMORY_SIZE`, and its
 own `default_memory` is not read.
 

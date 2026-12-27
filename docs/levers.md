@@ -78,7 +78,7 @@ What the delegate's own vendor receives, whether the value comes from the call, 
 
 A delegate's `context` is given to its own `ynh run` as `--context`, so each vendor receives what [Context](#context) says for that flag. A level the call or the entry chose is refused where the flag would be; the delegate's `default_context` is not applied there, and the delegation starts.
 
-The Cursor column is refused because a delegate cannot run on Cursor at all. On Copilot CLI the model must take an effort: its `auto` model does not (1.0.129), and the delegation ends `failed`. A delegate session never gets its parent's `AGENT_MEMORY_SIZE`: ynh removes it, and the delegate's own `default_memory` applies, else its `default_context`, or nothing.
+The Cursor column is refused because a delegate cannot run on Cursor at all. On Copilot CLI the model must take an effort: its `auto` model does not (1.0.129), and the delegation ends `failed`. A delegate session never gets its parent's `AGENT_MEMORY_SIZE`: ynh removes it. A `context` level from the call or the entry is the size; with neither, the delegate's own `default_memory` applies, else its `default_context`, or nothing.
 
 ### A native delegate (`transport: native`)
 
@@ -166,7 +166,7 @@ A model tier word is then looked up in `model_tiers` in `~/.ynh/config.json`, th
 |---|---|
 | `ynh run` | `--memory`, then `--context`, then the harness's `default_memory`, then its `default_context`, then an `AGENT_MEMORY_SIZE` already in your environment |
 | `ynh agent run` | `--memory`, then a level you named (`--context`, or one a resumed session was given by name), then the harness's `default_memory`, then its `default_context`, then your environment's `AGENT_MEMORY_SIZE` if the harness's `env_passthrough` names it |
-| Delegate session | the delegate's `default_memory`, then its `default_context`, then nothing |
+| Delegate session | the call's `context`, then the entry's `context`, then the delegate's `default_memory`, then its `default_context`, then nothing |
 | Native delegate | the parent session's |
 
 When none of them names a size, `AGENT_MEMORY_SIZE` is not set. On OpenCode that has one exception: its session-start hooks run from ynh itself, not in the worker, so under `ynh agent run` with no size chosen they see your environment's value. Whether a session's hooks see the size at all differs by vendor: [What a session-start hook saw](#what-a-session-start-hook-saw).
