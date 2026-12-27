@@ -126,5 +126,6 @@ Add skills, agents, rules, and commands to the harness directory. Pull from Git 
 - **[Vendor Feature Parity](vendor-parity.md)** - what each vendor gets from a harness, and whose each gap is
 - **[Telemetry Spec (Spec 8)](spec/telemetry.md)** - The normative telemetry contract: what ynh emits, identity, labels, privacy, the spool and relay ([guide](telemetry.md))
 - **[ynd Developer Tools](ynd.md)** - CLI for scaffolding, linting, formatting, compressing, inspecting, exporting, and marketplace building
+- **[Marketplace Spec (Spec 9)](spec/marketplace.md)** - The normative registry index and vendor index contract ([guide](marketplace.md))
 - **[Marketplace & Distribution](marketplace.md)** - Cross-vendor marketplace systems, distribution formats, and ynh's marketplace builder
 - **[Docker](docker.md)** - Run harnesses in containers, build harness appliance images for CI/CD

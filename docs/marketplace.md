@@ -2,6 +2,9 @@
 
 ynh can generate vendor-native marketplace indexes from collections of harnesses and plugins. This page covers how each vendor's marketplace system works, the state of cross-vendor distribution, and how ynh bridges the differences.
 
+The contract for these files, what a conforming tool must read, write and refuse, is
+the [Marketplace Spec (Spec 9)](spec/marketplace.md).
+
 ## ynh's own marketplace
 
 **This repository is itself a plugin marketplace.** Add it in any of the four
