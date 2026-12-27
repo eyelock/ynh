@@ -50,7 +50,9 @@ A loader MUST read the manifest from there. `[V-DOC-1]`
 derives a manifest from it, which this spec does not cover.)
 
 2.2. A loader MUST NOT read a manifest from `.ynh-plugin/`, `.harness.json` or
-`.claude-plugin/`. It MUST refuse a tree that has only one of those. `[V-DOC-2]`
+`.claude-plugin/`. It MUST refuse a tree that has only one of those. The one case left open
+is a copy fetched from a Git URL that has only `.ynh-plugin/` (see
+[9.9](#9-open-points)). `[V-DOC-2]`
 
 2.3. The manifest MUST be a single JSON value of type object, in UTF-8 with no byte order
 mark. A loader MUST refuse a manifest that starts with one, and one whose value is not an
@@ -171,9 +173,10 @@ delegate with no `git`. `[V-SRC-1]`
 only the picked artifacts are taken, and the included harness's own includes are not
 followed. A launcher MUST refuse a pick that names nothing in the source. `[V-PICK-1]`
 
-5.5. Includes form a graph. Each harness MUST contribute once. An include that closes a
-cycle MUST add nothing, and a harness that includes itself directly MUST be refused.
-`[V-GRAPH-1]`
+5.5. Includes form a graph. Each harness MUST contribute once. An include with no `pick`
+that closes a cycle MUST add nothing, and a launcher MUST refuse a harness that includes
+itself directly with such an include. What a validator and an installer do with one is
+open (see [9.10](#9-open-points)). `[V-GRAPH-1]`
 
 5.6. An included harness's hooks MUST NOT run unless every include on every route to it
 says `"hooks": true`; a direct include by the root decides alone. `[V-CONSENT-1]`
@@ -327,6 +330,17 @@ role. Options: refuse it, or warn.
 9.8. **`agent.max_wall`.** It must be a Go duration such as `45m`, and only `ynh agent run`
 reads it and refuses a bad one. Options: check it in the validator, and define the syntax
 without reference to Go.
+
+9.9. **`.ynh-plugin/` in a fetched copy.** A validator, and an installer or launcher of a
+local folder, refuse a tree that has only `.ynh-plugin/`. `ynh install` of a Git URL moves
+the directory to `.agents/harness/` in its own copy and installs the harness, although the
+[migration tutorial](../tutorial/namespacing-and-migration.md) says ynh does not convert a
+cached copy. Options: refuse it there too, or state the move as allowed.
+
+9.10. **A harness that includes itself.** With `"includes": [{"local": "."}]`, `ynh run`
+refuses the harness, as do `ynd preview` and `ynd compose`; `ynd validate` and
+`ynh install` accept it. Options: refuse it in the validator and installer too, or leave
+the refusal to the commands that compose.
 
 ## 10. Vectors
 
