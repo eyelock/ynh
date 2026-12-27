@@ -21,6 +21,9 @@ func labelHome(t *testing.T, configJSON string) string {
 	home := t.TempDir()
 	t.Setenv("YNH_HOME", home)
 	t.Setenv(labels.Env, "") // restored when the test ends; resolveRunLabels sets it
+	// A test run inside a ynh session would otherwise read as a launch with a parent.
+	t.Setenv(delegationRecordEnv, "")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
 	if configJSON != "" {
 		if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(configJSON), 0o644); err != nil {
 			t.Fatal(err)

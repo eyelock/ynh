@@ -146,11 +146,12 @@ events, added by [ynh #1248](https://github.com/eyelock/ynh/issues/1248).
 Labels merge per key from four sources; a later source wins. See
 [Run labels](../telemetry.md#run-labels) for the sources and syntax.
 
-4.1. A top-level launch (no inherited `ynh.session.id`) MUST merge in the order
+4.1. A top-level launch (no inherited `ynh.session.id` and no delegation record) MUST merge in the order
 `config.json`, the root manifest, `YNH_LABELS`, `--label`. `[V-LABEL-1]`
 
 4.2. **Decision D1 (decided 2026-12-19, option A).** For a launch that has a parent (an inherited
-`ynh.session.id`), the delegate's own manifest MUST beat the inherited `YNH_LABELS`, key by key: the order is `config.json`, inherited
+`ynh.session.id`, or `YNH_DELEGATION_RECORD`, which ynh sets on a delegate and which
+survives a vendor that drops `OTEL_*`), the delegate's own manifest MUST beat the inherited `YNH_LABELS`, key by key: the order is `config.json`, inherited
 `YNH_LABELS`, manifest, `--label`. Keys the delegate's manifest does not set, such as
 `wheelhouse` or an operator's experiment label, still flow down. `[V-LABEL-2]`
 
