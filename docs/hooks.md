@@ -118,7 +118,14 @@ This is Cursor's behaviour, not ynh's: `cursor-agent -p` run directly, without y
 
 Also CONFIRMED there: a `Shell` matcher fires only for shell calls, a `Bash` matcher never fires, and a hook script runs with the run directory as its working directory, so a bare `./scripts/x.sh` works. Interactive CLI and IDE behaviour is untested.
 
-So when ynh launches Cursor non-interactively (`ynh run` with a prompt and no `--interactive`, and the Cursor worker of `ynh agent run`, which uses `--print`) and the assembled hooks include `before_prompt` or `on_stop`, it prints a warning naming each event. A person's own `ynh run -v cursor` starts in your project from v0.19.0, so **none** of the harness's hooks reach that session, whichever events they are (see [Hook script paths](#hook-script-paths)), although the warnings about individual events still print. The `ynh agent run` worker starts in the task's worktree, and a harness's `on_session_start` hook was seen not to run there either ([what was seen](levers.md#what-a-session-start-hook-saw)):
+So when ynh launches Cursor non-interactively (`ynh run` with a prompt and no `--interactive`) and the assembled hooks include `before_prompt` or `on_stop`, it prints a warning naming each event. A person's own `ynh run -v cursor` starts in your project from v0.19.0, so **none** of the harness's hooks reach that session, whichever events they are (see [Hook script paths](#hook-script-paths)), although the warnings about individual events still print. The `ynh agent run` worker starts in the task's worktree and is not given the harness's hooks, so before its first turn ynh warns for every event the harness hooks, `before_tool` included. Its `on_session_start` and `before_tool` hooks were seen not to run ([L36](vendor-parity.md#l36-the-cursor-backend-not-shown-live)); the other events were not run live.
+
+```
+warning: hook event before_tool: ynh does not give Cursor's worker the harness's hooks, so they will not run this session; the tools they guard run unchecked by them
+  Fix: use another backend if the run depends on these hooks
+```
+
+A non-interactive `ynh run` warning reads:
 
 ```
 warning: hook event on_stop: Cursor's CLI does not run stop hooks in print mode (confirmed live), so those hooks will not fire this session

@@ -99,8 +99,9 @@ when the session's claim is released. **CLI behaviour is not specified** in the 
 (Grep, Read, Shell) and `postToolUse` fires; a `Shell` matcher fires only for shell calls and
 a `Bash` matcher never fires (ynh's warning printed); hook scripts run with the run dir as
 cwd, so a bare `./scripts/x.sh` works. **`beforeSubmitPrompt` and `stop` did NOT fire in print
-mode.** ynh warns when launching Cursor non-interactively (`LaunchNonInteractive`, and the
-agent loop's `--print` worker) with those hooks assembled (`vendor.CursorPrintModeWarnings`).
+mode.** ynh warns when launching Cursor non-interactively (`LaunchNonInteractive`) with those hooks
+assembled (`vendor.CursorPrintModeWarnings`). The agent loop's worker is not given the harness's
+hooks at all and warns for every event (`vendor.CursorWorkerHookWarnings`).
 UNVERIFIED: interactive CLI and IDE behaviour, including whether those two fire there.
 
 ## Hook Types
