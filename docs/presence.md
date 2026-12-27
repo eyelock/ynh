@@ -88,7 +88,13 @@ A session whose harness has A2A delegates gets ynh's delegate MCP server (see [D
 
 ## Where the files are, and history
 
-Records live in `$YNH_HOME/presence/<session_id>.json`. Ended and dead records stay as history and are shown only by `--all`. They are not removed automatically yet, and the older `$YNH_HOME/sessions` files (which bind a `--session-name` to a vendor session) are a separate thing and are untouched.
+Records live in `$YNH_HOME/presence/<session_id>.json`, and move to `presence/ended/` when the session ends. Ended and dead records stay as history and are shown only by `--all`. They are not removed automatically yet, and the older `$YNH_HOME/sessions` files (which bind a `--session-name` to a vendor session) are a separate thing and are untouched.
+
+A listing without `--all` does not open ended records, so they add nothing to its cost. For delegations, `$YNH_HOME/delegations-open/` names the records not yet final, and a listing reads those alone; the first listing builds it from every record. The records themselves stay where they are. A dead presence record stays where it is and is checked on each listing until `ynh reap --history` removes it.
+
+Upgrading: a record an earlier ynh ended is moved by the first listing that meets it. An earlier ynh does not look in `presence/ended/`, so its `ps --all` and `reap --history` miss the records there.
+
+The delegation index has a limit too. Once it is built, a record that an earlier ynh writes (such as one it queues to a live session, from a long-running older server, or after a downgrade and upgrade again) is not in it until this ynh writes that record. Until then `ynh ps`, the live-session limit and `ynh stop` do not see that delegation.
 
 ## When a session of the harness is already live
 

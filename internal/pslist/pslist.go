@@ -84,7 +84,7 @@ func List(all bool) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	recs, lerr := delegation.ListAll()
+	recs, lerr := delegation.ListOpen()
 	if lerr != nil {
 		recs = nil // the questions and running tasks are extra; the listing stands without them
 	}

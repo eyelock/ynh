@@ -355,6 +355,7 @@ func Update(path string, fn func(*Record)) (*Record, error) {
 		return nil, err
 	}
 	trackLive(path, r)
+	trackOpen(path, r)
 	return r, nil
 }
 
@@ -371,5 +372,6 @@ func create(path string, r *Record) error {
 		return err
 	}
 	trackLive(path, r)
+	trackOpen(path, r)
 	return nil
 }
