@@ -123,12 +123,13 @@ installed. `[V-READ-6]`
 name, description or any keyword. `[V-SEARCH-1]`
 
 5.2. An install by `name@label` MUST match the entry name without regard to case, and
-`label` against either the registry's name or the last two path segments of its URL.
-`[V-INST-1]`
+`label` against either the registry's name or the last two path segments of its URL. See
+[9.11](#9-open-points) for more than one match. `[V-INST-1]`
 
-5.3. An install by a plain name MUST try the configured local sources first, then the
-registries. It MUST refuse a name that no entry has, and one that more than one entry has.
-`[V-INST-2]`
+5.3. An install by a plain name MUST try the configured local sources first, and install
+from the first that holds the name without reading a registry. Only when none holds it, the
+install MUST read the registries, and MUST refuse a name that no entry has, and one that
+more than one entry has. `[V-INST-2]`
 
 5.4. An install MUST fetch the entry's `ref` when it has one, and the default branch when
 it does not. With `sha`, it MUST refuse a fetched commit that is not that commit, and
@@ -223,7 +224,8 @@ entries at the registry's ref, or say the ref applies to the index only.
 
 9.3. **Values only the validator refuses.** A reader accepts an index that 3.1 tells a
 validator to refuse: unknown fields, no `$schema`, `owner` or `name`, `{}`, a short `sha`
-(checked as a prefix), a name listed twice (installing it is then refused), and a source
+(checked as a prefix), a name listed twice (an install that reaches the registries by the
+plain name is then refused; for `name@label` see 9.11), and a source
 object of another `type`, read as its fields say. A source object with no `type` is listed,
 and installing it tries to clone a URL made from the entry's name. A builder accepts a bad
 name pattern, an unknown field, a short `sha` and a `./` path that leaves the repository.
@@ -242,8 +244,9 @@ from Git is treated the same way, against statement 2.2 of the Harness manifest 
 ([ynh #1425](https://github.com/eyelock/ynh/pull/1425), in review), which says a loader
 MUST refuse it. Options: say a fetched copy is migrated, or refuse it there too.
 
-9.7. **One bad registry.** A registry that cannot be fetched or read makes every search and
-every install by name fail, while `ynh registry update` reports it and goes on. Options:
+9.7. **One bad registry.** A registry that cannot be fetched or read makes every search
+fail, and every install that reads the registries (`name@label`, and a plain name that no
+configured local source holds), while `ynh registry update` reports it and goes on. Options:
 skip it with a warning, or keep failing.
 
 9.8. **A vendor index's source.** A validator accepts a `source` of any JSON type but
@@ -256,6 +259,12 @@ them, or say they are for readers only.
 
 9.10. **The build config in 1.0.** It is read today and due to be refused in v0.20.0
 (ynh #1067). Until then section 8 is the whole of it.
+
+9.11. **More than one match for `name@label`.** Where an index lists a name twice, or two
+configured registries answer to the same `label`, an install by plain name is refused but
+`name@label` installs the first match, in configured registry order and then index order,
+and says nothing of the other. Options: refuse it, as for a plain name; install the first
+and warn; or say the first match wins.
 
 ## 10. Vectors
 
