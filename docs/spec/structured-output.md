@@ -22,7 +22,8 @@ Field names, types, required fields and enum members are defined by the JSON Sch
 and prints with `ynh schema <name>`. This spec cites them and does not copy them.
 
 1.1.1. A success response MUST validate against the schema [section 4](#4-responses) names
-for its command. The known exceptions are open decisions D2 and D3. `[V-CLI-SCHEMA-1]`
+for its command. The known exceptions are open
+decisions D2, D3, D10 and D12. `[V-CLI-SCHEMA-1]`
 
 1.1.2. An implementation MUST publish its schemas through `schema <name>`, and
 `schema --all --format json` MUST return
@@ -104,13 +105,16 @@ with no flag, plain text from `--format yaml`. `[V-CLI-ERR-3]`
 |---|---|
 | `invalid_input` | the arguments, or a value given, are wrong |
 | `not_found` | the named harness, sensor, session or schema does not exist |
-| `config_error` | configuration or a manifest could not be loaded |
+| `config_error` | configuration could not be loaded (a harness manifest: decision D11) |
 | `io_error` | reading, writing or fetching failed |
 | `untrusted` | the trust gate refused the harness |
 
 A consumer MUST tolerate a code it does not know. A string that is not a valid harness id is
 `not_found` from `check`, `baseline`, `sensors` and `trust show`, and `io_error` from
-`info`, `focus ls`, `profile ls`, `fork` and `image`. Open: decision D1. `[V-CLI-ERR-4]`
+`info`, `focus ls`, `profile ls`, `fork` and `image`. Open: decision D1. A harness manifest
+that cannot be loaded is not `config_error` today: it is `io_error` from `info`, `focus ls`,
+`profile ls`, `fork` and `image`, and `not_found` from `check`, `baseline`, `sensors`,
+`trust show` and `installed`. Open: decision D11. `[V-CLI-ERR-4]`
 
 3.2.5. `message` is for people. A consumer MUST NOT parse it. `[untestable: a rule for
 consumers]`
@@ -261,13 +265,16 @@ contract. None is settled here.
 |---|---|---|
 | D1 | A string that is not a valid harness id is `io_error` from some commands and `not_found` from others (3.2.4) | A: `invalid_input` everywhere; B: `not_found` everywhere; C: as it is |
 | D2 | `migrate` with nothing to do prints `{action, message, schema_version}`, which fails `cli/migrate`; a run that moves nothing writes `entries` and `quarantined` as `null` | A: one shape with `[]`; B: describe both shapes in the schema |
-| D3 | An `agent run` refused before the worker starts (untrusted, or the harness not found) writes empty strings in `budget_sources`, which fails the enum in `cli/agent-run` | A: omit or fill the sources; B: allow the empty string |
+| D3 | An `agent run` refused before the worker starts (untrusted, or the harness not found or not loadable) writes empty strings in `budget_sources`, which fails the enum in `cli/agent-run` | A: omit or fill the sources; B: allow the empty string |
 | D4 | `sensors show` of a `github_status` or `github_check` sensor prints `"source": {}` | A: add the two source kinds to the response and schema; B: state that they are not shown |
 | D5 | A relative `YNH_HOME` or `--cwd` yields relative paths (3.1.6) | A: resolve them to absolute; B: drop the absolute-path promise |
 | D6 | Some responses are enveloped and some bare (4.1) | A: keep for 1.0; B: envelope every response before 1.0, a breaking change |
 | D7 | Adding the error code `untrusted` bumped `capabilities`; the shared enum schema says an added member does not | A: an added error code bumps; B: it does not |
 | D8 | Three commands accept `--json` (2.4) | A: part of the 1.0 contract; B: deprecate and remove |
 | D9 | `ynd compose` defaults to JSON and has no published schema | A: this spec covers `ynd`, with a schema for `compose`; B: `ynh` only |
+| D10 | `sensors ls` of a `github_status` or `github_check` sensor prints that `source_kind`, which fails the enum in `cli/sensors` | A: add the two kinds to the enum; B: leave them out of the response |
+| D11 | A harness manifest that cannot be loaded is `io_error` from some commands and `not_found` from others (3.2.4) | A: `config_error` everywhere; B: as it is |
+| D12 | `ls` lists an installed local harness whose manifest cannot be loaded with `auto_approve` and `auto_approve_from` empty, which fails `cli/list` | A: omit the fields, a change to required fields; B: allow the empty string |
 
 ## 10. Vector index
 
