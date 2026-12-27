@@ -30,10 +30,13 @@ func (b *CursorBackend) Start(ctx context.Context, opts StartOptions) (WorkerSes
 	if err != nil {
 		return nil, err
 	}
-	// The worker runs Cursor in print mode, which skips beforeSubmitPrompt and
-	// stop hooks.
+	// The worker runs none of the harness's hooks: say so before the first turn.
 	if opts.ConfigPath != "" {
-		warn.Print(os.Stderr, vendor.CursorPrintModeWarnings(opts.ConfigPath)...)
+		out := opts.Stderr
+		if out == nil {
+			out = os.Stderr
+		}
+		warn.Print(out, vendor.CursorWorkerHookWarnings(opts.ConfigPath)...)
 	}
 
 	// Resume token = cursor chatId. cursor already persists chats on disk and
