@@ -409,6 +409,7 @@ func exportMerged(opts ExportOptions, pj *plugin.HarnessJSON, p *harness.Harness
 				result.Warnings = append(result.Warnings, DelegateMCPWarnings(opts.delegates, a)...)
 			}
 		}
+		result.Warnings = append(result.Warnings, delegateContextWarnings(opts.delegates)...)
 		if err := WriteDelegates(outputDir, opts.delegates, carrier); err != nil {
 			return nil, fmt.Errorf("exporting delegates: %w", err)
 		}
@@ -465,6 +466,7 @@ func exportForVendor(vendorName string, outputDir string, pj *plugin.HarnessJSON
 			return result, fmt.Errorf("exporting delegates: %w", err)
 		}
 		result.Warnings = append(result.Warnings, DelegateMCPWarnings(delegates, adapter)...)
+		result.Warnings = append(result.Warnings, delegateContextWarnings(delegates)...)
 	}
 
 	// Hook config, and the scripts its hooks run

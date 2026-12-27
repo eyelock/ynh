@@ -109,7 +109,8 @@ func declaredNames[V any](m map[string]V, what string) string {
 	return "it declares: " + strings.Join(slices.Sorted(maps.Keys(m)), ", ")
 }
 
-// CheckDelegateSettings reports a model or effort that cannot be one: the
+// CheckDelegateSettings reports a model, effort or entry context level that
+// cannot be one: the
 // harness's own default_model and default_effort, and those of each
 // delegates_to entry. An effort is low, medium or high.
 func (h *Harness) CheckDelegateSettings() error {
@@ -130,6 +131,9 @@ func (h *Harness) CheckDelegateSettings() error {
 		}
 		if err := delegation.CheckEffort(d.Effort); err != nil {
 			return fmt.Errorf("delegates_to[%d] (%s): effort: %w", i, d.Label(), err)
+		}
+		if err := delegation.CheckContext(d.Context); err != nil {
+			return fmt.Errorf("delegates_to[%d] (%s): context: %w", i, d.Label(), err)
 		}
 	}
 	return nil

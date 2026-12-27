@@ -85,6 +85,16 @@ func DelegateSettingsWarning(delegate, vendorName string) warn.Warning {
 	return warn.Warning{Message: fmt.Sprintf("delegate %s names a model or effort that %s subagents cannot be given; it runs on the session's own", delegate, vendorName)}
 }
 
+// DelegateContextWarning is the warning for a native delegate whose entry
+// names a context level: a subagent runs inside the parent's session, so no
+// vendor is given it.
+func DelegateContextWarning(delegate string) warn.Warning {
+	return warn.Warning{
+		Message: fmt.Sprintf("delegate %s names a context level, which a native subagent is not given", delegate),
+		Fix:     "set transport: a2a on this delegate, or remove context from its delegates_to entry",
+	}
+}
+
 // DelegateMCP records one MCP server a delegate declares: the delegate, the
 // server's name, and where the delegate got it (harness.MCPSourceRoot for its
 // own, or the include that supplied it).
@@ -350,6 +360,9 @@ func AssembleDelegates(workDir string, adapter LayoutProvider, delegates []harne
 			}
 		}
 		effort := delegation.Resolve("", fd.Entry.Effort, delHarness.DefaultEffort).Value
+		if fd.Entry.Context != "" {
+			warn.Print(warnW, DelegateContextWarning(delHarness.Name))
+		}
 		settings, _ := adapter.(DelegateSettingsCarrier)
 		settingsEncoder, _ := adapter.(DelegateSettingsEncoder)
 		if (model != "" || effort != "") && settings == nil && settingsEncoder == nil {

@@ -327,6 +327,7 @@ func validateHarness(dir string) error {
 			issues = append(issues, delIssues...)
 			notes = append(notes, delNotes...)
 			issues = append(issues, validateHarnessTransports(dir)...)
+			notes = append(notes, nativeContextNotes(dir)...)
 			wsIssues, wsNotes := validateHarnessWorkspace(dir, hj)
 			issues = append(issues, wsIssues...)
 			notes = append(notes, wsNotes...)
@@ -993,6 +994,23 @@ func validateHarnessDelegates(dir string, data []byte) (issues, notes []string) 
 		}
 	}
 	return issues, notes
+}
+
+// nativeContextNotes says which native delegates_to entries name a context
+// level, which a subagent is not given. A harness that cannot be loaded is left
+// to the other checks.
+func nativeContextNotes(dir string) []string {
+	h, err := harness.LoadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var notes []string
+	for i, d := range h.DelegatesTo {
+		if d.Context != "" && h.TransportOf(d) == harness.TransportNative {
+			notes = append(notes, fmt.Sprintf("delegates_to[%d] (%s): context is not honoured on a native delegate", i, d.Label()))
+		}
+	}
+	return notes
 }
 
 // validateHarnessTransports checks the transport of the harness and of each

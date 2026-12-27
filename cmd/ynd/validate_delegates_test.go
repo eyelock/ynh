@@ -172,3 +172,34 @@ func TestValidateHarnessDelegateModelAndEffort(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateHarnessDelegateContext(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	const head = `{"$schema":"https://eyelock.github.io/ynh/schema/plugin.schema.json","name":"h","version":"0.1.0","delegates_to":[{"git":"github.com/o/a",`
+	for name, tc := range map[string]struct {
+		entry, want string
+		invalid     bool
+	}{
+		"a2a":       {`"context":"small"`, "", false},
+		"native":    {`"context":"small","transport":"native"`, "context is not honoured on a native delegate", false},
+		"not a one": {`"context":"huge"`, "context", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, ".agents/harness", "plugin.json"), []byte(head+tc.entry+`}]}`))
+			var err error
+			var buf bytes.Buffer
+			withStdout(t, &buf, func() { err = validateHarness(dir) })
+			got := buf.String()
+			if (err != nil) != tc.invalid {
+				t.Fatalf("err = %v:\n%s", err, got)
+			}
+			if err != nil {
+				got += err.Error()
+			}
+			if !strings.Contains(got, tc.want) || tc.want == "" && strings.Contains(got, "context") {
+				t.Errorf("want %q in:\n%s", tc.want, got)
+			}
+		})
+	}
+}

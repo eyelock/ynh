@@ -34,6 +34,30 @@ func SupportsContext(vendor string) bool {
 	return vendor == "claude" || vendor == "codex" || vendor == "opencode"
 }
 
+// ContextFromEnv carries the source of the --context a delegate's ynh run was
+// given, so a delegate_default stays a default there and never refuses.
+const ContextFromEnv = "YNH_CONTEXT_FROM"
+
+// DelegateContext reports whether a delegate on vendor, started on model, is
+// given the level, which came from from (a From word). A level the call or the
+// entry chose that the vendor cannot take is an error; the delegate's own
+// default is not, and is reported as not applied.
+func DelegateContext(vendor, level, from, model string) (bool, error) {
+	if level == "" {
+		return false, nil
+	}
+	if err := CheckContext(level); err != nil {
+		return false, err
+	}
+	if _, err := VendorContext(vendor, level, model, "", 0); err != nil {
+		if from == FromDelegateDefault {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
 // CheckContext reports a value that is not a context level. Empty is accepted.
 func CheckContext(v string) error {
 	if v == "" || IsContextLevel(v) {
