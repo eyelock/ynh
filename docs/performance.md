@@ -43,7 +43,7 @@ Times are medians, v0.19.2 then `develop`. The two do not differ by more than th
 | `ynh info` (harness A) | **0.25 s** | **0.25 s** | 19 `git`, of which 2 reach the network. [Since changed](#info-since-it-only-reads) |
 | `ynh install`, empty cache | **9.0 s** | **9.1 s** | 65 `git`, 9 network |
 | `ynh install`, everything cached | **7.3 s** | **7.3 s** | 70 `git`, 10 network |
-| `ynh update`, nothing new | **16 s** | **16 s** | 247 `git`, 18 network |
+| `ynh update`, nothing new | **16 s** | **16 s** | 247 `git`, 18 network. [Since changed](#update-since-it-fetches-each-remote-once) |
 | `ynh ls --format json --check-updates` | **9.1 s** | **9.0 s** | 194 `git ls-remote`, 8 at a time. [Since changed](#check-updates-since-each-remote-is-asked-once) |
 | `ynh info --format json --check-updates` (harness A) | 0.83 s | 0.84 s | 26 `git`, 9 network |
 
@@ -70,6 +70,17 @@ Timed on 2026-12-26 with the same script, after macOS began reading a process's 
 | the same, until the delegate's vendor starts | 6.3 s | 4.6 s | |
 
 The 8 that remain are for the delegation's own processes, not one for each presence record. Launches of A and B no longer run these `ps` either, but their times moved by less than the noise at this load. Linux already read `/proc`; the BSDs still run `ps`.
+
+### `update` since it fetches each remote once
+
+Measured on 2026-12-26 on the same machine with harness A, after `update` stopped fetching a source again on each walk of the harness's sources ([ynh #1398](https://github.com/eyelock/ynh/issues/1398)). The machine was far busier than for the figures above (one-minute load average 35 to 63), so compare the two rows with each other, not with the table. Times are medians of 9 alternating runs after the first; the child processes are from a run of `scripts/perf.py`.
+
+| `ynh update` (harness A), nothing new | Time | Child processes |
+|---|---|---|
+| `develop` a8eeb050, before | 32 s (25 to 44) | 247 `git`, 18 network |
+| after | **20 s** (18 to 37) | 201 `git`, **8 network** |
+
+The remaining calls still run one after another.
 
 ### `--check-updates` since each remote is asked once
 
@@ -142,5 +153,5 @@ Writing to the spool adds 10 to 20 ms to a launch, and the relay a further 30 to
 - **One `ps` for each record not marked ended, twice over** (2026-12-24; macOS [no longer does](#listing-since-it-starts-no-ps)). Listing sessions asked `ps` for the start time of each recorded process, on systems with no `/proc` (macOS and the BSDs). A session that died without ending its record is asked about every time, and records stay until `ynh reap --history` removes them. `ynh ps`, every `ynh run` (the check for a live session of the same harness) and delegate starts all paid this: an empty harness launched in 66 ms in an empty home and 0.54 s in this one.
 - **Old records are read on every listing.** Reading the delegation records alone takes `ynh ps` from 9 ms to about 120 ms. With the delegation records removed it takes about 430 ms, and with both kinds present about 660 ms (`develop`, one measurement outside the script).
 - **The same `git` questions, asked again** (2026-12-24; [since changed](#launch-since-each-git-question-is-asked-once)). A launch of harness A ran 161 `git` commands, 17 of them distinct; harness B ran 970, 23 distinct. Most are `git rev-parse --show-toplevel` and `git rev-parse HEAD`. At about 10 ms each they are most of the launch.
-- **Remote checks repeated per include.** `ls --check-updates` ran 194 `git ls-remote` commands for 18 distinct ones ([since changed](#check-updates-since-each-remote-is-asked-once)). `update` of harness A made 18 network calls, 8 of them distinct, one after another.
+- **Remote checks repeated per include.** `ls --check-updates` ran 194 `git ls-remote` commands for 18 distinct ones ([since changed](#check-updates-since-each-remote-is-asked-once)). `update` of harness A made 18 network calls, 8 of them distinct, one after another. For `update`, [since changed](#update-since-it-fetches-each-remote-once).
 - **`info` fetched** (2026-12-24). `ynh info` of harness A fetched and reset one cached include; see [`info` since it only reads](#info-since-it-only-reads).

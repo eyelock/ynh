@@ -39,6 +39,8 @@ func cmdUpdate(args []string) error {
 			return refuseUnpinned(args[0], "--trust", bad)
 		}
 	}
+	// The sources are walked more than once below; each is fetched once.
+	defer resolver.FetchEachRemoteOnce()()
 	if err := updateHarness(args, trustFlag); err != nil {
 		return err
 	}
