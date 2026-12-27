@@ -131,8 +131,10 @@ func Remove(e Entry) error {
 		return fmt.Errorf("%s is live: stop it first", e.Address)
 	}
 	removeSideFiles(e.SessionID)
-	if err := os.Remove(path(e.SessionID)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	for _, p := range []string{path(e.SessionID), endedPath(e.SessionID)} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }
