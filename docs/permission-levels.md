@@ -121,7 +121,7 @@ The refusal reads:
 codex cannot hold auto-approve edits exactly: it has no mode that approves file edits while still withholding commands; use all, or a different vendor
 ```
 
-On Codex use `none` or `all`; on Cursor use `all`; or run the harness on another vendor.
+On Codex use `all`, or `none` for a session that [needs to read no file](#codex-at-none); on Cursor use `all`; or run the harness on another vendor.
 
 ### Codex at `none`
 

@@ -257,7 +257,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Owner:** the vendor: Codex and Cursor have no mode that approves file edits while still withholding commands (Codex's `workspace-write` lets the shell write); Cursor's print mode without `--force` still writes files, and a project allow list widens it.
 - **Evidence:** live, the P0 spike for [ynh #1058](https://github.com/eyelock/ynh/issues/1058) ([ynh #1059](https://github.com/eyelock/ynh/pull/1059), `scripts/permission-mapping-live.sh`), on codex-cli 0.172.0 and cursor-agent 2026.11.13.
 - **Tracking:** none.
-- **Workaround:** `none` or `all` on Codex, `all` on Cursor, inside containment you own; or another vendor.
+- **Workaround:** `all` on Codex, or `none` for a session that needs to read no file ([L49](#l49-codex-at-none-has-no-shell-so-it-reads-no-files)); `all` on Cursor, inside containment you own; or another vendor.
 - **Detail:** [Permission levels](permission-levels.md).
 
 ### L18: sandbox srt
