@@ -52,7 +52,7 @@ func TestFor_Golden(t *testing.T) {
 			All: {args: []string{"--permission-mode", "bypassPermissions"}},
 		},
 		Codex: {
-			None: {args: []string{"--sandbox", "read-only", "-c", codexAskPolicy}}, Edits: {refused: true},
+			None: {args: []string{"--sandbox", "read-only", "-c", codexAskPolicy, "--disable", "shell_tool"}}, Edits: {refused: true},
 			All: {args: []string{"--dangerously-bypass-approvals-and-sandbox"}},
 		},
 		Cursor: {None: {refused: true}, Edits: {refused: true}, All: {args: []string{"--force"}}},
@@ -237,11 +237,12 @@ func TestProject_OpensExplicitly(t *testing.T) {
 		{"claude dontAsk withholds Bash", Claude, ".claude/settings.json", `{"permissions":{"defaultMode":"dontAsk"}}`, []string{"--permission-mode", "dontAsk", "--disallowedTools", "Bash(**)"}, "dontAsk"},
 		{"claude acceptEdits is exactly the edits mapping", Claude, ".claude/settings.json", `{"permissions":{"defaultMode":"acceptEdits"}}`, []string{"--permission-mode", "acceptEdits", "--disallowedTools", "Bash(**)"}, "acceptEdits"},
 		{"claude unplaced opens default", Claude, ".claude/settings.json", `{"permissions":{"defaultMode":"auto"}}`, []string{"--permission-mode", "default", "--disallowedTools", "Bash(**)"}, "default"},
-		{"codex sandbox", Codex, ".codex/config.toml", "sandbox_mode = \"read-only\"\n", []string{"--sandbox", "read-only"}, ""},
-		{"codex approval alone still passes --sandbox", Codex, ".codex/config.toml", "approval_policy = \"untrusted\"\n", []string{"-c", `approval_policy="untrusted"`, "--sandbox", "read-only"}, ""},
-		{"codex on-request approval alone is held at read-only", Codex, ".codex/config.toml", "approval_policy = \"on-request\"\n", []string{"-c", `approval_policy="on-request"`, "--sandbox", "read-only"}, ""},
-		{"codex both keys", Codex, ".codex/config.toml", "sandbox_mode = \"workspace-write\"\napproval_policy = \"untrusted\"\n", []string{"--sandbox", "workspace-write", "-c", `approval_policy="untrusted"`}, ""},
-		{"codex unplaced opens read-only", Codex, ".codex/config.toml", "sandbox_mode = \"strange\"\n", []string{"--sandbox", "read-only"}, ""},
+		{"codex sandbox", Codex, ".codex/config.toml", "sandbox_mode = \"read-only\"\n", []string{"--sandbox", "read-only", "--disable", "shell_tool"}, ""},
+		{"codex approval alone still passes --sandbox", Codex, ".codex/config.toml", "approval_policy = \"untrusted\"\n", []string{"-c", `approval_policy="untrusted"`, "--sandbox", "read-only", "--disable", "shell_tool"}, ""},
+		{"codex on-request approval alone is held at read-only", Codex, ".codex/config.toml", "approval_policy = \"on-request\"\n", []string{"-c", `approval_policy="on-request"`, "--sandbox", "read-only", "--disable", "shell_tool"}, ""},
+		{"codex both keys", Codex, ".codex/config.toml", "sandbox_mode = \"workspace-write\"\napproval_policy = \"untrusted\"\n", []string{"--sandbox", "workspace-write", "-c", `approval_policy="untrusted"`, "--disable", "shell_tool"}, ""},
+		{"codex project at edits keeps the shell", Codex, ".codex/config.toml", "sandbox_mode = \"workspace-write\"\n", []string{"--sandbox", "workspace-write"}, ""},
+		{"codex unplaced opens read-only", Codex, ".codex/config.toml", "sandbox_mode = \"strange\"\n", []string{"--sandbox", "read-only", "--disable", "shell_tool"}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -269,7 +270,7 @@ func TestResolve_ProjectModeIsPassedExplicitly(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, err := r.Mapping(Codex)
-	if err != nil || !slices.Equal(m.Args, []string{"--sandbox", "read-only"}) {
+	if err != nil || !slices.Equal(m.Args, []string{"--sandbox", "read-only", "--disable", "shell_tool"}) {
 		t.Errorf("mapping = %+v %v", m, err)
 	}
 	cdir := t.TempDir()
