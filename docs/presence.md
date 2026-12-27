@@ -94,6 +94,8 @@ A listing without `--all` does not open ended records, so they add nothing to it
 
 Upgrading: a record an earlier ynh ended is moved by the first listing that meets it. An earlier ynh does not look in `presence/ended/`, so its `ps --all` and `reap --history` miss the records there.
 
+The delegation index has a limit too. Once it is built, a record that an earlier ynh writes (such as one it queues to a live session, from a long-running older server, or after a downgrade and upgrade again) is not in it until this ynh writes that record. Until then `ynh ps`, the live-session limit and `ynh stop` do not see that delegation.
+
 ## When a session of the harness is already live
 
 `ynh run` looks for a live session of the same harness before it assembles anything ([ynh #896](https://github.com/eyelock/ynh/issues/896)), in the same `YNH_HOME`, whatever folder it is in. What it does is the harness's choice, with a flag to override it for one run:
