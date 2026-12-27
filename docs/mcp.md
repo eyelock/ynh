@@ -99,7 +99,7 @@ Each server must have either `command` or `url`, not both. Validation rejects se
 
 Claude, Cursor and Copilot read MCP servers from a different file depending on how the harness reaches them, and ynh writes each file only where it is read:
 
-| Vendor | `ynh run`, `ynd preview`, `ynh agent` (a session) | `ynd export`, `ynd marketplace build` (a plugin) |
+| Vendor | `ynh run`, `ynd preview`, `ynh agent` (a session) | `ynd export` (a plugin) |
 |--------|------|------|
 | Claude Code | `.claude/.mcp.json`: `.mcp.json` at the root of the `.claude/` plugin directory the session loads | `mcp/claude.json`, named by the `mcpServers` field of `.claude-plugin/plugin.json` ([plugin reference](https://code.claude.com/docs/en/plugins-reference)) |
 | Codex | `.mcp.json` in the run directory, which Codex does not read itself: every launch, `ynh agent run` included, registers each server in it with `-c mcp_servers.<name>.*` overrides (see [Codex Format](#codex-format)) | `.mcp.json` at the plugin root, named by the `mcpServers` field of `.codex-plugin/plugin.json` |
@@ -273,7 +273,7 @@ Two ways, which combine:
 }
 ```
 
-Isolation is a launch setting. It changes how `ynh run` and `ynh agent run` start the vendor CLI; an export (`ynd export`, `ynd marketplace build`) and `ynd preview` are unchanged.
+Isolation is a launch setting. It changes how `ynh run` and `ynh agent run` start the vendor CLI; an export (`ynd export`) and `ynd preview` are unchanged.
 
 | Vendor | Isolation |
 |--------|-----------|
@@ -336,7 +336,7 @@ The rules:
 
 ### Exporting
 
-`ynd export` and `ynd marketplace build` ship a plugin that does not contain an include's directory. An included server that points into it (a command or `cwd` starting with `./`, or a `${PLUGIN_ROOT}` reference in its command, args, env or cwd) cannot work there, so the export stops:
+`ynd export` ships a plugin that does not contain an include's directory. An included server that points into it (a command or `cwd` starting with `./`, or a `${PLUGIN_ROOT}` reference in its command, args, env or cwd) cannot work there, so the export stops:
 
 ```
 Error: included MCP server "db" from eyelock/assistants//ynh/db uses a path inside the include and cannot be exported; declare it in the root harness
@@ -446,7 +446,7 @@ harness that uses them assembles and exports the same way.
 
 ## Scripts in an export
 
-A stdio server whose `command` (or `cwd`) starts with `./` names a script the harness ships. A server runs in the user's project, not in the plugin, so `ynd export` and `ynd marketplace build` do for it what they do for [hook scripts](hooks.md#hook-script-paths): copy each `./` command into the package at the same path, keeping its mode, and rewrite the `./` to the vendor's plugin-root placeholder.
+A stdio server whose `command` (or `cwd`) starts with `./` names a script the harness ships. A server runs in the user's project, not in the plugin, so `ynd export` does for it what it does for [hook scripts](hooks.md#hook-script-paths): copy each `./` command into the package at the same path, keeping its mode, and rewrite the `./` to the vendor's plugin-root placeholder.
 
 | Vendor | `./scripts/x.sh` becomes |
 |--------|--------------------------|

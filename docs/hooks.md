@@ -280,7 +280,7 @@ OpenCode's entries are hooks and events of a generated plugin, not config keys; 
 
 Each vendor reads hooks from a different file depending on how the harness reaches it: a session in a project directory, or an installed plugin. ynh writes each file only where that vendor reads it:
 
-| Vendor | Session (`ynh run`, `ynd preview`, `ynh agent`) | Plugin (`ynd export`, `ynd marketplace build`) |
+| Vendor | Session (`ynh run`, `ynd preview`, `ynh agent`) | Plugin (`ynd export`) |
 |--------|--------------------------------------------------|-----------------------------------------------|
 | Claude Code | `.claude/hooks/hooks.json`: `ynh run` passes `.claude/` as `--plugin-dir`, so this is `hooks/hooks.json` at that plugin's root | `hooks/claude.json`, named by `"hooks"` in `.claude-plugin/plugin.json` |
 | Cursor | `.cursor/hooks.json`, the only project-level path Cursor reads ([cursor.com/docs/hooks](https://cursor.com/docs/hooks)) | `hooks/cursor.json`, named by `"hooks"` in `.cursor-plugin/plugin.json` |
@@ -345,7 +345,7 @@ ynh run <harness> --print-logs -- "<prompt>"
 
 A command such as `./scripts/guard.sh` names a script relative to the harness that declares it: `scripts/guard.sh` in the harness's own tree. Wherever the hooks end up, in a session's run directory or an installed plugin, the harness tree is not there, so ynh copies the script alongside the hooks and makes the command reach the copy. It does this for a command whose first characters are `./`, and only those; an absolute path (`/usr/local/bin/lint.sh`), a command already anchored to a variable (`$CLAUDE_PROJECT_DIR/x.sh`) and a PATH-style command (`make check`) are written exactly as declared.
 
-| Vendor | Session (`ynh run`, `ynd preview`, `ynh agent`) | Plugin (`ynd export`, `ynd marketplace build`) |
+| Vendor | Session (`ynh run`, `ynd preview`, `ynh agent`) | Plugin (`ynd export`) |
 |--------|--------------------------------------------------|-----------------------------------------------|
 | Claude Code | `"${CLAUDE_PLUGIN_ROOT}"/scripts/guard.sh`, script copied to `.claude/scripts/guard.sh`: the `--plugin-dir` plugin root | `"${CLAUDE_PLUGIN_ROOT}"/scripts/guard.sh`: the installed plugin ([code.claude.com/docs/en/plugins-reference](https://code.claude.com/docs/en/plugins-reference)) |
 | Cursor | `./scripts/guard.sh`, unchanged, script copied to `scripts/guard.sh` in the run directory | `"${CURSOR_PLUGIN_ROOT}"/scripts/guard.sh`, which Cursor expands in a plugin hook command ([cursor.com/docs/reference/plugins](https://cursor.com/docs/reference/plugins)) |
@@ -362,7 +362,7 @@ warning: hook script ./scripts/missing.sh is not a file in the harness, so the p
   Fix: add the script at ./scripts/missing.sh in the harness, or change the hook's command
 ```
 
-The hook is still written, anchored to the plugin root, so it will not find the script. To run a script that belongs to the project rather than to the plugin, anchor it yourself (`$CLAUDE_PROJECT_DIR/scripts/x.sh` on Claude Code) and it is left alone. `ynd marketplace build` copies scripts the same way and prints the same warnings on stderr, each prefixed with the entry's name (`warning: reviewer: hook script ...`).
+The hook is still written, anchored to the plugin root, so it will not find the script. To run a script that belongs to the project rather than to the plugin, anchor it yourself (`$CLAUDE_PROJECT_DIR/scripts/x.sh` on Claude Code) and it is left alone.
 
 Copilot's documentation does not say whether a plugin-root variable reaches a hook command, but it does: `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT` and `COPILOT_PLUGIN_ROOT` are all set to the plugin directory, and `"${PLUGIN_ROOT}"/...` expands (live, Copilot CLI 1.0.105, [ynh #621](https://github.com/eyelock/ynh/pull/621)). ynd anchors Copilot's `./` scripts to `${PLUGIN_ROOT}`.
 
@@ -633,7 +633,7 @@ A `./` command from an included harness names a script inside **that harness's**
 
 ### Export
 
-`ynd export` and `ynd marketplace build` carry consented include hooks the same way: they are merged into the vendor's plugin hook file (`hooks/<vendor>.json`), ahead of the root's, and each script is copied to `scripts/_include/<namespace>/...` in the plugin, where the vendor's plugin-root variable reaches it. An include without consent adds nothing to the plugin, and the warning above is printed once for the export.
+`ynd export` carries consented include hooks the same way: they are merged into the vendor's plugin hook file (`hooks/<vendor>.json`), ahead of the root's, and each script is copied to `scripts/_include/<namespace>/...` in the plugin, where the vendor's plugin-root variable reaches it. An include without consent adds nothing to the plugin, and the warning above is printed once for the export.
 
 ### `ynh hook export`
 

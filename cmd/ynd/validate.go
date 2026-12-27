@@ -10,7 +10,6 @@ import (
 
 	"github.com/eyelock/ynh/internal/agentplugin"
 	"github.com/eyelock/ynh/internal/harness"
-	"github.com/eyelock/ynh/internal/marketplace"
 	"github.com/eyelock/ynh/internal/migration"
 	"github.com/eyelock/ynh/internal/pathutil"
 	"github.com/eyelock/ynh/internal/plugin"
@@ -1235,14 +1234,6 @@ func lintRegistryMarketplace(path string) []lintIssue {
 		return []lintIssue{{File: path, Message: fmt.Sprintf("cannot read: %v", err)}}
 	}
 	return schemaIssues(path, data, compiledMarketplaceSchema)
-}
-
-// lintMarketplaceConfig validates a marketplace.json build config via programmatic checks.
-func lintMarketplaceConfig(path string) []lintIssue {
-	if _, err := marketplace.LoadConfig(path); err != nil {
-		return []lintIssue{{File: path, Message: err.Error()}}
-	}
-	return nil
 }
 
 // validateMCPEnvDeclarations catches an MCP ${VAR} reference the harness never

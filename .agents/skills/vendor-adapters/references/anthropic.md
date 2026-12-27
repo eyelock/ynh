@@ -78,7 +78,7 @@ SessionEnd), and additionally:
   to the largest `on_session_end` timeout x 1000, capped at 60000, by
   `vendor.ClaudeSessionEndEnv`; a user-set value is never overridden, and a lower one is
   warned about;
-- exports and marketplace output cannot set it, so `vendor.ExportHookWarnings` warns when an
+- exports cannot set it, so `vendor.ExportHookWarnings` warns when an
   `on_session_end` timeout exceeds 1.5 s and gives the value to set.
 
 **CONFIRMED live (Claude Code, 2026-10-30):** `SessionEnd` fires at the end of a `-p` run,
@@ -162,7 +162,7 @@ documents are byte-identical today, so the merge is a no-op.
 | ynh output | File | Generator |
 |------------|------|-----------|
 | `ynh run`, `ynd preview`, agent loop | `.claude/hooks/hooks.json` (`ynh run` passes `.claude/` as `--plugin-dir`, so this is that plugin's default `hooks/hooks.json`) | `Claude.GenerateHookConfig` |
-| `ynd export -v claude`, `ynd marketplace build` (plugin) | `hooks/claude.json`, named by `"hooks"` in `.claude-plugin/plugin.json` | `Claude.GeneratePluginHookConfig`; `claudePluginManifest` adds the pointer when the file exists |
+| `ynd export -v claude` | `hooks/claude.json`, named by `"hooks"` in `.claude-plugin/plugin.json` | `Claude.GeneratePluginHookConfig`; `claudePluginManifest` adds the pointer when the file exists |
 
 ynh never writes `hooks/hooks.json` into a plugin. Because Claude merges that default with
 the manifest's `hooks`, a merged package holding Cursor's or Codex's file there would hand

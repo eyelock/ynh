@@ -5,15 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/eyelock/ynh/internal/marketplace"
 )
 
 // cleanOutputDir implements --clean for the commands that generate into a
 // directory the user names.
 //
 // It was a bare os.RemoveAll on that path, with no prompt and no guard, in both
-// `ynd export` and `ynd marketplace`. The path comes straight from -o, so
+// `ynd export` and the old content-building `ynd marketplace build`. The path comes straight from -o, so
 // `ynd export -o ~/Documents --clean` deleted ~/Documents. A typo in a flag is
 // not consent to delete a directory, and a build tool has no business being the
 // most destructive command on the machine.
@@ -26,13 +24,6 @@ import (
 //   - Anything else that exists and is non-empty asks first, unless the caller
 //     passed -y, YNH_YES, or is running in CI. That matches how `ynd compress`
 //     and `ynd inspect` already gate their destructive steps.
-//
-// One kind of git working copy is allowed through: the repository `ynd
-// marketplace build` itself initialises in its output directory, which it can
-// prove from the marker it wrote there. Cleaning that does not delete the
-// directory; it empties it and keeps `.git` (and the marker), so the rebuild
-// commits on top of the previous one and the history survives. Which entries
-// to keep is decided by keepOnClean, not here.
 func cleanOutputDir(dir string, skipConfirm bool) error {
 	// shown is the path as the user gave it, made absolute: it is what every
 	// message names, so /tmp/x stays /tmp/x on macOS rather than turning into
@@ -61,25 +52,13 @@ func cleanOutputDir(dir string, skipConfirm bool) error {
 		return fmt.Errorf("reading --clean target %s: %w", shown, err)
 	}
 
-	keep := keepOnClean(abs)
-	var doomed []string
-	for _, e := range entries {
-		if !keep[e.Name()] {
-			doomed = append(doomed, e.Name())
-		}
-	}
-	if len(doomed) == 0 {
+	if len(entries) == 0 {
 		return nil // empty: removing and recreating it changes nothing
 	}
 
 	if !skipConfirm {
-		if len(keep) == 0 {
-			fmt.Printf("--clean will permanently delete %s and its %d %s.\n",
-				shown, len(doomed), pluralWord(len(doomed), "entry", "entries"))
-		} else {
-			fmt.Printf("--clean will permanently delete %d %s from %s, keeping its git history.\n",
-				len(doomed), pluralWord(len(doomed), "entry", "entries"), shown)
-		}
+		fmt.Printf("--clean will permanently delete %s and its %d %s.\n",
+			shown, len(entries), pluralWord(len(entries), "entry", "entries"))
 		// Choices are ordered so the *first* is the refusing one: promptAction
 		// returns choices[0] on empty input or EOF, so a prompt whose first
 		// choice was "y" would delete the directory whenever stdin is a pipe
@@ -90,30 +69,10 @@ func cleanOutputDir(dir string, skipConfirm bool) error {
 		}
 	}
 
-	if len(keep) == 0 {
-		if err := os.RemoveAll(abs); err != nil {
-			return fmt.Errorf("cleaning output dir: %w", err)
-		}
-		return nil
-	}
-	for _, name := range doomed {
-		if err := os.RemoveAll(filepath.Join(abs, name)); err != nil {
-			return fmt.Errorf("cleaning output dir: %w", err)
-		}
+	if err := os.RemoveAll(abs); err != nil {
+		return fmt.Errorf("cleaning output dir: %w", err)
 	}
 	return nil
-}
-
-// keepOnClean returns the entries of abs that --clean must leave in place, or
-// nil when the whole directory goes. A repository ynd created keeps its `.git`
-// and the marker that proves it is ynd's, so the next build commits on top of
-// the last one. Like refuseToClean it is a pure predicate: it reads, decides,
-// and touches nothing, so the function that deletes has no decisions to make.
-func keepOnClean(abs string) map[string]bool {
-	if !marketplace.OwnsRepo(abs) {
-		return nil
-	}
-	return map[string]bool{".git": true, marketplace.MarkerFile: true}
 }
 
 // refuseToClean returns why a path must never be deleted, or "" if it may be.
@@ -145,15 +104,9 @@ func refuseToClean(abs string) string {
 	}
 	// A .git means this is somebody's source, not a build output. It is the
 	// check that catches the realistic accident, an output path typed one
-	// directory too high. The one exception is a repository ynd itself
-	// initialised for a marketplace build, which it proves from the marker it
-	// wrote there (marketplace.OwnsRepo, read-only). Even then the directory is
-	// only emptied, never deleted; see keepOnClean.
+	// directory too high.
 	if fi, err := os.Stat(filepath.Join(abs, ".git")); err == nil && (fi.IsDir() || fi.Mode().IsRegular()) {
-		if marketplace.OwnsRepo(abs) {
-			return ""
-		}
-		return "it is a git working copy (not created by ynd)"
+		return "it is a git working copy"
 	}
 	return ""
 }

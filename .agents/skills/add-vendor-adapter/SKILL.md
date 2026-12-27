@@ -198,8 +198,8 @@ vendor list to edit. What you own is the adapter's output:
 
 - [ ] `GeneratePluginManifest` (and `GenerateExportPluginManifest` if the
   run-dir layout differs from the export layout). The exporter reaches it via
-  `exporter.PluginManifest`; marketplace builds use the same function.
-- [ ] `GenerateMarketplaceIndex`, called from `internal/marketplace/index.go`.
+  `exporter.PluginManifest`.
+- [ ] `GenerateMarketplaceIndex`, called from `internal/marketplace/registry_index.go`.
   Each adapter declares its own structs.
 
   Do **not** copy Claude's implementation and rename it. `Cursor` did exactly

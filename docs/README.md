@@ -63,14 +63,14 @@ Start with the tutorial [Your First Trusted Harness](tutorial/first-trusted-harn
 }
 ```
 
-**Discover and share.** Search registries for harnesses by name or keyword, install with a single command. Export your harness as vendor-native plugins or as one portable [Agent Plugins](https://agent-plugins.org) package, install such a package back as a harness, or build a marketplace indexing multiple harnesses for your team or community.
+**Discover and share.** Search registries for harnesses by name or keyword, install with a single command. Export your harness as vendor-native plugins or as one portable [Agent Plugins](https://agent-plugins.org) package, install such a package back as a harness, or write vendor marketplace indexes for your team or community.
 
 ```bash
 ynh search "go development"       # find harnesses across registries
 ynh install go-dev                 # install by name
 ynd export ./david                 # vendor-native plugins
 ynd export ./david --format agent-plugin   # one portable Agent Plugins package
-ynd marketplace build              # build a shareable marketplace
+ynd marketplace build              # write vendor marketplace indexes
 ```
 
 **Git is the package manager.** No lock files. No build steps. Skills from [skills.sh](https://skills.sh), agents from your team repo, rules from a company monorepo - they all work as-is. Standard-format files, versioned with Git tags. Registries are just Git repos with a `.agents/harness/marketplace.json`.

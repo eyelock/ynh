@@ -13,10 +13,9 @@ import (
 	"github.com/eyelock/ynh/internal/plugin"
 )
 
-// BuildConfigDeprecation is the line `ynd marketplace build` prints when it
-// reads a build config, and the one the release after refuses with (ynh #395,
-// M3; the refusal is ynh #1067).
-const BuildConfigDeprecation = "the build config (a marketplace.json that lists \"harnesses\" with typed entries) is read for this release only: run `ynd migrate` to fold it into the registry index (.agents/harness/marketplace.json); the next release refuses it"
+// BuildConfigRefusal is the line `ynd marketplace build` and `ynd validate`
+// refuse a build config with (ynh #395, M3; ynh #1067).
+const BuildConfigRefusal = "the build config (a marketplace.json that lists \"harnesses\" with typed entries) is no longer read: run `ynd migrate` to fold it into the registry index (.agents/harness/marketplace.json)"
 
 // FoldResult says what folding a build config into a registry index did.
 type FoldResult struct {
@@ -196,9 +195,9 @@ func foldEntrySource(e MarketplaceEntry) (json.RawMessage, error) {
 // last element of its path, or of its repository.
 func foldEntryName(e MarketplaceEntry, configDir string) (string, error) {
 	if isLocalSource(e.Source) {
-		dir, err := resolveEntrySource(e.Source, configDir)
-		if err != nil {
-			return "", err
+		dir := e.Source
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(configDir, dir)
 		}
 		if e.Path != "" {
 			if err := pathutil.CheckSubpath(e.Path); err != nil {
