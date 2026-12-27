@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eyelock.github.io/ynh/schema/cli/sensors-run.schema.json",
+  "title": "ynh sensors run",
+  "description": "Output of `ynh sensors run <harness> <name>`, which is always JSON. What one observation of a sensor saw: there is no passed field, because whether a result counts as a pass is the loop driver's policy. Envelope retrofit deferred, matching the other sensors commands.",
+  "x-capabilities": "0.15",
+  "$defs": {
+    "File": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "description": "The matched file, joined to the working directory (--cwd, else the current directory)."},
+        "size": {"type": "integer"},
+        "content": {"type": "string", "description": "Absent under --no-content and for an empty file."}
+      },
+      "required": ["path", "size"],
+      "additionalProperties": false
+    },
+    "Focus": {
+      "type": "object",
+      "description": "The focus a focus sensor resolves to. ynh invokes no agent; the caller does.",
+      "properties": {
+        "name": {"type": "string"},
+        "profile": {"type": "string"},
+        "prompt": {"type": "string"},
+        "inline": {"type": "boolean"}
+      },
+      "required": ["prompt", "inline"],
+      "additionalProperties": false
+    },
+    "Output": {
+      "type": "object",
+      "properties": {
+        "format": {"type": "string", "description": "Declared output format. Freeform."},
+        "channel": {"type": "string", "description": "Where the result appears, inferred from the source kind when not declared."},
+        "stdout": {"type": "string"},
+        "stderr": {"type": "string"},
+        "files": {"type": "array", "items": {"$ref": "#/$defs/File"}, "description": "Absent when nothing matched."},
+        "focus": {"$ref": "#/$defs/Focus"},
+        "note": {"type": "string"}
+      },
+      "required": ["format"],
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "name": {"type": "string"},
+    "kind": {"type": "string", "description": "The source kind: files, command, focus, github_status or github_check. Open set."},
+    "role": {"type": "string"},
+    "category": {"type": "string"},
+    "exit_code": {"type": "integer", "description": "The sensor's own exit code; 0 for files and focus sources. Not the exit code of ynh."},
+    "duration_ms": {"type": "integer"},
+    "output": {"$ref": "#/$defs/Output"}
+  },
+  "required": ["name", "kind", "exit_code", "duration_ms", "output"],
+  "additionalProperties": false
+}

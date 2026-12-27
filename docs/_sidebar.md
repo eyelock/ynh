@@ -22,6 +22,7 @@
   * [Agent Loop](/agent.md)
   * [Telemetry](/telemetry.md)
   * [Telemetry Spec (Spec 8)](/spec/telemetry.md)
+  * [Structured Output Spec (Spec 7)](/spec/structured-output.md)
   * [Namespacing](/namespacing.md)
   * [Vendor Support](/vendors.md)
   * [Vendor Feature Parity](/vendor-parity.md)

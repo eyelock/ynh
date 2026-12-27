@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eyelock/ynh/internal/clischema"
 	"github.com/eyelock/ynh/internal/plugin"
 )
 
@@ -540,4 +541,41 @@ func TestCmdSensors_Run_TrustGate(t *testing.T) {
 			t.Errorf("sensor did not run: %s", stdout)
 		}
 	})
+}
+
+func TestCmdSensors_Run_JSONSchemaRoundTrip(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YNH_HOME", home)
+	installTrustedTestHarness(t, home, "sh", `{
+		"name": "sh",
+		"version": "0.1.0",
+		"focuses": {"review": {"prompt": "Review it."}},
+		"sensors": {
+			"command": {"source": {"command": "echo out; echo err >&2; exit 7"}, "output": {"format": "text"}},
+			"files": {"source": {"files": ["*.txt"]}, "output": {"format": "text"}},
+			"none": {"source": {"files": ["*.none"]}, "output": {"format": "text"}},
+			"focus": {"source": {"focus": "review"}, "output": {"format": "markdown"}}
+		}
+	}`)
+	work := t.TempDir()
+	if err := os.WriteFile(filepath.Join(work, "a.txt"), []byte("alpha"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	schema, err := clischema.Get("sensors-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"command", "files", "none", "focus"} {
+		var stdout bytes.Buffer
+		if err := cmdSensorsTo([]string{"run", "local/sh", name, "--cwd", work}, &stdout, io.Discard); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var v any
+		if err := json.Unmarshal(stdout.Bytes(), &v); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := schema.Validate(v); err != nil {
+			t.Errorf("%s: output does not validate: %v\n%s", name, err, stdout.String())
+		}
+	}
 }
