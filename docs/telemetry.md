@@ -286,7 +286,7 @@ ynh refuses still emits all three, with the outcome `refused`.
 | Attribute | On | Meaning |
 |---|---|---|
 | `ynh.session.id` | all, and the launch's own resource | a new random id for each launch (32 hex digits). The launch's resource carries its own id, replacing one inherited from an enclosing launch (which is kept only as `ynh.session.parent_id`); an `ynh agent run` is not a launch, so its resource keeps the id it inherited, if any |
-| `ynh.session.parent_id` | launches that inherit an id | the `ynh.session.id` the launch inherited in `OTEL_RESOURCE_ATTRIBUTES` (an enclosing ynh launch: a delegate's or a nested run's parent), on the span, `ynh.session.started` and `ynh.session.finished`; absent when none was inherited |
+| `ynh.session.parent_id` | launches that inherit an id | the `ynh.session.id` the launch inherited in `OTEL_RESOURCE_ATTRIBUTES`, else `YNR_RESOURCE_ATTRIBUTES` (an enclosing ynh launch: a delegate's or a nested run's parent), on the span, `ynh.session.started` and `ynh.session.finished`; absent when none was inherited |
 | `ynh.session.outcome` | span, finished | `exited` (the vendor exited 0), `failed` (it exited non-zero), `signalled` (a signal ended it) or `refused` (ynh did not start it) |
 | `process.exit.code` | span, finished | the code `ynh run` exits with: the vendor's, `128+n` for a signal as a shell reports it, `1` for `refused` |
 | `ynh.session.signal` | span, finished | the signal's name, such as `SIGTERM`, when `signalled` |
@@ -313,14 +313,31 @@ it launches, gets:
   that launched this one, is replaced), so a vendor's own records name the
   launch they belong to.
 
+- `YNR_RESOURCE_ATTRIBUTES`, [below](#the-session-resource-variable).
+
 ynh sets these in its own environment before the launch, so they reach the
 vendor on every vendor. `YNR_SPOOL` is not set. When there is no destination,
-the vendor's environment is exactly what it was (except that an
+the vendor's environment is exactly what it was (except that an inherited
+`YNR_RESOURCE_ATTRIBUTES` is removed and an
 [enclosing run's per-launch relay](#under-an-enclosing-relay) settings are removed), an operator's `ynh.label.*` in
 `OTEL_RESOURCE_ATTRIBUTES` included (it is removed only once telemetry has a
 destination, [below](#where-they-go)). A spool that appears mid-launch does not
 reach a vendor already running, as for `ynh agent run`; when it appears, ynh
 removes the operator's `ynh.label.*` before it writes the first record.
+
+### The session resource variable
+
+Some vendors do not pass `OTEL_RESOURCE_ATTRIBUTES` to the processes they start,
+so ynh also sets `YNR_RESOURCE_ATTRIBUTES`
+([ynr ADR-006](https://github.com/eyelock/ynr/blob/develop/docs/adr/006-sibling-instrumentation-contract.md#the-session-resource-variable)):
+this launch's `ynh.session.id` and its run labels, in the same format. It
+replaces what was inherited, and with telemetry off ynh removes it. A nested
+launch takes its `ynh.session.parent_id` from `OTEL_RESOURCE_ATTRIBUTES`, else
+from this variable. `ynh agent run` passes it on unchanged.
+
+Claude Code and Copilot CLI pass it on by themselves. For the MCP servers of a
+session, ynh names it in Codex's `env_vars` and in the `env` of the Cursor
+project's `mcp.json`; an exported plugin's files are left alone.
 
 ## Run labels
 

@@ -107,7 +107,7 @@ ynh has three ids whose names collide. Each has one meaning here.
 
 - It MUST be new for every launch, including a delegate's and a nested run's. `[V-ID-1]`
 - It MUST appear on the `ynh.session` span and its events, and in the vendor's
-  `OTEL_RESOURCE_ATTRIBUTES`. `[V-ID-2]`
+  `OTEL_RESOURCE_ATTRIBUTES` and `YNR_RESOURCE_ATTRIBUTES`. `[V-ID-2]`
 - It MUST be the per-launch relay's stamp (`--resource-attr ynh.session.id=<id>`). ynh
   sends it today, and retries without it if the relay refuses it. `[V-RELAY-1]`
 - It is the one key ynr joins on. A consumer MUST join vendor spans to a launch by it
@@ -123,7 +123,8 @@ MUST NOT be emitted as a telemetry attribute and MUST NOT be used as a join key.
 
 ### 3.4 Parent id
 
-3.4.1. A launch that starts with an inherited `ynh.session.id` in `OTEL_RESOURCE_ATTRIBUTES`
+3.4.1. A launch that starts with an inherited `ynh.session.id` in `OTEL_RESOURCE_ATTRIBUTES`, or,
+when that carries none, in `YNR_RESOURCE_ATTRIBUTES` (ynr ADR-006),
 MUST record that value as `ynh.session.parent_id`, on its `ynh.session` span and its
 `ynh.session.started` event, before replacing it with its own id. Only an enclosing ynh
 launch puts the id there. This covers a delegate and a nested run alike. `[V-PARENT-1]`

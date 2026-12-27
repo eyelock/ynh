@@ -161,7 +161,7 @@ type Telemetry struct {
 	stderr  io.Writer // for the one note about dropped operator labels; may be nil
 	errors  atomic.Int64
 	// sessionID is this launch's own ynh.session.id and parentID the one it
-	// inherited in OTEL_RESOURCE_ATTRIBUTES (the enclosing launch's), "" when
+	// inherited (parentSessionID: the enclosing launch's), "" when
 	// none. Both are fixed when Setup starts, before any environment change,
 	// so the resource built from that environment names this launch and the
 	// parent stays only the parent link.
@@ -228,7 +228,7 @@ func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
 	}
 	t := &Telemetry{
 		sessionID:    NewSessionID(),
-		parentID:     inheritedSessionID(os.Getenv(resourceEnv)),
+		parentID:     parentSessionID(os.Getenv),
 		stderr:       stderr,
 		version:      version,
 		opts:         opts,
@@ -282,6 +282,10 @@ func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
 }
 
 const resourceEnv = "OTEL_RESOURCE_ATTRIBUTES"
+
+// SessionResourceEnv is the session resource variable of ynr ADR-006: the
+// session's id and labels under a name vendors that drop OTEL_* leave alone.
+const SessionResourceEnv = "YNR_RESOURCE_ATTRIBUTES"
 
 // stripLabelAttrs removes every ynh.label.* pair from an
 // OTEL_RESOURCE_ATTRIBUTES value, and returns the rest and the dropped keys,

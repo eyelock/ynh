@@ -216,8 +216,8 @@ func startLaunchRecord(vendorName string, loaded *harness.Harness, harnessID, fo
 	return rec
 }
 
-// relaySessionID is the launch's session id for a per-launch relay to stamp
-// on the vendor's records, or "" when the launch writes no record of its own
+// relaySessionID is the launch's session id, for a per-launch relay to stamp
+// on the vendor's records and for `ynh ps` to print, or "" when the launch writes no record of its own
 // (nothing then names the session) or there is no record at all.
 func (r *launchRecord) relaySessionID() string {
 	if r == nil || !r.tel.Active() {
