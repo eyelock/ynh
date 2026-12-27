@@ -194,8 +194,9 @@ local) is refused, naming the entry and the vendor, and nothing is written;
 pass -v for the vendors that can.
 
 A build config (a marketplace.json that lists "harnesses" with typed entries),
-given or found at the root, is refused and nothing is built: run ynd migrate
-to fold it into the registry index.
+given or found at the repository root (also beside a registry index), is
+refused and nothing is built: run ynd migrate to fold it into the registry
+index.
 
 Flags:
   -o, --output <dir>     The root the indexes are written under (default: the

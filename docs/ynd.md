@@ -510,7 +510,7 @@ ynd marketplace build -v claude,cursor                            # specific ven
 | `-o, --output <dir>` | The root the indexes are written under (default: the repository root beside the index) |
 | `-v, --vendor <names>` | Comma-separated vendors. Default: every registered vendor (`claude,cursor,codex,copilot,opencode`) |
 
-**A build config is refused.** A `marketplace.json` that lists `harnesses` with typed entries, given or found at the root, is refused with a line naming `ynd migrate`, and nothing is built ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)). Folding it into the registry index is described under [migrate](#migrate). ynd no longer copies or exports plugins into a standalone marketplace directory: to ship a harness as a plugin, [`ynd export`](#export) it into a directory in the repository and list that directory under `plugins`.
+**A build config is refused.** A `marketplace.json` that lists `harnesses` with typed entries, given or found at the repository root (also beside a registry index), is refused with a line naming `ynd migrate`, and nothing is built ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)). Folding it into the registry index is described under [migrate](#migrate). ynd no longer copies or exports plugins into a standalone marketplace directory: to ship a harness as a plugin, [`ynd export`](#export) it into a directory in the repository and list that directory under `plugins`.
 
 ### migrate
 

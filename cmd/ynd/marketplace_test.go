@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -82,6 +83,35 @@ func TestCmdMarketplaceBuild_RefusesABuildConfig(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(root, rel)); err == nil {
 					t.Errorf("%s was built", rel)
 				}
+			}
+		})
+	}
+}
+
+// A build config left at the repository root is refused even when a registry
+// index is there to build from.
+func TestCmdMarketplaceBuild_RefusesABuildConfigBesideAnIndex(t *testing.T) {
+	for _, given := range []bool{false, true} {
+		t.Run(fmt.Sprintf("index given=%v", given), func(t *testing.T) {
+			root := filepath.Dir(writeBuildConfig(t))
+			t.Chdir(root)
+			index := filepath.Join(".agents", "harness", "marketplace.json")
+			if err := os.MkdirAll(filepath.Dir(index), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeTestJSON(t, index, map[string]any{"name": "x", "owner": map[string]string{"name": "o"}})
+
+			var args []string
+			if given {
+				args = []string{index}
+			}
+			var stderr bytes.Buffer
+			err := cmdMarketplaceBuild(args, &stderr)
+			if err == nil || !strings.Contains(err.Error(), marketplace.BuildConfigRefusal) {
+				t.Fatalf("err = %v, want the build config refusal", err)
+			}
+			if _, err := os.Stat(".claude-plugin"); err == nil {
+				t.Error("an index was built")
 			}
 		})
 	}

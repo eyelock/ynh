@@ -492,15 +492,13 @@ For the architectural rationale and contributor-facing rules, see [`.github/CONT
 
 ### Design Decisions
 
-**Why one marketplace.json per vendor?** Vendor formats reject unknown fields. Claude Code requires `.claude-plugin/marketplace.json`, Cursor `.cursor-plugin/marketplace.json` and Copilot `.github/plugin/marketplace.json`. ynh generates each from the same source config, producing one physical plugin directory that serves every vendor.
+**Why one marketplace.json per vendor?** Vendor formats reject unknown fields. Claude Code requires `.claude-plugin/marketplace.json`, Cursor `.cursor-plugin/marketplace.json` and Copilot `.github/plugin/marketplace.json`. ynh writes each from the same registry index, so every vendor's index points at the same plugin sources.
 
 **Why does Codex get its own index format?** Codex's marketplace schema uses `source`/`policy` objects rather than the Claude/Cursor plugin-directory convention, so it can't share the Claude and Cursor index shape. `ynd marketplace build` generates its index at `.agents/plugins/marketplace.json` alongside the other vendors' ones, using Codex's native format. A Codex plugin carries skills, hooks and MCP servers but no agents, rules, commands or instructions, so a plugin in a Codex-consumed marketplace delivers only those regardless of what the harness defines for the other vendors.
 
-**Why auto-init Git?** Claude Code's plugin loader resolves relative `source` paths (e.g., `./plugins/formatter`) within the Git working tree. A marketplace directory that isn't a Git repo causes path resolution failures at install time.
-
 ## Cross-Vendor Compatibility
 
-What an export or a marketplace build carries to each vendor, and whose each gap is, is in the `ynd export` matrix of [Vendor Feature Parity](vendor-parity.md#ynd-export). The file each part becomes is in [Export Output by Vendor](vendors.md#export-output-by-vendor).
+What an export carries to each vendor, and whose each gap is, is in the `ynd export` matrix of [Vendor Feature Parity](vendor-parity.md#ynd-export). The file each part becomes is in [Export Output by Vendor](vendors.md#export-output-by-vendor).
 
 ## References
 

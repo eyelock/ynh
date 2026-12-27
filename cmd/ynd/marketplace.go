@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/eyelock/ynh/internal/marketplace"
@@ -85,6 +86,11 @@ func cmdMarketplaceBuild(args []string, stderr io.Writer) error {
 	if indexFile != "" && plugin.InManifestDir(indexFile) {
 		if clean || formatFlag {
 			return fmt.Errorf("--clean and --format are not supported: a registry index is written in place, beside its repository root's vendor directories")
+		}
+		// A build config left at that root is refused too, rather than ignored.
+		rootConfig := filepath.Join(plugin.HarnessRoot(indexFile), "marketplace.json")
+		if classifyMarketplace(rootConfig) == shapeBuildConfig {
+			return fmt.Errorf("%s: %s", rootConfig, marketplace.BuildConfigRefusal)
 		}
 		return buildFromRegistryIndex(indexFile, outputDir, vendors, stderr)
 	}

@@ -253,7 +253,7 @@ func (c *Cursor) GenerateHookConfig(hooks map[string][]plugin.HookEntry) (map[st
 // "hooks" field. A Cursor plugin reads hooks/hooks.json by default, and a
 // manifest "hooks" path replaces that discovery
 // (cursor.com/docs/reference/plugins), so Cursor reads this file and nothing
-// else. The exporter uses it for `ynd export` and marketplace packages. Each
+// else. The exporter uses it for `ynd export`. Each
 // context reads exactly one of the two files (#454, #469). The document is the
 // project file's except for "./" commands, which name a script shipped in the
 // plugin and are anchored to ${CURSOR_PLUGIN_ROOT}, which Cursor expands in a
@@ -433,8 +433,8 @@ func (c *Cursor) GenerateMCPConfig(servers map[string]plugin.MCPServer) (map[str
 
 // GeneratePluginMCPConfig writes the plugin MCP file, mcp.json (no dot) at the
 // plugin root, which a Cursor plugin discovers automatically
-// (cursor.com/docs/reference/plugins). The exporter uses it for `ynd export`
-// and marketplace packages. The document is the same as the project file;
+// (cursor.com/docs/reference/plugins). The exporter uses it for `ynd export`.
+// The document is the same as the project file;
 // only the path differs, and each context reads exactly one of them (#470).
 func (c *Cursor) GeneratePluginMCPConfig(servers map[string]plugin.MCPServer) (map[string][]byte, error) {
 	data, err := cursorMCPDocument(servers)

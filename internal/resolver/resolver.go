@@ -341,7 +341,7 @@ func sectionLabel(source, path string) string {
 }
 
 // localLabel names a local include. The heading ends up in assembled
-// instructions, exports and marketplace output that get published, so it never
+// instructions and exports that get published, so it never
 // carries a filesystem path from the build machine. An include with a manifest
 // is named by its harness name; otherwise a relative path is kept as written
 // and an absolute one is reduced to its base directory name.
