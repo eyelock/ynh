@@ -447,7 +447,7 @@ bash /tmp/ynh-eval-<slug>/run.sh 07 < /dev/null
 ```
 
 Give every block `/dev/null` as its standard input. A block that asks a question
-(`ynd marketplace build --clean` without `-y`) then reads end of file and takes
+(`ynd export --clean` without `-y`) then reads end of file and takes
 the safe default, as the tutorial describes; left attached to the tool's input
 it waits forever.
 

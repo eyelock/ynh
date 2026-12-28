@@ -390,8 +390,8 @@ func ClaudeSettingsHooks(hooks map[string][]plugin.HookEntry) ([]byte, error) {
 
 // GeneratePluginHookConfig writes the plugin hook file, hooks/claude.json at
 // the root of an exported plugin, which GeneratePluginManifest names in the
-// manifest's "hooks" field. The exporter uses it for `ynd export` and
-// marketplace packages (#468). The document is the session file's: a "./"
+// manifest's "hooks" field. The exporter uses it for `ynd export`
+// (#468). The document is the session file's: a "./"
 // command names a script shipped in the plugin and is anchored to
 // ${CLAUDE_PLUGIN_ROOT} (#483).
 func (c *Claude) GeneratePluginHookConfig(hooks map[string][]plugin.HookEntry) (map[string][]byte, error) {
@@ -687,8 +687,8 @@ func (c *Claude) GenerateMCPConfig(servers map[string]plugin.MCPServer) (map[str
 
 // GeneratePluginMCPConfig writes the plugin MCP file, mcp/claude.json at the
 // root of an exported plugin, which claudePluginManifest names in the
-// manifest's "mcpServers" field. The exporter uses it for `ynd export` and
-// marketplace packages (#481). The document is the same as the session file.
+// manifest's "mcpServers" field. The exporter uses it for `ynd export`
+// (#481). The document is the same as the session file.
 func (c *Claude) GeneratePluginMCPConfig(servers map[string]plugin.MCPServer) (map[string][]byte, error) {
 	data, err := claudeMCPDocument(servers)
 	if err != nil || data == nil {

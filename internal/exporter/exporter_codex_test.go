@@ -135,8 +135,8 @@ func TestExportCodexSkipsAgentsRulesCommands(t *testing.T) {
 	}
 }
 
-// TestExportMergedCodex pins #479: merged export, which ynd marketplace build
-// also uses, carries Codex's manifest whenever codex is a selected vendor, and
+// TestExportMergedCodex pins #479: merged export
+// carries Codex's manifest whenever codex is a selected vendor, and
 // no vendor list means all of them. The shared tree holds agents for the other
 // vendors, so the Codex manifest must point at skills and nothing else.
 func TestExportMergedCodex(t *testing.T) {

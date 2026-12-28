@@ -15,7 +15,7 @@ func lintShape(t *testing.T, rel, body string) (marketplaceShape, []lintIssue) {
 
 func TestMarketplaceShapes_BuildConfig(t *testing.T) {
 	shape, issues := lintShape(t, "marketplace.json", `{"name":"m","owner":{"name":"o"},"harnesses":[{"type":"plugin","source":"./p"}]}`)
-	if shape != shapeBuildConfig || len(issues) != 0 {
+	if shape != shapeBuildConfig || len(issues) != 1 || !strings.Contains(issues[0].Message, "ynd migrate") {
 		t.Errorf("shape=%v issues=%v", shape, issues)
 	}
 	_, issues = lintShape(t, "marketplace.json", `{"name":"m","owner":{"name":"o"},"harnesses":[]}`)

@@ -427,7 +427,7 @@ Key differences from runtime layout:
 - Copilot carries skills, agents and commands (which it loads as skills); rules are excluded with a warning
 - Copilot reuses Claude's `.claude-plugin/plugin.json` schema (Copilot's plugin loader reads the same format)
 - OpenCode has no plugin manifest and no Agent Plugins support, so its export is the run-directory layout without a manifest: nothing installs it as a plugin. Delegates are excluded with a warning, as for Codex. MCP servers go to `.opencode/opencode.json` and hooks to the generated `.opencode/plugins/ynh-hooks.ts`. Rules are written as files, not composed into `AGENTS.md`, which ynh does only at launch
-- `--merged` produces one directory with all vendor manifests, Codex's included; Claude and Copilot share the same `.claude-plugin/plugin.json`, which both render identically. `ynd marketplace build` exports each harness entry this way. The shared tree keeps agents, rules and commands for the vendors that read them, and the Codex, Copilot and OpenCode warnings above are printed in merged mode too, because those vendors still do not load them
+- `--merged` produces one directory with all vendor manifests, Codex's included; Claude and Copilot share the same `.claude-plugin/plugin.json`, which both render identically. The shared tree keeps agents, rules and commands for the vendors that read them, and the Codex, Copilot and OpenCode warnings above are printed in merged mode too, because those vendors still do not load them
 - Hooks go to `hooks/<vendor>.json` at the plugin root, named by the `"hooks"` field of that vendor's manifest; there is no shared `hooks/hooks.json` (see [Hooks: Config File Locations](hooks.md#config-file-locations))
 - MCP servers go to each vendor's plugin file: `mcp/claude.json` (named by the `"mcpServers"` field of `.claude-plugin/plugin.json`), Codex's `.mcp.json` (named by its manifest), Cursor's `mcp.json` and Copilot's `.github/mcp.json`. No two share a path, and every manifest is written after the files it names (see [MCP Servers: Config File Locations](mcp.md#config-file-locations))
 - An MCP server carried by an included harness exports like the root's own, unless it points into the include's directory (a command or `cwd` starting with `./`, or a `${PLUGIN_ROOT}` reference), which the plugin does not contain. The export then stops with an error naming the server and the include; declare that server in the root harness, or set it to `null` there (see [MCP Servers: Exporting](mcp.md#exporting))
@@ -490,49 +490,27 @@ See [Export](tutorial/export.md) for a guided walkthrough.
 
 ### marketplace build
 
-Build a marketplace from a collection of harnesses and pre-built plugins. Each entry is exported with vendor manifests for Claude Code, Cursor, Codex, and Copilot, and indexed for all four. OpenCode has no manifest or marketplace format, so a merged entry carries no OpenCode manifest (only `.opencode/opencode.json` and the hooks plugin when the harness declares MCP servers or hooks) and no OpenCode index is written.
+Write each vendor's marketplace index from the registry index, for Claude Code, Cursor, Codex and Copilot. OpenCode has no marketplace format, so it gets none.
 
 #### From the registry index
 
 The registry index, `.agents/harness/marketplace.json`, is also the build input ([ynh #395](https://github.com/eyelock/ynh/issues/395)). With no argument, `ynd marketplace build` reads it when the current directory has one, and writes each vendor's marketplace index **in place**, at the repository root beside it: `.claude-plugin/`, `.cursor-plugin/`, `.github/plugin/` and `.agents/plugins/`. Nothing is built: no plugins are copied or exported, and each entry's source is written in the form that vendor's index takes. Only `plugins` entries are written: `harnesses` entries stay in the registry index for `ynh search` and `ynh install`, and reach no vendor index, so a harness with a github-with-path source never makes the Copilot or Codex build refuse. An index with no plugins (harnesses only) is refused and nothing is written, so a hand-kept vendor index is never overwritten with an empty one. `-o` writes the indexes elsewhere, and `-v` picks vendors.
 
-A source a vendor cannot carry is refused, naming the entry and the vendor, and nothing is written: Copilot CLI cannot install from a `git-subdir` source (nor a `github` source with a `path`), and Codex's index lists local plugins only, so a remote entry stops a build for Codex. A default build over every vendor refuses when any vendor cannot carry an entry, as it does here; pass `-v` for the vendors that can, and the error names the entry, the vendor and that fix. A plugin's relative path is relative to the repository root, not to `metadata.harnessRoot`, which applies to harnesses only. OpenCode has no marketplace index and writes none. A path to a registry index works too; a build config, `./marketplace.json` with typed entries, still builds as below, with a warning, for this release only.
+A source a vendor cannot carry is refused, naming the entry and the vendor, and nothing is written: Copilot CLI cannot install from a `git-subdir` source (nor a `github` source with a `path`), and Codex's index lists local plugins only, so a remote entry stops a build for Codex. A default build over every vendor refuses when any vendor cannot carry an entry, as it does here; pass `-v` for the vendors that can, and the error names the entry, the vendor and that fix. A plugin's relative path is relative to the repository root, not to `metadata.harnessRoot`, which applies to harnesses only. OpenCode has no marketplace index and writes none. A path to a registry index works too.
 
 ```bash
-ynd marketplace build                             # the registry index here, else ./marketplace.json
-ynd marketplace build config/marketplace.json     # custom config path
-ynd marketplace build -o ./marketplace-dist       # custom output directory
-ynd marketplace build -v claude,cursor            # specific vendors
-ynd marketplace build marketplace.json --clean    # build config only: empty the output dir first
+ynd marketplace build                                             # the registry index here
+ynd marketplace build repo/.agents/harness/marketplace.json       # a registry index elsewhere
+ynd marketplace build -o ./indexes                                # write the indexes elsewhere
+ynd marketplace build -v claude,cursor                            # specific vendors
 ```
 
 | Flag | Description |
 |------|-------------|
-| `-o, --output <dir>` | Registry index: the root the indexes are written under (default: the repository root beside the index). Build config: the output directory (default `./dist`) |
+| `-o, --output <dir>` | The root the indexes are written under (default: the repository root beside the index) |
 | `-v, --vendor <names>` | Comma-separated vendors. Default: every registered vendor (`claude,cursor,codex,copilot,opencode`) |
-| `--format <name>` | Build config only. `vendor` (default) or `agent-plugin`, one [Agent Plugins](https://agent-plugins.org) package per harness entry. Refused with a registry index |
-| `--clean` | Build config only (refused with a registry index). Empties the output dir before building. Refuses the filesystem root, your home, the current directory and any git working copy, except the repository a previous `ynd marketplace build` created in that directory: that one is emptied but keeps its `.git`, so the rebuild commits on top and the history survives. Asks before deleting a non-empty directory unless `-y`, `YNH_YES` or `CI` is set. Runs only once every entry has been checked, so a refused build neither creates nor empties `-o`. |
 
-**The build config is read for this release only.** A `./marketplace.json` build config (typed entries, listing `harnesses`) still builds, but prints a warning that names `ynd migrate`, which folds it into the registry index ([ynh #395](https://github.com/eyelock/ynh/issues/395)). The release after this one refuses it with the same line ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)).
-
-**Config format** (`marketplace.json`, read for this release only):
-
-```json
-{
-  "name": "my-marketplace",
-  "owner": { "name": "My Org" },
-  "harnesses": [
-    { "type": "plugin", "source": "./plugins/foo" },
-    { "type": "harness", "source": "./harnesses/bar" },
-    { "type": "harness", "source": "github.com/user/repo", "path": "harnesses/baz" }
-  ]
-}
-```
-
-- `plugin` entries are copied as-is (already in vendor-native format)
-- `harness` entries are fully exported — includes resolved, artifacts flattened
-- Codex participates like the other vendors: it gets its own index at `.agents/plugins/marketplace.json` using its native `source`/`policy` format
-- A `harness` entry's export warnings are printed to stderr, the same warnings `ynd export --merged` reports, each as a `warning:` line prefixed with the entry's name, followed by a `  Fix:` line when a fix is known: `warning: reviewer: hook script ./scripts/guard.sh is not a file in the harness, so the plugin does not carry it`. Warnings never change the exit code. `plugin` entries are copied, not exported, so they produce none
+**A build config is refused.** A `marketplace.json` that lists `harnesses` with typed entries, given or found at the repository root (also beside a registry index), is refused with a line naming `ynd migrate`, and nothing is built ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)). Folding it into the registry index is described under [migrate](#migrate). ynd no longer copies or exports plugins into a standalone marketplace directory: to ship a harness as a plugin, [`ynd export`](#export) it into a directory in the repository and list that directory under `plugins`.
 
 ### migrate
 
@@ -559,7 +537,7 @@ converted on load.
 - **A conflicting name.** A name already in the index (or in the converted `registry.json`) with a different source, or listed in the other list, refuses.
 - **A harness outside `metadata.harnessRoot`.** When the index sets `metadata.harnessRoot`, a `harness` entry whose local path is not under it refuses, because the index would read that path relative to `harnessRoot` and so point at something else. Move the harness under `harnessRoot`, or list it by hand.
 
-The build config is read by `ynd marketplace build` for this release only. See [docs/migration.md](migration.md#for-marketplace-builders-the-build-config-folds-into-the-registry-index).
+`ynd marketplace build` refuses a build config. See [docs/migration.md](migration.md#for-marketplace-builders-the-build-config-folds-into-the-registry-index).
 
 | Flag | Description |
 |------|-------------|
@@ -600,7 +578,7 @@ Schemas are embedded in the binary — `ynh schema <name>` and `ynh schema --all
 | `-y, --yes` | compress, inspect, export, marketplace, migrate | Skip confirmation prompts. Also honored via `YNH_YES` or `CI` env vars. |
 | `-o, --output <path>` | inspect, export, preview, marketplace | Output directory. Defaults vary by command. |
 | `--harness <dir>` | preview, diff, export, validate, lint, fmt | Harness source directory. Alternative to positional arg. Also honored via `YNH_HARNESS` env var. |
-| `--clean` | export, marketplace | Remove output directory before writing. Never the filesystem root, your home, the current directory or a git working copy, unless `ynd marketplace build` created that repository itself, in which case it is emptied and its `.git` kept. |
+| `--clean` | export | Remove output directory before writing. Never the filesystem root, your home, the current directory or a git working copy. |
 | `--merged` | export | Single output dir with every selected vendor's manifest. |
 | `--profile <name>` | preview, diff, export, compose | Profile to apply during assembly. Repeatable: one unqualified value for the root and one `namespace:name` per included harness. Also honored via `YNH_PROFILE` (a single value). |
 | `--focus <name>` | preview, diff, export | Focus to apply (resolves its bound profile). `namespace:name` takes a focus of an included harness. Mutually exclusive with `--profile`. Also honored via `YNH_FOCUS`. |
@@ -662,6 +640,6 @@ ynd diff ./ops-team claude cursor
 # Export a harness as vendor-native plugins
 ynd export ./ops-team -v claude,cursor
 
-# Build a marketplace from multiple harnesses
-ynd marketplace build marketplace.json -o ./dist --clean
+# Write vendor marketplace indexes from the registry index
+ynd marketplace build
 ```

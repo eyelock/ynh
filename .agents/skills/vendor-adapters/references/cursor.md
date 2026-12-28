@@ -48,7 +48,7 @@ ynh writes each path only where Cursor reads it (#454, #469):
 | ynh output | File | Generator |
 |------------|------|-----------|
 | `ynh run`, `ynd preview`, agent loop (project dir) | `.cursor/hooks.json` | `Cursor.GenerateHookConfig` |
-| `ynd export -v cursor`, `ynd marketplace build` (plugin) | `hooks/cursor.json`, named by `"hooks"` in `.cursor-plugin/plugin.json` | `Cursor.GeneratePluginHookConfig`, picked by the exporter through its `PluginHookGenerator` interface; `Cursor.GeneratePluginManifest` adds the pointer when the file exists |
+| `ynd export -v cursor` | `hooks/cursor.json`, named by `"hooks"` in `.cursor-plugin/plugin.json` | `Cursor.GeneratePluginHookConfig`, picked by the exporter through its `PluginHookGenerator` interface; `Cursor.GeneratePluginManifest` adds the pointer when the file exists |
 
 Hook command paths (#483). CONFIRMED 2026-10-04 (cursor.com/docs/reference/plugins):
 "Cursor expands `${CURSOR_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_ROOT}` to the plugin's

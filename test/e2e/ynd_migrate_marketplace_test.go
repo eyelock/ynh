@@ -3,9 +3,9 @@
 package e2e
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -40,42 +40,32 @@ func TestYnd_Migrate(t *testing.T) {
 	assertFileExists(t, filepath.Join(dir, ".agents/harness", "plugin.json"))
 }
 
-// TestYnd_Marketplace_Build asserts `ynd marketplace build` reads a
-// marketplace config and produces vendor-specific marketplace.json files
-// (one per vendor manifest dir).
+// TestYnd_Marketplace_Build asserts `ynd marketplace build` writes each
+// vendor's marketplace index in place from the registry index, and refuses a
+// build config (ynh #1067).
 func TestYnd_Marketplace_Build(t *testing.T) {
 	root := t.TempDir()
-
-	// One harness referenced by the marketplace config.
-	harness := filepath.Join(root, "harnesses", "demo")
-	if err := os.MkdirAll(filepath.Join(harness, ".agents/harness"), 0o755); err != nil {
+	index := filepath.Join(root, ".agents", "harness", "marketplace.json")
+	if err := os.MkdirAll(filepath.Dir(index), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	plugin := `{"$schema":"https://eyelock.github.io/ynh/schema/plugin.schema.json","name":"demo","version":"0.1.0","description":"demo harness"}`
-	if err := os.WriteFile(filepath.Join(harness, ".agents/harness", "plugin.json"), []byte(plugin), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	configFile := filepath.Join(root, "marketplace.json")
-	cfgBody := fmt.Sprintf(`{
-  "name": "Test Marketplace",
-  "owner": {"name": "e2e", "email": "e2e@example.invalid"},
-  "harnesses": [
-    {"type": "harness", "source": %q}
-  ]
-}
-`, harness)
-	if err := os.WriteFile(configFile, []byte(cfgBody), 0o644); err != nil {
+	body := `{"name":"acme","owner":{"name":"e2e"},"plugins":[{"name":"demo","source":"./plugins/demo"}]}`
+	if err := os.WriteFile(index, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	out := filepath.Join(root, "out")
-	mustRunYnd(t, "marketplace", "build", configFile, "-o", out)
+	mustRunYnd(t, "marketplace", "build", index)
+	for _, vendorDir := range []string{".claude-plugin", ".cursor-plugin", ".agents/plugins", ".github/plugin"} {
+		assertFileExists(t, filepath.Join(root, vendorDir, "marketplace.json"))
+	}
 
-	// Claude and Cursor each carry a marketplace index in their manifest
-	// dir; Codex uses a different distribution flow and is not produced
-	// by `marketplace build`.
-	for _, vendorDir := range []string{".claude-plugin", ".cursor-plugin"} {
-		assertFileExists(t, filepath.Join(out, vendorDir, "marketplace.json"))
+	config := filepath.Join(t.TempDir(), "marketplace.json")
+	cfg := `{"name":"m","owner":{"name":"e2e"},"harnesses":[{"type":"plugin","source":"./p"}]}`
+	if err := os.WriteFile(config, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, err := runYnd(t, "marketplace", "build", config)
+	if err == nil || !strings.Contains(stderr, "ynd migrate") {
+		t.Errorf("a build config must be refused naming ynd migrate, err=%v stderr=%s", err, stderr)
 	}
 }

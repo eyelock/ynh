@@ -74,31 +74,19 @@ func TestYnd_Export_Clean(t *testing.T) {
 // produces only the .claude-plugin/marketplace.json index, not .cursor-plugin/.
 func TestYnd_Marketplace_VendorFilter(t *testing.T) {
 	root := t.TempDir()
-	harness := filepath.Join(root, "harnesses", "demo")
-	if err := os.MkdirAll(filepath.Join(harness, ".agents/harness"), 0o755); err != nil {
+	index := filepath.Join(root, ".agents", "harness", "marketplace.json")
+	if err := os.MkdirAll(filepath.Dir(index), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	plugin := `{"$schema":"https://eyelock.github.io/ynh/schema/plugin.schema.json","name":"demo","version":"0.1.0"}`
-	if err := os.WriteFile(filepath.Join(harness, ".agents/harness", "plugin.json"), []byte(plugin), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	configFile := filepath.Join(root, "marketplace.json")
-	cfgBody := `{
-  "name": "Filtered",
-  "owner": {"name": "e2e"},
-  "harnesses": [{"type": "harness", "source": "` + harness + `"}]
-}
-`
-	if err := os.WriteFile(configFile, []byte(cfgBody), 0o644); err != nil {
+	body := `{"name":"filtered","owner":{"name":"e2e"},"plugins":[{"name":"demo","source":"./plugins/demo"}]}`
+	if err := os.WriteFile(index, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	out := filepath.Join(root, "out")
-	mustRunYnd(t, "marketplace", "build", configFile, "-o", out, "-v", "claude")
+	mustRunYnd(t, "marketplace", "build", index, "-v", "claude")
 
-	assertFileExists(t, filepath.Join(out, ".claude-plugin", "marketplace.json"))
-	if _, err := os.Stat(filepath.Join(out, ".cursor-plugin", "marketplace.json")); err == nil {
+	assertFileExists(t, filepath.Join(root, ".claude-plugin", "marketplace.json"))
+	if _, err := os.Stat(filepath.Join(root, ".cursor-plugin", "marketplace.json")); err == nil {
 		t.Errorf(".cursor-plugin/marketplace.json should not exist when -v claude was specified")
 	}
 }

@@ -396,7 +396,7 @@ func (c *Copilot) GenerateHookConfig(hooks map[string][]plugin.HookEntry) (map[s
 func (c *Copilot) SessionHookScriptDir() string { return c.ConfigDir() }
 
 // GeneratePluginHookConfig writes the plugin hook file, hooks.json at the
-// plugin root, for `ynd export` and marketplace packages. The document is the
+// plugin root, for `ynd export`. The document is the
 // session file's: "./" commands are anchored to "${PLUGIN_ROOT}", and the
 // exporter copies the scripts into the plugin.
 //

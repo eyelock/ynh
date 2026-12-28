@@ -72,7 +72,7 @@ type ExportManifestGenerator interface {
 
 // PluginManifest returns a vendor's manifest files for an exported plugin
 // rooted at outputDir: the export layout when the vendor distinguishes one,
-// GeneratePluginManifest otherwise. Marketplace builds use it too.
+// GeneratePluginManifest otherwise.
 func PluginManifest(adapter VendorExporter, hj *plugin.HarnessJSON, outputDir string) (map[string][]byte, error) {
 	if eg, ok := adapter.(ExportManifestGenerator); ok {
 		return eg.GenerateExportPluginManifest(hj, outputDir)
@@ -87,7 +87,7 @@ const (
 	// ModePerVendor creates separate dirs: output/claude/, output/cursor/, output/codex/
 	ModePerVendor ExportMode = iota
 	// ModeMerged creates a single dir with every selected vendor's manifest,
-	// Codex included (for marketplace builds)
+	// Codex included
 	ModeMerged
 	// ModeAgentPlugin creates one portable Agent Plugins package
 	// (https://agent-plugins.org) with the selected vendors' namespaces.

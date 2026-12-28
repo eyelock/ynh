@@ -349,7 +349,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 
 ### L27: OpenCode reads no packages
 
-- **What:** OpenCode has no plugin manifest and no marketplace format, and does not read Agent Plugins packages. `ynd export -v opencode` writes the run-directory layout (artifacts, `AGENTS.md`, `.opencode/opencode.json`, the generated hooks plugin), but nothing installs it. Rules are written as files, not composed into `AGENTS.md`. Delegates are left out with a warning. `--merged` and `ynd marketplace build` add only OpenCode's `.opencode/` MCP and hooks files.
+- **What:** OpenCode has no plugin manifest and no marketplace format, and does not read Agent Plugins packages. `ynd export -v opencode` writes the run-directory layout (artifacts, `AGENTS.md`, `.opencode/opencode.json`, the generated hooks plugin), but nothing installs it. Rules are written as files, not composed into `AGENTS.md`. Delegates are left out with a warning. `--merged` adds only OpenCode's `.opencode/` MCP and hooks files.
 - **Owner:** the vendor.
 - **Evidence:** [Export Output by Vendor](vendors.md#export-output-by-vendor).
 - **Tracking:** none.
@@ -358,7 +358,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 
 ### L28: Copilot marketplace index
 
-- **What:** works. Copilot CLI installs a marketplace from `ynd marketplace build` (`.github/plugin/marketplace.json`) and loads its plugin. The skills (an included one too), the agent, all six hooks and the command (as a skill, from the merged tree's `commands/`) arrive. The MCP server loads and offers its tool; in an interactive session Copilot asks before the first call, and once the call is approved the tool runs. A one-shot run refuses the call, because there is no one to approve it ([L37](#l37-copilot-package-mcp-tools-need-approval)).
+- **What:** works. Copilot CLI installs a marketplace whose index `ynd marketplace build` wrote (`.github/plugin/marketplace.json`; checked with the v0.19 content build, since removed, not with the registry index build) and loads its plugin. The skills (an included one too), the agent, all six hooks and the command (as a skill, from the merged tree's `commands/`) arrive. The MCP server loads and offers its tool; in an interactive session Copilot asks before the first call, and once the call is approved the tool runs. A one-shot run refuses the call, because there is no one to approve it ([L37](#l37-copilot-package-mcp-tools-need-approval)).
 - **Owner:** the vendor, for the one-shot refusal: a one-shot Copilot run does not approve an installed plugin's MCP tool.
 - **Evidence:** live on Copilot CLI 1.0.105, 2026-11-05, with `ynd` built from `develop` [1c68ebe](https://github.com/eyelock/ynh/commit/1c68ebe), in a scratch Copilot home:
   - `copilot plugin marketplace add <dir>`, where `<dir>` is the local directory `ynd marketplace build -v copilot` wrote, then `copilot plugin install <plugin>@<marketplace>`: both succeeded with no prompt, and `copilot plugin list` shows the plugin as loaded from a local marketplace directory, never copied.
