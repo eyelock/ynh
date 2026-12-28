@@ -51,6 +51,7 @@ func parserFuncsByName(t *testing.T) map[string]*ast.FuncDecl {
 // each command's flags. A command with flags the parser accepts and the help
 // omits (or the reverse) fails TestCommandHelpMatchesParsers.
 var commandParsers = map[string][]string{
+	"conformance":     {"cmdConformanceTo"},
 	"create":          {"cmdCreate", "cmdCreateHarness"},
 	"lint":            {"cmdLint"},
 	"validate":        {"cmdValidate"},

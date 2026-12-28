@@ -26,6 +26,22 @@ import (
 // Every command in main's dispatch switch must have an entry, asserted by
 // TestEveryDispatchedCommandHasHelp.
 var commandHelp = map[string]string{
+	"conformance": `ynd conformance [<spec>...] [flags]
+
+Run the test vectors of ynh's specifications against an implementation, and
+report every tagged statement: pass, fail, open, untested or untestable.
+
+Specs: harness-manifest, structured-output, marketplace, telemetry
+(default: all four).
+
+Flags:
+  --id <spec>/<ID>           Run one vector
+  --implementation <file>    What each role runs (default: ynh)
+  --vectors <dir>            Read vectors from a folder, not the built-in ones
+  --format <text|json>       Output format (default: text)
+
+Exit 0 when no statement fails, 1 when one does, 2 when it could not run.`,
+
 	"create": `ynd create <type> <name> [flags]
 
 Scaffold a new artifact.

@@ -55,6 +55,7 @@
   * [CLI Reference](/reference.md)
   * [Structured CLI Output](/cli-structured.md)
   * [ynd Developer Tools](/ynd.md)
+  * [Conformance](/conformance.md)
   * [Performance](/performance.md)
 
 * **Distribute**

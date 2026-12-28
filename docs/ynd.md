@@ -570,6 +570,20 @@ yq -o=json '.' config.yaml    | ynd validate-output --schema ./schema/config.jso
 
 Schemas are embedded in the binary — `ynh schema <name>` and `ynh schema --all --format json` are the discovery side. See [Published JSON Schemas](schema-cli.md) for the full contract.
 
+### conformance
+
+Run the test vectors of ynh's specifications against ynh, or against another
+implementation of them.
+
+```bash
+ynd conformance                                   # all four specs
+ynd conformance marketplace --format json         # one spec
+ynd conformance --implementation ./mytool.yaml    # another implementation
+```
+
+[Conformance](conformance.md) is the reference for the command, the vector
+format and the implementation file.
+
 ## Common Options
 
 | Flag | Commands | Description |

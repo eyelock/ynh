@@ -30,6 +30,7 @@ func formatErrorCases() []formatErrorCase {
 	return []formatErrorCase{
 		{name: "compose", run: cmdComposeTo, prefix: []string{"./nope"}, defaultJSON: true},
 		{name: "version", run: cmdVersionTo},
+		{name: "conformance", run: cmdConformanceTo},
 	}
 }
 

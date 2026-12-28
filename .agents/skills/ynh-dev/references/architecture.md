@@ -47,6 +47,7 @@ internal/
   sources/                Local harness source directories
   backend/                Local model backends (ynh backend)
   docs/                   Tests over the docs tree: links, anchors, tutorial names
+  conformance/            ynd conformance: the specs' test vectors, runner, fake vendor and report
   pathutil/               Path helpers
 testdata/                 Test fixtures (export-harness, monorepo, etc.)
 ```

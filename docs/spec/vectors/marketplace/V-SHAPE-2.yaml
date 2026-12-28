@@ -1,0 +1,18 @@
+# 2.2: a file that is none of the three shapes is refused. The first case is a
+# good vendor index in all but its directory.
+id: V-SHAPE-2
+statements: ["2.2"]
+cases:
+  - name: a vendor index's content outside a vendor directory, with no harnesses key
+    files:
+      elsewhere/marketplace.json: |
+        {"name": "vendor", "plugins": [{"name": "p", "source": "./p"}]}
+    role: validator
+    with: { path: "{work}/elsewhere/marketplace.json" }
+    expect: { result: refused }
+  - name: an empty object
+    files:
+      marketplace.json: "{}"
+    role: validator
+    with: { path: "{work}/marketplace.json" }
+    expect: { result: refused }

@@ -87,6 +87,10 @@ func cmdValidate(args []string) error {
 			fmt.Println("Legacy format detected. Migrate .claude-plugin/plugin.json and metadata.json to .agents/harness/plugin.json.")
 			return fmt.Errorf("validation failed")
 		}
+		// A registry need hold no harness: its index is still checked (Spec 9, 2.3).
+		if plugin.IsRegistryDir(root) || migration.LegacyRegistry(root) != nil {
+			return validateRootMarketplace(root)
+		}
 		fmt.Println("No harness directories found.")
 		fmt.Println("A harness requires .agents/harness/plugin.json.")
 		return nil

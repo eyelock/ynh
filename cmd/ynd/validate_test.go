@@ -2119,3 +2119,18 @@ func TestValidateHarness_ArtifactsInBothLayouts(t *testing.T) {
 		t.Errorf("stale ynh #1202 notice still printed:\n%s", out.String())
 	}
 }
+
+// A registry that holds no harness still has its index checked (Spec 9, 2.3).
+func TestValidateRegistryDirectoryWithNoHarness(t *testing.T) {
+	dir := t.TempDir()
+	index := filepath.Join(dir, ".agents", "harness", "marketplace.json")
+	if err := os.MkdirAll(filepath.Dir(index), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(index, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdValidate([]string{dir}); err == nil {
+		t.Fatal("an index that does not match its schema was accepted")
+	}
+}

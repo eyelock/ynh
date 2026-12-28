@@ -36,7 +36,8 @@ Every statement carries a vector id, such as `[V-CLI-FLAG-1]`, or
 `[untestable: <reason>]`. A vector is one invocation against a fixture harness in an empty
 ynh home: the arguments and environment, and the stdout, stderr and exit code it MUST
 produce, with paths, times, versions and digests masked. The vectors are not written yet;
-[section 10](#10-vector-index) lists the names they take.
+[section 10](#10-vector-index) lists the names they take. [`ynd conformance`](../conformance.md) runs them: it checks the
+form of a changing value and masks nothing.
 
 ## 2. Asking for structured output
 
