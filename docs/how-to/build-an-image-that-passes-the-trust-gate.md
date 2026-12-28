@@ -23,8 +23,7 @@ The image flags themselves are in [Docker: Harness Images](../docker.md#harness-
   `latest` is used as it is, so `docker pull` it first. The build checks the image with its own ynh
   and fails, naming both versions, when that ynh does not read the harness as accepted.
 - For a Git source: the 40-character commit SHA to build, every remote include that brings hooks,
-  MCP servers or sensors pinned to a full SHA in the manifest, and every git native delegate and its
-  remote includes pinned the same way.
+  MCP servers or sensors pinned to a full SHA in the manifest, and every git native delegate too.
 
 ## From an installed harness
 
