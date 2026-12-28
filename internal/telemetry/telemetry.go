@@ -60,8 +60,9 @@ const FlushTimeout = 2 * time.Second
 
 // SDKDisabled reports whether OTEL_SDK_DISABLED is "true", the OpenTelemetry
 // standard switch (case-insensitive, as the specification has it). With it
-// set ynh writes no record, starts no relay and leaves the vendor's
-// environment as it found it. Any other value, including an unset or empty
+// set ynh writes no record and starts no relay. It leaves the vendor's
+// environment as it found it, except that it removes an inherited
+// YNR_RESOURCE_ATTRIBUTES. Any other value, including an unset or empty
 // one, leaves telemetry as it was.
 func SDKDisabled() bool {
 	return strings.EqualFold(strings.TrimSpace(os.Getenv("OTEL_SDK_DISABLED")), "true")
