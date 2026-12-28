@@ -99,8 +99,8 @@ func writeImageTrust(homeDir, name string, rec trustRecord, tree map[string]trus
 func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, isLocal bool, ref string) (*trustRecord, *imageTree, error) {
 	id := "local/" + p.Name
 	empty := trustStore{Version: 1, Harnesses: map[string]trustRecord{}}
-	// --trust judges what the includes execute, so they are fetched before
-	// the gate reads them, as `ynh install --trust` does (checkInstallTrust).
+	// --trust judges what the includes and native delegates execute, so they
+	// are fetched before the gate reads them, as `ynh install --trust` does (checkInstallTrust).
 	// Without this a cold include cache reads as unavailable and --trust can
 	// never get past the gate (ynw-twt3a).
 	if ia.trust {
@@ -111,6 +111,9 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 			return nil, nil, err
 		}
 		if err := fetchIncludesForTrust(p, cfg); err != nil {
+			return nil, nil, err
+		}
+		if err := fetchDelegatesForTrust("this image", p, cfg); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -140,7 +143,7 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 			if st.State == trustUnavailable && !ia.trust {
 				// The gate's own hint, 'ynh update local/<name>', names an id
 				// that is not installed: no route exists for a --from source
-				// except --trust, which fetches the includes itself.
+				// except --trust, which fetches the includes and native delegates itself.
 				msg = strings.Replace(msg, "Run 'ynh update "+id+"' to fetch its includes, then review it again.",
 					fromUnavailableFix(ia, isLocal), 1)
 				// The resolver's own 'run `ynh update`' line is no route either.
@@ -220,14 +223,14 @@ func fetchIncludesForTrust(p *harness.Harness, cfg *config.Config) error {
 	return nil
 }
 
-// fromUnavailableFix is the Fix line for a --from build whose includes are not
-// in the cache: nothing is installed to update, so it names --trust, which
-// fetches them, at a full SHA for a remote source.
+// fromUnavailableFix is the Fix line for a --from build whose includes or native
+// delegates are not in the cache: nothing is installed to update, so it names
+// --trust, which fetches them, at a full SHA for a remote source.
 func fromUnavailableFix(ia imageArgs, isLocal bool) string {
 	if isLocal {
-		return fmt.Sprintf("Fix: review it, then build with 'ynh image %s --from %s --trust', which fetches its includes (each remote include must be pinned to a 40-character commit SHA).", ia.name, ia.from)
+		return fmt.Sprintf("Fix: review it, then build with 'ynh image %s --from %s --trust', which fetches its includes and native delegates (each remote include and native delegate must be pinned to a 40-character commit SHA).", ia.name, ia.from)
 	}
-	return fmt.Sprintf("Fix: review it, then build with 'ynh image %s --from %s --ref <40-character commit SHA> --trust', which fetches its includes (each remote include must be pinned to a 40-character commit SHA).", ia.name, ia.from)
+	return fmt.Sprintf("Fix: review it, then build with 'ynh image %s --from %s --ref <40-character commit SHA> --trust', which fetches its includes and native delegates (each remote include and native delegate must be pinned to a 40-character commit SHA).", ia.name, ia.from)
 }
 
 // bakeNoCommandsRecord is the record --trust bakes for a harness that executes

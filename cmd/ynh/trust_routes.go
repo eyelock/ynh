@@ -173,7 +173,7 @@ const uncachedUnpinnedClosing = "Pin it to a 40-character commit SHA and run it 
 // when the install is not pinned: a git or registry install needs --ref at a
 // full SHA (a local folder install is the operator's own files, decision 4c),
 // and every remote include that brings commands needs one too (decision 4b).
-// Includes are fetched first, as install does anyway, so they can be judged.
+// Includes and native delegates are fetched first, so they can be judged.
 func checkInstallTrust(p *harness.Harness, cfg *config.Config, isLocal bool, ref string) error {
 	if err := checkInstallRefTrust(isLocal, ref); err != nil {
 		return err
@@ -184,6 +184,9 @@ func checkInstallTrust(p *harness.Harness, cfg *config.Config, isLocal bool, ref
 	if _, err := resolver.Resolve(p, cfg); err != nil {
 		return fmt.Errorf("--trust could not read the includes of %s: %w", p.Name, err)
 	}
+	if err := fetchDelegatesForTrust("this install", p, cfg); err != nil {
+		return err
+	}
 	// A local folder install shares its records with a run of the folder, so
 	// it is judged as one.
 	bad, err := unpinnedIn(p, isLocal, updateFetchFix)
@@ -192,6 +195,22 @@ func checkInstallTrust(p *harness.Harness, cfg *config.Config, isLocal bool, ref
 	}
 	if len(bad) > 0 {
 		return refuseUnpinned("this install", "--trust", bad)
+	}
+	return nil
+}
+
+// fetchDelegatesForTrust fetches the native delegates of p, and of every
+// delegate they reach, with what each includes, so the trust gate can read
+// them. As on a folder run, what is not cached is fetched only at a full SHA,
+// and only from a source the allow-list permits.
+func fetchDelegatesForTrust(what string, p *harness.Harness, cfg *config.Config) error {
+	err := resolver.WarmPinnedDelegates(p, cfg)
+	var unpinned *resolver.UnpinnedUncachedError
+	if errors.As(err, &unpinned) {
+		return refuseUnpinned(what, "--trust", []string{fmt.Sprintf("%s: %s", unpinned.Git, notPinned(unpinned.Ref))})
+	}
+	if err != nil {
+		return fmt.Errorf("--trust could not fetch the native delegates of %s: %w", p.Name, err)
 	}
 	return nil
 }
