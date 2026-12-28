@@ -99,8 +99,8 @@ func writeImageTrust(homeDir, name string, rec trustRecord, tree map[string]trus
 func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, isLocal bool, ref string) (*trustRecord, *imageTree, error) {
 	id := "local/" + p.Name
 	empty := trustStore{Version: 1, Harnesses: map[string]trustRecord{}}
-	// --trust judges what the includes execute, so they are fetched before
-	// the gate reads them, as `ynh install --trust` does (checkInstallTrust).
+	// --trust judges what the includes and native delegates execute, so they
+	// are fetched before the gate reads them, as `ynh install --trust` does (checkInstallTrust).
 	// Without this a cold include cache reads as unavailable and --trust can
 	// never get past the gate (ynw-twt3a).
 	if ia.trust {
@@ -111,6 +111,9 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 			return nil, nil, err
 		}
 		if err := fetchIncludesForTrust(p, cfg); err != nil {
+			return nil, nil, err
+		}
+		if err := fetchDelegatesForTrust("this image", p, cfg); err != nil {
 			return nil, nil, err
 		}
 	}

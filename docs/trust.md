@@ -254,10 +254,12 @@ Pin it to a 40-character commit SHA: reinstall at one, for example 'ynh install 
 |---|---|---|
 | `ynh install <git-or-registry-source> --ref <sha> --trust` | the harness just installed | the ref before anything is cloned; the native delegate entries and the includes once fetched, before anything is written |
 | `ynh install ./dir --trust` | the harness just installed from a folder, as `local/<name>` (no `--ref`: a folder has none), and the records of what it brings from other repositories, which are shared with a run of the folder | before anything is written: its remote includes and its native delegate entries from another repository |
-| `ynh image <name> --from <source> --trust` (with `--ref <sha>` for a remote source) | the harness built into the image, baked as a record with `via: image` | before the image is built: the source's own ref, its remote includes' refs and its native delegate entries' refs, after the includes are fetched |
+| `ynh image <name> --from <source> --trust` (with `--ref <sha>` for a remote source) | the harness built into the image, baked as a record with `via: image` | before the image is built: the source's own ref, its remote includes' refs and its native delegate entries' refs, after the includes and native delegates are fetched |
 | `ynh run <dir> --trust`, `ynh agent run --harness <dir> --trust` | what a folder run brings from other repositories | before the run launches: the remote includes and the native delegate entries (the entries the folder declares are refused before anything is fetched) |
 | `ynh update local/<name> --trust`, for a harness installed from a folder | the harness again, after the update | before anything is fetched |
 | `ynh include add local/<name> <url> --trust` (with `--replace` too), `ynh include update local/<name> <url> --trust` and `ynh include remove local/<name> <url> --trust`, for a harness installed from a folder | the harness again, after the change | as the change would leave it, judged before the change is written (the include is fetched first, since what it brings is only known then); a refusal writes nothing, so nothing is changed |
+
+Before it decides, `ynh install --trust` and `ynh image --from --trust` also fetch each native delegate, at any depth, with what it includes, so neither needs the cache filled first. As on a folder run, what is not cached is fetched only when it is pinned to a full SHA and the allow-list permits its source; anything else is refused.
 
 Notes on the routes:
 
