@@ -27,7 +27,7 @@ func bareRepo(t *testing.T, withSub bool) string {
 			t.Fatal(err)
 		}
 	}
-	gitIn(t, src, "init", "-q")
+	gitIn(t, src, "init", "-q", "-b", "main")
 	gitIn(t, src, "add", ".")
 	gitIn(t, src, "commit", "-qm", "init")
 	return src
@@ -95,7 +95,7 @@ func TestInstall_RepoRootWithManifestInstalls(t *testing.T) {
 	if err := writePluginJSONFile(src, []byte(`{"name":"rooted","version":"0.1.0"}`)); err != nil {
 		t.Fatal(err)
 	}
-	gitIn(t, src, "init", "-q")
+	gitIn(t, src, "init", "-q", "-b", "main")
 	gitIn(t, src, "add", ".")
 	gitIn(t, src, "commit", "-qm", "init")
 
@@ -144,7 +144,7 @@ func gitRepoWith(t *testing.T, files map[string]string) string {
 			t.Fatal(err)
 		}
 	}
-	gitIn(t, src, "init", "-q")
+	gitIn(t, src, "init", "-q", "-b", "main")
 	gitIn(t, src, "add", ".")
 	gitIn(t, src, "commit", "-qm", "init")
 	return src
