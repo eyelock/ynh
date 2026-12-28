@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -230,8 +231,25 @@ func TestCursorMCPConfigPaths(t *testing.T) {
 			docs[tt.name] = string(data)
 		})
 	}
-	// Both generators render the same document; only the path differs.
-	if docs["project assembly"] != docs["plugin export"] {
+	// Only the path differs, and the session variable a session ynh starts
+	// names for its servers (ynr ADR-006).
+	ref := `"YNR_RESOURCE_ATTRIBUTES": "${env:YNR_RESOURCE_ATTRIBUTES}"`
+	if !strings.Contains(docs["project assembly"], ref) || strings.Contains(docs["plugin export"], "YNR_") {
+		t.Errorf("session variable:\n%s\n---\n%s", docs["project assembly"], docs["plugin export"])
+	}
+	var project, export map[string]map[string]map[string]any
+	for doc, into := range map[string]*map[string]map[string]map[string]any{"project assembly": &project, "plugin export": &export} {
+		if err := json.Unmarshal([]byte(docs[doc]), into); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, s := range project["mcpServers"] {
+		delete(s, "env")
+	}
+	for _, s := range export["mcpServers"] {
+		delete(s, "env")
+	}
+	if !reflect.DeepEqual(project, export) {
 		t.Errorf("project and plugin MCP documents differ:\n%s\n---\n%s", docs["project assembly"], docs["plugin export"])
 	}
 }

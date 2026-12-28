@@ -157,7 +157,10 @@ The mapping is pinned by `TestFor_Golden` in `internal/permission/permission_tes
   `gpt-5.6-terra`, with `shell_tool = true` in the user's and the project's `config.toml`, in a spawned
   subagent, in a custom agent that sets `shell_tool = true`, and on `codex exec resume`.
 
-`ynh agent run --backend codex --auto-approve none` uses the same mapping and has not been run live.
+`codex exec resume` takes no `--sandbox` flag, so a resumed turn (`ynh run --resume` with a prompt, and each turn
+of `ynh agent run` after the first) gets the sandbox as `-c sandbox_mode="..."`. Live on codex-cli 0.180.0, a two-turn
+`ynh agent run --backend codex --auto-approve none` recorded a read-only sandbox on both turns, and a
+`ynh run --resume` at `none` refused to create a file ([ynh #1440](https://github.com/eyelock/ynh/issues/1440)).
 
 ### A refusal on each vendor
 

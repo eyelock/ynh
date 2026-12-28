@@ -50,6 +50,7 @@ A session that opens A2A delegate endpoints records their card addresses (`endpo
 | Field | Meaning |
 |---|---|
 | `session_id` | ynh's own id for the session, a random UUID. Not the vendor's session id. |
+| `telemetry_session_id` | The launch's `ynh.session.id`, the id ynr records for it ([Telemetry](telemetry.md)), so a client can join what `ynh ps` shows to what ynr recorded. Omitted when the launch writes no telemetry record when it starts (no destination, or `OTEL_SDK_DISABLED=true`). |
 | `harness` | The harness's run name. |
 | `vendor` | `claude`, `codex`, `copilot`, `cursor` or `opencode`. |
 | `vendor_pid` | The vendor CLI's process id; absent until it has started. |

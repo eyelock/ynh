@@ -194,8 +194,8 @@ func dropInheritedRelay() {
 
 // launchRecord is `ynh run`'s own record of one launch, whichever vendor runs
 // (docs/telemetry.md, "What a launch emits"). It is the ynh.session span and
-// its started and finished events. With no destination it does nothing and
-// changes nothing.
+// its started and finished events. With no destination it writes nothing and
+// only removes an inherited YNR_RESOURCE_ATTRIBUTES.
 type launchRecord struct {
 	tel     *telemetry.Telemetry
 	session *telemetry.Session
@@ -216,8 +216,8 @@ func startLaunchRecord(vendorName string, loaded *harness.Harness, harnessID, fo
 	return rec
 }
 
-// relaySessionID is the launch's session id for a per-launch relay to stamp
-// on the vendor's records, or "" when the launch writes no record of its own
+// relaySessionID is the launch's session id, for a per-launch relay to stamp
+// on the vendor's records and for `ynh ps` to print, or "" when the launch writes no record of its own
 // (nothing then names the session) or there is no record at all.
 func (r *launchRecord) relaySessionID() string {
 	if r == nil || !r.tel.Active() {
