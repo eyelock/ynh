@@ -632,3 +632,20 @@ func TestCodexSession_WarnsOnceThatResumeCannotWriteWorkspaceFolders(t *testing.
 		t.Errorf("warned %d times, want 1:\n%s", n, stderr.String())
 	}
 }
+
+// The config.toml fix is offered only when editing it would take effect: under
+// --auto-approve none ynh's own sandbox_mode override beats the file.
+func TestCodexArgs_ResumeWarningFixByModeSource(t *testing.T) {
+	t.Setenv("CODEX_HOME", t.TempDir())
+	t.Setenv(vendor.UserCodexHomeEnv, "")
+	for level, want := range map[string]bool{"": true, "none": false} {
+		var w strings.Builder
+		codexArgs(StartOptions{Workspace: []string{t.TempDir()}, AutoApprove: level}, "thread-1", &w)
+		if !strings.Contains(w.String(), "workspace folders only take effect") {
+			t.Errorf("auto-approve %q: no warning: %q", level, w.String())
+		}
+		if got := strings.Contains(w.String(), "config.toml"); got != want {
+			t.Errorf("auto-approve %q: config.toml fix offered = %v, want %v: %q", level, got, want, w.String())
+		}
+	}
+}

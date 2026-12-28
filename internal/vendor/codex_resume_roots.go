@@ -133,10 +133,16 @@ func codexExecResumeExtraArgs(extraArgs []string, userConfig string, w io.Writer
 	}
 
 	if mode := codexSandboxMode(rest, cfg); mode != "workspace-write" && mode != "danger-full-access" && w != nil {
+		// A mode set by a flag (--auto-approve none, a project's mode, the
+		// caller's own) beats config.toml, so editing that would change nothing.
+		fix := ""
+		if codexSandboxMode(rest, "") == "" {
+			fix = "set sandbox_mode = \"workspace-write\" in Codex's config.toml"
+		}
 		warn.Print(w, warn.Warning{
 			Message: fmt.Sprintf("workspace folders only take effect under Codex's workspace-write sandbox; %s, so %s is not writable on this resume",
 				codexSandboxDescription(mode), strings.Join(granted, ", ")),
-			Fix: "set sandbox_mode = \"workspace-write\" in Codex's config.toml",
+			Fix: fix,
 		})
 	}
 

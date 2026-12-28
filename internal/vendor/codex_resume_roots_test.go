@@ -91,13 +91,14 @@ func TestCodexExecResumeWarnsOutsideWorkspaceWrite(t *testing.T) {
 		cfg  string
 		args []string
 		warn string
+		fix  bool // the config.toml edit is offered
 	}{
-		{"unset", "", nil, "defaults to read-only"},
-		{"config read-only", "sandbox_mode = \"read-only\"\n", nil, "sandbox is read-only"},
-		{"flag read-only", "sandbox_mode = \"workspace-write\"\n", []string{"-s", "read-only"}, "sandbox is read-only"},
-		{"-c read-only", "", []string{"-c", `sandbox_mode="read-only"`}, "sandbox is read-only"},
-		{"full-auto is fine", "", []string{"--full-auto"}, ""},
-		{"full access is fine", "sandbox_mode = \"danger-full-access\"\n", nil, ""},
+		{"unset", "", nil, "defaults to read-only", true},
+		{"config read-only", "sandbox_mode = \"read-only\"\n", nil, "sandbox is read-only", true},
+		{"flag read-only", "sandbox_mode = \"workspace-write\"\n", []string{"-s", "read-only"}, "sandbox is read-only", false},
+		{"-c read-only", "", []string{"-c", `sandbox_mode="read-only"`}, "sandbox is read-only", false},
+		{"full-auto is fine", "", []string{"--full-auto"}, "", false},
+		{"full access is fine", "sandbox_mode = \"danger-full-access\"\n", nil, "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -108,6 +109,9 @@ func TestCodexExecResumeWarnsOutsideWorkspaceWrite(t *testing.T) {
 			}
 			if tt.warn != "" && !strings.Contains(warn.String(), tt.warn) {
 				t.Errorf("warning %q lacks %q", warn.String(), tt.warn)
+			}
+			if got := strings.Contains(warn.String(), "config.toml"); got != tt.fix {
+				t.Errorf("config.toml fix offered = %v, want %v: %q", got, tt.fix, warn.String())
 			}
 		})
 	}
