@@ -9,6 +9,7 @@ import (
 
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/resolver"
 )
 
 // An image of a harness with a git native delegate carries what its own trust
@@ -74,20 +75,57 @@ func TestImageBakesNativeDelegates(t *testing.T) {
 	}
 }
 
-// A relative source of a harness in a subfolder of its repository cannot be
-// found from the folder the image holds, and the build says so.
-func TestBakeIncludeCache_RefusesRelativeDelegateFromSubfolder(t *testing.T) {
+// A relative source naming a folder of the harness's own repository cannot be
+// found from the plain folder the image holds, and the build says so, whether
+// the harness sits at the repository's root or in a subfolder of it.
+func TestBakeIncludeCache_RefusesRelativeSourceIntoOwnRepo(t *testing.T) {
+	ops := `{"name":"ops","version":"0.1.0"}`
+	for _, tc := range []struct{ name, dir, declares string }{
+		{"delegate from a subfolder", "team/", `"delegates_to":[{"git":".","path":"ops","transport":"native"}]`},
+		{"delegate from the root", "", `"delegates_to":[{"git":"./ops","transport":"native"}]`},
+		{"include from the root", "", `"includes":[{"git":"./ops"}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeHome(t)
+			repo := gitRepoWith(t, map[string]string{
+				tc.dir + ".agents/harness/plugin.json":     `{"name":"team","version":"0.1.0",` + tc.declares + `}`,
+				tc.dir + "ops/.agents/harness/plugin.json": ops,
+			})
+			p, err := harness.LoadDir(filepath.Join(repo, tc.dir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = bakeIncludeCache(p, p.Includes, t.TempDir(), imageHarnessDir("team"))
+			if err == nil || !strings.Contains(err.Error(), "relative path into that harness's git repository") {
+				t.Fatalf("err = %v, want a refusal giving the reason", err)
+			}
+		})
+	}
+}
+
+// The form docs/docker.md offers a harness at its repository's root, "." with a
+// path, is baked under the key the image computes from the harness's folder.
+func TestBakeIncludeCache_BakesRootSourceWithPath(t *testing.T) {
 	fakeHome(t)
 	repo := gitRepoWith(t, map[string]string{
-		"team/.agents/harness/plugin.json":     `{"name":"team","version":"0.1.0","delegates_to":[{"git":".","path":"ops","transport":"native"}]}`,
-		"team/ops/.agents/harness/plugin.json": `{"name":"ops","version":"0.1.0"}`,
+		".agents/harness/plugin.json": `{"name":"team","version":"0.1.0",` +
+			`"delegates_to":[{"git":".","path":"ops","transport":"native"}]}`,
+		"ops/.agents/harness/plugin.json": `{"name":"ops","version":"0.1.0"}`,
 	})
-	p, err := harness.LoadDir(filepath.Join(repo, "team"))
+	// The install puts the delegate's clone in the cache.
+	if out, err := installOut(t, repo); err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	p, err := harness.LoadDir(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = bakeIncludeCache(p, nil, t.TempDir(), imageHarnessDir("team"))
-	if err == nil || !strings.Contains(err.Error(), "name the repository by its URL") {
-		t.Fatalf("err = %v, want a refusal naming the relative source", err)
+	home := t.TempDir()
+	if err := bakeIncludeCache(p, nil, home, imageHarnessDir("team")); err != nil {
+		t.Fatal(err)
+	}
+	entry := resolver.CacheEntryName(imageHarnessDir("team"), "")
+	if _, err := os.Stat(filepath.Join(home, "cache", entry, "ops", ".agents", "harness", "plugin.json")); err != nil {
+		t.Fatalf("the image's lookup would miss the delegate: %v", err)
 	}
 }

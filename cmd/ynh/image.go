@@ -145,7 +145,9 @@ func profileOnlyIncludes(p *harness.Harness) ([]harness.Include, error) {
 // relative source ("." or "../..") is joined to the directory of the harness
 // that names it. In the image that directory is runtimeHarnessDir, so the key
 // is computed from there. A remote URL is the same in both places. A relative
-// source the image cannot find that way refuses the build.
+// source that resolves to a folder of the harness's git repository ("./sub", or
+// "." from a harness in a subfolder) refuses the build when the image holds the
+// harness as a plain folder, without that repository.
 //
 // Every git include is baked, including one with "sensors": false. Its
 // artifacts are already assembled, but a run still resolves every include
@@ -183,7 +185,7 @@ func (b *includeBaker) place(gs harness.GitSource, buildDir, runtimeDir string) 
 	url, sub := resolver.GitSourceRoot(gs, buildDir)
 	runtimeURL, runtimeSub := resolver.GitSourceRootIn(gs, runtimeDir, bakedCloneRoot(runtimeDir))
 	if sub != runtimeSub {
-		return "", "", fmt.Errorf("source %q of the harness at %s is relative to a harness in a subfolder of its repository, and the image holds that harness's folder without the repository around it, so a run could not find it: name the repository by its URL", gs.Git, buildDir)
+		return "", "", fmt.Errorf("source %q of the harness at %s is a relative path into that harness's git repository, and the image holds the harness's folder without the repository, so a run could not find it: name the repository by its URL", gs.Git, buildDir)
 	}
 	src, ok := resolver.LookupCache(url, gs.Ref)
 	if !ok {

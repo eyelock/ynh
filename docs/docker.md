@@ -149,9 +149,11 @@ the include cache, so its clone is baked there, with what it includes and the
 native delegates it declares itself, under the same keys the image looks up.
 
 One kind of source cannot be found that way, and refuses the build: a relative
-`git` source (`"."` or `"./sub"`) declared by a harness that sits in a subfolder
-of its repository. The image holds that harness's folder without the repository
-around it. Name the repository by its URL instead.
+`git` source that names a folder of the harness's own repository, declared by the
+harness you build the image from. That is `"./sub"`, or `"."` from a harness in a
+subfolder of its repository. The image holds the harness's folder without the
+repository around it. Name the repository by its URL instead. A harness at the
+root of its repository can also write `"git": "."` with `"path": "sub"`.
 
 An `a2a` delegate (the default) is carried as an install of its own: the harness,
 its includes' cache and its trust record, for every delegate in the tree. The
