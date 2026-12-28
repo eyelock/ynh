@@ -13,6 +13,7 @@ import (
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/labels"
 	"github.com/eyelock/ynh/internal/migration"
+	"github.com/eyelock/ynh/internal/telemetry"
 )
 
 // labelHome is a YNH_HOME with the given config.json, and no YNH_LABELS.
@@ -24,6 +25,7 @@ func labelHome(t *testing.T, configJSON string) string {
 	// A test run inside a ynh session would otherwise read as a launch with a parent.
 	t.Setenv(delegationRecordEnv, "")
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
+	t.Setenv(telemetry.SessionResourceEnv, "")
 	if configJSON != "" {
 		if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(configJSON), 0o644); err != nil {
 			t.Fatal(err)
@@ -411,5 +413,21 @@ func TestCmdInfo_ShowsLabels(t *testing.T) {
 	}
 	if strings.Contains(plain.String(), "Labels:") {
 		t.Errorf("a harness with no labels shows a Labels line:\n%s", plain.String())
+	}
+}
+
+// A vendor that drops OTEL_RESOURCE_ATTRIBUTES, as Claude Code does, still
+// passes the parent's id in YNR_RESOURCE_ATTRIBUTES, so the launch has a parent
+// and its manifest beats the inherited YNH_LABELS.
+func TestResolveRunLabels_ParentIDInTheSessionVariableOnly(t *testing.T) {
+	labelHome(t, "")
+	t.Setenv(telemetry.SessionResourceEnv, "ynh.session.id=0123456789abcdef0123456789abcdef")
+	t.Setenv(labels.Env, "seat:desk,wheelhouse:ynw")
+	set, err := resolveRunLabels(nil, &harness.Harness{Labels: map[string]string{"seat": "review"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := labels.Encode(set), "seat:review,wheelhouse:ynw"; got != want {
+		t.Errorf("labels = %s, want %s", got, want)
 	}
 }

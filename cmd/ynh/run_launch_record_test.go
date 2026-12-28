@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/eyelock/ynh/internal/agent"
+	"github.com/eyelock/ynh/internal/presence"
 	"github.com/eyelock/ynh/internal/telemetry"
 	"github.com/eyelock/ynh/internal/vendor"
 )
@@ -33,7 +35,7 @@ func launchTelemetryEnv(t *testing.T, spool bool) string {
 			_ = os.Unsetenv(name)
 		}
 	}
-	for _, name := range []string{"YNR_SPOOL", "TRACEPARENT", "TRACESTATE", "YNH_LABELS", telemetry.RelayWiredEnv, telemetry.RelaySetupEnv} {
+	for _, name := range []string{"YNR_SPOOL", telemetry.SessionResourceEnv, "TRACEPARENT", "TRACESTATE", "YNH_LABELS", telemetry.RelayWiredEnv, telemetry.RelaySetupEnv} {
 		t.Setenv(name, "")
 		_ = os.Unsetenv(name)
 	}
@@ -426,8 +428,8 @@ func TestLaunchRecord_NoRelayLeavesAnInheritedStandingRelay(t *testing.T) {
 	}
 }
 
-// OTEL_SDK_DISABLED=true leaves the environment untouched, an inherited
-// per-launch relay included.
+// OTEL_SDK_DISABLED=true leaves an inherited per-launch relay's settings
+// untouched.
 func TestLaunchRecord_SDKDisabledLeavesTheParentsRelay(t *testing.T) {
 	launchTelemetryEnv(t, true)
 	installStubYnr(t, "serve")
@@ -493,6 +495,56 @@ func TestLaunchRecord_TopLevelHasNoParentSession(t *testing.T) {
 		if _, ok := r.attrs[string(telemetry.AttrSessionParentID)]; ok {
 			t.Errorf("%s carries a parent_id on a top-level launch", r.name)
 		}
+	}
+}
+
+// The session variable carries this launch's own id and labels, replacing
+// what was inherited, and is where the parent id comes from when the vendor
+// dropped OTEL_RESOURCE_ATTRIBUTES (ynr ADR-006).
+func TestLaunchRecord_SessionResourceVariable(t *testing.T) {
+	dir := launchTelemetryEnv(t, true)
+	parent := "0123456789abcdef0123456789abcdef"
+	t.Setenv(telemetry.SessionResourceEnv, "ynh.session.id="+parent+",ynh.label.old=x")
+	var got, listed string
+	if err := launchWith(t, "claude", func() error {
+		got = os.Getenv(telemetry.SessionResourceEnv)
+		live, err := presence.List(false)
+		if err != nil || len(live) != 1 {
+			return fmt.Errorf("presence: %d live sessions, %v", len(live), err)
+		}
+		listed = live[0].TelemetrySessionID
+		return nil
+	}, "--label", "wheelhouse:ynw"); err != nil {
+		t.Fatal(err)
+	}
+	var id, parentID string
+	for _, r := range readSpoolRecords(t, dir) {
+		if r.name == telemetry.SpanSession {
+			id, _ = r.attrs[string(telemetry.AttrSessionID)].(string)
+			parentID, _ = r.attrs[string(telemetry.AttrSessionParentID)].(string)
+		}
+	}
+	if want := "ynh.session.id=" + id + ",ynh.label.wheelhouse=ynw"; id == "" || got != want {
+		t.Errorf("%s = %q, want %q", telemetry.SessionResourceEnv, got, want)
+	}
+	if listed != id {
+		t.Errorf("presence telemetry_session_id %q, want %q", listed, id)
+	}
+	if parentID != parent {
+		t.Errorf("parent_id %q, want %q", parentID, parent)
+	}
+}
+
+func TestLaunchRecord_NoDestinationRemovesTheSessionVariable(t *testing.T) {
+	launchTelemetryEnv(t, false)
+	t.Setenv(telemetry.SessionResourceEnv, "ynh.session.id=0123456789abcdef0123456789abcdef")
+	if err := launchWith(t, "claude", func() error {
+		if v, ok := os.LookupEnv(telemetry.SessionResourceEnv); ok {
+			t.Errorf("inherited %s left as %q", telemetry.SessionResourceEnv, v)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

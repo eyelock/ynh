@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/eyelock/ynh/internal/plugin"
+	"github.com/eyelock/ynh/internal/telemetry"
 	"github.com/eyelock/ynh/internal/warn"
 )
 
@@ -424,11 +426,29 @@ func (c *Cursor) GenerateMarketplaceIndex(cfg MarketplaceIndexConfig, plugins []
 // assembled directory. A plugin reads a different path; see
 // GeneratePluginMCPConfig.
 func (c *Cursor) GenerateMCPConfig(servers map[string]plugin.MCPServer) (map[string][]byte, error) {
-	data, err := cursorMCPDocument(servers)
+	data, err := cursorMCPDocument(withSessionResourceEnv(servers))
 	if err != nil || data == nil {
 		return nil, err
 	}
 	return map[string][]byte{filepath.Join(".cursor", "mcp.json"): data}, nil
+}
+
+// withSessionResourceEnv names YNR_RESOURCE_ATTRIBUTES in each stdio server's
+// env, unless the server sets it: cursor-agent hands a server neither that nor
+// the standard variable otherwise (ynr ADR-006). Unset, the server gets the
+// literal reference, which is not a key=value pair, so a reader skips it. Only
+// the config of a session ynh starts does this, not an exported plugin's.
+func withSessionResourceEnv(servers map[string]plugin.MCPServer) map[string]plugin.MCPServer {
+	out := make(map[string]plugin.MCPServer, len(servers))
+	for name, s := range servers {
+		if _, own := s.Env[telemetry.SessionResourceEnv]; s.Command != "" && !own {
+			env := map[string]string{telemetry.SessionResourceEnv: "${env:" + telemetry.SessionResourceEnv + "}"}
+			maps.Copy(env, s.Env)
+			s.Env = env
+		}
+		out[name] = s
+	}
+	return out
 }
 
 // GeneratePluginMCPConfig writes the plugin MCP file, mcp.json (no dot) at the

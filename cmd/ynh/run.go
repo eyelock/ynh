@@ -235,7 +235,7 @@ func cmdRun(args []string) (runErr error) {
 
 	// The launch's own record, for every vendor: ynh.session.started now, and
 	// ynh.session.finished however the launch ends. With no destination this
-	// writes nothing and the vendor's environment is untouched. A launch ynh
+	// writes nothing and only removes an inherited YNR_RESOURCE_ATTRIBUTES. A launch ynh
 	// refuses from here on still shows, as refused.
 	var launchRec *launchRecord
 	if action == "" {
@@ -1002,7 +1002,7 @@ func cmdRun(args []string) (runErr error) {
 			launchRec.markStarted()
 		})
 		defer removeHook()
-		endPresence := startPresence(sessionID, adapter.Name(), runDirName, prompt != "" && !ra.Interactive, isDelegateSession, inboxWired, inboxWhy, presenceEndpoints(endpoints))
+		endPresence := startPresence(sessionID, launchRec.relaySessionID(), adapter.Name(), runDirName, prompt != "" && !ra.Interactive, isDelegateSession, inboxWired, inboxWhy, presenceEndpoints(endpoints))
 		defer endPresence()
 		if streamMode != "" {
 			removeStream := vendor.OnChildStdout(claudeStreamFilter(streamMode, streamLevel, os.Stdout))

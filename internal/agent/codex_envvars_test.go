@@ -21,7 +21,7 @@ func TestBuildCodexArgs_ForwardsEnvPassthrough(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := buildCodexArgs(StartOptions{ConfigPath: runDir}, "")
-	want := `mcp_servers.ynm.env_vars=["YNM_HOME"]`
+	want := `mcp_servers.ynm.env_vars=["YNM_HOME", "YNR_RESOURCE_ATTRIBUTES"]`
 	for _, a := range args {
 		if a == want {
 			return

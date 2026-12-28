@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/mcpexec"
+	"github.com/eyelock/ynh/internal/telemetry"
 	"github.com/eyelock/ynh/internal/warn"
 )
 
@@ -71,12 +73,12 @@ type CodexMCPLaunch struct {
 // Codex gives a stdio server only a small default environment, so the
 // variables the harness names in env_passthrough (YNM_HOME among them) do not
 // reach it unless env_vars lists them; a ynm server would then open the
-// user's own ~/.ynm. Each stdio server gets env_vars for those names, less any
-// the server's own env sets. This applies on every launch: ynh run (one-shot,
+// user's own ~/.ynm. Each stdio server gets env_vars for those names and for
+// YNR_RESOURCE_ATTRIBUTES, less any the server's own env sets. This applies on every launch: ynh run (one-shot,
 // interactive, resumed) and ynh agent run --backend codex. Streamable HTTP
 // servers run elsewhere and take no environment. The names file is written
 // with the MCP files, on a `ynh image` by the run in the container; a run
-// directory without it forwards none.
+// directory without it forwards only YNR_RESOURCE_ATTRIBUTES.
 //
 // The -c layer is always enabled, as for agents (CodexAgentArgs), and nothing
 // is written to the user's Codex config.
@@ -190,8 +192,12 @@ func CodexMCP(runDir string) CodexMCPLaunch {
 			if envTable != nil {
 				add("env", tomlInlineTable(envTable))
 			}
+			// The session resource variable goes to every server: Codex
+			// passes it none of the standard one (ynr ADR-006).
+			names := append([]string{telemetry.SessionResourceEnv}, passthrough...)
+			sort.Strings(names)
 			var forward []string
-			for _, v := range passthrough {
+			for _, v := range slices.Compact(names) {
 				if _, own := s.Env[v]; !own {
 					forward = append(forward, v)
 				}
