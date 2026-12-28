@@ -17,13 +17,25 @@ import (
 // openBuilt marks an index that holds the records written before it existed.
 const openBuilt = ".built"
 
-func openDir() string { return filepath.Join(config.HomeDir(), "delegations-open") }
+const openName = "delegations-open"
+
+func openDir() string { return filepath.Join(config.HomeDir(), openName) }
 
 // trackOpen keeps r in the index while it is not final. Update and create call
 // it once the record is written. A failure is not reported: the record is the
 // truth, and the listing's view of it is extra.
+//
+// The index is the one of the home that holds the record, read from path, not
+// from YNH_HOME: a writer that outlives a change of YNH_HOME (a goroutine left
+// by a test) must not write into another home (ynh #1468).
 func trackOpen(path string, r *Record) {
-	marker := filepath.Join(openDir(), r.Handle)
+	// path is <home>/delegations/<parent>/<folder>/<handle>.json (RecordPath).
+	records := filepath.Dir(filepath.Dir(filepath.Dir(path)))
+	if filepath.Base(records) != filepath.Base(Dir()) {
+		return
+	}
+	dir := filepath.Join(filepath.Dir(records), openName)
+	marker := filepath.Join(dir, r.Handle)
 	if r.Status.Final() {
 		_ = os.Remove(marker)
 		return
@@ -31,7 +43,7 @@ func trackOpen(path string, r *Record) {
 	if _, err := os.Stat(marker); err == nil {
 		return
 	}
-	if os.MkdirAll(openDir(), 0o755) != nil {
+	if os.MkdirAll(dir, 0o755) != nil {
 		return
 	}
 	tmp := marker + ".tmp"
