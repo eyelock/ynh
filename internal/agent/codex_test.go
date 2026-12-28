@@ -601,3 +601,34 @@ func TestCodexWorkerApprovesMCPTools(t *testing.T) {
 		}
 	}
 }
+
+// Later turns go through `exec resume`, where a workspace folder does nothing
+// under read-only: the run says so once, at start, not on every turn.
+func TestCodexSession_WarnsOnceThatResumeCannotWriteWorkspaceFolders(t *testing.T) {
+	fixtures, err := filepath.Abs("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	codexStub(t, fixtures)
+	t.Setenv("CODEX_HOME", t.TempDir())
+	t.Setenv(vendor.UserCodexHomeEnv, "")
+	var stderr strings.Builder
+	sess, err := (&CodexBackend{}).Start(context.Background(), StartOptions{
+		WorktreeDir: t.TempDir(), Workspace: []string{t.TempDir()}, Stderr: &stderr,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sess.Close() }()
+	for _, msg := range []string{"first", "second"} {
+		if err := sess.Send(msg); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sess.Next(); err != nil {
+			t.Fatalf("Next: %v", err)
+		}
+	}
+	if n := strings.Count(stderr.String(), "workspace folders only take effect"); n != 1 {
+		t.Errorf("warned %d times, want 1:\n%s", n, stderr.String())
+	}
+}

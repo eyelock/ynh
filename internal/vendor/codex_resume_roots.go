@@ -136,7 +136,7 @@ func codexExecResumeExtraArgs(extraArgs []string, userConfig string, w io.Writer
 		warn.Print(w, warn.Warning{
 			Message: fmt.Sprintf("workspace folders only take effect under Codex's workspace-write sandbox; %s, so %s is not writable on this resume",
 				codexSandboxDescription(mode), strings.Join(granted, ", ")),
-			Fix: "resume with -c sandbox_mode=\"workspace-write\"",
+			Fix: "set sandbox_mode = \"workspace-write\" in Codex's config.toml",
 		})
 	}
 
