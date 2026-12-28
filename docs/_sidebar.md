@@ -58,6 +58,7 @@
 
 * **Distribute**
   * [Marketplace & Distribution](/marketplace.md)
+  * [Marketplace Spec (Spec 9)](/spec/marketplace.md)
   * [Docker](/docker.md)
 
 * **Tutorials: Build Your Harness**
