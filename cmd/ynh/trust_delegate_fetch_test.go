@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// With an empty cache, --trust fetches a git native delegate, and what that
-// delegate includes, before it decides trust (ynh #1437).
+// With an empty cache, --trust fetches a git native delegate, what that
+// delegate includes and its own delegate, before it decides trust (ynh #1437).
 func TestTrustFetchesUncachedNativeDelegates(t *testing.T) {
 	for name, run := range map[string]func(t *testing.T, dir string) (string, error){
 		"install": func(t *testing.T, dir string) (string, error) {
@@ -24,9 +24,13 @@ func TestTrustFetchesUncachedNativeDelegates(t *testing.T) {
 			inc := gitRepoWith(t, map[string]string{
 				".agents/harness/plugin.json": `{"name":"tools","version":"0.1.0","mcp_servers":{"db":{"command":"echo"}}}`,
 			})
+			nested := gitRepoWith(t, map[string]string{
+				".agents/harness/plugin.json": `{"name":"deep","version":"0.1.0","default_vendor":"claude"}`,
+			})
 			deleg := gitRepoWith(t, map[string]string{
 				".agents/harness/plugin.json": `{"name":"ops","version":"0.1.0","default_vendor":"claude",` +
-					`"includes":[{"git":"file://` + inc + `","ref":"` + gitRevParse(t, inc) + `"}]}`,
+					`"includes":[{"git":"file://` + inc + `","ref":"` + gitRevParse(t, inc) + `"}],` +
+					`"delegates_to":[{"git":"file://` + nested + `","ref":"` + gitRevParse(t, nested) + `","transport":"native"}]}`,
 			})
 			dir := gitRepoWith(t, map[string]string{
 				".agents/harness/plugin.json": `{"name":"team","version":"0.1.0","default_vendor":"claude",` +
