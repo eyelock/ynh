@@ -612,3 +612,52 @@ func TestLaunchRecord_LabelsOnTheVendorsResource(t *testing.T) {
 		}
 	})
 }
+
+// A delegate is a launch with a parent: its own manifest's labels beat the
+// YNH_LABELS it inherited, on its records and for its children. A top-level
+// launch keeps YNH_LABELS over the manifest.
+func TestLaunchRecord_LabelOrderWithAndWithoutAParent(t *testing.T) {
+	for _, tc := range []struct {
+		name, resource, record, seat string
+	}{
+		{"inherited session id", "ynh.session.id=0123456789abcdef0123456789abcdef", "", "review"},
+		// Claude Code does not pass OTEL_* to the server that starts a delegate.
+		{"delegate with no inherited id", "", "/nowhere/dlg.json", "review"},
+		{"top level", "", "", "desk"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := launchTelemetryEnv(t, true)
+			t.Setenv("OTEL_RESOURCE_ATTRIBUTES", tc.resource)
+			t.Setenv("YNH_LABELS", "seat:desk,wheelhouse:w")
+			if tc.record != "" {
+				t.Setenv(delegationRecordEnv, tc.record)
+			}
+			work := t.TempDir()
+			harnessDir := filepath.Join(work, "h")
+			if err := writePluginJSONFile(harnessDir, []byte(`{"name":"h","version":"1","default_vendor":"claude","labels":{"seat":"review"}}`)); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(work)
+			var child string
+			stubLaunch(t, func(string, runArgs) error {
+				child = os.Getenv("YNH_LABELS")
+				return nil
+			})
+			if err := cmdRun([]string{harnessDir}); err != nil {
+				t.Fatal(err)
+			}
+			if want := "seat:" + tc.seat + ",wheelhouse:w"; child != want {
+				t.Errorf("vendor YNH_LABELS = %q, want %q", child, want)
+			}
+			resources := spoolResourceAttrs(t, dir)
+			if len(resources) == 0 {
+				t.Fatal("no records in the spool")
+			}
+			for _, r := range resources {
+				if r["ynh.label.seat"] != tc.seat || r["ynh.label.wheelhouse"] != "w" {
+					t.Errorf("resource labels = %v, want seat %s and wheelhouse w", r, tc.seat)
+				}
+			}
+		})
+	}
+}
