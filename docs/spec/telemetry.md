@@ -107,7 +107,7 @@ ynh has three ids whose names collide. Each has one meaning here.
 
 - It MUST be new for every launch, including a delegate's and a nested run's. `[V-ID-1]`
 - It MUST appear on the `ynh.session` span and its events, and in the vendor's
-  `OTEL_RESOURCE_ATTRIBUTES`. `[V-ID-2]`
+  `OTEL_RESOURCE_ATTRIBUTES` and `YNR_RESOURCE_ATTRIBUTES`. `[V-ID-2]`
 - It MUST be the per-launch relay's stamp (`--resource-attr ynh.session.id=<id>`). ynh
   sends it today, and retries without it if the relay refuses it. `[V-RELAY-1]`
 - It is the one key ynr joins on. A consumer MUST join vendor spans to a launch by it
@@ -123,7 +123,8 @@ MUST NOT be emitted as a telemetry attribute and MUST NOT be used as a join key.
 
 ### 3.4 Parent id
 
-3.4.1. A launch that starts with an inherited `ynh.session.id` in `OTEL_RESOURCE_ATTRIBUTES`
+3.4.1. A launch that starts with an inherited `ynh.session.id` in `OTEL_RESOURCE_ATTRIBUTES`, or,
+when that carries none, in `YNR_RESOURCE_ATTRIBUTES` (ynr ADR-006),
 MUST record that value as `ynh.session.parent_id`, on its `ynh.session` span and its
 `ynh.session.started` event, before replacing it with its own id. Only an enclosing ynh
 launch puts the id there. This covers a delegate and a nested run alike. `[V-PARENT-1]`
@@ -146,12 +147,12 @@ events, added by [ynh #1248](https://github.com/eyelock/ynh/issues/1248).
 Labels merge per key from four sources; a later source wins. See
 [Run labels](../telemetry.md#run-labels) for the sources and syntax.
 
-4.1. A top-level launch (no inherited `ynh.session.id` and no delegation record) MUST merge in the order
+4.1. A top-level launch (no inherited `ynh.session.id`, read as in 3.4.1, and no delegation record) MUST merge in the order
 `config.json`, the root manifest, `YNH_LABELS`, `--label`. `[V-LABEL-1]`
 
 4.2. **Decision D1 (decided 2026-12-19, option A).** For a launch that has a parent (an inherited
-`ynh.session.id`, or `YNH_DELEGATION_RECORD`, which ynh sets on a delegate and which
-survives a vendor that drops `OTEL_*`), the delegate's own manifest MUST beat the inherited `YNH_LABELS`, key by key: the order is `config.json`, inherited
+`ynh.session.id`, read as in 3.4.1, or `YNH_DELEGATION_RECORD`, which ynh sets on a delegate and
+which survives a vendor that drops `OTEL_*`), the delegate's own manifest MUST beat the inherited `YNH_LABELS`, key by key: the order is `config.json`, inherited
 `YNH_LABELS`, manifest, `--label`. Keys the delegate's manifest does not set, such as
 `wheelhouse` or an operator's experiment label, still flow down. `[V-LABEL-2]`
 
@@ -230,11 +231,11 @@ operator's choice. `[V-DEST-4]`
 A `ynh run` that wires no relay of its own MUST NOT leave an inherited per-launch relay in
 its vendor's environment: that relay stamps another run's session id on what it receives. It
 SHOULD leave an inherited standing relay, which stamps nothing. It MUST keep an endpoint the
-operator set, and with `OTEL_SDK_DISABLED=true` MUST change nothing (6.5). `[V-DEST-5]`
+operator set, and with `OTEL_SDK_DISABLED=true` MUST NOT change the relay settings (6.5). `[V-DEST-5]`
 
 6.2. With neither, ynh MUST write nothing, open no connection and leave the vendor's
 environment exactly as it found it, except that it MUST remove an inherited per-launch
-relay's settings (`[V-DEST-5]`). It SHOULD look again for a spool once a minute.
+relay's settings (`[V-DEST-5]`) and an inherited `YNR_RESOURCE_ATTRIBUTES` (ynr ADR-006). It SHOULD look again for a spool once a minute.
 `[V-DEST-2]`
 
 6.3. ynh does not speak grpc: a grpc endpoint MUST go to the spool with one note on stderr.
@@ -247,7 +248,8 @@ standing relay endpoint MUST be plain `http` on loopback. `[V-RELAY-4]`
 
 6.5. **The off switch.** ynh MUST honour `OTEL_SDK_DISABLED=true`, the OpenTelemetry
 standard switch, even while a spool exists. With it set, ynh MUST write no record, MUST
-start no relay and MUST leave the vendor's environment exactly as it found it. ynf SHOULD
+start no relay and MUST leave the vendor's environment exactly as it found it, except that
+it MUST remove an inherited `YNR_RESOURCE_ATTRIBUTES` (ynr ADR-006). ynf SHOULD
 honour the same switch (a ynf follow-up, outside this initiative). `[V-OFF-1]`
 
 6.6. Telemetry MUST NOT block or fail a run: flushes are bounded at 2 s, the relay gets 5 s

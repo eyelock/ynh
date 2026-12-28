@@ -173,7 +173,8 @@ const uncachedUnpinnedClosing = "Pin it to a 40-character commit SHA and run it 
 // when the install is not pinned: a git or registry install needs --ref at a
 // full SHA (a local folder install is the operator's own files, decision 4c),
 // and every remote include that brings commands needs one too (decision 4b).
-// Includes and native delegates are fetched first, so they can be judged.
+// Includes, those a profile adds too, and native delegates are fetched first,
+// so they can be judged.
 func checkInstallTrust(p *harness.Harness, cfg *config.Config, isLocal bool, ref string) error {
 	if err := checkInstallRefTrust(isLocal, ref); err != nil {
 		return err
@@ -181,8 +182,8 @@ func checkInstallTrust(p *harness.Harness, cfg *config.Config, isLocal bool, ref
 	if err := refuseUnpinnedDelegates("this install", "--trust", p); err != nil {
 		return err
 	}
-	if _, err := resolver.Resolve(p, cfg); err != nil {
-		return fmt.Errorf("--trust could not read the includes of %s: %w", p.Name, err)
+	if err := fetchIncludesForTrust(p, cfg); err != nil {
+		return err
 	}
 	if err := fetchDelegatesForTrust("this install", p, cfg); err != nil {
 		return err
@@ -192,6 +193,14 @@ func checkInstallTrust(p *harness.Harness, cfg *config.Config, isLocal bool, ref
 	bad, err := unpinnedIn(p, isLocal, updateFetchFix)
 	if err != nil {
 		return err
+	}
+	if !isLocal {
+		// A folder's rule above reads every profile; this one reads none.
+		profile, err := unpinnedProfileIncludes(p)
+		if err != nil {
+			return err
+		}
+		bad = append(bad, profile...)
 	}
 	if len(bad) > 0 {
 		return refuseUnpinned("this install", "--trust", bad)
@@ -213,6 +222,20 @@ func fetchDelegatesForTrust(what string, p *harness.Harness, cfg *config.Config)
 		return fmt.Errorf("--trust could not fetch the native delegates of %s: %w", p.Name, err)
 	}
 	return nil
+}
+
+// unpinnedProfileIncludes is unpinnedIncludes for the includes that p's
+// profiles add, which are fetched and accepted with the rest of p.
+func unpinnedProfileIncludes(p *harness.Harness) ([]string, error) {
+	incs, err := profileOnlyIncludes(p)
+	if err != nil || len(incs) == 0 {
+		return nil, err
+	}
+	remote, err := remoteIncludesFor(&harness.Harness{Name: p.Name, Dir: p.Dir, Includes: incs}, "accept", updateFetchFix)
+	if err != nil {
+		return nil, err
+	}
+	return unpinnedIncludes(remote), nil
 }
 
 // checkInstallRefTrust is the part of the --trust pin rule that needs nothing

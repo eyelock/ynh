@@ -300,7 +300,7 @@
     {
       "id": "ynh.session.parent_id",
       "type": "string",
-      "brief": "The ynh.session.id the launch inherited in OTEL_RESOURCE_ATTRIBUTES, so the launch of an enclosing ynh run (a delegate's or a nested run's parent). Absent when nothing was inherited: ynh never guesses it.",
+      "brief": "The ynh.session.id the launch inherited in OTEL_RESOURCE_ATTRIBUTES, else in YNR_RESOURCE_ATTRIBUTES, so the launch of an enclosing ynh run (a delegate's or a nested run's parent). Absent when nothing was inherited: ynh never guesses it.",
       "stability": "development",
       "examples": [
         "5f1c0e9a7b3d4a68b2c9e04d1a7f3b52"

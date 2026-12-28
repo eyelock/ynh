@@ -308,7 +308,7 @@ func TestDelegatePresenceCarriesTheRecordsBeadAndLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(delegationRecordEnv, rec)
-	end := startPresence("del9", "claude", "local--dlg", false, true, false, "", nil)
+	end := startPresence("del9", "", "claude", "local--dlg", false, true, false, "", nil)
 	defer end()
 	es, err := presence.List(false)
 	if err != nil {

@@ -40,7 +40,8 @@ Help.
     "docs": {
       "command": "docs-mcp",
       "env": {
-        "ASM_TOKEN": "asm-s3cret"
+        "ASM_TOKEN": "asm-s3cret",
+        "YNR_RESOURCE_ATTRIBUTES": "${env:YNR_RESOURCE_ATTRIBUTES}"
       }
     }
   }

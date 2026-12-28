@@ -38,11 +38,11 @@ func TestCodexMCP_ForwardsEnvPassthroughToStdioServers(t *testing.T) {
 "wrapped":{"command":"py","env":{"YNM_USER":"x","K":"v"}},
 "remote":{"type":"http","url":"https://x/mcp"}}}`, []string{"YNM_USER", "YNM_HOME"})
 	got := CodexMCP(runDir)
-	if !hasArg(got.Args, `mcp_servers.ynm.env_vars=["YNM_HOME", "YNM_USER"]`) {
+	if !hasArg(got.Args, `mcp_servers.ynm.env_vars=["YNM_HOME", "YNM_USER", "YNR_RESOURCE_ATTRIBUTES"]`) {
 		t.Errorf("ynm server not given env_vars:\n%v", got.Args)
 	}
 	// A variable the server's own env sets is not also forwarded.
-	if !hasArg(got.Args, `mcp_servers.wrapped.env_vars=["YNM_HOME"]`) {
+	if !hasArg(got.Args, `mcp_servers.wrapped.env_vars=["YNM_HOME", "YNR_RESOURCE_ATTRIBUTES"]`) {
 		t.Errorf("wrapped server env_vars wrong:\n%v", got.Args)
 	}
 	for _, a := range got.Args {
@@ -52,19 +52,17 @@ func TestCodexMCP_ForwardsEnvPassthroughToStdioServers(t *testing.T) {
 	}
 }
 
-func TestCodexMCP_NoEnvPassthroughNoEnvVars(t *testing.T) {
+func TestCodexMCP_NoEnvPassthroughForwardsOnlyTheSessionVariable(t *testing.T) {
 	runDir := writeEnvRunDir(t, `{"mcpServers":{"ynm":{"command":"ynm"}}}`, nil)
-	for _, a := range CodexMCP(runDir).Args {
-		if strings.Contains(a, "env_vars") {
-			t.Errorf("unexpected %s", a)
-		}
+	if got := CodexMCP(runDir).Args; !hasArg(got, `mcp_servers.ynm.env_vars=["YNR_RESOURCE_ATTRIBUTES"]`) {
+		t.Errorf("env_vars:\n%v", got)
 	}
 }
 
 // Every launch path takes its MCP overrides from the same place.
 func TestCodexLaunchArgs_ForwardEnvPassthrough(t *testing.T) {
 	runDir := writeEnvRunDir(t, `{"mcpServers":{"ynm":{"command":"ynm"}}}`, []string{"YNM_HOME"})
-	want := `mcp_servers.ynm.env_vars=["YNM_HOME"]`
+	want := `mcp_servers.ynm.env_vars=["YNM_HOME", "YNR_RESOURCE_ATTRIBUTES"]`
 	resume, err := codexResumeArgs("", "go", false, nil, io.Discard)
 	if err != nil {
 		t.Fatal(err)
