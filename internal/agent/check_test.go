@@ -24,7 +24,7 @@ func fakeYnh(t *testing.T, body, errBody string, code int) (path, argsFile strin
 		script += "cat <<'JSONEOF'\n" + body + "\nJSONEOF\n"
 	}
 	if errBody != "" {
-		script += "echo '" + errBody + "' >&2\n"
+		script += "cat >&2 <<'ERREOF'\n" + errBody + "\nERREOF\n"
 	}
 	script += "exit " + itoa(code) + "\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
@@ -84,6 +84,33 @@ func TestRunCheck_ExecFailureIsAnError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "not installed") {
 		t.Errorf("error must carry what ynh reported, got %q", err)
+	}
+}
+
+// A trust refusal exits 1, as blocking sensors do, but prints no report: the
+// error must be the refusal, not a JSON parse failure (ynh #1434).
+func TestRunCheck_RefusalIsReported(t *testing.T) {
+	stderr := `ynh: notice: something worth knowing
+{"error":{"code":"untrusted","message":"harness \"demo\" is not trusted\nrun 'ynh trust accept demo'"}}`
+	bin, _ := fakeYnh(t, "", stderr, 1)
+
+	_, err := defaultRunCheck(bin, "demo", "", "", nil, nil, nil)
+	if err == nil {
+		t.Fatal("a refused check must be an error")
+	}
+	want := "ynh check: ynh: notice: something worth knowing\n" +
+		"harness \"demo\" is not trusted\nrun 'ynh trust accept demo'"
+	if err.Error() != want {
+		t.Errorf("error = %q, want %q", err, want)
+	}
+}
+
+func TestRunCheck_SilentExitOneNamesTheExit(t *testing.T) {
+	bin, _ := fakeYnh(t, "", "", 1)
+
+	_, err := defaultRunCheck(bin, "demo", "", "", nil, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "exit status 1") {
+		t.Errorf("error = %v, want one naming the exit status", err)
 	}
 }
 
