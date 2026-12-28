@@ -64,17 +64,18 @@ func defaultRunCheck(ynhPath, harnessName, cwd, profile string, only []string, o
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 
-	// Exit 1 means blocking sensors failed and the report is on stdout —
-	// the normal, expected outcome of a mid-loop turn, not an error. Exit 2
-	// means the gate itself could not run. Treating them alike would make a
-	// failing test indistinguishable from a broken harness, and the loop
-	// would keep feeding the agent an empty sensor block while the real
-	// fault went unreported.
+	// Exit 1 with a report on stdout means blocking sensors failed — the
+	// normal, expected outcome of a mid-loop turn, not an error. Exit 1 with
+	// nothing on stdout is a refusal (an untrusted harness), and exit 2 means
+	// the gate itself could not run: both carry what ynh said on stderr.
+	// Treating them like a verdict would make a failing test
+	// indistinguishable from a broken harness, and the loop would keep feeding
+	// the agent an empty sensor block while the real fault went unreported.
 	if err != nil {
 		var exitErr *exec.ExitError
-		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
-			if stderr.Len() > 0 {
-				return nil, fmt.Errorf("ynh check: %s", strings.TrimSpace(stderr.String()))
+		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 || len(bytes.TrimSpace(stdout.Bytes())) == 0 {
+			if said := checkStderr(stderr.String()); said != "" {
+				return nil, fmt.Errorf("ynh check: %s", said)
 			}
 			return nil, fmt.Errorf("ynh check: %w", err)
 		}
@@ -85,4 +86,23 @@ func defaultRunCheck(ynhPath, harnessName, cwd, profile string, only []string, o
 		return nil, fmt.Errorf("parsing check result: %w", uErr)
 	}
 	return &env, nil
+}
+
+// checkStderr is what `ynh check --format json` said on stderr, with its JSON
+// error envelope (docs/cli-structured.md) replaced by the message it holds, so
+// a refusal's lines and the command it names read as ynh wrote them. Other
+// lines, such as notices, are kept.
+func checkStderr(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	for i, line := range lines {
+		var env struct {
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.Unmarshal([]byte(line), &env) == nil && env.Error.Message != "" {
+			lines[i] = env.Error.Message
+		}
+	}
+	return strings.Join(lines, "\n")
 }
