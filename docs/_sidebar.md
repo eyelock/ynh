@@ -10,6 +10,7 @@
 
 * **Configure**
   * [Harness Manifest](/harnesses.md)
+  * [Harness Manifest Spec (Spec 1)](/spec/harness-manifest.md)
   * [Model, Effort, Context and Memory](/levers.md)
   * [Hooks](/hooks.md)
   * [Workspace Folders](/workspace.md)

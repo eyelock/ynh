@@ -91,6 +91,8 @@ count: only a folder that holds an artifact decides the layout.
 
 All harness configuration lives in a single `.agents/harness/plugin.json` file. Add `"$schema": "https://eyelock.github.io/ynh/schema/plugin.schema.json"` for editor autocompletion and validation.
 
+The normative contract for the manifest is [Spec 1: Harness manifest](spec/harness-manifest.md); this page is the guide.
+
 ### Annotated Example
 
 ```json
