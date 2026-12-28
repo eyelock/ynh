@@ -19,17 +19,19 @@ var grantVendors = []struct{ name, heading string }{
 	{"opencode", "OpenCode"},
 }
 
-// Only decideTrust compares a trust record: no other file reads the store's
-// harness records, apart from the trust commands that write and report them
-// and the gate internals decideTrust is built from (ynh #1006).
+// No file outside the list below indexes the trust store's harness records:
+// the listed ones write, report, copy or remove them, or are decideTrust and
+// the gate internals it is built from (ynh #1006). The test matches
+// `.Harnesses[` only, so it does not see a comparison made by calling
+// trustStatusFor, as installedImageTree does.
 func TestOnlyDecideTrustComparesTrustRecords(t *testing.T) {
 	allowed := map[string]string{
 		"trust.go":        "the trust commands and trustStatusFor",
 		"trust_routes.go": "the routes that write a record: install --trust, update --trust, run --trust",
 		"trust_gate.go":   "installedGate and folderGate, decideTrust's internals; acceptFolderIncludes",
 		"admission.go":    "decideTrust itself",
-		"image_trust.go":  "copies and writes the records an image bakes; compares none",
-		"trust_a2a.go":    "writes the records of the A2A delegates a trust accept covers; compares none",
+		"image_trust.go":  "copies and writes the records an image bakes; installedImageTree also refuses an a2a delegate trustStatusFor does not call accepted",
+		"trust_a2a.go":    "writes the records of the A2A delegates a trust accept covers; reports each one's state for trust show",
 		"uninstall.go":    "removes the record of what it uninstalls; compares none",
 	}
 	re := regexp.MustCompile(`\.Harnesses\[`)
@@ -226,7 +228,8 @@ func TestRunOneShotClaudeOwnMCPRuleFollowsGrants(t *testing.T) {
 	})
 }
 
-// A purpose changes only the words of a refusal, never the decision.
+// With no YNH_EXPECT_TRUST_DIGEST set, run and image differ only in the words
+// of a refusal.
 func TestDecideTrustPurposeChangesOnlyTheWords(t *testing.T) {
 	isolateRun(t)
 	id := installListTestHarness(t, os.Getenv("YNH_HOME"), "mcp", mcpCodexHarness)
