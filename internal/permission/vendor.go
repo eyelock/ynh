@@ -41,6 +41,11 @@ func (e *RefusedError) Error() string {
 // for everything it can, which `codex exec` rejects at once.
 const codexAskPolicy = `approval_policy={granular={sandbox_approval=true,rules=true,mcp_elicitations=true,request_permissions=true}}`
 
+// codexNoShell takes the shell tool away from a Codex run at none. Codex's
+// read-only sandbox runs commands that only read without asking, and no
+// approval setting refuses them, so the tool is withheld (ynh #1284).
+var codexNoShell = []string{"--disable", "shell_tool"}
+
 const noEditsOnly = "it has no mode that approves file edits while still withholding commands; use all, or a different vendor"
 
 // opencodePermission is OpenCode's permission block, passed in
@@ -84,13 +89,12 @@ func For(vendor string, level Level) (Mapping, error) {
 	case Codex:
 		switch level {
 		case None:
-			// The granular policy asks about everything the sandbox would
-			// refuse, and a one-shot run rejects every ask, so Codex offers a
-			// command, starts it and reports it failed with no exit code. With
-			// no approval policy a command is blocked by the sandbox and the
-			// stream holds no item for it, so nothing could be reported
-			// (ynh #1227).
-			return Mapping{Args: []string{"--sandbox", "read-only", "-c", codexAskPolicy}}, nil
+			// No shell tool, so no command runs; it also means the model reads
+			// no file, since Codex reads files through the shell. File edits
+			// are still offered: the sandbox refuses them, and the granular
+			// policy makes that an ask, which a one-shot run rejects, so the
+			// refusal is reported (ynh #1227).
+			return Mapping{Args: append([]string{"--sandbox", "read-only", "-c", codexAskPolicy}, codexNoShell...)}, nil
 		case Edits:
 			return Mapping{}, &RefusedError{vendor, level, noEditsOnly}
 		}
