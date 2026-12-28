@@ -239,6 +239,14 @@ include cache, honouring `"sensors": false`, and never touching the network.
 An include that cannot be read is listed under `checked:` as `not checked:`
 and does not fail validation; run `ynh update` to cache it and validate again.
 
+#### Includes that load nothing
+
+`validate` warns about each include, a profile's too, that
+[loads nothing](harnesses.md#an-include-that-loads-nothing). It reads local
+includes and git includes already in the include cache, never touching the
+network, and lists one it cannot read under `checked:` as `not checked:`.
+Neither fails validation.
+
 ### fmt
 
 Format markdown files — normalise headings, whitespace, and list markers.

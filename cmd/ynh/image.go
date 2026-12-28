@@ -621,7 +621,7 @@ func buildImage(ia imageArgs, stdout, stderr io.Writer) error {
 
 	// Assemble vendor layouts for all vendors
 	vendorsDir := filepath.Join(tmpDir, "vendors")
-	for _, name := range vendor.Available() {
+	for i, name := range vendor.Available() {
 		adapter, err := vendor.Get(name)
 		if err != nil {
 			return fmt.Errorf("getting vendor %q: %w", name, err)
@@ -643,6 +643,7 @@ func buildImage(ia imageArgs, stdout, stderr io.Writer) error {
 			SkipDataDir:             true,
 			SkipCodexEnvPassthrough: true,
 			SkipPrepareLaunch:       true,
+			SkipIncludeWarnings:     i > 0,
 		}); err != nil {
 			return fmt.Errorf("assembling %s layout: %w", adapter.Name(), err)
 		}

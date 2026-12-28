@@ -59,6 +59,11 @@ type BuildOptions struct {
 	// WorkspaceGrant returns the folders granted to OpenCode; nil grants none.
 	WorkspaceGrant func() ([]string, error)
 
+	// SkipIncludeWarnings leaves out the warnings about includes that load
+	// nothing (EmptyIncludeWarnings). They are the same for every vendor, so
+	// a caller building several vendors' trees sets it after the first.
+	SkipIncludeWarnings bool
+
 	// SkipMCP composes no MCP servers and writes no MCP file, for a tree that
 	// is baked into an image: the servers hold expanded values, so the run in
 	// the container composes them with ComposeMCP.
@@ -131,7 +136,7 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 	}
 
 	// Assemble delegate harnesses as agent files
-	delegateMCP, err := AssembleDelegates(runDir, adapter, p.DelegatesTo, p.Dir, DelegateOptions{Config: o.Config, Launch: !o.SkipDelegateLaunch, RootName: p.Name, RootTransport: p.Transport, RootModelTiers: p.ModelTiers()})
+	delegateMCP, err := AssembleDelegates(runDir, adapter, p.DelegatesTo, p.Dir, DelegateOptions{Config: o.Config, Launch: !o.SkipDelegateLaunch, RootName: p.Name, RootTransport: p.Transport, RootModelTiers: p.ModelTiers(), SkipIncludeWarnings: o.SkipIncludeWarnings})
 	if err != nil {
 		return res, fmt.Errorf("assembling delegates: %w", err)
 	}
@@ -154,6 +159,9 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 		return res, err
 	}
 	warn.Print(os.Stderr, hookWarnings...)
+	if !o.SkipIncludeWarnings {
+		warn.Print(os.Stderr, EmptyIncludeWarnings(o.Resolved)...)
+	}
 
 	res.DelegateMCP = delegateMCP
 	if !o.SkipMCP {

@@ -401,6 +401,31 @@ func ResolveDelegateLocal(gs harness.GitSource, harnessDir string) (string, erro
 	return base, err
 }
 
+// LookupInclude resolves one include of the harness at harnessDir without the
+// network: a local include is read from disk and a git include from the cache.
+// The result carries what the include would contribute, not the harness it
+// holds or that harness's own includes.
+func LookupInclude(harnessDir string, inc harness.Include) (ResolveResult, error) {
+	res := ResolveResult{
+		Content: ResolvedContent{Paths: inc.Pick, NoInstructions: !inc.InstructionsEnabled()},
+		Source:  inc.Local,
+		Path:    inc.Path,
+	}
+	var err error
+	if inc.IsLocal() {
+		res.Content.BasePath, err = resolveLocalSource(inc.GitSource, harnessDir)
+	} else {
+		res.Source = ShortGitURL(inc.Git)
+		res.sourceKey = res.Source + "//" + inc.Path
+		res.Content.BasePath, _, err = resolveGitSourceWith(inc.GitSource, harnessDir, lookupOnlyRepo)
+	}
+	res.Chain = res.Source
+	if res.Path != "" {
+		res.Chain += "//" + res.Path
+	}
+	return res, err
+}
+
 // ReadIncludeSensors reports the sensors one include declares, for static
 // validation. Unlike the merge it never fetches, not even the harness's own
 // repo: a local include is read from disk and a git include only from the
@@ -410,20 +435,11 @@ func ResolveDelegateLocal(gs harness.GitSource, harnessDir string) (string, erro
 // run time. A manifest that exists but cannot be read is, because an author
 // validating needs to hear it rather than be told the include has no sensors.
 func ReadIncludeSensors(harnessDir string, inc harness.Include) (map[string]plugin.Sensor, error) {
-	var dir string
-	if inc.IsLocal() {
-		b, err := resolveLocalSource(inc.GitSource, harnessDir)
-		if err != nil {
-			return nil, err
-		}
-		dir = b
-	} else {
-		b, _, err := resolveGitSourceWith(inc.GitSource, harnessDir, lookupOnlyRepo)
-		if err != nil {
-			return nil, err
-		}
-		dir = b
+	res, err := LookupInclude(harnessDir, inc)
+	if err != nil {
+		return nil, err
 	}
+	dir := res.Content.BasePath
 	hj, err := plugin.LoadPluginJSON(dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {

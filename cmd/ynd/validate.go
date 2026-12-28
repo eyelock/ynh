@@ -3,12 +3,15 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/eyelock/ynh/internal/agentplugin"
+	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/migration"
 	"github.com/eyelock/ynh/internal/pathutil"
@@ -450,6 +453,9 @@ func validateHarness(dir string) error {
 	var hjw map[string]any
 	if data != nil && json.Unmarshal(data, &hjw) == nil {
 		warnings = hookVendorWarnings(hjw)
+		empty, unread := emptyIncludes(dir, data)
+		warnings = append(warnings, empty...)
+		notes = append(notes, unread...)
 	}
 
 	checked := describeHarnessChecks(dir, manifestPath, data)
@@ -1370,6 +1376,41 @@ func validateHarnessIncludes(hj map[string]any) []string {
 		}
 	}
 	return issues
+}
+
+// emptyIncludes warns, as a launch does, for each include of the harness, a
+// profile's too, that loads nothing (assembler.EmptyIncludeWarnings). Local
+// includes and git includes already in the cache are read; nothing is
+// fetched. One that cannot be read comes back as a note.
+func emptyIncludes(dir string, data []byte) (warnings []warn.Warning, notes []string) {
+	var meta plugin.HarnessJSON
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return nil, nil
+	}
+	includes := meta.Includes
+	for _, name := range slices.Sorted(maps.Keys(meta.Profiles)) {
+		includes = append(includes, meta.Profiles[name].Includes...)
+	}
+	seen := map[string]bool{}
+	for _, im := range includes {
+		inc := harness.Include{
+			GitSource:    harness.GitSource{Git: im.Git, Local: im.Local, Ref: im.Ref, Path: im.Path},
+			Pick:         im.Pick,
+			Instructions: im.Instructions,
+		}
+		key := fmt.Sprintf("%q %q %q %q %q %t", im.Git, im.Local, im.Ref, im.Path, im.Pick, inc.InstructionsEnabled())
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		res, err := resolver.LookupInclude(dir, inc)
+		if err != nil {
+			notes = append(notes, fmt.Sprintf("whether include %s loads anything (%v)", res.Chain, err))
+			continue
+		}
+		warnings = append(warnings, assembler.EmptyIncludeWarnings([]resolver.ResolveResult{res})...)
+	}
+	return warnings, notes
 }
 
 // validateIncludeSensorOverrides checks the harness's top-level

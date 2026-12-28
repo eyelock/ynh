@@ -241,7 +241,7 @@ func Export(opts ExportOptions) ([]ExportResult, error) {
 	}
 	// Said once, whatever the number of vendors exported.
 	if len(results) > 0 {
-		results[0].Warnings = append(slices.Clone(hs.Inactive), results[0].Warnings...)
+		results[0].Warnings = append(slices.Concat(hs.Inactive, assembler.EmptyIncludeWarnings(resolved)), results[0].Warnings...)
 		if w, ok := a2aLeftOutWarning(a2aLeftOut); ok {
 			results[0].Warnings = append(results[0].Warnings, w)
 		}
