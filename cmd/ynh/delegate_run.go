@@ -20,7 +20,7 @@ import (
 // internal, not listed in `ynh help`: the delegate server calls it, and
 // `supervise` is what a started session runs as.
 //
-//	ynh delegate-run start --parent <id> --entry <n> --task <text> [--model <m>] [--effort <low|medium|high>] [--folder <dir>] [--auto-approve <level>]
+//	ynh delegate-run start --parent <id> --entry <n> --task <text> [--model <m>] [--effort <low|medium|high>] [--context <small|medium|large>] [--folder <dir>] [--auto-approve <level>]
 //	ynh delegate-run status --handle <handle>
 //	ynh delegate-run cancel --handle <handle>
 //	ynh delegate-run supervise <record-path>
@@ -53,7 +53,7 @@ func cmdDelegateRunTo(args []string, stdout io.Writer) error {
 // It prints the handle and record path as JSON and returns once the session is
 // launched.
 func delegateRunStart(args []string, stdout io.Writer) error {
-	var parentID, task, model, effort, folder, autoApprove string
+	var parentID, task, model, effort, level, folder, autoApprove string
 	entry := -1
 	for i := 0; i < len(args); i++ {
 		if i+1 >= len(args) {
@@ -75,6 +75,8 @@ func delegateRunStart(args []string, stdout io.Writer) error {
 			model = v
 		case "--effort":
 			effort = v
+		case "--context":
+			level = v
 		case "--folder":
 			folder = v
 		case "--auto-approve":
@@ -85,7 +87,7 @@ func delegateRunStart(args []string, stdout io.Writer) error {
 		i++
 	}
 	if parentID == "" || entry < 0 || task == "" {
-		return fmt.Errorf("usage: ynh delegate-run start --parent <id> --entry <n> --task <text> [--model <m>] [--effort <low|medium|high>] [--folder <dir>] [--auto-approve <level>]")
+		return fmt.Errorf("usage: ynh delegate-run start --parent <id> --entry <n> --task <text> [--model <m>] [--effort <low|medium|high>] [--context <small|medium|large>] [--folder <dir>] [--auto-approve <level>]")
 	}
 	if folder == "" {
 		wd, err := os.Getwd()
@@ -143,10 +145,12 @@ func delegateRunStart(args []string, stdout io.Writer) error {
 		return fmt.Errorf("model: %w", err)
 	}
 	m.Value, m.Tier, m.TableFrom = mr.Model, mr.Tier, mr.TableFrom
+	c := delegation.Resolve(level, resolved.Entry.Context, resolved.Harness.DefaultContext)
 	rec, path, err := delegation.Start(delegation.StartOptions{
 		Parent: parentID, Delegate: resolved.ID, Task: task, OwnerSession: os.Getenv(inboxSessionEnv),
 		Model: m.Value, ModelFrom: m.From, ModelTier: m.Tier, ModelTableFrom: m.TableFrom, Effort: e.Value, EffortFrom: e.From, Vendor: vendorName,
 		Profile: resolved.Profile, Focus: resolved.Focus, Folder: folder,
+		Context: c.Value, ContextFrom: c.From,
 		AutoApprove: string(step.Level), AutoApproveFrom: string(step.From),
 		Supervisor: []string{exe, "delegate-run", "supervise"},
 	})
@@ -201,9 +205,11 @@ func delegateRunRecord(args []string, stdout io.Writer, cancel bool) error {
 // (so the run is non-interactive) and the model passed through to the vendor.
 // The environment keeps the parent's, minus the launch selectors the parent's
 // own session may carry, which would otherwise pick the delegate's focus,
+// the source of the parent's own --context,
 // YNH_EXPECT_TRUST_DIGEST, which pins the parent's digest and would refuse the
-// delegate's own, and AGENT_MEMORY_SIZE, the parent's size: the delegate's own
-// default_memory, else its default_context, or nothing, applies.
+// delegate's own, and AGENT_MEMORY_SIZE, the parent's size. The delegate's size is
+// the context level the call or the entry chose, else its own default_memory, else
+// its default_context, or nothing.
 func delegateLauncher(rec *delegation.Record) *exec.Cmd {
 	exe, err := os.Executable()
 	if err != nil {
@@ -212,13 +218,16 @@ func delegateLauncher(rec *delegation.Record) *exec.Cmd {
 	cmd := exec.Command(exe, delegateRunArgs(rec)...)
 	for _, kv := range os.Environ() {
 		if strings.HasPrefix(kv, "YNH_FOCUS=") || strings.HasPrefix(kv, "YNH_HARNESS_FILE=") || strings.HasPrefix(kv, expectTrustDigestEnv+"=") || strings.HasPrefix(kv, permission.SourceEnv+"=") ||
-			strings.HasPrefix(kv, harness.MemorySizeEnv+"=") {
+			strings.HasPrefix(kv, harness.MemorySizeEnv+"=") || strings.HasPrefix(kv, delegation.ContextFromEnv+"=") {
 			continue
 		}
 		cmd.Env = append(cmd.Env, kv)
 	}
 	if rec.AutoApproveFrom != "" {
 		cmd.Env = append(cmd.Env, permission.SourceEnv+"="+rec.AutoApproveFrom)
+	}
+	if rec.Context != "" {
+		cmd.Env = append(cmd.Env, delegation.ContextFromEnv+"="+rec.ContextFrom)
 	}
 	cmd.Env = append(cmd.Env, delegationHandleEnv+"="+rec.Handle,
 		"YNH_DELEGATION_RECORD="+delegation.RecordPath(rec.Parent, rec.Folder, rec.Handle))
@@ -236,6 +245,9 @@ func delegateRunArgs(rec *delegation.Record) []string {
 	}
 	if rec.AutoApprove != "" {
 		args = append(args, "--auto-approve", rec.AutoApprove)
+	}
+	if rec.Context != "" {
+		args = append(args, "--context", rec.Context)
 	}
 	task := rec.Task
 	// A first word after -- that starts with "-" is a vendor flag, never the

@@ -8,9 +8,8 @@
 # the four indexes still agree with the two plugin manifests they describe, so
 # the drift is caught here rather than by someone whose install half-works.
 #
-# Deliberately not `ynd marketplace build` output: that produces a standalone
-# marketplace with plugins copied into ./plugins/, which would duplicate every
-# skill in the repository and require CI to commit generated files.
+# Deliberately not `ynd marketplace build` output: that command writes indexes
+# from a registry index, and this repository keeps none.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."

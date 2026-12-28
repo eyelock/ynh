@@ -1,4 +1,4 @@
-package marketplace
+package exporter
 
 import (
 	"encoding/json"
@@ -9,11 +9,10 @@ import (
 	"github.com/eyelock/ynh/internal/plugin"
 )
 
-// A marketplace package is a merged export: one plugin root that every vendor
-// reads. Each vendor's manifest names its own hooks file in its own format,
+// A merged export is one plugin root that every vendor reads. Each vendor's manifest names its own hooks file in its own format,
 // and there is no shared hooks/hooks.json for one vendor to read another's
 // format from (#468, #469).
-func TestMarketplaceHarnessPluginHooks(t *testing.T) {
+func TestExportMerged_EachVendorNamesItsOwnHooksFile(t *testing.T) {
 	dir := t.TempDir()
 	harnessDir := filepath.Join(dir, "harnesses", "hooked")
 	if err := os.MkdirAll(filepath.Join(harnessDir, plugin.PluginDir), 0o755); err != nil {
@@ -26,16 +25,10 @@ func TestMarketplaceHarnessPluginHooks(t *testing.T) {
 			"before_tool": []any{map[string]string{"matcher": "Bash", "command": "echo before"}},
 		},
 	})
-	configPath := filepath.Join(dir, "marketplace.json")
-	writeJSON(t, configPath, map[string]any{
-		"name":      "hooks-marketplace",
-		"owner":     map[string]string{"name": "tester"},
-		"harnesses": []map[string]string{{"type": "harness", "source": "./harnesses/hooked"}},
-	})
-
-	outputDir := t.TempDir()
-	buildOnce(t, configPath, dir, outputDir)
-	pkg := filepath.Join(outputDir, "plugins", "hooked")
+	pkg := t.TempDir()
+	if _, err := Export(ExportOptions{SourceDir: harnessDir, OutputDir: pkg, Vendors: []string{"claude", "codex", "cursor"}, Mode: ModeMerged}); err != nil {
+		t.Fatalf("export: %v", err)
+	}
 
 	assertFileNotExists(t, filepath.Join(pkg, "hooks", "hooks.json"))
 	assertFileNotExists(t, filepath.Join(pkg, ".claude", "hooks", "hooks.json"))

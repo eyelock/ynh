@@ -154,7 +154,7 @@
       }
     },
     "labels": {
-      "description": "Run labels the harness carries when it is the root of a run: key to value, at most 16. Merged per key with config.json labels, YNH_LABELS and --label (later wins), exported as ynh.label.<key> on the run's telemetry and as YNH_LABELS to every process ynh starts. Labels of included harnesses are ignored. A key matches ^[a-z][a-z0-9_.-]{0,31}$; a value matches ^[A-Za-z0-9._/#-]{1,64}$, does not start with / or ~ and does not contain the home folder. A run with an invalid label is refused.",
+      "description": "Run labels the harness carries when it is the root of a run: key to value, at most 16. Merged per key with config.json labels, YNH_LABELS and --label (later wins; in a launch with a parent the manifest beats YNH_LABELS), exported as ynh.label.<key> on the run's telemetry and as YNH_LABELS to every process ynh starts. Labels of included harnesses are ignored. A key matches ^[a-z][a-z0-9_.-]{0,31}$; a value matches ^[A-Za-z0-9._/#-]{1,64}$, does not start with / or ~ and does not contain the home folder. A run with an invalid label is refused.",
       "type": "object",
       "maxProperties": 16,
       "propertyNames": {
@@ -887,6 +887,11 @@
             "type": "string",
             "enum": ["low", "medium", "high"],
             "description": "The reasoning effort the delegate opens with, unless the parent's call names its own. Wins over the delegate harness's default_effort. Honoured on Claude Code, Codex and, under transport a2a, Copilot CLI."
+          },
+          "context": {
+            "type": "string",
+            "enum": ["small", "medium", "large"],
+            "description": "Where an a2a delegate's session compacts, unless the parent's call names its own. Wins over the delegate harness's default_context. Honoured on Claude Code, Codex and OpenCode with a known model; a delegate on another vendor is refused. Not honoured on a native delegate, with a warning."
           }
         },
         "not": {

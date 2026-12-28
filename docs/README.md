@@ -63,14 +63,14 @@ Start with the tutorial [Your First Trusted Harness](tutorial/first-trusted-harn
 }
 ```
 
-**Discover and share.** Search registries for harnesses by name or keyword, install with a single command. Export your harness as vendor-native plugins or as one portable [Agent Plugins](https://agent-plugins.org) package, install such a package back as a harness, or build a marketplace indexing multiple harnesses for your team or community.
+**Discover and share.** Search registries for harnesses by name or keyword, install with a single command. Export your harness as vendor-native plugins or as one portable [Agent Plugins](https://agent-plugins.org) package, install such a package back as a harness, or write vendor marketplace indexes for your team or community.
 
 ```bash
 ynh search "go development"       # find harnesses across registries
 ynh install go-dev                 # install by name
 ynd export ./david                 # vendor-native plugins
 ynd export ./david --format agent-plugin   # one portable Agent Plugins package
-ynd marketplace build              # build a shareable marketplace
+ynd marketplace build              # write vendor marketplace indexes
 ```
 
 **Git is the package manager.** No lock files. No build steps. Skills from [skills.sh](https://skills.sh), agents from your team repo, rules from a company monorepo - they all work as-is. Standard-format files, versioned with Git tags. Registries are just Git repos with a `.agents/harness/marketplace.json`.
@@ -125,6 +125,8 @@ Add skills, agents, rules, and commands to the harness directory. Pull from Git 
 - **[Vendor Support](vendors.md)** - Claude Code, Codex, Cursor, Copilot CLI, OpenCode - capabilities and launch strategies
 - **[Vendor Feature Parity](vendor-parity.md)** - what each vendor gets from a harness, and whose each gap is
 - **[Telemetry Spec (Spec 8)](spec/telemetry.md)** - The normative telemetry contract: what ynh emits, identity, labels, privacy, the spool and relay ([guide](telemetry.md))
+- **[Harness Manifest Spec (Spec 1)](spec/harness-manifest.md)** - The normative manifest contract: fields, defaults and refusals ([guide](harnesses.md))
 - **[ynd Developer Tools](ynd.md)** - CLI for scaffolding, linting, formatting, compressing, inspecting, exporting, and marketplace building
+- **[Marketplace Spec (Spec 9)](spec/marketplace.md)** - The normative registry index and vendor index contract ([guide](marketplace.md))
 - **[Marketplace & Distribution](marketplace.md)** - Cross-vendor marketplace systems, distribution formats, and ynh's marketplace builder
 - **[Docker](docker.md)** - Run harnesses in containers, build harness appliance images for CI/CD

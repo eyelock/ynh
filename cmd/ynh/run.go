@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -44,6 +45,15 @@ func cmdRun(args []string) (runErr error) {
 		return err
 	}
 	ra := parseRunArgs(args)
+	// A delegate is told where its --context came from: the delegate's own
+	// default_context stays a default here, so it never refuses the run.
+	defaultContext := ""
+	if os.Getenv(delegationHandleEnv) != "" && os.Getenv(delegation.ContextFromEnv) == delegation.FromDelegateDefault {
+		defaultContext, ra.Context = ra.Context, ""
+	}
+	if err := os.Unsetenv(delegation.ContextFromEnv); err != nil {
+		return err
+	}
 	if ra.MemoryFlag && ra.Memory == "" {
 		return fmt.Errorf("--memory requires a value (small, medium or large)")
 	}
@@ -268,7 +278,7 @@ func cmdRun(args []string) (runErr error) {
 		interactiveResume := ra.Resume && (explicitPrompt == "" || ra.Interactive) ||
 			vendor.ContinuesSession(vendorArgs) && (!prompted || ra.Interactive)
 		vendorArgs, err = applyContext(delegation.ContextRequest{
-			Vendor: adapter.Name(), Chosen: ra.Context, Default: loaded.DefaultContext, Args: vendorArgs,
+			Vendor: adapter.Name(), Chosen: ra.Context, Default: cmp.Or(defaultContext, loaded.DefaultContext), Args: vendorArgs,
 			InteractiveResume: interactiveResume,
 		})
 		if err != nil {

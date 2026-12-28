@@ -378,6 +378,13 @@ type Result struct {
 	ModelTableFrom string `json:"model_table_from,omitempty"`
 	Effort         string `json:"effort,omitempty"`
 	EffortFrom     string `json:"effort_from,omitempty"`
+	// Context is the level the delegate is given for where its session
+	// compacts, ContextFrom where it came from (the words of ModelFrom) and
+	// ContextApplied whether its vendor takes it. Context and ContextApplied
+	// are absent when no layer named a level.
+	Context        string `json:"context,omitempty"`
+	ContextFrom    string `json:"context_from,omitempty"`
+	ContextApplied *bool  `json:"context_applied,omitempty"`
 	// AutoApprove is the permission level the delegate opens at and
 	// AutoApproveFrom where it came from: one of permission.Sources.
 	// A task queued to a live interactive session has no level and
@@ -429,6 +436,9 @@ var resultSchema = map[string]any{
 		"model_table_from":  map[string]any{"type": "string", "enum": []string{modeltier.FromBuiltin, modeltier.FromHarness, modeltier.FromUser}, "description": "which layer of the model tier table set the cell the tier resolved through: the vendor adapter's built-in row, the delegate harness's model_tiers or the user's config; absent with model_tier"},
 		"effort":            map[string]any{"type": "string", "enum": []string{"low", "medium", "high"}, "description": "the reasoning effort the delegate was started with; absent when none was named"},
 		"effort_from":       map[string]any{"type": "string", "enum": delegation.Froms, "description": "where the effort came from: this call, the parent's delegates_to entry, the delegate harness's default_effort, the vendor's own default, or live_session (a task queued at a live session runs with that session's own effort, which is not known, so no effort is given)"},
+		"context":           map[string]any{"type": "string", "enum": delegation.ContextLevels, "description": "the level the delegate is given for where its session compacts; absent when none was named"},
+		"context_from":      map[string]any{"type": "string", "enum": delegation.Froms, "description": "where the context level came from: this call, the parent's delegates_to entry, the delegate harness's default_context, vendor_default (none was named) or live_session (a task queued at a live session compacts where that session does)"},
+		"context_applied":   map[string]any{"type": "boolean", "description": "whether the delegate's vendor takes the level; false only for a default_context it cannot take, absent with context"},
 		"needs_human": map[string]any{"type": "array", "description": "on a finished delegation, the delegate's questions that need a person: put them to the person and do not answer in their place; delegate_reply refuses them, and the answer starts a new task", "items": map[string]any{"type": "object",
 			"properties": map[string]any{"question_id": map[string]any{"type": "string"}, "question": map[string]any{"type": "string"}, "asked_at": map[string]any{"type": "string"}},
 			"required":   []string{"question_id", "question", "asked_at"}}},
@@ -485,6 +495,7 @@ func (s *Server) notified() bool { return delegation.NoticesOpen(s.cfg.Session) 
 func (s *Server) resultOf(rec *delegation.Record) Result {
 	r := Result{TaskID: rec.Handle, State: stateOf(rec), Delegate: s.delegateName(rec), Route: rec.Route, Session: rec.Session, Cwd: rec.SessionCwd, RouteReason: rec.RouteReason,
 		Model: rec.Model, ModelFrom: rec.ModelFrom, ModelTier: rec.ModelTier, ModelTableFrom: rec.ModelTableFrom, Effort: rec.Effort, EffortFrom: rec.EffortFrom,
+		Context: rec.Context, ContextFrom: rec.ContextFrom, ContextApplied: rec.ContextApplied,
 		AutoApprove: rec.AutoApprove, AutoApproveFrom: rec.AutoApproveFrom, record: rec}
 	s.mu.Lock()
 	if t, ok := s.a2a[rec.Handle]; ok {
@@ -602,6 +613,7 @@ func (s *Server) tools() []any {
 				"bead":         map[string]any{"type": "string", "description": "optional: the bead (work item) this task is for. It is recorded on the delegation and shown in the bead column of ynh ps"},
 				"model":        map[string]any{"type": "string", "description": "the model the delegate opens with, for this call only: it wins over the parent's delegates_to entry, the delegate's own default and the vendor's default. Choose it from the task's size, cost or urgency. Omit it to take the next layer down. Used when a session of its own starts: a live interactive session of the delegate keeps its own model, so a call that names one while a live session is open is refused unless on_live is headless."},
 				"effort":       map[string]any{"type": "string", "enum": []string{"low", "medium", "high"}, "description": "the reasoning effort the delegate opens with, for this call only, chosen the same way as model. Refused where the delegate's vendor has no effort setting, and refused while a live interactive session of the delegate is open unless on_live is headless, because that session keeps its own effort."},
+				"context":      map[string]any{"type": "string", "enum": delegation.ContextLevels, "description": "where the delegate's session compacts, for this call only: small (100,000 tokens), medium (200,000) or large (400,000). It wins over the parent's delegates_to entry and the delegate's default_context. Refused where the delegate's vendor cannot take a level, and refused while a live interactive session of the delegate is open unless on_live is headless, because that session keeps its own."},
 				"auto_approve": map[string]any{"type": "string", "enum": []string{"none", "edits", "all"}, "description": "narrow, for this call, the permission level the delegate opens at when it runs unattended. It may only narrow: a level wider than the delegate's own ceiling (its harness, the delegates_to entry, and this session's own level) is refused before the session starts. The result's auto_approve and auto_approve_from say what it opened at"}},
 			[]string{"task"}))
 	}
@@ -631,6 +643,7 @@ type toolArgs struct {
 	Task    string `json:"task"`
 	Model   string `json:"model"`
 	Effort  string `json:"effort"`
+	Context string `json:"context"`
 	TaskID  string `json:"task_id"`
 	Message string `json:"message"`
 	Wait    *int   `json:"wait"`
@@ -844,7 +857,7 @@ func sendError(d Delegate, err error) error {
 
 // start sends the task through the delegate's A2A endpoint and returns the
 // delegation's record path and the result as it stands.
-func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, onLive, autoApprove, bead string) (string, Result, error) {
+func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, level, onLive, autoApprove, bead string) (string, Result, error) {
 	c, err := s.client(ctx, d)
 	if err != nil {
 		return "", Result{}, err
@@ -860,6 +873,9 @@ func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, onL
 	}
 	if effort != "" {
 		meta[a2aserve.MetaEffort] = effort
+	}
+	if level != "" {
+		meta[a2aserve.MetaContext] = level
 	}
 	if autoApprove != "" {
 		meta[a2aserve.MetaAutoApprove] = autoApprove
@@ -918,7 +934,11 @@ func (s *Server) startTool(ctx context.Context, req rpc, d Delegate, a toolArgs,
 		s.reply(req, toolError("effort: "+err.Error()))
 		return
 	}
-	path, failed, err := s.start(ctx, d, a.Task, a.Model, a.Effort, a.OnLive, a.AutoApprove, a.Bead)
+	if err := delegation.CheckContext(a.Context); err != nil {
+		s.reply(req, toolError("context: "+err.Error()))
+		return
+	}
+	path, failed, err := s.start(ctx, d, a.Task, a.Model, a.Effort, a.Context, a.OnLive, a.AutoApprove, a.Bead)
 	if err != nil {
 		s.reply(req, toolError(err.Error()))
 		return

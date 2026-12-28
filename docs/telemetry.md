@@ -48,14 +48,17 @@ ynh chooses when the run starts, in this order:
 3. **Nothing.** With neither, ynh uses OpenTelemetry's no-op providers: nothing
    is written, nothing is printed, and the vendor CLI's environment is exactly
    what it was before telemetry existed, except that `ynh run` removes an
-   [enclosing run's per-launch relay](#under-an-enclosing-relay) settings.
+   [enclosing run's per-launch relay](#under-an-enclosing-relay) settings and an
+   inherited [`YNR_RESOURCE_ATTRIBUTES`](#the-session-resource-variable).
 
 ### Turning telemetry off
 
 `OTEL_SDK_DISABLED=true`, the OpenTelemetry standard switch, turns ynh's
 telemetry off whatever else is set, a spool included. ynh then writes no
 record, starts no relay (a standing relay endpoint included, so the vendor is
-not pointed at one) and leaves the vendor's environment exactly as it found it.
+not pointed at one) and leaves the vendor's environment exactly as it found it,
+except that it removes an inherited
+[`YNR_RESOURCE_ATTRIBUTES`](#the-session-resource-variable).
 It does not look for the spool either. Any other value, or none, leaves the
 order above as it was.
 
@@ -349,7 +352,7 @@ rule 10.
 
 ### Where they come from
 
-Four sources, merged per key, later winning:
+Four sources, merged per key, later winning, in this order for a top-level launch:
 
 1. `"labels": {"wheelhouse": "ynw"}` in `~/.ynh/config.json`
    (`$YNH_HOME/config.json`), for every run
@@ -359,6 +362,20 @@ Four sources, merged per key, later winning:
 3. `YNH_LABELS`, comma-separated: `YNH_LABELS=wheelhouse:ynw,batch:7`
 4. `--label key:value`, repeatable. `--label key:` removes `key`, whatever
    set it
+
+A launch has a parent when it has `YNH_DELEGATION_RECORD` set, or inherited a
+`ynh.session.id` in `OTEL_RESOURCE_ATTRIBUTES` or
+[`YNR_RESOURCE_ATTRIBUTES`](#the-session-resource-variable). ynh sets the record on a
+delegate, and a run started from inside a delegate's session inherits it. There sources 2 and 3 swap:
+`config.json`, the inherited `YNH_LABELS`, the manifest, then `--label`. So a
+delegate whose manifest sets `seat` reports its own seat, while keys its
+manifest does not set, such as `wheelhouse`, still flow down. A `YNH_LABELS` you
+set yourself for such a run is treated the same way; use `--label` to override
+the manifest. A run started from inside a session that is not a delegate's has
+no record to inherit, so only the id marks it. Claude Code drops `OTEL_*` from
+the processes it starts but passes `YNR_RESOURCE_ATTRIBUTES` on, so the id still
+reaches a run started there. When neither variable carries an id, as under a
+top-level parent with telemetry off, the top-level order applies.
 
 The flag is on `ynh run` and `ynh agent run`; `ynh run` does not pass it to the
 vendor.
@@ -560,8 +577,8 @@ the relay settings of the run above it. What its vendor then does:
   `ynh.session.id`.
 
 An `OTEL_EXPORTER_OTLP_*` endpoint you set since stays, with the vendor's other
-settings. With `OTEL_SDK_DISABLED=true` ynh leaves the environment as it found
-it.
+settings. With `OTEL_SDK_DISABLED=true` ynh leaves these settings as it found
+them.
 
 `ynh run` marks what it sets with `YNH_TELEMETRY_RELAY_SETUP`, the kind of
 relay and the vendor, such as `per-launch:claude`.

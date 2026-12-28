@@ -147,3 +147,22 @@ func TestMatches(t *testing.T) {
 		t.Error("a different value or a missing key must not match")
 	}
 }
+
+// A launch with a parent: its manifest beats the inherited YNH_LABELS key by
+// key, other inherited keys flow down, and --label still wins.
+func TestResolve_WithAParentTheManifestBeatsTheEnvironment(t *testing.T) {
+	got, err := Resolve(Sources{
+		Config:    Set{"a": "config", "b": "config"},
+		Env:       "b:env,c:env,d:env,e:env",
+		Manifest:  Set{"c": "manifest", "d": "manifest"},
+		Flags:     []string{"d:flag"},
+		HasParent: true,
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "a:config,b:env,c:manifest,d:flag,e:env"
+	if Encode(got) != want {
+		t.Errorf("labels = %s, want %s", Encode(got), want)
+	}
+}

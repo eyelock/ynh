@@ -35,9 +35,9 @@ func NewSessionID() string {
 func (t *Telemetry) StartSession(attrs ...attribute.KeyValue) *Session {
 	id := t.sessionID
 	all := []attribute.KeyValue{AttrSessionID.String(id)}
-	// An id inherited in OTEL_RESOURCE_ATTRIBUTES is the enclosing ynh
-	// launch's: Setup recorded it as the parent before Env replaces it with
-	// this launch's own. With none inherited the attribute is absent.
+	// An inherited id (parentSessionID) is the enclosing ynh launch's: Setup
+	// recorded it as the parent before Env replaces it with this launch's
+	// own. With none inherited the attribute is absent.
 	if parent := t.parentID; parent != "" {
 		all = append(all, AttrSessionParentID.String(parent))
 	}
@@ -117,7 +117,14 @@ func parentSessionID(getenv func(string) string) string {
 	return inheritedSessionID(getenv(SessionResourceEnv))
 }
 
-// inheritedSessionID is the ynh.session.id an OTEL_RESOURCE_ATTRIBUTES value
+// HasParentSession reports whether this process inherited a ynh.session.id
+// (parentSessionID), so it runs inside another ynh launch. Ask before this
+// launch puts its own id in the environment.
+func HasParentSession() bool {
+	return parentSessionID(os.Getenv) != ""
+}
+
+// inheritedSessionID is the ynh.session.id a resource attributes value
 // carries, percent-decoded, or "" when it has none. Only an enclosing ynh
 // launch puts one there.
 func inheritedSessionID(raw string) string {

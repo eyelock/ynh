@@ -57,8 +57,8 @@ type QueueOptions struct {
 	// falls back to a headless session (the entry's, else the delegate's
 	// default, else the vendor's). Vendor is the delegate's vendor, which the
 	// effort is mapped onto.
-	FallbackModel, FallbackEffort Setting
-	Vendor                        string
+	FallbackModel, FallbackEffort, FallbackContext Setting
+	Vendor                                         string
 	// OwnerSession is the id of the live session that asked for the task.
 	OwnerSession string
 	Folder       string
@@ -121,6 +121,10 @@ func Queue(o QueueOptions) (*Record, string, error) {
 	if _, err := VendorEffortArgs(o.Vendor, o.FallbackEffort.Value); err != nil {
 		return nil, "", fmt.Errorf("queueing a task: %w", err)
 	}
+	// Checked as a headless start checks it, so the fallback cannot fail later.
+	if _, err := DelegateContext(o.Vendor, o.FallbackContext.Value, o.FallbackContext.From, o.FallbackModel.Value); err != nil {
+		return nil, "", fmt.Errorf("queueing a task: %w", err)
+	}
 	anc, err := Guard(o.Parent, o.Delegate, Chain(os.Getenv), os.Getenv)
 	if err != nil {
 		return nil, "", err
@@ -146,9 +150,10 @@ func Queue(o QueueOptions) (*Record, string, error) {
 		FallbackAutoApprove: o.AutoApprove, FallbackAutoApproveFrom: o.AutoApproveFrom,
 		// A live session runs with its own model and effort: the record says so
 		// and names no value (ynh #1074).
-		ModelFrom: FromLiveSession, EffortFrom: FromLiveSession, Vendor: o.Vendor,
+		ModelFrom: FromLiveSession, EffortFrom: FromLiveSession, ContextFrom: FromLiveSession, Vendor: o.Vendor,
 		FallbackModel: o.FallbackModel.Value, FallbackModelFrom: o.FallbackModel.From, FallbackModelTier: o.FallbackModel.Tier, FallbackModelTableFrom: o.FallbackModel.TableFrom,
 		FallbackEffort: o.FallbackEffort.Value, FallbackEffortFrom: o.FallbackEffort.From,
+		FallbackContext: o.FallbackContext.Value, FallbackContextFrom: o.FallbackContext.From,
 		Log:   strings.TrimSuffix(path, ".json") + ".log",
 		Route: RouteLive, Session: o.Session.SessionID, SessionCwd: o.Session.Cwd,
 		QueuedAt: &now, TakeBy: &by, Supervisor: o.Supervisor,
@@ -300,6 +305,13 @@ func settleLive(path string, rec *Record) (*Record, error) {
 			r.ModelTier, r.ModelTableFrom = r.FallbackModelTier, r.FallbackModelTableFrom
 			r.Effort, r.EffortFrom = r.FallbackEffort, r.FallbackEffortFrom
 			r.FallbackModelTier, r.FallbackModelTableFrom = "", ""
+			r.Context, r.ContextFrom = r.FallbackContext, r.FallbackContextFrom
+			if r.Context != "" {
+				// Queue checked it, so only a delegate_default can be false.
+				applied, _ := DelegateContext(r.Vendor, r.Context, r.ContextFrom, r.Model)
+				r.ContextApplied = &applied
+			}
+			r.FallbackContext, r.FallbackContextFrom = "", ""
 			r.FallbackModel, r.FallbackModelFrom, r.FallbackEffort, r.FallbackEffortFrom = "", "", "", ""
 			r.Error = "the live session ended before it took the task: started headless with the same task"
 		})

@@ -194,8 +194,8 @@ func dropInheritedRelay() {
 
 // launchRecord is `ynh run`'s own record of one launch, whichever vendor runs
 // (docs/telemetry.md, "What a launch emits"). It is the ynh.session span and
-// its started and finished events. With no destination it does nothing and
-// changes nothing.
+// its started and finished events. With no destination it writes nothing and
+// only removes an inherited YNR_RESOURCE_ATTRIBUTES.
 type launchRecord struct {
 	tel     *telemetry.Telemetry
 	session *telemetry.Session
