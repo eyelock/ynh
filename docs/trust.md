@@ -1,4 +1,4 @@
-<!-- Reference. 'One decision' and the invalidation table's rows checked 2026-12-28 on a build of develop at af4655c0: every command in the 'One decision' table but the A2A delegate's, run on an unaccepted harness, exited 1 with that refusal and ran no hook or sensor; the delegate's row and the admission's fields are read from cmd/ynh (admission.go, delegate_resolve.go, launch_class.go). Checked against a build of ynh v0.18.0 (develop), 2026-11-27. The sensor-overlay item checked 2026-12-12 on a build of develop at d6b5a3b4: ynh check --sensor-overlay on an accepted harness ran the overlay's command and left it accepted; the sensors run and agent run routes are read from cmd/ynh/sensors.go (mergeSensorOverlay) and internal/agent/loop.go, not run. -->
+<!-- Reference. 'One decision' and the invalidation table's rows checked 2026-12-28 on a build of develop at af4655c0: every command in the 'One decision' table but the A2A delegate's, run on an unaccepted harness, exited 1 with that refusal and ran no hook or sensor; the admission's fields are read from cmd/ynh (admission.go). 'Further checks' and the delegate's row checked 2026-12-28 on a build of 69bbe18d (the same cmd/ynh code) with a stub vendor: an unaccepted no-commands harness ran interactively and was refused one-shot, as a delegate session and as an image, installed and --from; ynh run and ynh image <id> refused a parent over an unaccepted delegate, and ynh image <id> over a no-commands one that ynh run let through. Read from the code, not run: a delegate that is changed, nested or not installed. Checked against a build of ynh v0.18.0 (develop), 2026-11-27. The sensor-overlay item checked 2026-12-12 on a build of develop at d6b5a3b4: ynh check --sensor-overlay on an accepted harness ran the overlay's command and left it accepted; the sensors run and agent run routes are read from cmd/ynh/sensors.go (mergeSensorOverlay) and internal/agent/loop.go, not run. -->
 
 # Trust Reference
 
@@ -139,8 +139,9 @@ An image's baked record is keyed the same way, by what the image will see. `ynh 
 ### One decision
 
 One function in ynh, `decideTrust` (`cmd/ynh/admission.go`), decides whether a harness may launch
-what it declares. Every command that launches something a harness declares asks it, and no other code
-compares a trust record ([ynh #1006](https://github.com/eyelock/ynh/issues/1006)):
+what it declares. Every command that launches something a harness declares asks it first
+([ynh #1006](https://github.com/eyelock/ynh/issues/1006)), and some then make
+[further checks](#further-checks):
 
 | Command | Refuses with |
 |---|---|
@@ -148,13 +149,14 @@ compares a trust record ([ynh #1006](https://github.com/eyelock/ynh/issues/1006)
 | `ynh agent run`, and its `--resume` | `refusing to run` |
 | `ynh check` | `refusing to run` |
 | `ynh sensors run`, and `ynh baseline --explain` (which runs the sensors; without `--explain` it only reads) | `refusing to run` |
-| an A2A delegate session, started by its parent | `refusing to run` |
+| an A2A delegate session, started by its parent | `delegate <source> of <parent> is installed as <id> but`, then why, such as `not trusted` or `its commands changed since you accepted them` |
 | `ynh image <id>` and `ynh image <name> --from <source>` | `refusing to build an image of` |
 
-The command changes only the words of a refusal, never the answer, so each refuses the same harness. Two
-conditions belong to a run alone: a one-shot run also needs what [Who is refused](#who-is-refused) says, and
-`ynh run` and `ynh agent run` also refuse a harness whose digest is not the one `YNH_EXPECT_TRUST_DIGEST`
-names, when it is set ([Environment Variables](reference.md#environment-variables)).
+It lets an installed harness through when its trust state is `accepted` or `no-commands` and every script
+[the digest covers](#what-is-covered) could be read. For the same harness and the same trust record, each command gets the same
+answer, with one exception: `ynh run` and `ynh agent run` also refuse a harness whose digest is not the one
+`YNH_EXPECT_TRUST_DIGEST` names, when it is set ([Environment Variables](reference.md#environment-variables)).
+A `--from` source is not installed, so it is judged with no trust record.
 `ynh run`, `ynh check`, `ynh sensors run`, `ynh baseline --explain`, `ynh agent run` and `ynh image`
 exit 1 with the error code `untrusted`.
 
@@ -172,6 +174,21 @@ What it returns, an **admission**:
 A launch that holds no admission from this function is refused (`internal error: a launch path
 skipped the trust decision (decideTrust)`), so a path that skipped the decision fails rather than
 running unchecked. What the admission unlocks is [one table](#what-follows-trust).
+
+### Further checks
+
+A harness that `decideTrust` lets through can still be refused by the command:
+
+| Command | What it also needs |
+|---|---|
+| a one-shot run: `ynh run <id> -- "<task>"`, `ynh agent run`, an A2A delegate session | the harness is accepted, even when it is `no-commands`; a folder run, which has no record, needs `--trust` |
+| `ynh run` of a harness with a2a delegates | each delegate it names is installed, and `decideTrust` lets it through |
+| `ynh image <id>` | the harness is accepted, even when it is `no-commands`, because the image runs one-shot; and every a2a delegate below it, nested ones included, is installed and `accepted` on this machine (`no-commands` is not enough) |
+| `ynh image <name> --from <source>` | `--trust`, even when the harness is `no-commands`. With it, the [full-SHA rule](#the-full-sha-rule-and-trust-flags) holds, and every a2a delegate below the harness can be accepted too |
+
+So an unaccepted `no-commands` harness starts with an interactive `ynh run` and is refused an image. For the
+delegates of an installed harness, `ynh image` reads each trust state itself (`installedImageTree` in
+`cmd/ynh/image_trust.go`) and does not ask `decideTrust`.
 
 ### Who is refused
 
@@ -364,14 +381,14 @@ Install it and accept what it executes (ynh install <folder>, ynh trust accept l
 
 | What happens | Run refused? | How to accept again | CI | Image |
 |---|---|---|---|---|
-| A launching command ([the list above](#one-decision)) is used on a harness you have not accepted | yes: the same refusal from each, with error code `untrusted` and exit 1 | `ynh trust show <id>`, then `ynh trust accept <id>` | `ynh install <url> --ref <sha> --trust` | `ynh image <id>` after accepting, or `ynh image --from <source> --ref <sha> --trust` |
+| A launching command ([the list above](#one-decision)) is used on a harness you have not accepted | yes, with exit 1; a `no-commands` harness only where a [further check](#further-checks) needs it accepted | `ynh trust show <id>`, then `ynh trust accept <id>` | `ynh install <url> --ref <sha> --trust` | `ynh image <id>` after accepting, or `ynh image --from <source> --ref <sha> --trust` |
 | Something a folder brings from another repository changes | the folder run, until it is accepted | `ynh trust accept <dir>`, or accepting the folder's install `local/<name>`, which writes the same records ([Folder runs](#folder-runs)) | `ynh run <dir> --trust` or `ynh agent run --harness <dir> --trust`, with the includes at full SHAs | the include's records are baked with the harness |
 | A trusted harness runs one-shot | no: its own MCP tools are pre-approved on Claude Code, on Codex and, at level `all`, on Copilot; Cursor and OpenCode ask ([What follows trust](#what-follows-trust)) | n/a | n/a | the baked record makes it trusted inside the image |
 | `mcp_manual_approval` is set | no, once you have accepted the setting: ynh pre-approves none of its MCP tools on Claude Code or Codex, and the vendor asks; a Copilot one-shot run at level `all` still approves every tool | n/a | n/a | n/a |
 
 ## `ynh image`
 
-`ynh image <name>` applies the same gate as a run. An installed harness that is unreviewed, changed or unavailable, or that carries a script the digest could not read, is refused, with the same list and the same `Review them` and `Then accept` lines, worded as a build:
+`ynh image <name>` applies the same gate as a run, then [further checks](#further-checks) of its own. An installed harness that is unreviewed, changed or unavailable, or that carries a script the digest could not read, is refused, with the same list and the same `Review them` and `Then accept` lines, worded as a build:
 
 ```
 Error: refusing to build an image of local/acme: you have not accepted what it executes.
