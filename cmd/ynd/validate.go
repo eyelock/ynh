@@ -1378,37 +1378,98 @@ func validateHarnessIncludes(hj map[string]any) []string {
 	return issues
 }
 
-// emptyIncludes warns, as a launch does, for each include of the harness, a
-// profile's too, that loads nothing (assembler.EmptyIncludeWarnings). Local
-// includes and git includes already in the cache are read; nothing is
-// fetched. One that cannot be read comes back as a note.
+// emptyIncludes warns, as a launch does, for each include that loads nothing
+// (assembler.EmptyIncludeWarnings): the harness's own, a profile's too, and
+// those of every harness they reach. Local includes and git includes already
+// in the cache are read; nothing is fetched. One that cannot be read comes back
+// as a note. Delegates' includes are not followed.
 func emptyIncludes(dir string, data []byte) (warnings []warn.Warning, notes []string) {
 	var meta plugin.HarnessJSON
 	if err := json.Unmarshal(data, &meta); err != nil {
 		return nil, nil
 	}
-	includes := meta.Includes
+	metas := meta.Includes
 	for _, name := range slices.Sorted(maps.Keys(meta.Profiles)) {
-		includes = append(includes, meta.Profiles[name].Includes...)
+		metas = append(metas, meta.Profiles[name].Includes...)
 	}
-	seen := map[string]bool{}
-	for _, im := range includes {
-		inc := harness.Include{
+
+	// declared is the includes of one harness; via is how it was reached,
+	// empty for the harness being validated.
+	type declared struct {
+		dir, via string
+		includes []harness.Include
+	}
+	root := declared{dir: dir}
+	for _, im := range metas {
+		root.includes = append(root.includes, harness.Include{
 			GitSource:    harness.GitSource{Git: im.Git, Local: im.Local, Ref: im.Ref, Path: im.Path},
 			Pick:         im.Pick,
 			Instructions: im.Instructions,
+		})
+	}
+
+	walked := map[string]bool{filepath.Clean(dir): true}
+	seen := map[string]bool{}
+	noted := map[string]bool{}
+	note := func(n string) {
+		if !noted[n] {
+			noted[n] = true
+			notes = append(notes, n)
 		}
-		key := fmt.Sprintf("%q %q %q %q %q %t", im.Git, im.Local, im.Ref, im.Path, im.Pick, inc.InstructionsEnabled())
-		if seen[key] {
-			continue
+	}
+	queue := []declared{root}
+	for len(queue) > 0 {
+		d := queue[0]
+		queue = queue[1:]
+		for _, inc := range d.includes {
+			res, err := resolver.LookupInclude(d.dir, inc)
+			base := res.Content.BasePath
+			var inner *harness.Harness
+			var loadErr error
+			if err == nil && harness.IsHarnessDir(base) {
+				inner, loadErr = harness.LoadDir(base)
+				// A run knows a local include by the harness it holds.
+				if loadErr == nil && inc.IsLocal() && inner.Name != "" {
+					res.Chain = inner.Name
+					if res.Path != "" {
+						res.Chain += "//" + res.Path
+					}
+				}
+			}
+			if d.via != "" {
+				res.Chain = d.via + " > " + res.Chain
+			}
+			if err != nil {
+				note(fmt.Sprintf("whether include %s loads anything (%v)", res.Chain, err))
+				continue
+			}
+			if loadErr != nil {
+				note(fmt.Sprintf("whether the includes of %s load anything (%v)", res.Chain, loadErr))
+				continue
+			}
+
+			key := fmt.Sprintf("%q %q %t", base, inc.Pick, inc.InstructionsEnabled())
+			if !seen[key] {
+				seen[key] = true
+				warnings = append(warnings, assembler.EmptyIncludeWarnings([]resolver.ResolveResult{res})...)
+			}
+
+			// A picked include's own includes are not followed.
+			if inner == nil || len(inc.Pick) > 0 || walked[filepath.Clean(base)] {
+				continue
+			}
+			walked[filepath.Clean(base)] = true
+			next := declared{dir: base, via: res.Chain, includes: inner.Includes}
+			for _, name := range slices.Sorted(maps.Keys(inner.Profiles)) {
+				v, err := harness.ResolveProfile(inner, name)
+				if err != nil {
+					note(fmt.Sprintf("whether profile %s of %s loads anything (%v)", name, res.Chain, err))
+					continue
+				}
+				next.includes = append(next.includes, v.Includes...)
+			}
+			queue = append(queue, next)
 		}
-		seen[key] = true
-		res, err := resolver.LookupInclude(dir, inc)
-		if err != nil {
-			notes = append(notes, fmt.Sprintf("whether include %s loads anything (%v)", res.Chain, err))
-			continue
-		}
-		warnings = append(warnings, assembler.EmptyIncludeWarnings([]resolver.ResolveResult{res})...)
 	}
 	return warnings, notes
 }
