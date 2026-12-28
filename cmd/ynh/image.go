@@ -137,30 +137,33 @@ func profileOnlyIncludes(p *harness.Harness) ([]harness.Include, error) {
 	return out, nil
 }
 
-// bakeIncludeCache copies the cached clone of every git include into
-// homeDir/cache, under the name the image's own lookup will compute.
+// bakeIncludeCache copies into homeDir/cache the cached clone of every git
+// source a run of p resolves: its includes, and each native delegate with that
+// delegate's includes, under the names the image's own lookup will compute.
 //
-// The name is not the build-time one. The cache key is the source URL, and a
+// A name is not the build-time one. The cache key is the source URL, and a
 // relative source ("." or "../..") is joined to the directory of the harness
 // that names it. In the image that directory is runtimeHarnessDir, so the key
-// is computed from there. A remote URL is the same in both places.
+// is computed from there. A remote URL is the same in both places. A relative
+// source the image cannot find that way refuses the build.
 //
 // Every git include is baked, including one with "sensors": false. Its
 // artifacts are already assembled, but a run still resolves every include
 // through the cache and a miss there is a network fetch. Local includes need
 // nothing: they are read from the harness directory, which is baked.
 //
-// This copies no delegate. A native delegate is written into the vendor layouts
-// at build time and its clone is not baked, although the trust gate reads it
-// from the cache, so a build with one from another repository fails the image's
-// own check. An a2a delegate's install and includes cache are baked by
-// bakeImageDelegates.
+// A native delegate is written into the vendor layouts at build time, but the
+// image's trust gate reads it from the cache, so its clone is baked too. An
+// a2a delegate's install is baked by bakeImageDelegates.
 //
 // The clone is copied with its .git, which assembler.CopyDir skips: the cache
 // lookup requires it, and a shallow clone keeps it small.
 func bakeIncludeCache(p *harness.Harness, includes []harness.Include, homeDir, runtimeHarnessDir string) error {
 	b := &includeBaker{homeDir: homeDir, baked: map[string]string{}, seen: map[string]bool{}}
-	return b.bake(p.Dir, runtimeHarnessDir, includes)
+	if err := b.bake(p.Dir, runtimeHarnessDir, includes); err != nil {
+		return err
+	}
+	return b.bakeNativeDelegates(p, runtimeHarnessDir)
 }
 
 // includeBaker walks the includes of a harness and, through every included
@@ -171,6 +174,45 @@ type includeBaker struct {
 	homeDir string
 	baked   map[string]string // cache entry name -> source clone
 	seen    map[string]bool   // harness dirs already walked, which also stops a cycle
+}
+
+// place bakes the clone of gs, named by the harness at buildDir (runtimeDir is
+// where that harness lives in the image), and returns the source's directory
+// here and in the image.
+func (b *includeBaker) place(gs harness.GitSource, buildDir, runtimeDir string) (string, string, error) {
+	url, sub := resolver.GitSourceRoot(gs, buildDir)
+	runtimeURL, runtimeSub := resolver.GitSourceRootIn(gs, runtimeDir, bakedCloneRoot(runtimeDir))
+	if sub != runtimeSub {
+		return "", "", fmt.Errorf("source %q of the harness at %s is relative to a harness in a subfolder of its repository, and the image holds that harness's folder without the repository around it, so a run could not find it: name the repository by its URL", gs.Git, buildDir)
+	}
+	src, ok := resolver.LookupCache(url, gs.Ref)
+	if !ok {
+		return "", "", fmt.Errorf("source %s is not in the cache after resolving", gs.Git)
+	}
+	name := resolver.CacheEntryName(runtimeURL, gs.Ref)
+	if prev, dup := b.baked[name]; dup {
+		if prev != src.Path {
+			return "", "", fmt.Errorf("sources %s and %s would share one cache entry in the image", prev, src.Path)
+		}
+	} else {
+		b.baked[name] = src.Path
+		if err := copyTreeWithGit(src.Path, filepath.Join(b.homeDir, "cache", name)); err != nil {
+			return "", "", fmt.Errorf("baking %s: %w", gs.Git, err)
+		}
+	}
+	return filepath.Join(src.Path, sub), path.Join(imageHome, "cache", name, filepath.ToSlash(sub)), nil
+}
+
+// bakedCloneRoot is the root of the baked clone that dir, a directory in the
+// image, lies in: "" for one outside the cache, which is in no git tree.
+func bakedCloneRoot(dir string) string {
+	cache := path.Join(imageHome, "cache") + "/"
+	rest, ok := strings.CutPrefix(dir, cache)
+	if !ok {
+		return ""
+	}
+	name, _, _ := strings.Cut(rest, "/")
+	return cache + name
 }
 
 // bake copies the clones of includes, which belong to the harness at buildDir
@@ -195,23 +237,11 @@ func (b *includeBaker) bake(buildDir, runtimeDir string, includes []harness.Incl
 			}
 			innerRuntime = path.Join(runtimeDir, filepath.ToSlash(rel))
 		case inc.Git != "":
-			src, ok := resolver.LookupCache(resolver.GitSourceURL(inc.Git, buildDir), inc.Ref)
-			if !ok {
-				return fmt.Errorf("include %s is not in the cache after resolving", inc.Git)
+			var err error
+			innerBuild, innerRuntime, err = b.place(inc.GitSource, buildDir, runtimeDir)
+			if err != nil {
+				return fmt.Errorf("include: %w", err)
 			}
-			name := resolver.CacheEntryName(resolver.GitSourceURL(inc.Git, runtimeDir), inc.Ref)
-			if prev, dup := b.baked[name]; dup {
-				if prev != src.Path {
-					return fmt.Errorf("includes %s and %s would share one cache entry in the image", prev, src.Path)
-				}
-			} else {
-				b.baked[name] = src.Path
-				if err := copyTreeWithGit(src.Path, filepath.Join(b.homeDir, "cache", name)); err != nil {
-					return fmt.Errorf("baking include %s: %w", inc.Git, err)
-				}
-			}
-			innerBuild = filepath.Join(src.Path, inc.Path)
-			innerRuntime = path.Join(imageHome, "cache", name, filepath.ToSlash(inc.Path))
 		default:
 			continue
 		}
@@ -225,6 +255,29 @@ func (b *includeBaker) bake(buildDir, runtimeDir string, includes []harness.Incl
 		}
 		if err := b.bake(innerBuild, innerRuntime, inner.Includes); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// bakeNativeDelegates bakes the clone of every native delegate p reaches, and
+// of what each includes. It walks them as the trust gate does, from the cache.
+func (b *includeBaker) bakeNativeDelegates(p *harness.Harness, runtimeDir string) error {
+	runtime := map[string]string{p.Dir: runtimeDir}
+	flat, _, err := resolver.FlattenDelegatesBy(p.DelegatesTo, p.Dir, p.Name, p.Transport, true, func(gs harness.GitSource, dir string) (string, error) {
+		base, inImage, err := b.place(gs, dir, runtime[dir])
+		if err != nil {
+			return "", err
+		}
+		runtime[base] = inImage
+		return base, nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, fd := range flat {
+		if err := b.bake(fd.BasePath, runtime[fd.BasePath], fd.Harness.Includes); err != nil {
+			return fmt.Errorf("delegate %s: %w", fd.Harness.Name, err)
 		}
 	}
 	return nil

@@ -144,11 +144,14 @@ What the image holds of a delegate depends on its
 [transport](delegates-reference.md#transport).
 
 A `native` delegate is written into the vendor layouts at build time, as a
-subagent on the vendors that have them. Its source is not copied into the image's
-cache. The image's trust check does read it from there, so `ynh image` currently
-refuses a harness with a `native` delegate from another Git repository: the image
-would read its own harness as `unavailable`, and is not tagged. The error blames
-the base image's ynh version even when the versions match.
+subagent on the vendors that have them. The image's trust check also reads it from
+the include cache, so its clone is baked there, with what it includes and the
+native delegates it declares itself, under the same keys the image looks up.
+
+One kind of source cannot be found that way, and refuses the build: a relative
+`git` source (`"."` or `"./sub"`) declared by a harness that sits in a subfolder
+of its repository. The image holds that harness's folder without the repository
+around it. Name the repository by its URL instead.
 
 An `a2a` delegate (the default) is carried as an install of its own: the harness,
 its includes' cache and its trust record, for every delegate in the tree. The
