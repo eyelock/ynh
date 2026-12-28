@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/marketplace"
 	"github.com/eyelock/ynh/internal/plugin"
 )
 
@@ -17,8 +18,8 @@ import (
 //   - a vendor index `ynd marketplace build` writes for one vendor's own
 //     marketplace system, in that vendor's directory (.claude-plugin/,
 //     .cursor-plugin/, .github/plugin/, .agents/plugins/);
-//   - the build config `ynd marketplace build` reads, anywhere else, which
-//     lists "harnesses".
+//   - the old build config, anywhere else, which lists "harnesses": it is
+//     refused (ynh #1067), and `ynd migrate` folds it into the registry index.
 //
 // classifyMarketplace tells them apart; a file that is none of them is
 // refused rather than linted as whichever shape was assumed.
@@ -89,9 +90,9 @@ func lintMarketplaceFile(path string) []lintIssue {
 	case shapeVendorIndex:
 		return lintVendorIndex(path)
 	case shapeBuildConfig:
-		return lintMarketplaceConfig(path)
+		return []lintIssue{{File: path, Message: marketplace.BuildConfigRefusal}}
 	}
-	return []lintIssue{{File: path, Message: "cannot tell which marketplace.json this is: a registry index lives in .agents/harness/, a vendor index in .claude-plugin/, .cursor-plugin/, .github/plugin/ or .agents/plugins/, and a build config lists \"harnesses\"; move it or fix its shape"}}
+	return []lintIssue{{File: path, Message: "cannot tell which marketplace.json this is: a registry index lives in .agents/harness/, a vendor index in .claude-plugin/, .cursor-plugin/, .github/plugin/ or .agents/plugins/, and a build config, which lists \"harnesses\", is no longer read; move it or fix its shape"}}
 }
 
 // unsupportedCopilotSources are the plugin source types Copilot CLI's

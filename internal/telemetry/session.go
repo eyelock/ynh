@@ -99,6 +99,13 @@ func (s *Session) ApplyEnv() bool {
 	return true
 }
 
+// HasParentSession reports whether this process inherited a ynh.session.id,
+// so it runs inside another ynh launch. Ask before this launch puts its own
+// id in the environment.
+func HasParentSession() bool {
+	return inheritedSessionID(os.Getenv(resourceEnv)) != ""
+}
+
 // inheritedSessionID is the ynh.session.id an OTEL_RESOURCE_ATTRIBUTES value
 // carries, percent-decoded, or "" when it has none. Only an enclosing ynh
 // launch puts one there.

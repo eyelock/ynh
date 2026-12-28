@@ -5,7 +5,9 @@
 // ynh never exports a sanitised version.
 //
 // A run's labels are merged from four sources, per key, later winning:
-// config.json, the root harness's manifest, YNH_LABELS, then --label.
+// config.json, the root harness's manifest, YNH_LABELS, then --label. A
+// launch with a parent takes config.json, YNH_LABELS, the manifest, then
+// --label.
 package labels
 
 import (
@@ -148,12 +150,17 @@ func EnvEntry(s Set) string {
 	return Env + "=" + Encode(s)
 }
 
-// Sources are the places a run's labels come from, lowest first.
+// Sources are the places a run's labels come from, listed lowest first for a
+// top-level launch.
 type Sources struct {
 	Config   Set
 	Manifest Set // the root harness's own; included harnesses' are ignored
 	Env      string
 	Flags    []string
+	// HasParent marks a launch inside another ynh launch. Its YNH_LABELS was
+	// inherited, so Manifest beats Env: a delegate is not counted as the
+	// seat that started it.
+	HasParent bool
 }
 
 // Resolve merges the sources, validates the result and returns it. The error
@@ -180,7 +187,11 @@ func Resolve(src Sources, home string) (Set, error) {
 		}
 		ops = append(ops, op)
 	}
-	merged := Merge(src.Config, src.Manifest, fromEnv).Apply(ops)
+	merged := Merge(src.Config, src.Manifest, fromEnv)
+	if src.HasParent {
+		merged = Merge(src.Config, fromEnv, src.Manifest)
+	}
+	merged = merged.Apply(ops)
 	if err := Validate(merged, home); err != nil {
 		return nil, err
 	}

@@ -47,6 +47,8 @@ const MetaHandle = "ynh.handle"
 const (
 	MetaModel  = "ynh.model"
 	MetaEffort = "ynh.effort"
+	// MetaContext is the call's own context level.
+	MetaContext = "ynh.context"
 )
 
 // LogTailLines is how much of a failed run's log goes into the task's status
@@ -75,7 +77,10 @@ type Options struct {
 	// is read from the first message and wins over all of them.
 	Model, Effort               string
 	DefaultModel, DefaultEffort string
-	Vendor                      string
+	// Context is the entry's own context level and DefaultContext the
+	// delegate harness's default_context.
+	Context, DefaultContext string
+	Vendor                  string
 	// ResolveModel turns the model the call, the entry or the delegate's
 	// default chose into the vendor's: a model tier word (fast, balanced,
 	// deep) becomes the vendor model, anything else passes unchanged. An error
@@ -390,22 +395,26 @@ func (x *executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 	}
 }
 
-// callChoice is the per-call model and effort a message carries in its
-// metadata, "" for each it does not.
-func callChoice(m *a2a.Message) (model, effort string) {
+// callChoice is the per-call model, effort and context level a message carries
+// in its metadata, "" for each it does not.
+func callChoice(m *a2a.Message) (model, effort, level string) {
 	model, _ = m.Metadata[MetaModel].(string)
 	effort, _ = m.Metadata[MetaEffort].(string)
-	return model, effort
+	level, _ = m.Metadata[MetaContext].(string)
+	return model, effort, level
 }
 
-// askedFor words the model and effort a call named, for a refusal.
-func askedFor(model, effort string) string {
+// askedFor words what a call named, for a refusal.
+func askedFor(model, effort, level string) string {
 	var parts []string
 	if model != "" {
 		parts = append(parts, "model "+model)
 	}
 	if effort != "" {
 		parts = append(parts, "effort "+effort)
+	}
+	if level != "" {
+		parts = append(parts, "context "+level)
 	}
 	return strings.Join(parts, " and ")
 }
@@ -436,15 +445,15 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 	}
 	if onLive != "headless" {
 		if live := delegation.LiveSessionsOf(x.o.Delegate); len(live) > 0 {
-			// A live session keeps its own model and effort, so a call that
-			// names either is refused before it is queued, never dropped
+			// A live session keeps its own model, effort and context level, so
+			// a call that names one is refused before it is queued, never dropped
 			// quietly (ynh #1074).
-			if m, e := callChoice(ec.Message); m != "" || e != "" {
-				return nil, "", fmt.Errorf("%s: this call asks for %s, but a live session of the delegate (%s) is open and keeps its own model and effort, so a queued task cannot be given them. "+
-					"Resend with on_live headless to run it in a session of its own with %s, or without model and effort to queue it at the live session",
-					x.o.Delegate, askedFor(m, e), live[0].SessionID, askedFor(m, e))
+			if m, e, c := callChoice(ec.Message); m != "" || e != "" || c != "" {
+				return nil, "", fmt.Errorf("%s: this call asks for %s, but a live session of the delegate (%s) is open and keeps its own model, effort and context level, so a queued task cannot be given them. "+
+					"Resend with on_live headless to run it in a session of its own with %s, or without model, effort and context to queue it at the live session",
+					x.o.Delegate, askedFor(m, e, c), live[0].SessionID, askedFor(m, e, c))
 			}
-			// The live session runs with its own model and effort; if it ends
+			// The live session runs with its own settings; if it ends
 			// and the task falls back to headless, the task opens with what the
 			// entry and the delegate's defaults resolve to, kept on the record.
 			model := delegation.Resolve("", x.o.Model, x.o.DefaultModel)
@@ -460,7 +469,7 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 				Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message), Bead: bead, OwnerSession: x.o.OwnerSession,
 				Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
 				AutoApprove: level, AutoApproveFrom: from,
-				FallbackModel: model, FallbackEffort: effort, Vendor: x.o.Vendor,
+				FallbackModel: model, FallbackEffort: effort, FallbackContext: delegation.Resolve("", x.o.Context, x.o.DefaultContext), Vendor: x.o.Vendor,
 				Session: live[0], TakeBy: x.o.TakeBy,
 			})
 		}
@@ -476,9 +485,10 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 	if onLive != "headless" {
 		reason = delegation.LiveRefusalOf(x.o.Delegate)
 	}
-	callModel, callEffort := callChoice(ec.Message)
+	callModel, callEffort, callContext := callChoice(ec.Message)
 	model := delegation.Resolve(callModel, x.o.Model, x.o.DefaultModel)
 	effort := delegation.Resolve(callEffort, x.o.Effort, x.o.DefaultEffort)
+	compaction := delegation.Resolve(callContext, x.o.Context, x.o.DefaultContext)
 	if x.o.ResolveModel != nil {
 		resolved, err := x.o.ResolveModel(model.Value)
 		if err != nil {
@@ -491,6 +501,7 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 		Model: model.Value, ModelFrom: model.From, ModelTier: model.Tier, ModelTableFrom: model.TableFrom, Effort: effort.Value, EffortFrom: effort.From, Vendor: x.o.Vendor,
 		Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
 		RouteReason: reason,
+		Context:     compaction.Value, ContextFrom: compaction.From,
 		AutoApprove: level, AutoApproveFrom: from,
 	})
 }

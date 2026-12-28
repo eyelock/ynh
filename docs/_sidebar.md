@@ -10,6 +10,7 @@
 
 * **Configure**
   * [Harness Manifest](/harnesses.md)
+  * [Harness Manifest Spec (Spec 1)](/spec/harness-manifest.md)
   * [Model, Effort, Context and Memory](/levers.md)
   * [Hooks](/hooks.md)
   * [Workspace Folders](/workspace.md)
@@ -58,6 +59,7 @@
 
 * **Distribute**
   * [Marketplace & Distribution](/marketplace.md)
+  * [Marketplace Spec (Spec 9)](/spec/marketplace.md)
   * [Docker](/docker.md)
 
 * **Tutorials: Build Your Harness**

@@ -297,7 +297,7 @@ ynd is self-contained in `cmd/ynd/` with its own command routing, file discovery
 - **Backup system** (`compress.go`): Backups are stored in `~/.ynd/backups/` mirroring the absolute file path. Override with `YND_BACKUP_DIR` env var (used in tests).
 - **Vendor-aware output** (`inspect.go`): Inspect writes artifacts to `.{vendor}/` by default (e.g., `.claude/skills/`). Override with `-o`. Discovery searches both project root and all vendor dirs.
 - **Export** (`export.go`): Produces vendor-native plugin directories from harness definitions. Resolves includes, applies pick filtering, generates vendor manifests. Supports per-vendor and merged output modes.
-- **Marketplace** (`marketplace.go`): Builds marketplace indexes from `marketplace.json` config. Exports harnesses with merged manifests, copies standalone plugins, generates `marketplace.json` indexes for each vendor.
+- **Marketplace** (`marketplace.go`): Writes each vendor's `marketplace.json` index from the registry index, building no content.
 
 ### Exporter
 
@@ -307,7 +307,7 @@ The exporter (`internal/exporter/`) takes the same inputs as the assembler but p
 - Output goes to plugin root (not inside `ConfigDir`)
 - Generates vendor-specific manifests (`.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `.codex-plugin/plugin.json`)
 - Codex export puts `skills/` at the plugin root (different from runtime `.codex/`)
-- Supports merged mode (every selected vendor's manifest in one directory, Codex included) for marketplace builds
+- Supports merged mode (every selected vendor's manifest in one directory, Codex included)
 
 The exporter reuses `assembler.CopyPicked`, `CopyAllArtifacts`, `CopyFile`, and `BuildDelegateAgent` for content operations but owns its own layout decisions per vendor.
 

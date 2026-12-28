@@ -110,6 +110,7 @@ func exportAgentPlugin(opts ExportOptions, hj *plugin.HarnessJSON, p *harness.Ha
 					return nil, fmt.Errorf("%s delegates: %w", name, err)
 				}
 				result.Warnings = append(result.Warnings, DelegateMCPWarnings(opts.delegates, a)...)
+				result.Warnings = append(result.Warnings, delegateContextWarnings(opts.delegates)...)
 				carried["delegates"] = true
 			}
 			result.Agents += countDir(filepath.Join(target, "agents"))

@@ -16,6 +16,10 @@ import (
 // ynh run started from inside the session (a delegate) takes it out again.
 const contextLimitEnv = "YNH_CONTEXT_LIMIT"
 
+// claudeWindowEnv keeps the CLAUDE_CODE_AUTO_COMPACT_WINDOW ynh took out for
+// its own session, so a ynh run started from inside it (a delegate) has it back.
+const claudeWindowEnv = "YNH_CLAUDE_COMPACT_WINDOW"
+
 // opencodeModelLimit is a variable so tests never run the real binary.
 var opencodeModelLimit = vendor.OpencodeInputLimit
 
@@ -43,6 +47,11 @@ func applyContext(req delegation.ContextRequest) ([]string, error) {
 		fmt.Fprintln(os.Stderr, notice)
 	}
 	if req.Vendor == "claude" && len(set.Args) > 0 {
+		if v, ok := os.LookupEnv(delegation.ClaudeCompactWindowEnv); ok {
+			if err := os.Setenv(claudeWindowEnv, v); err != nil {
+				return nil, err
+			}
+		}
 		if err := os.Unsetenv(delegation.ClaudeCompactWindowEnv); err != nil {
 			return nil, err
 		}
@@ -68,9 +77,20 @@ func applyContext(req delegation.ContextRequest) ([]string, error) {
 	return append(set.Args, req.Args...), nil
 }
 
-// dropInheritedContext takes out of the environment the input limit a parent
-// ynh run added for its own session.
+// dropInheritedContext undoes what a parent ynh run did to the environment for
+// its own session: it takes out the input limit it added and puts back the
+// Claude Code window it removed.
 func dropInheritedContext() error {
+	if v, ok := os.LookupEnv(claudeWindowEnv); ok {
+		if _, set := os.LookupEnv(delegation.ClaudeCompactWindowEnv); !set {
+			if err := os.Setenv(delegation.ClaudeCompactWindowEnv, v); err != nil {
+				return err
+			}
+		}
+		if err := os.Unsetenv(claudeWindowEnv); err != nil {
+			return err
+		}
+	}
 	v, ok := os.LookupEnv(contextLimitEnv)
 	if !ok {
 		return nil

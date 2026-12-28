@@ -198,8 +198,8 @@ vendor list to edit. What you own is the adapter's output:
 
 - [ ] `GeneratePluginManifest` (and `GenerateExportPluginManifest` if the
   run-dir layout differs from the export layout). The exporter reaches it via
-  `exporter.PluginManifest`; marketplace builds use the same function.
-- [ ] `GenerateMarketplaceIndex`, called from `internal/marketplace/index.go`.
+  `exporter.PluginManifest`.
+- [ ] `GenerateMarketplaceIndex`, called from `internal/marketplace/registry_index.go`.
   Each adapter declares its own structs.
 
   Do **not** copy Claude's implementation and rename it. `Cursor` did exactly
@@ -352,7 +352,7 @@ writing these were:
    isolation.
 3. Per-vendor declarations (hook events, timeouts, session-start context,
    workspace, MCP plugin root, MCP isolation via `IsolateMCP`), schema enum,
-   exporter and marketplace output, Agent Plugins layout, docker image.
+   exporter and marketplace index, Agent Plugins layout, docker image.
 4. `ynh agent run` backend and `llmVendors`, if applicable.
 5. Evals stubs, then every documentation touch point.
 6. `make check` (which includes `check-vendor-parity`) and `make scan-artifacts`.
