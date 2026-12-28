@@ -71,6 +71,21 @@ Timed on 2026-12-26 with the same script, after macOS began reading a process's 
 
 The 8 that remain are for the delegation's own processes, not one for each presence record. Launches of A and B no longer run these `ps` either, but their times moved by less than the noise at this load. Linux already read `/proc`; the BSDs still run `ps`.
 
+### Install with everything cached
+
+A cached install spent most of its time asking remotes for commits it already had ([ynh #1399](https://github.com/eyelock/ynh/issues/1399)). A clone already at the full SHA an include pins is no longer fetched; its working tree is still put back to that commit. The harness's own repository is also fetched once instead of twice.
+
+Timed on 2026-12-26 with the same script and machine, on a harness with 7 includes (6 remote ones at a full SHA, and its own repository), installed into an otherwise empty home. Other work was running: the one-minute load average was 22 to 27, so compare the two columns with each other, not with the table above. Times are medians of 3 runs after the first.
+
+| `ynh install` | `develop` a8eeb050 | after | `git` commands, network (before, after) |
+|---|---|---|---|
+| everything cached | 11.2 s | **2.7 s** | 68, 10 and 50, 2 |
+| empty cache | 13.1 s | 13.5 s | 63, 9 and 57, 7 |
+
+The script counts any `fetch`, `ls-remote` or `clone` as network. The 2 left in the cached case are a `fetch` and an `ls-remote` of the harness's own repository, which is on disk.
+
+Where the time went, from one traced run of `develop` with each `git` call timed: the 6 fetches of pinned commits took 7.5 s of the 11.2 s spent in `git`, one after another. After the change a traced run spent 1.5 s in `git`, mostly `clean` and `rev-parse`; the repeated `rev-parse` questions were [ynh #1395](https://github.com/eyelock/ynh/issues/1395), [since changed](#launch-since-each-git-question-is-asked-once). A branch, a tag or no ref can move, so those are still fetched.
+
 ### `update` since it fetches each remote once
 
 Measured on 2026-12-26 on the same machine with harness A, after `update` stopped fetching a source again on each walk of the harness's sources ([ynh #1398](https://github.com/eyelock/ynh/issues/1398)). The machine was far busier than for the figures above (one-minute load average 35 to 63), so compare the two rows with each other, not with the table. Times are medians of 9 alternating runs after the first; the child processes are from a run of `scripts/perf.py`.
