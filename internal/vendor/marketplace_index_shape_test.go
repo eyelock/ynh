@@ -46,9 +46,8 @@ func TestCursorMarketplaceIndexShape(t *testing.T) {
 	if _, ok := p["version"]; ok {
 		t.Error("Cursor's documented plugin entry carries no version")
 	}
-	// The source points where `ynd marketplace build` actually puts the plugin.
-	// The reference's bare "plugin-name" describes a marketplace whose plugins
-	// sit at its root; build copies them into ./plugins/.
+	// The source is written as the entry gives it. The reference's bare
+	// "plugin-name" describes a marketplace whose plugins sit at its root.
 	if p["source"] != "./plugins/p" {
 		t.Errorf("source = %v, want ./plugins/p", p["source"])
 	}

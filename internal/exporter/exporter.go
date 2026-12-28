@@ -72,7 +72,7 @@ type ExportManifestGenerator interface {
 
 // PluginManifest returns a vendor's manifest files for an exported plugin
 // rooted at outputDir: the export layout when the vendor distinguishes one,
-// GeneratePluginManifest otherwise. Marketplace builds use it too.
+// GeneratePluginManifest otherwise.
 func PluginManifest(adapter VendorExporter, hj *plugin.HarnessJSON, outputDir string) (map[string][]byte, error) {
 	if eg, ok := adapter.(ExportManifestGenerator); ok {
 		return eg.GenerateExportPluginManifest(hj, outputDir)
@@ -87,7 +87,7 @@ const (
 	// ModePerVendor creates separate dirs: output/claude/, output/cursor/, output/codex/
 	ModePerVendor ExportMode = iota
 	// ModeMerged creates a single dir with every selected vendor's manifest,
-	// Codex included (for marketplace builds)
+	// Codex included
 	ModeMerged
 	// ModeAgentPlugin creates one portable Agent Plugins package
 	// (https://agent-plugins.org) with the selected vendors' namespaces.
@@ -409,6 +409,7 @@ func exportMerged(opts ExportOptions, pj *plugin.HarnessJSON, p *harness.Harness
 				result.Warnings = append(result.Warnings, DelegateMCPWarnings(opts.delegates, a)...)
 			}
 		}
+		result.Warnings = append(result.Warnings, delegateContextWarnings(opts.delegates)...)
 		if err := WriteDelegates(outputDir, opts.delegates, carrier); err != nil {
 			return nil, fmt.Errorf("exporting delegates: %w", err)
 		}
@@ -465,6 +466,7 @@ func exportForVendor(vendorName string, outputDir string, pj *plugin.HarnessJSON
 			return result, fmt.Errorf("exporting delegates: %w", err)
 		}
 		result.Warnings = append(result.Warnings, DelegateMCPWarnings(delegates, adapter)...)
+		result.Warnings = append(result.Warnings, delegateContextWarnings(delegates)...)
 	}
 
 	// Hook config, and the scripts its hooks run

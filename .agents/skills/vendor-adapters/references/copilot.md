@@ -248,7 +248,7 @@ to fire (see below).
 | ynh output | File | Generator |
 |------------|------|-----------|
 | `ynh run`, `ynd preview`, agent loop | `.copilot/hooks/hooks.json`: the `hooks/hooks.json` of the `.copilot/` plugin dir passed as `--plugin-dir` | `Copilot.GenerateHookConfig` (scripts copied to `.copilot/`, `SessionHookScriptDir`) |
-| `ynd export -v copilot`, `ynd marketplace build` | `hooks.json` at the plugin root | `Copilot.GeneratePluginHookConfig` |
+| `ynd export -v copilot` | `hooks.json` at the plugin root | `Copilot.GeneratePluginHookConfig` |
 | `ynd export --format agent-plugin` | `com.github.copilot/hooks/hooks.json` (`AgentPluginLayout().Hooks`) | same generator, via the exporter |
 
 Format chosen, and why:

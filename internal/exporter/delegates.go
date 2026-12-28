@@ -33,6 +33,8 @@ type ExportDelegate struct {
 	// model and effort are what the subagent runs with: its entry's own, else
 	// the delegate harness's default, else none (the vendor's).
 	model, effort string
+	// context is the entry's own context level, which no subagent is given.
+	context string
 	// rootTiers is the exporting harness's own model_tiers and cfg the user's
 	// config: the layers, with the adapter's row, that turn a model tier word
 	// in model into the vendor's model when the file is written.
@@ -76,7 +78,7 @@ func ResolveExportDelegatesBy(delegates []harness.Delegate, harnessDir, rootName
 		if err != nil {
 			return nil, nil, err
 		}
-		out = append(out, ExportDelegate{harness: delHarness, basePath: basePath, included: included, focus: focus, declared: fd.Declared, servers: servers,
+		out = append(out, ExportDelegate{harness: delHarness, basePath: basePath, included: included, focus: focus, declared: fd.Declared, servers: servers, context: fd.Entry.Context,
 			model:  delegation.Resolve("", fd.Entry.Model, delHarness.DefaultModel).Value,
 			effort: delegation.Resolve("", fd.Entry.Effort, delHarness.DefaultEffort).Value, cfg: cfg})
 	}
@@ -140,6 +142,18 @@ func nonEmptyLine(s string) []string {
 func delegateCarrier(a vendor.Adapter) assembler.DelegateMCPCarrier {
 	c, _ := a.(assembler.DelegateMCPCarrier)
 	return c
+}
+
+// delegateContextWarnings returns one warning per delegate whose entry names a
+// context level, which no exported subagent is given.
+func delegateContextWarnings(delegates []ExportDelegate) []warn.Warning {
+	var out []warn.Warning
+	for _, del := range delegates {
+		if del.context != "" {
+			out = append(out, assembler.DelegateContextWarning(del.harness.Name))
+		}
+	}
+	return out
 }
 
 // DelegateMCPWarnings returns one warning per delegate that declares MCP

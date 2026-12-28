@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -178,21 +176,6 @@ func TestMigrate_BuildConfig_HarnessOutsideHarnessRootRefuses(t *testing.T) {
 	}
 }
 
-func TestMarketplaceBuild_BuildConfigWarnsAndStillBuilds(t *testing.T) {
-	configFile := setupMarketplaceTest(t)
-	outputDir := t.TempDir()
-	var stderr bytes.Buffer
-	if err := cmdMarketplaceBuild([]string{configFile, "-o", outputDir}, &stderr); err != nil {
-		t.Fatalf("build: %v", err)
-	}
-	for _, want := range []string{"warning:", "ynd migrate", "this release only"} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Errorf("warning missing %q:\n%s", want, stderr.String())
-		}
-	}
-	assertExists(t, filepath.Join(outputDir, "plugins", "export-test"))
-}
-
 func TestMarketplaceBuild_RegistryIndexDoesNotWarn(t *testing.T) {
 	root := foldFixture(t)
 	if _, err := runMigrate(t, "-y", root); err != nil {
@@ -316,18 +299,5 @@ func TestBuildConfigFold_ApplyNeverOverwritesAnIndexItDidNotPlanFor(t *testing.T
 	}
 	if _, err := os.Stat(filepath.Join(root, "marketplace.json")); err != nil {
 		t.Errorf("the build config was removed: %v", err)
-	}
-}
-
-// With no config there is nothing to deprecate: only the error (ynh #1316).
-func TestMarketplaceBuild_NoConfigDoesNotWarn(t *testing.T) {
-	t.Chdir(t.TempDir())
-	var stderr bytes.Buffer
-	err := cmdMarketplaceBuild(nil, &stderr)
-	if !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("err = %v, want a missing marketplace.json", err)
-	}
-	if stderr.Len() != 0 {
-		t.Errorf("stderr = %q, want nothing", stderr.String())
 	}
 }

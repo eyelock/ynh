@@ -975,6 +975,11 @@ type DelegateMeta struct {
 	// win over the delegate harness's default_model and default_effort.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// Context is the context level ("small", "medium" or "large") an a2a
+	// delegate's session compacts at, unless the call names its own. It wins
+	// over the delegate harness's default_context. A native delegate's is not
+	// honoured.
+	Context string `json:"context,omitempty"`
 	// AutoApprove is the most this entry lets the delegate open at when it
 	// runs unattended: "none", "edits" or "all". It may only narrow the
 	// delegate harness's own level. Empty takes the delegate's.

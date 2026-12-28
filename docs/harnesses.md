@@ -91,6 +91,8 @@ count: only a folder that holds an artifact decides the layout.
 
 All harness configuration lives in a single `.agents/harness/plugin.json` file. Add `"$schema": "https://eyelock.github.io/ynh/schema/plugin.schema.json"` for editor autocompletion and validation.
 
+The normative contract for the manifest is [Spec 1: Harness manifest](spec/harness-manifest.md); this page is the guide.
+
 ### Annotated Example
 
 ```json
@@ -213,7 +215,8 @@ Cursor does not run a harness's hooks, so ynh warns when a size is chosen for it
 session-start hook was seen to get is in [Model, effort, context and memory](levers.md#what-a-session-start-hook-saw).
 
 An [`a2a` delegate](#transport) never gets its parent's size: ynh removes `AGENT_MEMORY_SIZE` from the
-environment of the delegate's `ynh run`, so the delegate's own `default_memory`, else its `default_context`, applies, or nothing is set.
+environment of the delegate's `ynh run`. A [`context` level](delegates-reference.md#context-level) from the call or the entry is then the
+size; with neither, the delegate's own `default_memory`, else its `default_context`, applies, or nothing is set.
 A `native` delegate is a subagent of the parent's session: it gets the parent's `AGENT_MEMORY_SIZE`, and its
 own `default_memory` is not read.
 
@@ -487,6 +490,7 @@ Other harnesses this one can invoke as subagents.
 | `focus` | no | One of the delegate harness's own focuses: its profile is applied, and its prompt becomes standing instructions in the delegate's agent. Not with `profile`. |
 | `model` | no | From v0.18.1. The model the delegate opens with unless the call names its own; wins over the delegate's `default_model`. A model tier word (`fast`, `balanced`, `deep`) is allowed. See [Model and effort](delegates-reference.md#model-and-effort). |
 | `effort` | no | From v0.18.1. The reasoning effort (`low`, `medium` or `high`) the delegate opens with unless the call names its own; wins over the delegate's `default_effort`. |
+| `context` | no | From v0.20.0. Where the delegate's session compacts (`small`, `medium` or `large`) unless the call names its own; wins over the delegate's `default_context`. For `a2a` entries: on a `native` entry it is not honoured, with a warning. See [Context level](delegates-reference.md#context-level). |
 | `transport` | no | How the parent reaches this delegate: `a2a` (its own detached ynh session) or `native` (the vendor's subagents). Overrides the harness's `transport`; `a2a` when neither says. See [Transport](#transport). |
 | `auto_approve` | no | `none`, `edits` or `all`: the most this delegate's session may open at when this harness starts it. Narrows the delegate's own [`auto_approve`](#auto-approve-optional), never widens it. Part of this harness's trust review. For `a2a` entries only: on a `native` entry it is refused at load, since a native delegate runs at its parent's level ([ynh #1091](https://github.com/eyelock/ynh/pull/1091)). See [Permission levels](permission-levels.md). |
 

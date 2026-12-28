@@ -130,6 +130,8 @@ type Delegate struct {
 	// delegate: the parent's per-entry default (see delegation.Resolve).
 	Model  string
 	Effort string
+	// Context is the entry's own context level for an a2a delegate.
+	Context string
 	// AutoApprove is the entry's own permission level for the delegate's
 	// unattended runs, as written ("" when unset; see CheckAutoApprove).
 	AutoApprove string
@@ -802,6 +804,7 @@ func loadDirWithProvenance(contentDir string, ins *plugin.InstalledJSON) (*Harne
 			Transport:   del.Transport,
 			Model:       del.Model,
 			Effort:      del.Effort,
+			Context:     del.Context,
 			AutoApprove: del.AutoApprove,
 		})
 	}
@@ -1142,6 +1145,7 @@ func LoadFile(path string) (*Harness, error) {
 			Transport:   del.Transport,
 			Model:       del.Model,
 			Effort:      del.Effort,
+			Context:     del.Context,
 			AutoApprove: del.AutoApprove,
 		})
 	}

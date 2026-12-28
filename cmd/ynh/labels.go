@@ -7,10 +7,13 @@ import (
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/labels"
+	"github.com/eyelock/ynh/internal/telemetry"
 )
 
 // resolveRunLabels is the run's labels: config.json, then the root harness's
-// manifest, then YNH_LABELS, then --label, later winning per key. The set is
+// manifest, then YNH_LABELS, then --label, later winning per key. In a launch
+// with a parent (an inherited ynh.session.id, or a delegate's record) the manifest and YNH_LABELS
+// swap places (docs/spec/telemetry.md, section 4). The set is
 // validated here, so a run whose labels break ynr's rule 10 is refused
 // before it starts (docs/telemetry.md, "Run labels").
 //
@@ -30,6 +33,9 @@ func resolveRunLabels(flags []string, root *harness.Harness) (labels.Set, error)
 		Config: cfg.Labels,
 		Env:    os.Getenv(labels.Env),
 		Flags:  flags,
+		// The record marks a delegate whose parent's vendor dropped OTEL_*
+		// on the way, as Claude Code does.
+		HasParent: telemetry.HasParentSession() || os.Getenv(delegationRecordEnv) != "",
 	}
 	if root != nil {
 		src.Manifest = root.Labels

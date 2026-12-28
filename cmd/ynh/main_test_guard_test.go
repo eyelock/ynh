@@ -51,12 +51,18 @@ func TestMain(m *testing.M) {
 		main()
 		os.Exit(0)
 	}
-	// YNH_HOME takes precedence over the HOME these tests set, so an exported value would send
-	// their launchers, harnesses and caches into the developer's real ynh home. A test that wants
-	// YNH_HOME sets its own with t.Setenv.
-	if err := os.Unsetenv("YNH_HOME"); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	// `ynh agent run` exports YNH_ variables to everything it starts (YNH_HOME, YNH_VENDOR,
+	// YNH_AUTO_APPROVE_CAP and more), and each changes what ynh does. An inherited YNH_HOME would
+	// also send these tests' harnesses into the developer's real ynh home. A test that wants one
+	// sets it with t.Setenv. This comes after the branches above, which read their own.
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(name, "YNH_") || strings.HasPrefix(name, "YND_") {
+			if err := os.Unsetenv(name); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+		}
 	}
 	state, err := isolateTelemetry()
 	if err != nil {

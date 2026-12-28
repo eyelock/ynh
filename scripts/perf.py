@@ -177,9 +177,11 @@ def sizes(home):
 
     ended = not_ended = 0
     presence = os.path.join(home, "presence")
-    for name in os.listdir(presence) if os.path.isdir(presence) else []:
-        if name.endswith(".json"):
-            with open(os.path.join(presence, name)) as f:
+    paths = [os.path.join(d, name) for d in (presence, os.path.join(presence, "ended"))
+             if os.path.isdir(d) for name in os.listdir(d)]
+    for path in paths:
+        if path.endswith(".json"):
+            with open(path) as f:
                 if json.load(f).get("ended"):
                     ended += 1
                 else:

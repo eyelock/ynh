@@ -181,20 +181,6 @@ func TestMarketplaceEmptyEntries(t *testing.T) {
 
 // Helpers
 
-func assertFileExists(t *testing.T, path string) {
-	t.Helper()
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		t.Errorf("expected file to exist: %s", path)
-	}
-}
-
-func assertFileNotExists(t *testing.T, path string) {
-	t.Helper()
-	if _, err := os.Stat(path); err == nil {
-		t.Errorf("expected file NOT to exist: %s", path)
-	}
-}
-
 // writePluginManifest creates a vendor-native plugin directory with .claude-plugin/plugin.json.
 func writePluginManifest(t *testing.T, pluginDir, name, version, description string) {
 	t.Helper()

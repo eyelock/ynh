@@ -10,7 +10,6 @@ import (
 
 	"github.com/eyelock/ynh/internal/agentplugin"
 	"github.com/eyelock/ynh/internal/harness"
-	"github.com/eyelock/ynh/internal/marketplace"
 	"github.com/eyelock/ynh/internal/migration"
 	"github.com/eyelock/ynh/internal/pathutil"
 	"github.com/eyelock/ynh/internal/plugin"
@@ -327,6 +326,7 @@ func validateHarness(dir string) error {
 			issues = append(issues, delIssues...)
 			notes = append(notes, delNotes...)
 			issues = append(issues, validateHarnessTransports(dir)...)
+			notes = append(notes, nativeContextNotes(dir)...)
 			wsIssues, wsNotes := validateHarnessWorkspace(dir, hj)
 			issues = append(issues, wsIssues...)
 			notes = append(notes, wsNotes...)
@@ -995,6 +995,23 @@ func validateHarnessDelegates(dir string, data []byte) (issues, notes []string) 
 	return issues, notes
 }
 
+// nativeContextNotes says which native delegates_to entries name a context
+// level, which a subagent is not given. A harness that cannot be loaded is left
+// to the other checks.
+func nativeContextNotes(dir string) []string {
+	h, err := harness.LoadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var notes []string
+	for i, d := range h.DelegatesTo {
+		if d.Context != "" && h.TransportOf(d) == harness.TransportNative {
+			notes = append(notes, fmt.Sprintf("delegates_to[%d] (%s): context is not honoured on a native delegate", i, d.Label()))
+		}
+	}
+	return notes
+}
+
 // validateHarnessTransports checks the transport of the harness and of each
 // delegates_to entry: a value that is neither a2a nor native, and native on
 // the harness's default vendor when that vendor has no native subagents. A
@@ -1235,14 +1252,6 @@ func lintRegistryMarketplace(path string) []lintIssue {
 		return []lintIssue{{File: path, Message: fmt.Sprintf("cannot read: %v", err)}}
 	}
 	return schemaIssues(path, data, compiledMarketplaceSchema)
-}
-
-// lintMarketplaceConfig validates a marketplace.json build config via programmatic checks.
-func lintMarketplaceConfig(path string) []lintIssue {
-	if _, err := marketplace.LoadConfig(path); err != nil {
-		return []lintIssue{{File: path, Message: err.Error()}}
-	}
-	return nil
 }
 
 // validateMCPEnvDeclarations catches an MCP ${VAR} reference the harness never

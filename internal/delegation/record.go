@@ -169,6 +169,13 @@ type Record struct {
 	ModelTableFrom string `json:"model_table_from,omitempty"`
 	Effort         string `json:"effort,omitempty"`
 	EffortFrom     string `json:"effort_from,omitempty"`
+	// Context is the level the delegate is given for where its session
+	// compacts, ContextFrom where it came from (the words of ModelFrom) and
+	// ContextApplied whether its vendor takes it; Context and ContextApplied
+	// are absent when no layer named a level.
+	Context        string `json:"context,omitempty"`
+	ContextFrom    string `json:"context_from,omitempty"`
+	ContextApplied *bool  `json:"context_applied,omitempty"`
 	Vendor         string `json:"vendor,omitempty"`
 	Profile        string `json:"profile,omitempty"`
 	Focus          string `json:"focus,omitempty"`
@@ -191,6 +198,8 @@ type Record struct {
 	FallbackModelTableFrom  string `json:"fallback_model_table_from,omitempty"`
 	FallbackEffort          string `json:"fallback_effort,omitempty"`
 	FallbackEffortFrom      string `json:"fallback_effort_from,omitempty"`
+	FallbackContext         string `json:"fallback_context,omitempty"`
+	FallbackContextFrom     string `json:"fallback_context_from,omitempty"`
 	FallbackAutoApprove     string `json:"fallback_auto_approve,omitempty"`
 	FallbackAutoApproveFrom string `json:"fallback_auto_approve_from,omitempty"`
 	AutoApproveFrom         string `json:"auto_approve_from,omitempty"`
@@ -355,6 +364,7 @@ func Update(path string, fn func(*Record)) (*Record, error) {
 		return nil, err
 	}
 	trackLive(path, r)
+	trackOpen(path, r)
 	return r, nil
 }
 
@@ -371,5 +381,6 @@ func create(path string, r *Record) error {
 		return err
 	}
 	trackLive(path, r)
+	trackOpen(path, r)
 	return nil
 }

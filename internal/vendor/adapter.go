@@ -367,9 +367,9 @@ type MarketplacePluginInfo struct {
 	Name        string
 	Description string
 	Version     string
-	// Source says where the plugin is. nil means the plugin was built into
-	// ./plugins/<name> beside the index (the old build); a source means the
-	// index points at it where it is published (ynh #395).
+	// Source says where the plugin is published (ynh #395). The registry index
+	// build always sets it; nil means ./plugins/<name> beside the index, which
+	// ynd no longer writes (ynh #1067).
 	Source *MarketplaceSource
 }
 

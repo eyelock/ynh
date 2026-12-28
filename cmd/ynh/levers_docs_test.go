@@ -44,8 +44,8 @@ var leverRows = []struct {
 // TestLeversPageMatchesCode holds the model, effort, context and memory cells of
 // docs/levers.md to what ynh hands each vendor (ynh #1363). The two commands
 // are run, with the vendor's program replaced, for one level and one size: a
-// launch is slow, and they pass the word on as it is. Delegates take no context
-// level yet (ynh #1353).
+// launch is slow, and they pass the word on as it is. A delegate's level reaches
+// its vendor as `ynh run --context`, so the delegate tables have no context row.
 func TestLeversPageMatchesCode(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "levers.md"))
 	if err != nil {

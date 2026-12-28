@@ -332,7 +332,7 @@ rule 10.
 
 ### Where they come from
 
-Four sources, merged per key, later winning:
+Four sources, merged per key, later winning, in this order for a top-level launch:
 
 1. `"labels": {"wheelhouse": "ynw"}` in `~/.ynh/config.json`
    (`$YNH_HOME/config.json`), for every run
@@ -342,6 +342,18 @@ Four sources, merged per key, later winning:
 3. `YNH_LABELS`, comma-separated: `YNH_LABELS=wheelhouse:ynw,batch:7`
 4. `--label key:value`, repeatable. `--label key:` removes `key`, whatever
    set it
+
+A launch has a parent when it has `YNH_DELEGATION_RECORD` set, or inherited a
+`ynh.session.id` in `OTEL_RESOURCE_ATTRIBUTES`. ynh sets the record on a
+delegate, and a run started from inside a delegate's session inherits it. There sources 2 and 3 swap:
+`config.json`, the inherited `YNH_LABELS`, the manifest, then `--label`. So a
+delegate whose manifest sets `seat` reports its own seat, while keys its
+manifest does not set, such as `wheelhouse`, still flow down. A `YNH_LABELS` you
+set yourself for such a run is treated the same way; use `--label` to override
+the manifest. A run started from inside a session that is not a delegate's has
+no record to inherit, so only the id marks it. The id is absent when the parent
+had telemetry off or its vendor drops `OTEL_*` from the processes it starts, as
+Claude Code does; the top-level order then applies.
 
 The flag is on `ynh run` and `ynh agent run`; `ynh run` does not pass it to the
 vendor.
