@@ -299,7 +299,9 @@ func TestCancelDuringLaunchStopsTheRunAtOnce(t *testing.T) {
 		if _, err := Cancel(path); err != nil {
 			t.Error(err)
 		}
-		return exec.Command("sh", "-c", r.Task)
+		// No shell: dash blocks signals while it forks, so a SIGTERM this early
+		// can miss the child it is about to start, which then lives out the grace.
+		return exec.Command("sleep", "30")
 	})
 	if err != nil {
 		t.Fatal(err)
