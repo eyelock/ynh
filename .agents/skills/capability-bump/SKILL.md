@@ -55,8 +55,8 @@ $ ynh paths --format json
 { "home": "...", "config": "..." }   ← bare object, no version
 ```
 
-Enveloped: `agent-run`, `baseline`, `check`, `check-calibrate`, `fork`, `info`,
-`installed`, `list`, `version`.
+Enveloped: `agent-run`, `baseline`, `check`, `check-calibrate`, `doctor`, `fork`,
+`info`, `installed`, `list`, `version`.
 
 **Derive the split rather than trusting a written list — it moves.** #271 added
 five bare goldens and #302 added two more, so any number written here is wrong

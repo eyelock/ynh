@@ -1,6 +1,6 @@
 # Structured CLI Output
 
-Conventions governing machine-readable output from `ynh` and `ynd` commands. Applies to every command that exposes a structured-output mode.
+Conventions governing machine-readable output from `ynh` and `ynd` commands. Applies to every command that exposes a structured-output mode. The normative contract for `ynh` is [Spec 7](spec/structured-output.md).
 
 ## Why
 
@@ -109,7 +109,7 @@ Not every command envelopes its result. The rule is:
 
 | Shape | When | Commands |
 |---|---|---|
-| **Envelope** (`capabilities` + `ynh_version` + payload) | Harness-centric reads where consumers gate on the wire contract before acting on the payload | `ynh ls`, `ynh info`, `ynh fork`, `ynh doctor` |
+| **Envelope** (`capabilities` + `ynh_version` + payload) | Harness-centric reads where consumers gate on the wire contract before acting on the payload | `ynh ls`, `ynh info`, `ynh installed`, `ynh fork`, `ynh doctor`, `ynh check`, `ynh baseline`, `ynh agent run` |
 | **Bare value** (object or array, no envelope) | Config introspection and operation results — no per-call wire-contract gating needed; consumers call `ynh version --format json` once at startup | `ynh version`, `ynh paths`, `ynh ps`, `ynh status`, `ynh vendors`, `ynh search`, `ynh sources list`, `ynh registry list`, `ynh sensors ls`, `ynh sensors show`, `ynh sensors run`, `ynh telemetry registry` (whose shape is shared with the family's other tools) |
 
 `ynh version --format json` is the canonical wire-contract probe. Consumers that need to gate on `capabilities` should call it once at startup rather than parse the envelope from every response. The envelope on harness reads is a convenience for tools whose entire job revolves around enumerating and acting on installed harnesses (the kind whose entire job is that enumeration).
@@ -165,7 +165,7 @@ Each structured-output command documents its own field reference in `docs/refere
 
 ## Published JSON Schemas
 
-Every `--format json` command except `ynh sensors run` has a published JSON Schema embedded in the binary (`ynh sensors run` is JSON-only and has none yet; `delegate-run` and `mcp-headers` are internal and take no `--format`). The schemas are the machine-readable form of the conventions in this document — wire-protocol versioning, envelope shape, error envelope, additive-compat rules.
+Every `--format json` command has a published JSON Schema embedded in the binary (`delegate-run` and `mcp-headers` are internal and take no `--format`). The schemas are the machine-readable form of the conventions in this document — wire-protocol versioning, envelope shape, error envelope, additive-compat rules.
 
 - `ynh schema <name>` — print one embedded schema (`version`, `list`, `info`, `installed`, `fork`, `error`, etc.).
 - `ynh schema --all --format json` — manifest of every embedded schema, for tools that load them at startup.

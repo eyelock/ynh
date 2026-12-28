@@ -395,7 +395,7 @@ The `installed` object mirrors the on-disk record byte-for-byte (including any `
 
 ## Validate output against the published schema
 
-Every `--format json` command except `ynh sensors run` has a published JSON Schema. Inspect a schema with `ynh schema <name>`:
+Every `--format json` command has a published JSON Schema. Inspect a schema with `ynh schema <name>`:
 
 ```bash
 ynh schema list | jq '.["$id"]'
