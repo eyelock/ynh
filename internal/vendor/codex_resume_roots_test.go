@@ -43,6 +43,39 @@ func TestCodexExecResumeNoFoldersLeavesArgs(t *testing.T) {
 	}
 }
 
+func TestCodexExecResumeTranslatesSandbox(t *testing.T) {
+	tests := []struct {
+		name       string
+		args, want []string
+	}{
+		{"flag", []string{"--sandbox", "read-only", "-c", "x=1"}, []string{"-c", "x=1", "-c", `sandbox_mode="read-only"`}},
+		{"short", []string{"-s", "read-only"}, []string{"-c", `sandbox_mode="read-only"`}},
+		{"equals", []string{"--sandbox=workspace-write"}, []string{"-c", `sandbox_mode="workspace-write"`}},
+		// The last flag wins, and it still beats an override written after it.
+		{
+			"precedence",
+			[]string{"--sandbox", "workspace-write", "--sandbox", "read-only", "-c", `sandbox_mode="danger-full-access"`},
+			[]string{"-c", `sandbox_mode="danger-full-access"`, "-c", `sandbox_mode="read-only"`},
+		},
+		{"none", []string{"-c", "x=1"}, []string{"-c", "x=1"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := CodexExecResumeArgs(tt.args, nil); !equalArgs(got, tt.want) {
+				t.Errorf("args = %q, want %q", got, tt.want)
+			}
+		})
+	}
+	// A one-shot `ynh run --resume` takes the same path.
+	args, err := codexResumeArgs("abc", "go", false, []string{"--sandbox", "read-only"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"exec", "resume", "abc", "-c", `sandbox_mode="read-only"`, "go"}; !equalArgs(args, want) {
+		t.Errorf("one-shot resume args = %q, want %q", args, want)
+	}
+}
+
 func TestCodexExecResumeMergesUserRoots(t *testing.T) {
 	cfg := writeCodexConfig(t, "sandbox_mode = \"workspace-write\"\n[sandbox_workspace_write]\nwritable_roots = [\n  \"/u1\", # mine\n  '/u 2',\n]\nnetwork_access = true\n")
 	got := codexExecResumeExtraArgs([]string{"--add-dir", "/g", "-c", `sandbox_workspace_write.writable_roots=["/c1"]`}, cfg, nil)

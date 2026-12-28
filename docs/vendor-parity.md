@@ -190,7 +190,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 
 ### L10: Codex workspace folders on resume
 
-- **What:** `codex exec resume` rejects `--add-dir`, so a resume with a prompt passes the granted folders as `writable_roots`. That key takes effect only under the `workspace-write` sandbox. `codex exec` defaults to read-only, and ynh does not change Codex's sandbox; it warns on stderr instead.
+- **What:** `codex exec resume` rejects `--add-dir`, so a resume with a prompt, and each later turn of `ynh agent run`, passes the granted folders as `writable_roots`. That key takes effect only under the `workspace-write` sandbox. `codex exec` defaults to read-only, and ynh does not change Codex's sandbox; it warns on stderr instead.
 - **Owner:** the vendor.
 - **Evidence:** codex-cli 0.166.0, [ynh #700](https://github.com/eyelock/ynh/pull/700).
 - **Tracking:** none.

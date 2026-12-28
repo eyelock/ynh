@@ -305,6 +305,8 @@ func TestCodexSession_CleanExitWithoutTurnIsEOF(t *testing.T) {
 }
 
 func TestBuildCodexArgs(t *testing.T) {
+	t.Setenv("CODEX_HOME", t.TempDir())
+	t.Setenv(vendor.UserCodexHomeEnv, "")
 	tests := []struct {
 		name     string
 		opts     StartOptions
@@ -318,6 +320,21 @@ func TestBuildCodexArgs(t *testing.T) {
 			opts:     StartOptions{Model: "gpt-5", AutoApprove: AutoApproveAll},
 			threadID: "t1",
 			want:     []string{"exec", "resume", "t1", "--json", "--model", "gpt-5", "--dangerously-bypass-approvals-and-sandbox", "-"},
+		},
+		{
+			// `exec resume` rejects --sandbox and --add-dir (ynh #1440).
+			name: "resume with a sandbox and a workspace folder",
+			opts: StartOptions{
+				AutoApprove: AutoApproveAll,
+				ProjectArgs: []string{"--sandbox", "workspace-write"},
+				Workspace:   []string{"/w"},
+			},
+			threadID: "t1",
+			want: []string{
+				"exec", "resume", "t1", "--json",
+				"-c", `sandbox_mode="workspace-write"`,
+				"-c", `sandbox_workspace_write.writable_roots=["/w"]`, "-",
+			},
 		},
 	}
 	for _, tt := range tests {

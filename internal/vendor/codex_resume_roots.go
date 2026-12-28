@@ -32,7 +32,41 @@ func codexUserConfigPath() string {
 	return filepath.Join(home, ".codex", "config.toml")
 }
 
+// CodexExecResumeArgs translates the flags of a `codex exec` run that
+// `codex exec resume` rejects. args is what follows the session id. w takes
+// warnings and may be nil.
+func CodexExecResumeArgs(args []string, w io.Writer) []string {
+	return codexExecResumeExtraArgs(args, codexUserConfigPath(), w)
+}
+
+// codexSandboxAsConfig replaces --sandbox (-s) with a sandbox_mode override,
+// since `codex exec resume` rejects the flag (codex-cli 0.180.0). The override
+// goes last and only the last flag's value is kept, so it still beats any
+// sandbox_mode the other args set, as the flag did.
+func codexSandboxAsConfig(args []string) []string {
+	mode, set := "", false
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if (a == "--sandbox" || a == "-s") && i+1 < len(args) {
+			mode, set = args[i+1], true
+			i++
+			continue
+		}
+		if v, ok := strings.CutPrefix(a, "--sandbox="); ok {
+			mode, set = v, true
+			continue
+		}
+		out = append(out, a)
+	}
+	if set {
+		out = append(out, "-c", "sandbox_mode="+tomlBasicString(mode))
+	}
+	return out
+}
+
 // codexExecResumeExtraArgs rewrites the caller's args for `codex exec resume`:
+// --sandbox becomes a -c override (codexSandboxAsConfig), and
 // each "--add-dir <dir>" pair becomes one entry of a single
 // -c sandbox_workspace_write.writable_roots=[...] override. Every other arg
 // passes through in order. This is the one place a Codex subcommand's arg
@@ -46,6 +80,8 @@ func codexUserConfigPath() string {
 // writable_roots applies only under sandbox_mode workspace-write; under any
 // other mode the grant does nothing, so ynh says so on warn.
 func codexExecResumeExtraArgs(extraArgs []string, userConfig string, w io.Writer) []string {
+	extraArgs = codexSandboxAsConfig(extraArgs)
+
 	var granted []string
 	rest := make([]string, 0, len(extraArgs))
 	for i := 0; i < len(extraArgs); i++ {

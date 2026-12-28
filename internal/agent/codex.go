@@ -128,6 +128,11 @@ func buildCodexArgs(opts StartOptions, threadID string) []string {
 	if opts.TelemetryEndpoint != "" {
 		args = append(args, codexTelemetryArgs(opts.TelemetryEndpoint)...)
 	}
+	// `exec resume` takes a narrower set of flags than `exec`: translate the
+	// later turns' args, after the "exec resume <id>" prefix.
+	if threadID != "" {
+		args = append(args[:3:3], vendor.CodexExecResumeArgs(args[3:], nil)...)
+	}
 	return append(args, "-")
 }
 
