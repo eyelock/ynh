@@ -55,6 +55,9 @@ type StartOptions struct {
 	ModelTier, ModelTableFrom string
 	EffortFrom                string
 	Vendor                    string
+	// Context is an optional context level and ContextFrom where it came from
+	// (Resolve). A chosen level Vendor cannot take refuses the delegation here.
+	Context, ContextFrom string
 	// AutoApprove and AutoApproveFrom are the resolved level the delegate
 	// opens at and its source.
 	AutoApprove, AutoApproveFrom string
@@ -90,6 +93,10 @@ func Start(o StartOptions) (*Record, string, error) {
 	if _, err := VendorEffortArgs(o.Vendor, o.Effort); err != nil {
 		return nil, "", fmt.Errorf("starting a delegation: %w", err)
 	}
+	applied, err := DelegateContext(o.Vendor, o.Context, o.ContextFrom, o.Model)
+	if err != nil {
+		return nil, "", fmt.Errorf("starting a delegation: %w", err)
+	}
 	anc, err := Guard(o.Parent, o.Delegate, Chain(os.Getenv), os.Getenv)
 	if err != nil {
 		return nil, "", err
@@ -107,7 +114,11 @@ func Start(o StartOptions) (*Record, string, error) {
 		Handle: handle, Parent: o.Parent, Delegate: o.Delegate, Folder: folder,
 		Task: o.Task, Bead: o.Bead, OwnerSession: o.OwnerSession, Model: o.Model, ModelFrom: o.ModelFrom, ModelTier: o.ModelTier, ModelTableFrom: o.ModelTableFrom, Effort: o.Effort, EffortFrom: o.EffortFrom, Vendor: o.Vendor, Profile: o.Profile, Focus: o.Focus, Chain: anc, Route: RouteHeadless, RouteReason: o.RouteReason,
 		AutoApprove: o.AutoApprove, AutoApproveFrom: o.AutoApproveFrom,
-		Log: strings.TrimSuffix(path, ".json") + ".log",
+		Log:     strings.TrimSuffix(path, ".json") + ".log",
+		Context: o.Context, ContextFrom: o.ContextFrom,
+	}
+	if o.Context != "" {
+		rec.ContextApplied = &applied
 	}
 	if err := create(path, rec); err != nil {
 		return nil, "", err
