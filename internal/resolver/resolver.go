@@ -125,12 +125,20 @@ func GitSourceURL(gitURL, harnessDir string) string {
 // folder within it: the relative source means the repository the harness
 // came from, and a subfolder is not a repository root to clone (ynh #1068).
 func GitSourceRoot(gs harness.GitSource, harnessDir string) (url, sub string) {
-	url, sub = GitSourceURL(gs.Git, harnessDir), gs.Path
-	if !strings.HasPrefix(gs.Git, ".") || harnessDir == "" {
-		return url, sub
+	top := ""
+	if strings.HasPrefix(gs.Git, ".") && harnessDir != "" {
+		top = gitToplevel(harnessDir)
 	}
-	top := gitToplevel(harnessDir)
-	if top == "" {
+	return GitSourceRootIn(gs, harnessDir, top)
+}
+
+// GitSourceRootIn is GitSourceRoot for a harness directory whose git working
+// tree is already known: top is its root, "" when the directory is in none. It
+// is for a directory that does not exist on this machine, such as one inside an
+// image being built.
+func GitSourceRootIn(gs harness.GitSource, harnessDir, top string) (url, sub string) {
+	url, sub = GitSourceURL(gs.Git, harnessDir), gs.Path
+	if !strings.HasPrefix(gs.Git, ".") || top == "" {
 		return url, sub
 	}
 	real := url
