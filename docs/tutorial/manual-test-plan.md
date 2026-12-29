@@ -1088,7 +1088,7 @@ EOF
 
 ### L1: Copilot, session layout, untrusted folder
 
-In a scratch git repository that is not in Copilot's `trustedFolders`, install and accept the probe harness, then launch it with a prompt that makes the agent run `ls`, and read the log. Copilot's one-shot mode approves every tool, so ynh refuses a one-shot run of a harness that is not installed and accepted (`ynh run /tmp/ynh-live/probe-harness -v copilot -- "..."` exits 1 as untrusted); accepting it first keeps this step testing what it is for, the hooks in an untrusted Copilot folder. `--allow-tool 'shell(ls)'` lets the one-shot session run that command and nothing else:
+In a scratch git repository that is not in Copilot's `trustedFolders`, install and accept the probe harness, then launch it with a prompt that makes the agent run `ls`, and read the log. ynh refuses a one-shot run of a folder without `--trust` (`ynh run /tmp/ynh-live/probe-harness -v copilot -- "..."` exits 1 as untrusted); accepting it first keeps this step testing what it is for, the hooks in an untrusted Copilot folder. `--allow-tool 'shell(ls)'` lets the one-shot session run that command and nothing else:
 
 *Your output will differ: it shows what the model did.*
 
