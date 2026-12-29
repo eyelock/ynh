@@ -240,6 +240,15 @@ func cmdRun(args []string) (runErr error) {
 		return err
 	}
 
+	// A restricted OpenCode session reads no project config, from before ynh
+	// runs its first OpenCode command.
+	if action == "" && adapter.Name() == permission.OpenCode {
+		prompted := ra.Prompt != "" || sel.FocusNS != ""
+		if err := closeOpenCodeProject(loaded, p.ToolsDeny, adm, ra.AutoApprove, prompted && !ra.Interactive); err != nil {
+			return err
+		}
+	}
+
 	// Redirect the vendor CLI at the backend named in the spec, if any.
 	// No-op otherwise — vendor talks to its normal cloud API.
 	if vs.Backend != "" {
@@ -863,6 +872,22 @@ func cmdRun(args []string) (runErr error) {
 		}
 		if err := setMergedEnv(denial.Env); err != nil {
 			return err
+		}
+		if adapter.Name() == permission.OpenCode {
+			granted, err := permission.OpenCodeGrantEdits(os.Environ(), wsGranted)
+			if err != nil {
+				return err
+			}
+			if err := setMergedEnv(granted); err != nil {
+				return err
+			}
+			held, err := permission.OpenCodeHoldAgents(os.Environ(), runDir)
+			if err != nil {
+				return err
+			}
+			if err := setMergedEnv(held); err != nil {
+				return err
+			}
 		}
 		for _, gap := range denial.Unsupported {
 			fmt.Fprintf(os.Stderr, "ynh: tools.deny %q is not enforced on %s: %s\n", gap.Tool, adapter.Name(), gap.Why)

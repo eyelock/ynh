@@ -825,6 +825,15 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	if e := labels.EnvEntry(opts.Labels); e != "" {
 		workerEnv = append(workerEnv, e)
 	}
+	// A restricted OpenCode worker reads no project config, from before ynh
+	// runs its first OpenCode command for it.
+	if opts.Backend == permission.OpenCode && (len(toolDeny.Env) > 0 || (opts.AutoApprove != "" && opts.AutoApprove != AutoApproveAll)) {
+		off, err := permission.OpenCodeProjectOffEnv(workerEnvFor(workerEnv), opts.WorktreeDir)
+		if err != nil {
+			return result, &ExitError{Code: ExitWorkerError, Message: err.Error()}
+		}
+		workerEnv = append(workerEnv, off...)
+	}
 	var relayEndpoint string
 	if opts.Telemetry != nil {
 		workerEnv = append(workerEnv, opts.Telemetry.WorkerEnv()...)

@@ -43,19 +43,6 @@ const codexAskPolicy = `approval_policy={granular={sandbox_approval=true,rules=t
 
 const noEditsOnly = "it has no mode that approves file edits while still withholding commands; use all, or a different vendor"
 
-// opencodePermission is OpenCode's permission block, passed in
-// OPENCODE_CONFIG_CONTENT. Without --standalone, `opencode run` goes through a
-// background service that ignores it (P0, ynh #1059), so the mapping carries
-// --standalone beside it.
-//
-// A denied tool is "ask", not "deny": a deny leaves the tool out of what
-// OpenCode offers the model, so nothing is refused and nothing can be reported
-// (ynh #1227), while an ask offers it, and `opencode run` rejects every ask
-// at once ("This non-interactive run cannot ask the user for permission").
-func opencodePermission(edit, bash string) string {
-	return fmt.Sprintf(`OPENCODE_CONFIG_CONTENT={"permission":{"edit":%q,"bash":%q}}`, edit, bash)
-}
-
 // For returns the mapping of level on vendor, or a *RefusedError when the
 // vendor cannot hold it. It is the only place per-vendor permission arguments
 // are written. Cells marked Provisional follow the design's table and wait on
@@ -109,9 +96,9 @@ func For(vendor string, level Level) (Mapping, error) {
 	case OpenCode:
 		switch level {
 		case None:
-			return Mapping{Args: []string{"--standalone"}, Env: []string{opencodePermission("ask", "ask")}}, nil
+			return opencodeRestricted("ask")
 		case Edits:
-			return Mapping{Args: []string{"--standalone"}, Env: []string{opencodePermission("allow", "ask")}}, nil
+			return opencodeRestricted(opencodeEditsInProject)
 		}
 		return Mapping{Args: []string{"--auto"}}, nil
 	case Copilot:

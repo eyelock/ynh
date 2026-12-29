@@ -105,9 +105,48 @@ A content change is the one case that narrows a run to `none` whatever the vendo
 
 | Level | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
-| `none` | `--permission-mode default --disallowedTools 'Bash(**)'` | `--sandbox read-only -c approval_policy={granular={...}}` (below); read-only commands run ([Codex at `none`](#codex-at-none)) | `--no-ask-user --deny-tool shell --deny-tool write` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"ask","bash":"ask"}}` |
-| `edits` | `--permission-mode acceptEdits --disallowedTools 'Bash(**)'` | refused | `--no-ask-user --allow-tool write --deny-tool shell` | refused | `--standalone`, with `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"allow","bash":"ask"}}` |
+| `none` | `--permission-mode default --disallowedTools 'Bash(**)'` | `--sandbox read-only -c approval_policy={granular={...}}` (below); read-only commands run ([Codex at `none`](#codex-at-none)) | `--no-ask-user --deny-tool shell --deny-tool write` | refused | `--standalone`, project config off, and the rules in [OpenCode below `all`](#opencode-below-all) with `edit` asked |
+| `edits` | `--permission-mode acceptEdits --disallowedTools 'Bash(**)'` | refused | `--no-ask-user --allow-tool write --deny-tool shell` | refused | `--standalone`, project config off, and the rules in [OpenCode below `all`](#opencode-below-all) with `edit` approved inside the project |
 | `all` | `--permission-mode bypassPermissions` | `--dangerously-bypass-approvals-and-sandbox` | `--no-ask-user --allow-all-tools` | `--force` | `--auto` |
+
+### OpenCode below `all`
+
+At `none` and `edits`, `ynh run`, delegates and `ynh agent run` pass OpenCode these rules in
+`OPENCODE_CONFIG_CONTENT`, merged into any content already there:
+
+| Rule | Effect |
+|---|---|
+| `bash`: `ask` | no command runs |
+| `edit`: `ask` at `none` | no file is written |
+| `edit` at `edits` | a file in the project is written; one outside it, under a `.opencode` folder, or named `opencode.json*` is refused. A granted [workspace folder](workspace.md) is written |
+| `webfetch`: `ask` | no `webfetch`, and no `fetch` inside `execute`: `fetch` can read the background server's password and drive its API |
+| `automation*`, `console_watch*`: `deny` | no work is queued to run later, where no level applies |
+| `opencode_session_move`, `cd`: `deny` | the session cannot move to another folder, where the rules are not applied |
+| `opencode_worktree_create`, `machine*`: `deny` | no git worktree is made (which runs the repository's git hooks), and no file is moved on another machine |
+
+The harness's own agents are given the same refusals, so an agent whose `tools:` list names `Bash`
+has no shell below `all`. It gains no tool this way.
+
+**Project config is off.** ynh also sets `OPENCODE_DISABLE_PROJECT_CONFIG=1`, so the session reads
+no `opencode.json` and no `.opencode` folder of the project: its MCP servers, plugins, agents,
+commands, skills, model and permission rules do not apply, a narrower rule of its own included.
+They ran or applied without regard to the level. ynh names the `AGENTS.md` files from the
+repository root down to the working folder in `instructions`, so they are still read; one in a
+folder below is not.
+
+**Limits.** An agent in your own OpenCode config that allows a tool is applied after these rules.
+`ynh run` does not read your global config, but `ynh agent run` without `--harness` does. A symlink
+already in the project that points outside it is written through at `edits`. `websearch` and the
+harness's own MCP servers are not changed by the level.
+
+**Evidence.** Live, 2026-12-29, OpenCode 2.5.1, through `ynh run` and `ynh agent run` of a v0.20.0
+development build with these rules, in scratch homes, with a stand-in giving the model's replies and the OpenCode session real, judged
+by what was left on disk and the tool results. At `none` and `edits`: a project plugin and MCP
+command did not run; `automation.create`, `worktree_create` and `session.move` were not offered;
+`fetch` and `webfetch` were refused; `shell` was refused, a harness agent listing `Bash` included;
+writes outside the project and to `.opencode` were refused; a granted folder took a write at
+`edits`. `console_watch`, `cd` and `machine` were not offered in these runs, so their rules are not
+shown. ynh v0.18.2 and v0.19.4 let the same probes through at `none`.
 
 Why a cell is refused:
 
@@ -166,7 +205,7 @@ then refuse the call, and reads the refusal:
 | Claude Code | `--disallowedTools 'Bash(**)'`: a deny rule that matches every command. `--disallowedTools Bash` would remove the tool | `permission_denied` event |
 | Codex | at `none`, `-c approval_policy={granular={sandbox_approval=true,rules=true,mcp_elicitations=true,request_permissions=true}}` with `--sandbox read-only`: Codex asks about each command the read-only sandbox would refuse, and `codex exec` rejects every ask. A command that only reads is never asked about, and runs ([Codex at `none`](#codex-at-none)) | a command or file change that ended `failed` with no exit code |
 | Copilot CLI | `--deny-tool`, which already offers the tool and refuses the call | a tool call that ended with the code `denied` |
-| OpenCode | `"ask"` for `bash` (and `edit` at `none`), where `"deny"` leaves the tool out; `opencode run` rejects every ask | a tool call that ended in the error "This non-interactive run cannot ask the user for permission, so the request was rejected" (or a result that starts `Permission denied: <tool>`) |
+| OpenCode | `"ask"` for `bash` and `webfetch` (and `edit` at `none`), where `"deny"` leaves the tool out; `opencode run` rejects every ask | a tool call that ended in the error "This non-interactive run cannot ask the user for permission, so the request was rejected" (or a result that starts `Permission denied: <tool>`) |
 
 A one-shot run at `none` or `edits` on Codex, Copilot CLI or OpenCode is read as the vendor's JSON event
 stream (`--json`, `--output-format json`, `--format json`), and ynh prints the answer as text followed by
@@ -175,7 +214,7 @@ output is refused, exit 1. A run at `all` is left as it is, since nothing is ref
 
 What a refusal is called differs by vendor, because the line names the vendor's own tool: Claude Code's
 `Bash` or `Write`, Codex's `Bash` (a command) or `file_change`, Copilot CLI's `bash` or `apply_patch`, and
-OpenCode's `shell` or `write`.
+OpenCode's `shell`, `write` or `webfetch`.
 
 | Vendor | At `none` | At `edits` |
 |---|---|---|
@@ -291,7 +330,7 @@ auto-approve: opening at the project's mode (none) rather than all: /work/repo/.
 | | | `approval_policy = "untrusted"` with a `sandbox_mode` | `none`, or the sandbox's level if narrower |
 | | | `approval_policy = "on-request"` or `"on-failure"` with a `sandbox_mode` | the sandbox's level, at most `edits` |
 | | | `approval_policy = "never"` | sets no bound |
-| Cursor, OpenCode, Copilot CLI | none | they have no project approval mode | |
+| Cursor, OpenCode, Copilot CLI | none | they have no project approval mode (below `all`, OpenCode's project config is [not read](#opencode-below-all)) | |
 
 Only `sandbox_mode = "workspace-write"` gives `edits` on Codex. When both keys are set, ynh passes both
 and the run opens at the narrower.

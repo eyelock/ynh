@@ -525,7 +525,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 
 ### L46: OpenCode tool deny not shown live
 
-- **What:** `tools.deny` on OpenCode is written as `"deny"` entries of the `permission` block in `OPENCODE_CONFIG_CONTENT` (merged with any block already there) and `--standalone` is passed so the block is read. It has been checked against the stand-in CLI only; the permission key names (`task`, `bash`, `edit`, ...) have not been shown live.
+- **What:** `tools.deny` on OpenCode is written as `"deny"` entries of the `permission` block in `OPENCODE_CONFIG_CONTENT` (merged with any block already there) and `--standalone` is passed so the block is read. It has been checked against the stand-in CLI only; the permission key names (`task`, `bash`, `edit`, ...) have not been shown live on this release. Any deny also takes away automations and moving the session, and the session reads no project config ([Tool deny](tool-deny.md#what-each-vendor-is-passed)).
 - **Owner:** ynh: the live check is deferred, as for the permission levels ([L43](#l43-permission-levels-not-yet-shown-live-through-ynh)).
 - **Evidence:** the stand-in test `TestRun_ToolsDenyReachesVendor` shows the launch carries the block, and `TestOpenCodeEnv_ToolsDeny` shows an agent run's turn carries it. `opencode debug config` (OpenCode 2.5.1) printed no config sources for the block, so it could not be used to check the keys.
 - **Tracking:** none.

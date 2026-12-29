@@ -28,6 +28,18 @@ Names are Claude Code's spelling: `Agent` (and its older name `Task`), `Bash`, `
 | Codex | `--disable shell_tool` | `Bash` only; not `Agent` ([L44](vendor-parity.md#l44-codex-denies-only-the-shell-tool-cursor-denies-none)) |
 | Cursor | none | none ([L44](vendor-parity.md#l44-codex-denies-only-the-shell-tool-cursor-denies-none)) |
 
+On OpenCode a deny also closes the ways round it:
+
+| With | ynh also denies | Because |
+|---|---|---|
+| any name OpenCode can deny | `automation*`, `console_watch*`, `opencode_session_move`, `cd` | queued work runs later without the deny, and a moved session goes on without it |
+| `Bash` or a file-writing name | `opencode_worktree_create`, `machine*` | they write files, and a new worktree runs git hooks |
+| `Bash` | `webfetch` (so `fetch` too) | it reaches OpenCode's own server API, which runs commands |
+
+The session also reads no project config (`opencode.json`, `.opencode/`), as
+[below `all`](permission-levels.md#opencode-below-all), so a project's agent or plugin cannot give a
+denied tool back; its `AGENTS.md` files are still read.
+
 A tool a vendor cannot deny is never dropped silently: it stays available and `ynh run` prints one line on stderr naming the tool and the vendor.
 
 `ynh agent run` passes the same deny through the same function (`vendor.ToolDenyArgs`), for each worker backend (Claude Code, Codex, Cursor and OpenCode; there is no Copilot backend), and names a tool the vendor cannot deny on stderr in the same line as `ynh run`. A worker started with a deny is passed the vendor's flag on every turn, and on OpenCode the deny is merged after the `--auto-approve` level, so the level never widens it. A tool the vendor cannot deny stays available to the worker: on Codex every tool but `Bash`, and on Cursor every tool, as the table above shows. A per-server `tools` block of a composed server is not applied by `ynh agent run` yet: it prints one stderr line per denied tool, and per server `allow`, saying so.
