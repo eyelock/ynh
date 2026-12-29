@@ -142,8 +142,8 @@ func printConformanceText(w io.Writer, r conformance.Report) error {
 		}
 	}
 	n := r.Summary
-	_, err := fmt.Fprintf(w, "\n%d pass, %d fail, %d open, %d untested, %d untestable\n",
-		n.Pass, n.Fail, n.Open, n.Untested, n.Untestable)
+	_, err := fmt.Fprintf(w, "\n%d pass, %d fail, %d open, %d untested, %d untestable, %d elsewhere\n",
+		n.Pass, n.Fail, n.Open, n.Untested, n.Untestable, n.Elsewhere)
 	return err
 }
 

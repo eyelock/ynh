@@ -40,6 +40,7 @@ vector cannot be left out of the report.
 | `open` | the case tests an [open point](#the-vector-format): it ran, and never fails the run |
 | `untested` | no vector yet, or the implementation has no such role |
 | `untestable` | the spec says why the statement has no vector |
+| `elsewhere` | the vector names another checker in [`checked_by`](#the-vector-format). Never a pass |
 
 A statement tagged with more than one vector takes the worst of their statuses.
 
@@ -50,11 +51,19 @@ parallel. The environment is built from nothing: `HOME`, `TMPDIR`, the implement
 `env`, the case's `env`, and Git settings that ignore the machine's configuration. Only
 `PATH` is the caller's.
 
+A case that [expects telemetry](#telemetry) also gets `YNR_SPOOL`, an empty spool folder of
+its own, which its `env` may override. No other case is told of a spool.
+
 A fake vendor stands first on that `PATH` as `claude`, `codex`, `agent` (Cursor), `copilot`
 and `opencode`. It records its arguments, input, environment and folder, and exits 0: a
 vector needs no model and no secret. It answers `--version` with `9999.0.0` (`2.9999.0` as `opencode`, since ynh supports OpenCode
 2.x only), and a call with
 only `--version` or `--help` does not count as a started session.
+
+A fake `ynr` stands beside it, so a case runs the same whether or not ynr is installed. Its
+`ynr relay` prints a loopback endpoint and runs until its input closes, with nothing listening;
+any other command prints `{}`. A relay started when a case forbids one therefore shows in the
+vendor's environment.
 
 ## The implementation file
 
@@ -141,6 +150,15 @@ cases:
 `id` is the file's name. Each entry of `statements` must be a statement of that spec tagged
 with the id.
 
+A vector holds either `cases` or `checked_by`, the name of the checker that checks its
+statements instead. A `checked_by` vector runs nothing and is reported `elsewhere`:
+
+```yaml
+id: V-RELAY-1
+statements: ["7.4"]
+checked_by: ynr conformance
+```
+
 ### A case
 
 | Key | Meaning |
@@ -165,7 +183,8 @@ Every key given must hold. The wording of a message is never checked.
 | `exit` | the exit code is this one |
 | `stdout`, `stderr` | `empty`; `one_json_value`; `{json: ...}`, equal; `{contains_json: ...}`, every expected field and element is there, with others allowed, in any order; `{schema: cli/<name>}`, valid against a published CLI schema (a name that is not one makes the vector malformed, exit 2) |
 | `files` | path to its exact text, to `{json: ...}`, or to `absent` |
-| `vendor` | `{started: false}`: no session was started. Else `name` (the vendor), `env`, `prompt_contains` (in an argument or the input) and `cwd` of the last session |
+| `vendor` | `{started: false}`: no session was started. Else `name` (the vendor), `env` (`<absent>` requires a variable not to be set), `prompt_contains` (in an argument or the input) and `cwd` of the last session |
+| `telemetry` | [the records written to the spool](#telemetry): `none`, or `{records: [...], without: [...]}` |
 
 Prefer `contains_json`: a response may carry fields a consumer does not know.
 
@@ -182,3 +201,41 @@ A value that changes between runs is written as a typed placeholder, which check
 | `<empty>` | an array with no elements, which `contains_json` cannot otherwise require |
 
 `{work}` and `{home}` are the case's own folders, filled in the case's values.
+
+### Telemetry
+
+`telemetry` reads what the call under test wrote to the case's spool: every `.jsonl` file
+under it, one OTLP/JSON batch per line. Records that `setup` calls wrote are removed first.
+A line that is not a batch fails the case.
+
+```yaml
+telemetry:
+  records:
+    - signal: event
+      name: ynh.session.started
+      attributes:
+        ynh.session.id: "<any>"
+        ynh.session.vendor: claude
+      resource_attributes:
+        service.name: ynh
+        service.instance.id: "<uuid>"
+  without: ["{home}"]
+```
+
+| Key | Holds when |
+|---|---|
+| `none` (in place of the mapping) | no record was written |
+| `records` | these are all the records written, in any order: none missing and none more |
+| `without` | no record holds any of these strings, in a key or a value |
+
+| Key of a record | Meaning |
+|---|---|
+| `signal` | `span`, `event` (a log record with an event name) or `metric` (one data point) |
+| `name` | the span, event or metric name |
+| `attributes` | all the record's attributes, so one more fails. Left out, the record has none |
+| `resource_attributes` | attributes its resource holds. It may hold more, since an SDK adds its own |
+
+Timestamps, trace and span ids, span status and metric values are not checked. A metric
+exported more than once with the same attributes counts once. `without` and `none` also hold
+when an implementation writes nothing at all, so give them beside a case that shows it does
+write.

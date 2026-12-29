@@ -21,6 +21,9 @@ var (
 	uuidRe   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
+// absent is what a case writes for a vendor variable that must not be set.
+const absent = "<absent>"
+
 // placeholders are the typed stand-ins for values that change between runs.
 // Each checks the form of the value.
 var placeholders = map[string]func(any) bool{
@@ -266,6 +269,12 @@ func checkVendor(want ExpectedVendor, records []vendorRecord) []string {
 	var failures []string
 	for _, k := range sortedKeys(want.Env) {
 		v, set := got.Env[k]
+		if want.Env[k] == absent {
+			if set {
+				failures = append(failures, fmt.Sprintf("vendor env %s: want it absent, got %q", k, v))
+			}
+			continue
+		}
 		check, typed := placeholders[want.Env[k]]
 		if !set || (typed && !check(v)) || (!typed && v != want.Env[k]) {
 			failures = append(failures, fmt.Sprintf("vendor env %s: want %q, got %q (set: %t)", k, want.Env[k], v, set))

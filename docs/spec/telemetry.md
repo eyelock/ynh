@@ -28,17 +28,21 @@ does not copy it. Anything this spec adds MUST be added to the registry first.
 Every statement in this spec carries a tag in square brackets: a vector id such as
 `[V-LAUNCH-1]`, or `[untestable: <reason>]`.
 
-A vector is a fixture launch with ynr's stub vendor (a fake vendor: no model, no secret,
-no network). It fixes the environment, the labels and the inherited resource attributes,
-and lists the spool records the launch MUST produce, normalised: ids and times masked,
-attributes sorted. Vectors run through ynr's conformance runner
-([ADR-008](https://github.com/eyelock/ynr/blob/develop/docs/adr/008-conformance-in-ci.md),
-configured in [`.ynr/conformance.yaml`](https://github.com/eyelock/ynh/blob/develop/.ynr/conformance.yaml))
-and through Go tests. The vectors themselves are written under H2 (the second piece of
-ynh #1207); the ids below are the names they take, and a statement whose vector does not
-exist yet is a gap H2 closes. Section 12 lists every vector id and what it covers.
-[`ynd conformance`](../conformance.md) reports every statement here; it does not yet read
-telemetry records, so it reports each vector as `untested`.
+A vector is a fixture launch with a fake vendor, and a fake `ynr` for the relay (no model, no
+secret, no network). It fixes
+the environment and says what the launch MUST, and MUST NOT, write to its spool. Two runners
+check this spec, and they check different things:
+
+| Runner | What it checks |
+|---|---|
+| [`ynd conformance`](../conformance.md) | this spec's statements. Its vectors, in [`docs/spec/vectors/telemetry/`](https://github.com/eyelock/ynh/tree/develop/docs/spec/vectors/telemetry), state the spans, events and metrics a launch or run writes, with their attributes and resource attributes, compared without regard to order, or that no record, or no record holding a given string, is written. A changing value is a [typed placeholder](../conformance.md#expectations), which checks its form |
+| [`ynr conformance`](https://github.com/eyelock/ynr/blob/develop/docs/how-to/add-conformance-to-ci.md) | the instrumentation contract ynh shares with ynr (ynr [ADR-008](https://github.com/eyelock/ynr/blob/develop/docs/adr/008-conformance-in-ci.md)), over the `ynh agent run` scenarios of [`.ynr/conformance.yaml`](https://github.com/eyelock/ynh/blob/develop/.ynr/conformance.yaml) against ynr's stub vendor: among other things that records match the registry, outcomes are from its vocabulary and planted canaries reach no record. It does not report this spec's statements |
+
+A vector whose statement another checker checks holds `checked_by` and no cases, and is
+reported `elsewhere`, never as a pass. `ynd conformance` reports every statement here. The
+remaining vectors are written under H2 (the second piece of ynh #1207); the ids below are the
+names they take, and a statement whose vector does not exist yet is reported `untested`.
+Go tests cover behaviour too. Section 12 lists every vector id and what it covers.
 
 ## 2. What ynh emits
 
@@ -98,7 +102,7 @@ about the vendor.
 | Cursor | Nothing. |
 
 `[untestable: the vendor CLIs are not in the fixture; a live check per vendor by the verifier]`
-The stub vendor answers as `claude`, so the Claude Code row is covered by `[V-VENDOR-1]`
+The fake vendor answers as `claude`, so the Claude Code row is covered by `[V-VENDOR-1]`
 for the environment ynh builds, not for what the real CLI then does with it.
 
 ## 3. Identity
@@ -330,7 +334,7 @@ of the vendor CLIs.
 
 ## 12. Vector index
 
-Written under H2. Each is a fixture launch with the stub vendor.
+Each is a fixture launch with a fake vendor; section 1.2 says which exist.
 
 | Vector | Covers |
 |---|---|

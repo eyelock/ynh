@@ -592,8 +592,9 @@ ynd conformance marketplace --format json         # one spec
 ynd conformance --implementation ./mytool.yaml    # another implementation
 ```
 
-[Conformance](conformance.md) is the reference for the command, the vector
-format and the implementation file.
+Each statement is reported as `pass`, `fail`, `open`, `untested`, `untestable` or `elsewhere`
+(another checker checks it). [Conformance](conformance.md) is the reference for the command,
+the vector format, including what a vector can expect of telemetry, and the implementation file.
 
 ## Common Options
 

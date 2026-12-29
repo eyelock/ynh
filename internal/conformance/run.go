@@ -58,7 +58,11 @@ func (r runner) runAll(vectors []Vector) ([]VectorResult, error) {
 		}
 	}
 	wg.Wait()
-	for i := range results {
+	for i, v := range vectors {
+		if v.CheckedBy != "" {
+			results[i].Status, results[i].Reason = StatusElsewhere, "checked by "+v.CheckedBy
+			continue
+		}
 		results[i].settle()
 	}
 	return results, first
@@ -327,7 +331,7 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 			return res, err
 		}
 	}
-	for _, name := range vendorNames() {
+	for _, name := range append(vendorNames(), relayProgram) {
 		if err := os.Symlink(r.self, filepath.Join(bin, name)); err != nil {
 			return res, err
 		}
@@ -337,7 +341,7 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 	defer cancel()
 
 	// The environment is built from nothing. Only PATH is the caller's, behind
-	// the fake vendors, so that git and the implementation can be found.
+	// the fake vendors and ynr, so that git and the implementation can be found.
 	vars := map[string]string{
 		"PATH": bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"HOME": e.home, "TMPDIR": tmp, vendorRecordEnv: record,
@@ -352,6 +356,15 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 	}
 	if err := e.buildRepos(ctx, c.Repos, environ()); err != nil {
 		return res, err
+	}
+	// The spool is named only to a case that expects something of it, so no
+	// other case runs with telemetry on.
+	spoolDir := filepath.Join(root, "spool")
+	if c.Expect.Telemetry != nil {
+		if err := os.Mkdir(spoolDir, 0o755); err != nil {
+			return res, err
+		}
+		vars["YNR_SPOOL"] = spoolDir
 	}
 	for _, set := range []map[string]string{r.impl.Env, c.Env} {
 		for k, v := range set {
@@ -410,6 +423,11 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 	if err := os.Remove(record); err != nil && !os.IsNotExist(err) {
 		return res, err
 	}
+	if c.Expect.Telemetry != nil {
+		if err := clearSpool(spoolDir); err != nil {
+			return res, err
+		}
+	}
 	got, err := call(c.Call)
 	if errors.Is(err, context.DeadlineExceeded) {
 		return fail(timedOut)
@@ -418,7 +436,7 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 		return res, err
 	}
 
-	failures, err := e.check(c.Expect, got, record)
+	failures, err := e.check(c.Expect, got, record, spoolDir)
 	if err != nil {
 		return res, err
 	}
@@ -432,7 +450,7 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 }
 
 // check compares what a call did with what the case expects.
-func (e env) check(want Expect, got callResult, record string) ([]string, error) {
+func (e env) check(want Expect, got callResult, record, spoolDir string) ([]string, error) {
 	var failures []string
 	said := func() string { return show(got.stderr + got.stdout) }
 	switch {
@@ -482,6 +500,18 @@ func (e env) check(want Expect, got callResult, record string) ([]string, error)
 		}
 		v.Env = filled
 		failures = append(failures, checkVendor(v, records)...)
+	}
+	if want.Telemetry != nil {
+		filled, err := e.telemetry(*want.Telemetry)
+		if err != nil {
+			return nil, err
+		}
+		written, err := readSpool(spoolDir)
+		if err != nil {
+			// What the implementation wrote is wrong, not the run.
+			return append(failures, "telemetry: "+err.Error()), nil
+		}
+		failures = append(failures, checkTelemetry(filled, written)...)
 	}
 	return failures, nil
 }
