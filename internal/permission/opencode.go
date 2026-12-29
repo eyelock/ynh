@@ -66,8 +66,9 @@ func OpenCodeProjectOffEnv(env []string, dir string) ([]string, error) {
 }
 
 // OpenCodeGrantEdits approves edits in the granted workspace folders, which
-// are outside the project. It changes nothing unless env holds the edits
-// level's rules: at none, or with edit denied, a grant approves no edit.
+// are outside the project, except to files that configure OpenCode. It changes
+// nothing unless env holds the edits level's rules: at none, or with edit
+// denied, a grant approves no edit.
 func OpenCodeGrantEdits(env, dirs []string) ([]string, error) {
 	if len(dirs) == 0 {
 		return nil, nil
@@ -81,7 +82,50 @@ func OpenCodeGrantEdits(env, dirs []string) ([]string, error) {
 		for _, d := range dirs {
 			edit[strings.TrimRight(d, "/")+"/*"] = "allow"
 		}
+		// The last match wins and the keys are written sorted, so the rules
+		// that keep config asked about must sort after every "/..." grant
+		// above. "?" does, and it matches the "/" an absolute path starts with.
+		edit["?*.opencode/*"] = "ask"
+		edit["?*opencode.json*"] = "ask"
+		for _, d := range openCodeConfigHomes(env) {
+			edit["?"+d[1:]+"/*"] = "ask"
+		}
 	})
+}
+
+// openCodeConfigHomes lists the folders outside any project that OpenCode
+// loads config and plugins from: the global config folder and
+// OPENCODE_CONFIG_DIR, each also as its symlinks resolve. It reads ynh's own
+// environment as well as the session's env, which for an agent worker drops
+// the variables the operator's later sessions still follow.
+func openCodeConfigHomes(env []string) []string {
+	var homes []string
+	for _, kv := range slices.Concat(os.Environ(), env) {
+		name, v, _ := strings.Cut(kv, "=")
+		if v == "" {
+			continue
+		}
+		switch name {
+		case "HOME":
+			homes = append(homes, filepath.Join(v, ".config", "opencode"))
+		case "XDG_CONFIG_HOME":
+			homes = append(homes, filepath.Join(v, "opencode"))
+		case "OPENCODE_CONFIG_DIR":
+			homes = append(homes, v)
+		}
+	}
+	var out []string
+	for _, d := range homes {
+		if !filepath.IsAbs(d) {
+			continue
+		}
+		d = filepath.Clean(d)
+		out = append(out, d)
+		if real, err := filepath.EvalSymlinks(d); err == nil && real != d {
+			out = append(out, real)
+		}
+	}
+	return out
 }
 
 // OpenCodeHoldAgents repeats the session's refusals on each agent of the

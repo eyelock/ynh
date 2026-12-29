@@ -116,7 +116,7 @@ At `none` and `edits`, `ynh run`, delegates and `ynh agent run` pass OpenCode th
 |---|---|
 | `bash`: `ask` | no command runs |
 | `edit`: `ask` at `none` | no file is written |
-| `edit` at `edits` | a file in the project is written; one outside it, under a `.opencode` folder, or named `opencode.json*` is refused. A granted [workspace folder](workspace.md) is written |
+| `edit` at `edits` | a file in the project is written; one outside it, under a `.opencode` folder, or named `opencode.json*` is refused. A granted [workspace folder](workspace.md) is written, except a file under a `.opencode` folder, one named `opencode.json*`, and one in your global OpenCode config folder or `OPENCODE_CONFIG_DIR`. Case is not significant |
 | `webfetch`: `ask` | no `webfetch`, and no `fetch` inside `execute`: `fetch` can read the background server's password and drive its API |
 | `automation*`, `console_watch*`: `deny` | no work is queued to run later, where no level applies |
 | `opencode_session_move`, `cd`: `deny` | the session cannot move to another folder, where the rules are not applied |
@@ -134,7 +134,9 @@ folder below is not.
 
 **Limits.** An agent in your own OpenCode config that allows a tool is applied after these rules.
 `ynh run` does not read your global config, but `ynh agent run` without `--harness` does. A symlink
-already in the project that points outside it is written through at `edits`. `websearch` and the
+already in the project or a granted folder that points outside it is written through at `edits`.
+A file under `.git` is written at `edits` too, a hook included, and git runs a hook on a later
+command. `websearch` and the
 harness's own MCP servers are not changed by the level.
 
 **Evidence.** Live, 2026-12-29, OpenCode 2.5.1, through `ynh run` and `ynh agent run` of this build
@@ -143,7 +145,10 @@ by what was left on disk and the tool results. At `none` and `edits`: a project 
 command did not run; `automation.create`, `worktree_create` and `session.move` were not offered;
 `fetch` and `webfetch` were refused; `shell` was refused, a harness agent listing `Bash` included;
 writes outside the project and to `.opencode` were refused; a granted folder took a write at
-`edits`. `console_watch`, `cd` and `machine` were not offered in these runs, so their rules are not
+`edits`. A second run of each at `edits`, on a case-insensitive disk, asked for writes to
+`.OpenCode`, `OpenCode.JSON`, and to `.opencode`, `opencode.json*` and the global config folder
+inside granted folders: all were refused, and `.git/hooks/post-checkout` was written.
+`console_watch`, `cd` and `machine` were not offered in these runs, so their rules are not
 shown. ynh v0.18.2 and v0.19.4 let the same probes through at `none`.
 
 Why a cell is refused:

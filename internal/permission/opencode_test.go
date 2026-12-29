@@ -2,8 +2,10 @@ package permission
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -131,6 +133,95 @@ func TestOpenCodeGrantEdits(t *testing.T) {
 	if add, err := OpenCodeGrantEdits(nil, nil); err != nil || add != nil {
 		t.Errorf("no folders: %q, %v", add, err)
 	}
+}
+
+// A grant approves no write to a file that configures OpenCode, however the
+// folder is named or the path is cased.
+func TestOpenCodeGrantKeepsConfigAsked(t *testing.T) {
+	m, err := For(OpenCode, Edits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	dirs := []string{"/work/notes", "/work/notes/sub", "/work/(x)", "/work/.opencode/inner", home}
+	for _, c := range []struct {
+		env  []string
+		path string
+		want string
+	}{
+		{nil, "/work/notes/a.md", "allow"},
+		{nil, "/work/notes/sub/a.md", "allow"},
+		{nil, "/work/(x)/a.md", "allow"},
+		{nil, "/work/notes/.opencode/plugins/x.js", "ask"},
+		{nil, "/work/notes/opencode.json", "ask"},
+		{nil, "/work/notes/sub/opencode.jsonc", "ask"},
+		{nil, "/work/notes/.OpenCode/plugins/x.js", "ask"},
+		{nil, "/work/(x)/.opencode/plugins/x.js", "ask"},
+		{nil, "/work/.opencode/inner/x.js", "ask"},
+		{nil, ".opencode/plugins/x.js", "ask"},
+		{nil, ".OpenCode/plugins/x.js", "ask"},
+		{nil, "OpenCode.JSON", "ask"},
+		{[]string{"HOME=" + home}, home + "/.config/opencode/plugins/x.js", "ask"},
+		{[]string{"HOME=" + home}, home + "/.config/other/x", "allow"},
+		{[]string{"HOME=" + home, "XDG_CONFIG_HOME=" + home + "/xdg"}, home + "/xdg/opencode/plugins/x.js", "ask"},
+		{[]string{"OPENCODE_CONFIG_DIR=" + home + "/cfg"}, home + "/cfg/plugins/x.js", "ask"},
+	} {
+		add, err := OpenCodeGrantEdits(append(slices.Clone(m.Env), c.env...), dirs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		edit := contentDoc(t, add)["permission"].(map[string]any)["edit"].(map[string]any)
+		if got := lastMatch(edit, c.path); got != c.want {
+			t.Errorf("%q with %v: %s, want %s", c.path, c.env, got, c.want)
+		}
+	}
+}
+
+// An agent worker's env drops XDG_CONFIG_HOME, and a config folder may be a
+// symlink: a grant still asks about the folder the operator's sessions load.
+func TestOpenCodeGrantKeepsOperatorConfigAsked(t *testing.T) {
+	m, err := For(OpenCode, Edits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(root, "dotfiles")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "xdg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(root, "xdg", "opencode")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "xdg"))
+	add, err := OpenCodeGrantEdits(m.Env, []string{root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := contentDoc(t, add)["permission"].(map[string]any)["edit"].(map[string]any)
+	for _, path := range []string{root + "/xdg/opencode/plugins/x.js", real + "/plugins/x.js"} {
+		if got := lastMatch(edit, path); got != "ask" {
+			t.Errorf("%q: %s, want ask", path, got)
+		}
+	}
+}
+
+// lastMatch is OpenCode 2.5.1's verdict on an edit of path: rules in the order
+// written (sorted), "*" and "?" crossing "/", case ignored, the last match wins.
+func lastMatch(rules map[string]any, path string) string {
+	verdict := ""
+	for _, pattern := range slices.Sorted(maps.Keys(rules)) {
+		expr := strings.NewReplacer(`\*`, ".*", `\?`, ".").Replace(regexp.QuoteMeta(pattern))
+		if regexp.MustCompile("(?is)^" + expr + "$").MatchString(path) {
+			verdict, _ = rules[pattern].(string)
+		}
+	}
+	return verdict
 }
 
 // Each harness agent is given the session's refusals, and no allow.
