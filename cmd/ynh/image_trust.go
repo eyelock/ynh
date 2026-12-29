@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -110,7 +111,7 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 		if err := refuseUnpinnedDelegates("this image", "--trust", p); err != nil {
 			return nil, nil, err
 		}
-		if err := fetchIncludesForTrust(p, cfg); err != nil {
+		if err := fetchIncludesForTrust("this image", p, cfg); err != nil {
 			return nil, nil, err
 		}
 		if err := fetchDelegatesForTrust("this image", p, cfg); err != nil {
@@ -209,8 +210,11 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 
 // fetchIncludesForTrust fetches every include of p, those a profile adds
 // included, into the include cache, so the trust gate can read what they
-// execute. A fetch that fails refuses --trust, naming the harness.
-func fetchIncludesForTrust(p *harness.Harness, cfg *config.Config) error {
+// execute. That takes in the includes that a profile of an included harness
+// adds, which are fetched only at a full SHA (ynh #1443): nothing is installed
+// yet for 'ynh update' to fetch them. A fetch that fails refuses --trust,
+// naming the harness. what names what is being refused: "this install" or "this image".
+func fetchIncludesForTrust(what string, p *harness.Harness, cfg *config.Config) error {
 	if _, err := resolver.Resolve(p, cfg); err != nil {
 		return fmt.Errorf("--trust could not read the includes of %s: %w", p.Name, err)
 	}
@@ -222,6 +226,15 @@ func fetchIncludesForTrust(p *harness.Harness, cfg *config.Config) error {
 		if _, err := resolver.Resolve(&harness.Harness{Dir: p.Dir, Includes: profileIncs}, cfg); err != nil {
 			return fmt.Errorf("--trust could not read the profile includes of %s: %w", p.Name, err)
 		}
+	}
+	// The gate reads every profile of every harness the includes reach.
+	err = resolver.WarmPinnedIncludes(p, cfg)
+	var unpinned *resolver.UnpinnedUncachedError
+	if errors.As(err, &unpinned) {
+		return refuseUnpinned(what, "--trust", []string{fmt.Sprintf("%s: %s", unpinned.Git, notPinned(unpinned.Ref))})
+	}
+	if err != nil {
+		return fmt.Errorf("--trust could not read the profile includes of %s: %w", p.Name, err)
 	}
 	return nil
 }
