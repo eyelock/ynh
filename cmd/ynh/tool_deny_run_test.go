@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,6 +74,49 @@ func TestRun_ToolsDenyReachesVendor(t *testing.T) {
 	}
 }
 
+// Each scoped entry a vendor widens gets one stderr line from `ynh run`.
+func TestRun_ToolsDenyWidenedIsNamed(t *testing.T) {
+	for vendorName, want := range map[string]string{
+		"codex":    `ynh: tools.deny "Read(.env)" is not enforced on codex`,
+		"opencode": `ynh: tools.deny "Read(.env)" is widened on opencode: the whole read action is denied`,
+		"copilot":  `ynh: tools.deny "Read(.env)" is widened on copilot: every read is denied`,
+	} {
+		t.Run(vendorName, func(t *testing.T) {
+			isolateRun(t)
+			t.Setenv("OPENCODE_CONFIG_CONTENT", "")
+			_ = os.Unsetenv("OPENCODE_CONFIG_CONTENT")
+			work := t.TempDir()
+			dir := filepath.Join(work, "h")
+			if err := os.MkdirAll(filepath.Join(dir, ".agents/harness"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			manifest := `{"name":"h","version":"0.1.0","tools":{"deny":["Bash(git push:*)","Read(.env)"]}}`
+			if err := os.WriteFile(filepath.Join(dir, ".agents/harness/plugin.json"), []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(work)
+			if vendorName == "codex" {
+				if err := cmdRun([]string{dir, "-v", vendorName, "--install"}); err != nil {
+					t.Fatalf("--install: %v", err)
+				}
+			}
+			captureLaunch(t)
+			stderr := captureStderr(t, func() {
+				if err := cmdRun([]string{dir, "-v", vendorName}); err != nil {
+					t.Error(err)
+				}
+			})
+			if !strings.Contains(stderr, want) {
+				t.Errorf("stderr missing %q:\n%s", want, stderr)
+			}
+			widenedBash := strings.Count(stderr, `tools.deny "Bash(git push:*)" is widened on `+vendorName)
+			if wantBash := map[string]int{"codex": 1, "opencode": 1, "copilot": 0}[vendorName]; widenedBash != wantBash {
+				t.Errorf("Bash widened lines = %d, want %d:\n%s", widenedBash, wantBash, stderr)
+			}
+		})
+	}
+}
+
 // A per-server tools.deny on a server an included harness declares reaches
 // the launch, since the denies are read from the composed servers the run
 // launches and not from the root's own.
@@ -100,4 +144,25 @@ func TestRun_IncludedServerToolsDenyReachesVendor(t *testing.T) {
 	if !slices.Contains(*args, "--disallowedTools=mcp__plugin_root_gh__merge_pull_request") {
 		t.Errorf("the included server's deny is missing from %q", *args)
 	}
+}
+
+// captureStderr returns what f writes to os.Stderr.
+func captureStderr(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stderr
+	os.Stderr = w
+	t.Cleanup(func() { os.Stderr = old })
+	out := make(chan []byte)
+	go func() {
+		b, _ := io.ReadAll(r)
+		out <- b
+	}()
+	f()
+	os.Stderr = old
+	_ = w.Close()
+	return string(<-out)
 }

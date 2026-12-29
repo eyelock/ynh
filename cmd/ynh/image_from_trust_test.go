@@ -99,6 +99,41 @@ func TestImageFromTrust_RefusesWithoutTrust(t *testing.T) {
 	}
 }
 
+// The refusal names the settings to be accepted, not only commands, so a
+// harness whose only setting is default_vendor does not list nothing (ynh #1331).
+func TestImageFromTrust_RefusalListsSettings(t *testing.T) {
+	for name, tc := range map[string]struct {
+		manifest string
+		want     []string
+	}{
+		"default_vendor only": {
+			manifest: `{"name":"dv","version":"0.1.0","default_vendor":"claude"}`,
+			want:     []string{"default_vendor: claude"},
+		},
+		"other settings": {
+			manifest: `{"name":"dv","version":"0.1.0","env_passthrough":["SOME_TOKEN"],"mcp_manual_approval":true}`,
+			want:     []string{"env_passthrough: SOME_TOKEN", "mcp_manual_approval: true"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeHome(t)
+			dir := t.TempDir()
+			if err := writePluginJSONFile(dir, []byte(tc.manifest)); err != nil {
+				t.Fatal(err)
+			}
+			err := cmdImageTo([]string{"dv", "--from", dir, "--dry-run"}, io.Discard, io.Discard)
+			if !isUntrusted(err) {
+				t.Fatalf("err = %v, want an untrusted refusal", err)
+			}
+			for _, want := range append(tc.want, "Its settings that widen what runs", "Fix:") {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("refusal lacks %q:\n%s", want, err)
+				}
+			}
+		})
+	}
+}
+
 func TestImageFromTrust_LocalFolder(t *testing.T) {
 	fakeHome(t)
 	src, _ := remoteSource(t, "")

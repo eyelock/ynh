@@ -196,6 +196,7 @@ func buildClaudeStreamArgs(opts StartOptions) []string {
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
 	}
+	args = append(args, opts.ContextArgs...)
 	// The neutral levels are Claude Code's own words for them.
 	if opts.Effort != "" {
 		args = append(args, "--effort", opts.Effort)
@@ -209,7 +210,7 @@ func buildClaudeStreamArgs(opts StartOptions) []string {
 	// for one session, so no settings file but the organisation's managed
 	// settings can turn content on or move the endpoint.
 	if opts.TelemetryEndpoint != "" {
-		args = append(args, "--settings", claudeSettingsArg(opts.TelemetryEndpoint))
+		args = append(args, "--settings", claudeSettingsArg(opts.TelemetryEndpoint, opts.TelemetryToolDetails))
 	}
 
 	return args

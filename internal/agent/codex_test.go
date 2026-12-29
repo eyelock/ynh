@@ -305,6 +305,8 @@ func TestCodexSession_CleanExitWithoutTurnIsEOF(t *testing.T) {
 }
 
 func TestBuildCodexArgs(t *testing.T) {
+	t.Setenv("CODEX_HOME", t.TempDir())
+	t.Setenv(vendor.UserCodexHomeEnv, "")
 	tests := []struct {
 		name     string
 		opts     StartOptions
@@ -318,6 +320,21 @@ func TestBuildCodexArgs(t *testing.T) {
 			opts:     StartOptions{Model: "gpt-5", AutoApprove: AutoApproveAll},
 			threadID: "t1",
 			want:     []string{"exec", "resume", "t1", "--json", "--model", "gpt-5", "--dangerously-bypass-approvals-and-sandbox", "-"},
+		},
+		{
+			// `exec resume` rejects --sandbox and --add-dir (ynh #1440).
+			name: "resume with a sandbox and a workspace folder",
+			opts: StartOptions{
+				AutoApprove: AutoApproveAll,
+				ProjectArgs: []string{"--sandbox", "workspace-write"},
+				Workspace:   []string{"/w"},
+			},
+			threadID: "t1",
+			want: []string{
+				"exec", "resume", "t1", "--json",
+				"-c", `sandbox_mode="workspace-write"`,
+				"-c", `sandbox_workspace_write.writable_roots=["/w"]`, "-",
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -581,6 +598,54 @@ func TestCodexWorkerApprovesMCPTools(t *testing.T) {
 		off := strings.Join(buildCodexArgs(StartOptions{ConfigPath: dir, TrustedHarness: true, MCPManualApproval: true}, thread), "\n")
 		if strings.Contains(off, "default_tools_approval_mode") {
 			t.Errorf("thread %q: mcp_manual_approval still approves:\n%s", thread, off)
+		}
+	}
+}
+
+// Later turns go through `exec resume`, where a workspace folder does nothing
+// under read-only: the run says so once, at start, not on every turn.
+func TestCodexSession_WarnsOnceThatResumeCannotWriteWorkspaceFolders(t *testing.T) {
+	fixtures, err := filepath.Abs("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	codexStub(t, fixtures)
+	t.Setenv("CODEX_HOME", t.TempDir())
+	t.Setenv(vendor.UserCodexHomeEnv, "")
+	var stderr strings.Builder
+	sess, err := (&CodexBackend{}).Start(context.Background(), StartOptions{
+		WorktreeDir: t.TempDir(), Workspace: []string{t.TempDir()}, Stderr: &stderr,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sess.Close() }()
+	for _, msg := range []string{"first", "second"} {
+		if err := sess.Send(msg); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sess.Next(); err != nil {
+			t.Fatalf("Next: %v", err)
+		}
+	}
+	if n := strings.Count(stderr.String(), "workspace folders only take effect"); n != 1 {
+		t.Errorf("warned %d times, want 1:\n%s", n, stderr.String())
+	}
+}
+
+// The config.toml fix is offered only when editing it would take effect: under
+// --auto-approve none ynh's own sandbox_mode override beats the file.
+func TestCodexArgs_ResumeWarningFixByModeSource(t *testing.T) {
+	t.Setenv("CODEX_HOME", t.TempDir())
+	t.Setenv(vendor.UserCodexHomeEnv, "")
+	for level, want := range map[string]bool{"": true, "none": false} {
+		var w strings.Builder
+		codexArgs(StartOptions{Workspace: []string{t.TempDir()}, AutoApprove: level}, "thread-1", &w)
+		if !strings.Contains(w.String(), "workspace folders only take effect") {
+			t.Errorf("auto-approve %q: no warning: %q", level, w.String())
+		}
+		if got := strings.Contains(w.String(), "config.toml"); got != want {
+			t.Errorf("auto-approve %q: config.toml fix offered = %v, want %v: %q", level, got, want, w.String())
 		}
 	}
 }

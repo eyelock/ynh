@@ -197,6 +197,8 @@ func TestStatusGolden(t *testing.T)   { validateGolden(t, "status", "status.json
 // TestInstalledGolden validates the install-provenance envelope.
 func TestInstalledGolden(t *testing.T) { validateGolden(t, "installed", "installed.json") }
 
+func TestSensorsRunGolden(t *testing.T) { validateGolden(t, "sensors-run", "sensors-run.json") }
+
 func TestCheckGolden(t *testing.T) { validateGolden(t, "check", "check.json") }
 
 // TestTrustShowFolderGolden validates `ynh trust show <folder> --format json`.

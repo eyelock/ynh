@@ -1,0 +1,43 @@
+id: V-ID-1
+statements: ["3.1"]
+cases:
+  - name: "two launches have two ids"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+      - { role: launcher, with: { harness: h, vendor: claude } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry:
+        records:
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<var:first>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0" } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<var:first>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<var:first>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 } }
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<var:second>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0" } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<var:second>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<var:second>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 } }
+        setup: true
+  - name: "nor does a nested run take its parent's"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+      - { role: launcher, with: { harness: h, vendor: claude } }
+    env:
+      OTEL_RESOURCE_ATTRIBUTES: "ynh.session.id=0123456789abcdef0123456789abcdef"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry:
+        records:
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<var:first>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.parent_id: "0123456789abcdef0123456789abcdef" } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<var:first>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.parent_id: "0123456789abcdef0123456789abcdef", ynh.session.outcome: exited, process.exit.code: 0 } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<var:first>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.parent_id: "0123456789abcdef0123456789abcdef", ynh.session.outcome: exited, process.exit.code: 0 } }
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<var:second>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.parent_id: "0123456789abcdef0123456789abcdef" } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<var:second>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.parent_id: "0123456789abcdef0123456789abcdef", ynh.session.outcome: exited, process.exit.code: 0 } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<var:second>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.parent_id: "0123456789abcdef0123456789abcdef", ynh.session.outcome: exited, process.exit.code: 0 } }
+        setup: true

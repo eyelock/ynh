@@ -342,7 +342,7 @@ func buildComposeOutput(h *harness.Harness, srcDir string, resolved []resolver.R
 		// r.Source names a local include by its path, and a git one by its
 		// short URL; a local include has no Git URL, so ShortGitURL would
 		// leave every artifact from one unattributed. `local` is the
-		// low-friction adoption path the shipped ynh-adopt skill teaches,
+		// low-friction adoption path the shipped ynh-guide skill (references/adopt.md) teaches,
 		// which makes this the attribution a new adopter hits first. Results
 		// also include the includes of included harnesses, so they cannot be
 		// matched to h.Includes by position.

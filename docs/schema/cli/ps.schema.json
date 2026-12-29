@@ -9,6 +9,7 @@
       "type": "object",
       "properties": {
         "session_id": {"type": "string"},
+        "telemetry_session_id": {"type": "string", "description": "The launch's ynh.session.id, the id ynr records. Omitted when the launch writes no telemetry record."},
         "harness": {"type": "string"},
         "vendor": {"type": "string"},
         "vendor_pid": {"type": "integer", "description": "Vendor process id once it has started; omitted until then."},

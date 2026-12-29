@@ -1,0 +1,52 @@
+# 5.5: an entry path that leaves its repository is refused. Each target holds a
+# good harness, so only the path is at fault.
+id: V-INST-4
+statements: ["5.5"]
+cases:
+  - name: a remote source's path climbs out of its repository
+    repos:
+      beside:
+        - files:
+            .agents/harness/plugin.json: &one '{"name": "vector-harness", "version": "1.0.0"}'
+      other:
+        - files:
+            README: "other"
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"},
+               "harnesses": [{"name": "vector-harness", "source": {"type": "git-subdir", "url": "{repo:other}", "path": "../beside"}}]}
+    setup: &add
+      - { role: registrar, with: { url: "{repo:reg}" } }
+    role: name-installer
+    with: &install { name: "vector-harness" }
+    expect: &refused { result: refused }
+  - name: a remote source's path is a link out of its repository
+    files:
+      outside/.agents/harness/plugin.json: *one
+    repos:
+      other:
+        - files:
+            sub: { link: "{work}/outside" }
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"},
+               "harnesses": [{"name": "vector-harness", "source": {"type": "git-subdir", "url": "{repo:other}", "path": "sub"}}]}
+    setup: *add
+    role: name-installer
+    with: *install
+    expect: *refused
+  - name: a path source climbs out of the registry's repository
+    repos:
+      beside:
+        - files:
+            .agents/harness/plugin.json: *one
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "harnesses": [{"name": "vector-harness", "source": "./../beside"}]}
+    setup: *add
+    role: name-installer
+    with: *install
+    expect: *refused

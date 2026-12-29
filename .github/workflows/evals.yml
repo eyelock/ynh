@@ -1,4 +1,4 @@
-# The tutorial evals are the release gate (.claude/agents/evals.md): the verdict
+# The tutorial evals are the release gate (.agents/agents/evals.md): the verdict
 # must be PASS before any release. They are an LLM agent, so they cannot run in
 # ci.yml on every push; this runs them on demand, against the branch it is
 # dispatched on, and records the verdict as this job's check run.

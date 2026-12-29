@@ -76,9 +76,13 @@ pulled is not checked, so the check never pulls or runs anything.
 Build on a base with ynh v0.19.0 or later: a v0.18 base refuses the trust record a v0.19.0 build bakes,
 and a v0.19.0 base refuses one baked by v0.18, so rebuild images you built earlier.
 
-A base whose ynh is older than 0.18.0 predates the [trust gate](trust.md#ynh-image):
-it runs the baked harness with no trust check. A build that bakes an acceptance
-record warns about that too, with the same `--base` fix.
+A build that bakes a trust record checks it with the image's own ynh before the image takes its tag.
+It builds the image untagged, runs `ynh trust show` in it with no network, and fails with exit 1
+(`untrusted` under `--format json`), naming both versions, unless that ynh reads the harness as
+accepted under the digest the host computed. This covers a base docker had to pull, a base with no
+version label and a base older than the [trust gate](trust.md#ynh-image). A refused image is not
+tagged, so an image the tag already named stays as it was. The usual cause is a stale cached
+`latest`: run `docker pull` on the base, or pass `--base <image>`.
 
 ### What goes into the image
 
@@ -91,11 +95,25 @@ leave in `node_modules`, are recreated as symlinks and never followed.
 
 The same rule applies to `ynh install` from a local path and to `ynh update`.
 
-The harness image pre-assembles vendor layouts for all five vendors (Claude, Codex, Cursor, Copilot and OpenCode) at build time. At runtime, `ynh run` detects the pre-assembled layout and skips assembly entirely.
+The harness image pre-assembles vendor layouts for all five vendors (Claude, Codex, Cursor, Copilot and OpenCode) at build time. At runtime, `ynh run` detects the pre-assembled layout and skips assembly, composing only the MCP servers ([below](#hooks-and-mcp-servers-in-the-image)).
 
 That includes workspace folders on OpenCode. OpenCode has no flag to add a directory; ynh grants one by editing the agent files in the run directory, and ynh does not edit a pre-assembled one. A run from an image reports each requested folder once on stderr as `not granted: opencode: a pre-assembled run directory is not edited; bake the folder into the image`, and never as `granted`. Put the folder in the image at build time.
 
 > **Known issue:** a person's own `ynh run -v cursor`, from the image too, starts `agent` in the working directory and gives it none of the harness: no instructions, rules, skills, agents, commands, MCP servers, hooks or session-start context. A focus's prompt and granted workspace folders are still passed. Use another vendor when the run needs the harness. See limit [L50](vendor-parity.md#l50-a-person-s-own-cursor-run-gets-no-harness) and [ynh #1295](https://github.com/eyelock/ynh/issues/1295).
+
+### Hooks and MCP servers in the image
+
+The image carries the harness's hooks and its plugin manifest. It carries no MCP
+config file: those hold expanded values, which must not reach an image layer.
+`ynh run` in the container composes the MCP servers from the container's
+environment, writes the file into the pre-assembled run directory and adds it to
+the manifest. So pass each variable a server references at run time (`docker run
+-e NAME`); a missing one fails the run, as it does on a host. A container with a
+read-only filesystem cannot run a harness that has MCP servers.
+
+As with skills and agents, the baked hooks are the harness's own and its
+includes': a `--profile` chosen at run time changes the MCP servers, not the
+baked hooks.
 
 ### Includes in the image
 
@@ -114,13 +132,39 @@ path's key.
 
 An include with `"sensors": false` is baked too: its artifacts are already
 assembled, but a run still resolves every include through the cache, and a miss
-is a network fetch. Delegates are not baked. They are assembled into the vendor
-layouts at build time and nothing reads them from the cache afterwards. An
-absolute `local` include is not baked either: it names a path on the build
-machine, which the image does not have.
+is a network fetch. An absolute `local` include is not baked: it names a path on
+the build machine, which the image does not have.
 
 Each baked include is a shallow clone, with its `.git`, so includes add to the
 size of the image.
+
+### Delegates in the image
+
+What the image holds of a delegate depends on its
+[transport](delegates-reference.md#transport).
+
+A `native` delegate is written into the vendor layouts at build time, as a
+subagent on the vendors that have them. The image's trust check also reads it from
+the include cache, so its clone is baked there, with what it includes and the
+native delegates it declares itself, under the same keys the image looks up.
+
+One kind of source cannot be found that way, and refuses the build: a relative
+`git` source that names a folder of the harness's own repository, declared by a
+harness read from that repository (a folder, or `--from`). That is `"./sub"`, or
+`"."` from a harness in a subfolder of its repository. The image holds the
+harness's folder without the repository around it. Name the repository by its URL
+instead. A harness at the root of its repository can also write `"git": "."` with
+`"path": "sub"`. An installed copy of a Git harness reads a folder inside itself
+from the copy (`"./sub"`, or `"."` with a `path`), so the image holds it with the harness.
+
+An `a2a` delegate (the default) is carried as an install of its own: the harness,
+its includes' cache and its trust record, for every delegate in the tree. The
+build accepts the tree itself (`--trust` with `--from`) or, for an installed
+harness, requires that the host has already accepted it. A delegate installed from a local folder
+refuses the build. The image holds no `ynh-delegates` server, neither
+[a2a skill](delegates-reference.md#the-a2a-cli-route) and, on ynh's base image,
+no `a2a` binary, so a parent in an image has no supported way to be told how to
+reach one ([ynh #1299](https://github.com/eyelock/ynh/issues/1299)).
 
 ### Running Harness Images
 

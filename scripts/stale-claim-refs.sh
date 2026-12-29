@@ -28,7 +28,7 @@ esac
 
 # Every tracked place a claim about ynh's behaviour has landed. Instances of
 # the #316 pattern appeared in all of these.
-paths=(skills agents rules .claude docs scripts AGENTS.md README.md)
+paths=(.agents .claude docs scripts AGENTS.md README.md)
 present=()
 for p in "${paths[@]}"; do
 	[ -e "$p" ] && present+=("$p")

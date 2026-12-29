@@ -1,0 +1,20 @@
+# 6.4: an index with no plugins is refused and nothing is written.
+id: V-BUILD-4
+statements: ["6.4"]
+cases:
+  - name: harnesses only
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "harnesses": [{"name": "h", "source": "./h"}]}'
+    role: builder
+    expect:
+      result: refused
+      files: &none
+        .claude-plugin/marketplace.json: absent
+        .cursor-plugin/marketplace.json: absent
+        .github/plugin/marketplace.json: absent
+        .agents/plugins/marketplace.json: absent
+  - name: an empty plugins list
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "harnesses": [{"name": "h", "source": "./h"}], "plugins": []}'
+    role: builder
+    expect: { result: refused, files: *none }

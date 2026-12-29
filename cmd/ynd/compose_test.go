@@ -687,7 +687,7 @@ func TestCompose_Sensors(t *testing.T) {
 // identity both came back empty, because attribution read only the Git URL and
 // `composeInclude` had no field for the local path at all.
 //
-// `local` is the low-friction adoption path the shipped ynh-adopt skill
+// `local` is the low-friction adoption path the shipped ynh-guide skill (references/adopt.md)
 // teaches, so this is the attribution a new adopter hits first.
 func TestCompose_AttributesLocalInclude(t *testing.T) {
 	dir := t.TempDir()

@@ -17,7 +17,7 @@
 #   C. The eval sandbox stubs every vendor CLI. An eval once launched the real
 #      Cursor CLI because the eval page named `cursor` and the binary is `agent`.
 #      Every `cli` that `ynh vendors` reports, and every program the Go source
-#      launches by name, must be in the STUBS line of .claude/agents/evals.md,
+#      launches by name, must be in the STUBS line of .agents/agents/evals.md,
 #      unless it is a local tool an eval may run. A vendor CLI's name is spelled
 #      only in its adapter's CLIName, which `ynh vendors` reports as `cli`, so
 #      the first list covers every vendor CLI ynh or ynd runs (#524).
@@ -58,7 +58,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HARNESS="${1:-$ROOT}"
 YNH="$ROOT/bin/ynh"
 YND="$ROOT/bin/ynd"
-INDEX="$ROOT/.claude/skills/vendor-adapters/SKILL.md"
+INDEX="$ROOT/.agents/skills/vendor-adapters/SKILL.md"
 
 for bin in "$YNH" "$YND"; do
 	[ -x "$bin" ] || { echo "missing $bin — run 'make build' first" >&2; exit 1; }
@@ -105,8 +105,22 @@ done < "$TMP/vendors.tsv"
 #   .<vendor>-plugin/ -> plugin/      (manifest dir; copilot nests its own)
 #   .mdc              -> .md          (Cursor renders rules natively as .mdc)
 #   agents/*.toml     -> agents/*.md  (Codex writes agents as TOML custom agents)
+#   the hooks file    -> harness/hooks (hooks/hooks.json on Claude Code and Copilot,
+#                        hooks.json on Codex and Cursor, a plugin on OpenCode)
 # Top-level instructions files are counted, not name-compared: CLAUDE.md,
 # .cursorrules and AGENTS.md are all correct for their vendor.
+#
+# This repository's own harness includes skills from other Git repositories.
+# `make check` promises to need no network, so the default run assembles a copy
+# of .agents/ and AGENTS.md with those includes left out. Every artifact this
+# repository ships is still compared. A harness named on the command line is
+# assembled as it is.
+if [ "$HARNESS" = "$ROOT" ]; then
+	HARNESS="$TMP/harness"
+	mkdir -p "$HARNESS"
+	cp -R "$ROOT/.agents" "$ROOT/AGENTS.md" "$HARNESS/"
+	jq 'del(.includes[]? | select(has("git")))' "$ROOT/.agents/harness/plugin.json" > "$HARNESS/.agents/harness/plugin.json"
+fi
 echo
 echo "== B. assembled artifact parity =="
 while IFS=$'\t' read -r name cfgdir; do
@@ -123,6 +137,9 @@ while IFS=$'\t' read -r name cfgdir; do
 		-e 's|^\.[a-z-]*-plugin/|plugin/|' \
 		-e 's|\.mdc$|.md|' \
 		-e 's|^\(harness/agents/.*\)\.toml$|\1.md|' \
+		-e 's#^harness/hooks/hooks\.json$#harness/hooks#' \
+		-e 's#^harness/hooks\.json$#harness/hooks#' \
+		-e 's#^harness/plugins/ynh-hooks\.ts$#harness/hooks#' \
 		| sort > "$TMP/set-$name.txt"
 
 	# Codex writes a command as a skill (commands/<n>.md -> skills/<n>/SKILL.md)
@@ -204,7 +221,7 @@ done < "$TMP/vendors.tsv"
 # --- C. the eval sandbox stubs every vendor CLI -----------------------------
 echo
 echo "== C. eval stubs =="
-EVALS="$ROOT/.claude/agents/evals.md"
+EVALS="$ROOT/.agents/agents/evals.md"
 # Programs an eval may run for real: none of them is a vendor CLI or needs a
 # network or Docker.
 EVAL_LOCAL_TOOLS="git sh bash /bin/sh ps"
@@ -275,7 +292,7 @@ for md in "$ROOT"/docs/tutorial/*.md; do
 	markers=$((markers + $1))
 	[ "$2" -eq 0 ] || fail=1
 done
-hidden=$(grep -rn '<!-- *eval' "$ROOT/docs" "$ROOT/.claude" 2>/dev/null || true)
+hidden=$(grep -rn '<!-- *eval' "$ROOT/docs" "$ROOT/.agents" 2>/dev/null || true)
 if [ -n "$hidden" ]; then
 	printf '%s\n' "$hidden" | sed "s|^$ROOT/|  HIDDEN   |"
 	fail=1

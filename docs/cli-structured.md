@@ -1,6 +1,6 @@
 # Structured CLI Output
 
-Conventions governing machine-readable output from `ynh` and `ynd` commands. Applies to every command that exposes a structured-output mode.
+Conventions governing machine-readable output from `ynh` and `ynd` commands. Applies to every command that exposes a structured-output mode. The normative contract for `ynh` is [Spec 7](spec/structured-output.md).
 
 ## Why
 
@@ -109,7 +109,7 @@ Not every command envelopes its result. The rule is:
 
 | Shape | When | Commands |
 |---|---|---|
-| **Envelope** (`capabilities` + `ynh_version` + payload) | Harness-centric reads where consumers gate on the wire contract before acting on the payload | `ynh ls`, `ynh info`, `ynh fork`, `ynh doctor` |
+| **Envelope** (`capabilities` + `ynh_version` + payload) | Harness-centric reads where consumers gate on the wire contract before acting on the payload | `ynh ls`, `ynh info`, `ynh installed`, `ynh fork`, `ynh doctor`, `ynh check`, `ynh baseline`, `ynh agent run` |
 | **Bare value** (object or array, no envelope) | Config introspection and operation results — no per-call wire-contract gating needed; consumers call `ynh version --format json` once at startup | `ynh version`, `ynh paths`, `ynh ps`, `ynh status`, `ynh vendors`, `ynh search`, `ynh sources list`, `ynh registry list`, `ynh sensors ls`, `ynh sensors show`, `ynh sensors run`, `ynh telemetry registry` (whose shape is shared with the family's other tools) |
 
 `ynh version --format json` is the canonical wire-contract probe. Consumers that need to gate on `capabilities` should call it once at startup rather than parse the envelope from every response. The envelope on harness reads is a convenience for tools whose entire job revolves around enumerating and acting on installed harnesses (the kind whose entire job is that enumeration).
@@ -124,7 +124,7 @@ Both `ynh version --format json` and `ynd version --format json` emit:
 {
   "version": "0.x.y",
   "capabilities": "0.x.y",
-  "features": ["agent-run-fetches-includes", "agent-run-harness-path", "delegate-graph-flattens", "image-format-json", "include-cycles-resolve", "run-labels", "trust-counts-composed-mcp-servers", "trust-folder-includes", "trust-gate", "trust-show-image", "workspace-folders"]
+  "features": ["agent-run-fetches-includes", "agent-run-harness-path", "delegate-graph-flattens", "image-format-json", "include-cycles-resolve", "ps-telemetry-session-id", "run-labels", "trust-counts-composed-mcp-servers", "trust-folder-includes", "trust-gate", "trust-show-image", "workspace-folders"]
 }
 ```
 
@@ -133,7 +133,7 @@ Both `ynh version --format json` and `ynd version --format json` emit:
 
 `capabilities` is a source constant (`internal/config.CapabilitiesVersion`), so developer builds report the contract they actually support — not whatever tag the repo was last released at. Bumped when consumer-visible contracts change; additive fields older clients can ignore do **not** bump it.
 
-- `features`: optional array of strings naming capabilities a consumer can gate on without comparing versions, for example `agent-run-harness-path` (`ynh agent run --harness` takes a path) `agent-run-fetches-includes` (a run fetches its git includes at setup), `delegate-graph-flattens` (`delegates_to` is flattened: a delegate's own delegates are followed, and every harness reached is one agent, once, with the root never its own delegate), `include-cycles-resolve` (an include cycle resolves, with every harness in it included once and the include that closes it noted in `ynh info`'s `include_notes`, and one git source reached at two versions is an error), `run-labels` (run labels from config.json, the manifest, `YNH_LABELS` and `--label`; `ynh ls --label`), `trust-counts-composed-mcp-servers` (`ynh trust` and `ynh trust show` list in `mcp_servers` the servers of included harnesses, each with its `source`, and those carried by `native` delegates, each with its `delegate`; a delegate's servers are not the session's, and from v0.18.0 an `a2a` delegate's are under its own trust grant and not listed), `trust-folder-includes` (`ynh check <folder> --trust` fetches and accepts a folder's remote includes, and `ynh trust show <folder>` lists them; its `--format json` is `{harness, includes[]}`, [trust-show-folder.schema.json](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/trust-show-folder.schema.json)), `trust-gate` (`ynh run`, `ynh agent run`, `ynh check` and `--resume` refuse a harness that is not accepted, and `ynh install`, `ynh run` and `ynh agent run` take `--trust`; a ynh that predates the name but reports `capabilities` 0.11.0 or later has the gate too) and `workspace-folders` (a harness can request workspace folders that the operator's allow-list or trust grants; `ynh trust show --format json` reports them in `workspace`). Names are stable, kebab-case and **only ever added**: a name that shipped is never renamed or removed. Consumers must tolerate names they do not know. The list is sorted and declared in one place, `internal/config.Features`. Adding a name is additive and does not bump `capabilities`.
+- `features`: optional array of strings naming capabilities a consumer can gate on without comparing versions, for example `agent-run-harness-path` (`ynh agent run --harness` takes a path) `agent-run-fetches-includes` (a run fetches its git includes at setup), `delegate-graph-flattens` (`delegates_to` is flattened: a delegate's own delegates are followed, and every harness reached is one agent, once, with the root never its own delegate), `include-cycles-resolve` (an include cycle resolves, with every harness in it included once and the include that closes it noted in `ynh info`'s `include_notes`, and one git source reached at two versions is an error), `ps-telemetry-session-id` (`ynh ps --format json` reports each session's `telemetry_session_id`, the id ynr records), `run-labels` (run labels from config.json, the manifest, `YNH_LABELS` and `--label`; `ynh ls --label`), `trust-counts-composed-mcp-servers` (`ynh trust` and `ynh trust show` list in `mcp_servers` the servers of included harnesses, each with its `source`, and those carried by `native` delegates, each with its `delegate`; a delegate's servers are not the session's, and from v0.18.0 an `a2a` delegate's are under its own trust grant and not listed), `trust-folder-includes` (`ynh check <folder> --trust` fetches and accepts a folder's remote includes, and `ynh trust show <folder>` lists them; its `--format json` is `{harness, includes[]}`, [trust-show-folder.schema.json](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/trust-show-folder.schema.json)), `trust-gate` (`ynh run`, `ynh agent run`, `ynh check` and `--resume` refuse a harness that is not accepted, and `ynh install`, `ynh run` and `ynh agent run` take `--trust`; a ynh that predates the name but reports `capabilities` 0.11.0 or later has the gate too) and `workspace-folders` (a harness can request workspace folders that the operator's allow-list or trust grants; `ynh trust show --format json` reports them in `workspace`). Names are stable, kebab-case and **only ever added**: a name that shipped is never renamed or removed. Consumers must tolerate names they do not know. The list is sorted and declared in one place, `internal/config.Features`. Adding a name is additive and does not bump `capabilities`.
 
 Downstream tooling (for example) reads `capabilities` and refuses to run against an older ynh than it requires.
 
@@ -165,7 +165,7 @@ Each structured-output command documents its own field reference in `docs/refere
 
 ## Published JSON Schemas
 
-Every `--format json` command except `ynh sensors run` has a published JSON Schema embedded in the binary (`ynh sensors run` is JSON-only and has none yet; `delegate-run` and `mcp-headers` are internal and take no `--format`). The schemas are the machine-readable form of the conventions in this document — wire-protocol versioning, envelope shape, error envelope, additive-compat rules.
+Every `--format json` command has a published JSON Schema embedded in the binary (`delegate-run` and `mcp-headers` are internal and take no `--format`). The schemas are the machine-readable form of the conventions in this document — wire-protocol versioning, envelope shape, error envelope, additive-compat rules.
 
 - `ynh schema <name>` — print one embedded schema (`version`, `list`, `info`, `installed`, `fork`, `error`, etc.).
 - `ynh schema --all --format json` — manifest of every embedded schema, for tools that load them at startup.
@@ -217,7 +217,8 @@ report it; a consumer must not read an absent `cost_usd` as zero. See
 [Agent](agent.md#cost-the-token-split-and-effort).
 
 `model` in the `agent run` result is the model the worker reported it ran on,
-and `model_requested` is what `--model` asked for. Earlier releases put the
+and `model_requested` is what `--model`, or else the harness's `default_model`,
+asked for. Earlier releases put the
 requested value in `model`, which was empty for a run on the backend's default
 and an alias for a pinned one; that value moved to `model_requested`, added
 without a capabilities bump because `model` still names the model, now
@@ -240,8 +241,8 @@ listing each with its `sensor`, `kind`, `status`, `passed` and `summary`;
 passed. See [Agent](agent.md#convergence).
 
 `effort_requested` in the `agent run` result, and on the trajectory's
-`session_start` and `session_resumed`, is the effort `--effort` or the
-harness's `agent.effort` asked for: `low`, `medium` or `high`. It sits beside
+`session_start` and `session_resumed`, is the effort `--effort`, or else the
+harness's `default_effort` or `agent.effort`, asked for: `low`, `medium` or `high`. It sits beside
 `effort`, which keeps meaning what the backend reported it used, so a request
 the backend changed shows as the two disagreeing. It is optional, absent when
 nothing was asked for, and was added without a capabilities bump. An older ynh

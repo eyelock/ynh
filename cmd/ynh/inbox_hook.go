@@ -17,9 +17,10 @@ import (
 
 // The inbox hooks tell a live interactive session that a task is waiting in
 // its harness's mailbox (docs/delegate-sessions.md, "Delegating to a live
-// session"). ynh adds a before_prompt and an on_stop hook to such a session;
-// each runs `ynh inbox-hook`, which prints the waiting-task line when the
-// mailbox is not empty and nothing otherwise.
+// session"), and that a delegate of its own asked a question or finished
+// ("Notices to the owning session"). ynh adds a before_prompt and an on_stop
+// hook to such a session; each runs `ynh inbox-hook`, which prints those lines
+// when there is something to say and nothing otherwise.
 //
 // How each hook's output reaches the model differs by vendor (spike ynh #907,
 // Claude Code 2.1.326, Codex 0.166.0, Copilot CLI 1.0.113):
@@ -73,16 +74,57 @@ func waitingLine(es []delegation.InboxEntry) string {
 		len(es), noun, strings.Join(from, ", "))
 }
 
+// noticeLine is the line the model is given about its delegates: which
+// delegate and handle, and whether it asks or has finished. It carries none of
+// the delegate's own words, which the model reads with delegate_status: the
+// line is also typed into the terminal.
+func noticeLine(ns []delegation.Notice) string {
+	var said []string
+	for _, n := range ns {
+		what := "asks a question"
+		if n.Kind == delegation.NoticeFinished {
+			what = "has finished (" + noticeState(n.Status) + ")"
+		}
+		said = append(said, fmt.Sprintf("%s (%s) %s", n.Delegate, n.Handle, what))
+	}
+	return "ynh delegates: " + strings.Join(said, "; ") + ". Finish what the person asked first, then call delegate_status with each task_id; answer a question with delegate_reply."
+}
+
+// noticeState is a final status in the words delegate_status uses.
+func noticeState(s delegation.Status) string {
+	switch s {
+	case delegation.StatusSucceeded:
+		return "completed"
+	case delegation.StatusCancelled:
+		return "canceled"
+	}
+	return string(s)
+}
+
+// joinLines joins the lines that have something to say.
+func joinLines(lines ...string) string {
+	return strings.Join(slices.DeleteFunc(lines, func(l string) bool { return l == "" }), " ")
+}
+
 // inboxHookOutput is what the hook prints for vendorName and event, "" when
 // nothing is to be said. announced is the set of task handles an on_stop hook
 // has already woken the model for in this session: a task is announced once,
 // so a model that declines it is not woken again in a loop. stopActive is the
-// vendor's own sign that this stop is the continuation a block caused.
-func inboxHookOutput(vendorName, event string, es []delegation.InboxEntry, announced map[string]bool, stopActive bool) (string, []string) {
-	if len(es) == 0 {
+// vendor's own sign that this stop is the continuation a block caused. ns are
+// the delegate notices not yet told; whenever anything is printed they are in
+// it, so the caller drops them.
+func inboxHookOutput(vendorName, event string, es []delegation.InboxEntry, ns []delegation.Notice, announced map[string]bool, stopActive bool) (string, []string) {
+	if len(es) == 0 && len(ns) == 0 {
 		return "", nil
 	}
-	line := waitingLine(es)
+	var tasks, notices string
+	if len(es) > 0 {
+		tasks = waitingLine(es)
+	}
+	if len(ns) > 0 {
+		notices = noticeLine(ns)
+	}
+	line := joinLines(tasks, notices)
 	switch event {
 	case inboxEventBeforePrompt:
 		if vendorName == "copilot" {
@@ -100,8 +142,11 @@ func inboxHookOutput(vendorName, event string, es []delegation.InboxEntry, annou
 				fresh = append(fresh, e.Handle)
 			}
 		}
-		if len(fresh) == 0 {
+		if len(fresh) == 0 && len(ns) == 0 {
 			return "", nil
+		}
+		if len(fresh) == 0 {
+			line = notices // the tasks were announced already
 		}
 		b, _ := json.Marshal(map[string]string{"decision": "block", "reason": line})
 		return string(b), fresh
@@ -147,7 +192,11 @@ func cmdInboxHook(args []string, stdin io.Reader, stdout io.Writer) error {
 		writeActivity(session, activityIdle)
 	}
 	es, err := delegation.Inbox(run)
-	if err != nil || len(es) == 0 {
+	if err != nil {
+		es = nil
+	}
+	ns := delegation.Notices(session)
+	if len(es) == 0 && len(ns) == 0 {
 		if event == inboxEventOnStop {
 			presence.SetIdle(session, true)
 		}
@@ -158,7 +207,7 @@ func cmdInboxHook(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	_ = json.NewDecoder(stdin).Decode(&in)
 	announced := readAnnounced(session)
-	out, fresh := inboxHookOutput(vendorName, event, es, announced, in.StopHookActive)
+	out, fresh := inboxHookOutput(vendorName, event, es, ns, announced, in.StopHookActive)
 	if event == inboxEventOnStop {
 		// A block makes the model continue into the task: still busy.
 		presence.SetIdle(session, out == "")
@@ -168,9 +217,12 @@ func cmdInboxHook(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	if len(fresh) > 0 {
 		writeAnnounced(session, announced, fresh)
-		// The block that delivers the task starts a turn no before_prompt will
-		// mark, so the session is busy again, not idle: the idle notice must not
-		// ring for a task the model already has.
+	}
+	delegation.DropNotices(ns) // each notice is told once
+	if event == inboxEventOnStop {
+		// The block that delivers it starts a turn no before_prompt will mark,
+		// so the session is busy again, not idle: the idle notice must not ring
+		// for what the model already has.
 		writeActivity(session, activityBusy)
 	}
 	_, err = fmt.Fprintln(stdout, out)

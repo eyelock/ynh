@@ -120,12 +120,22 @@ func TestCmdImage_WarnsOnPreGateBaseForInstalledHarness(t *testing.T) {
 		{"commandless, accepted, old base", `{"dev.ynh.version":"0.17.1"}`, plain, true},
 	} {
 		stubBaseLabels(t, tt.labels)
+		// Both base warnings come from the one set of labels, so one
+		// `docker image inspect` serves a dry run.
+		reads, stub := 0, dockerImageLabels
+		dockerImageLabels = func(image string) ([]byte, error) {
+			reads++
+			return stub(image)
+		}
 		var out, errOut bytes.Buffer
 		if err := cmdImageTo([]string{tt.id, "--dry-run"}, &out, &errOut); err != nil {
 			t.Fatalf("%s: %v", tt.name, err)
 		}
 		if got := strings.Contains(errOut.String(), "predates the trust gate"); got != tt.warns {
 			t.Errorf("%s: warned = %v, want %v:\n%s", tt.name, got, tt.warns, errOut.String())
+		}
+		if reads != 1 {
+			t.Errorf("%s: base labels read %d times, want 1", tt.name, reads)
 		}
 	}
 }

@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eyelock.github.io/ynh/schema/conformance-report.schema.json",
+  "title": "YNH conformance report",
+  "description": "The output of `ynd conformance --format json`.",
+  "type": "object",
+  "properties": {
+    "implementation": {
+      "type": "string",
+      "minLength": 1
+    },
+    "specs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "enum": [
+              "harness-manifest",
+              "structured-output",
+              "marketplace",
+              "telemetry"
+            ]
+          },
+          "statements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "status": {
+                  "enum": [
+                    "pass",
+                    "fail",
+                    "open",
+                    "untested",
+                    "untestable",
+                    "elsewhere"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "vectors": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "status": {
+                        "enum": [
+                          "pass",
+                          "fail",
+                          "open",
+                          "untested",
+                          "untestable",
+                          "elsewhere"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "cases": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "status": {
+                              "enum": [
+                                "pass",
+                                "fail",
+                                "open",
+                                "untested",
+                                "untestable",
+                                "elsewhere"
+                              ]
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "failures": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "additionalProperties": true,
+                          "required": [
+                            "name",
+                            "status"
+                          ]
+                        }
+                      }
+                    },
+                    "additionalProperties": true,
+                    "required": [
+                      "name",
+                      "status",
+                      "cases"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": true,
+              "required": [
+                "id",
+                "status",
+                "vectors"
+              ]
+            }
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "spec",
+          "statements"
+        ]
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "pass": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fail": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "open": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "untested": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "untestable": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "elsewhere": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "pass",
+        "fail",
+        "open",
+        "untested",
+        "untestable",
+        "elsewhere"
+      ]
+    }
+  },
+  "additionalProperties": true,
+  "required": [
+    "implementation",
+    "specs",
+    "summary"
+  ]
+}

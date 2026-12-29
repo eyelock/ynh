@@ -30,6 +30,10 @@ func EndpointEnv(name string) bool {
 	return ok
 }
 
+// OpenCodeRelayPath is what ynh appends to the relay's endpoint in
+// OTEL_EXPORTER_OTLP_ENDPOINT for OpenCode, which ynr serves apart.
+const OpenCodeRelayPath = "/opencode"
+
 // wiredEndpoints are the endpoint variables ynh sets for a relay, each with
 // the path it appends to the relay's endpoint.
 var wiredEndpoints = map[string]string{
@@ -45,7 +49,12 @@ var wiredEndpoints = map[string]string{
 func WiredByYnh(name string) bool {
 	relay := os.Getenv(RelayWiredEnv)
 	path, ok := wiredEndpoints[name]
-	return ok && relay != "" && strings.TrimSpace(os.Getenv(name)) == relay+path
+	if !ok || relay == "" {
+		return false
+	}
+	value := strings.TrimSpace(os.Getenv(name))
+	// The general endpoint is also wired to OpenCode's own path.
+	return value == relay+path || (path == "" && value == relay+OpenCodeRelayPath)
 }
 
 // operatorEnv is os.Getenv for the operator's OTLP settings: an endpoint ynh

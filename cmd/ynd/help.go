@@ -26,6 +26,23 @@ import (
 // Every command in main's dispatch switch must have an entry, asserted by
 // TestEveryDispatchedCommandHasHelp.
 var commandHelp = map[string]string{
+	"conformance": `ynd conformance [<spec>...] [flags]
+
+Run the test vectors of ynh's specifications against an implementation, and
+report every tagged statement: pass, fail, open, untested, untestable or
+elsewhere.
+
+Specs: harness-manifest, structured-output, marketplace, telemetry
+(default: all four).
+
+Flags:
+  --id <spec>/<ID>           Run one vector
+  --implementation <file>    What each role runs (default: ynh)
+  --vectors <dir>            Read vectors from a folder, not the built-in ones
+  --format <text|json>       Output format (default: text)
+
+Exit 0 when no statement fails, 1 when one does, 2 when it could not run.`,
+
 	"create": `ynd create <type> <name> [flags]
 
 Scaffold a new artifact.
@@ -68,8 +85,9 @@ name apart before it lints one: a registry index (in .agents/harness/, checked
 against marketplace.schema.json), a vendor index (in .claude-plugin/,
 .cursor-plugin/, .github/plugin/ or .agents/plugins/, checked for a name and
 plugins that each have a name and a source; under .github/plugin/ a git-subdir,
-npm, archive or command source is refused) and a build config (anywhere else,
-listing "harnesses"). A file that is none of the three is refused.
+npm, archive or command source is refused) and an old build config (anywhere
+else, listing "harnesses"), which is refused: run ynd migrate. A file that is
+none of the three is refused too.
 
 A directory whose root plugin.json declares the Agent Plugins schema
 (https://agent-plugins.org) is checked against that specification instead:
@@ -178,40 +196,33 @@ Flags:
   --focus <name>         Apply a named focus
   --harness <source>     Harness to resolve against (falls back to $YNH_HARNESS)`,
 
-	"marketplace": `ynd marketplace build [<index-or-config>] [flags]
+	"marketplace": `ynd marketplace build [<registry-index>] [flags]
 
-Build vendor-native marketplace indexes. Two inputs:
+Write vendor marketplace indexes from the registry index. With no argument,
+ynd reads .agents/harness/marketplace.json in the current directory; a path to
+a registry index works too. It writes each vendor's index in place at the
+repository root (.claude-plugin/, .cursor-plugin/, .github/plugin/,
+.agents/plugins/), from its plugins (its harnesses stay in the index for ynh
+search and ynh install and reach no vendor index; an index with no plugins is
+refused, so a hand-kept vendor index is never overwritten). It builds no
+content: each entry's source is written in the form that vendor takes. A
+plugin may share a harness's name, and its "excludeVendors" list leaves it out
+of those vendors' indexes. A source a vendor cannot carry (Codex: anything not
+local) is refused, naming the entry and the vendor, and nothing is written;
+pass -v for the vendors that can.
 
-  The registry index (default). With no argument, and when
-  .agents/harness/marketplace.json is in the current directory (or given as the
-  argument), ynd writes each vendor's index in place at the repository root
-  (.claude-plugin/, .cursor-plugin/, .github/plugin/, .agents/plugins/), from
-  its plugins (its harnesses stay in the index for ynh search and ynh install
-  and reach no vendor index; an index with no plugins is refused, so a
-  hand-kept vendor index is never overwritten). It builds no content: each entry's source
-  is written in the form that vendor takes. A source a vendor cannot carry
-  (Copilot CLI: git-subdir; Codex: anything not local) is refused, naming the
-  entry and the vendor, and nothing is written; pass -v for the vendors that can.
-
-  The build config (otherwise). A marketplace.json listing typed entries is
-  built into a marketplace of exported plugins. Read for this release only:
-  it prints a warning naming ynd migrate, which folds it into the registry
-  index, and the next release refuses it.
+A build config (a marketplace.json that lists "harnesses" with typed entries),
+given or found at the repository root (also beside a registry index), is
+refused and nothing is built: run ynd migrate to fold it into the registry
+index.
 
 Flags:
-  -o, --output <dir>     Registry index: the root the indexes are written
-                         under (default: the repository root beside the
-                         index). Build config: the destination directory
+  -o, --output <dir>     The root the indexes are written under (default: the
+                         repository root beside the index)
   -v, --vendor <vendor>  Target vendor (falls back to $YNH_VENDOR)
-  --format <name>        Build config only. vendor (default): each harness
-                         entry as a merged vendor tree; agent-plugin: each
-                         harness entry as one portable Agent Plugins package.
-                         Indexes are written for every selected vendor either way
-  --clean                Build config only: remove the output directory first
-  -y, --yes              Skip the confirmation prompt (also $YNH_YES, or CI)
-
---clean and --format are refused with a registry index. --clean carries the
-same hard refusals as ynd export --clean.`,
+  --clean                No longer supported: it belonged to the build config
+  --format <name>        No longer supported: it belonged to the build config
+  -y, --yes              Accepted and ignored: nothing asks a question`,
 
 	"migrate": `ynd migrate [--dry-run] [-y] <path>
 

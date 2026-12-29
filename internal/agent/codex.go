@@ -51,6 +51,9 @@ func (b *CodexBackend) Start(ctx context.Context, opts StartOptions) (WorkerSess
 			_ = (&vendor.Codex{}).ApproveMCPTools(opts.ConfigPath, nil, opts.Stderr)
 		}
 		warn.Print(opts.Stderr, warnings...)
+		// Say once, not per turn, what the translation of a later turn warns
+		// of. The thread id is a stand-in: the arguments are thrown away.
+		codexArgs(opts, "later-turn", opts.Stderr)
 	}
 	// codex reports the thread's running token totals, so each turn's usage
 	// is the difference from the totals already counted. A fresh thread starts
@@ -78,6 +81,12 @@ func (b *CodexBackend) Start(ctx context.Context, opts StartOptions) (WorkerSess
 // prompt goes on stdin ("-"), so its length and leading characters never
 // meet argument parsing.
 func buildCodexArgs(opts StartOptions, threadID string) []string {
+	return codexArgs(opts, threadID, nil)
+}
+
+// codexArgs is buildCodexArgs with a writer, nil for none, for the warnings
+// of a later turn's translation to `exec resume`.
+func codexArgs(opts StartOptions, threadID string, w io.Writer) []string {
 	args := []string{"exec"}
 	if threadID != "" {
 		args = append(args, "resume", threadID)
@@ -110,6 +119,8 @@ func buildCodexArgs(opts StartOptions, threadID string) []string {
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
 	}
+	// Where codex compacts. Every turn is its own codex exec.
+	args = append(args, opts.ContextArgs...)
 	// codex exec has no effort flag; the config override sets it for this
 	// process. The value is TOML, so it is quoted as a string. Every turn is
 	// its own codex exec, so every turn passes it.
@@ -125,6 +136,11 @@ func buildCodexArgs(opts StartOptions, threadID string) []string {
 	// through TRACEPARENT.
 	if opts.TelemetryEndpoint != "" {
 		args = append(args, codexTelemetryArgs(opts.TelemetryEndpoint)...)
+	}
+	// `exec resume` takes a narrower set of flags than `exec`: translate the
+	// later turns' args, after the "exec resume <id>" prefix.
+	if threadID != "" {
+		args = append(args[:3:3], vendor.CodexExecResumeArgs(args[3:], w)...)
 	}
 	return append(args, "-")
 }

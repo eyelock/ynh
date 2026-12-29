@@ -16,11 +16,12 @@ import (
 )
 
 // The idle notice: a session waiting at its prompt runs no hook, and nothing can
-// type into it, so when a task is queued for its harness `ynh run`, which stays
-// alive as the vendor's parent, tells the person at the terminal: it rings the
-// bell, sets the window title ("<harness>: N task(s) from <sender>") and posts
-// an OS notification where the OS has one. The person presses Enter on any
-// prompt and the inbox hooks do the rest (docs/delegate-sessions.md, ynh #912).
+// type into it, so when a task is queued for its harness, or a delegate of its
+// own asks a question or finishes, `ynh run`, which stays alive as the vendor's
+// parent, tells the person at the terminal: it rings the bell, sets the window
+// title ("<harness>: N task(s) from <sender>") and posts an OS notification
+// where the OS has one. The person presses Enter on any prompt and the inbox
+// hooks do the rest (docs/delegate-sessions.md, ynh #912).
 //
 // A busy session is left alone: the inbox hooks record when a turn starts and
 // ends (activity), and the notice waits for the turn to end. Before any hook has
@@ -124,49 +125,68 @@ func appleScriptString(s string) string {
 }
 
 // idleNoticeLine is the title and notification text.
-func idleNoticeLine(run string, es []delegation.InboxEntry) string {
-	var from []string
-	for _, e := range es {
-		if !slices.Contains(from, e.Parent) {
-			from = append(from, e.Parent)
+func idleNoticeLine(run string, es []delegation.InboxEntry, ns []delegation.Notice) string {
+	var said []string
+	if len(es) > 0 {
+		var from []string
+		for _, e := range es {
+			if !slices.Contains(from, e.Parent) {
+				from = append(from, e.Parent)
+			}
 		}
+		noun := "task"
+		if len(es) != 1 {
+			noun = "tasks"
+		}
+		said = append(said, fmt.Sprintf("%d %s from %s", len(es), noun, strings.Join(from, ", ")))
 	}
-	noun := "task"
-	if len(es) != 1 {
-		noun = "tasks"
+	for _, n := range ns {
+		what := " asks"
+		if n.Kind == delegation.NoticeFinished {
+			what = " finished"
+		}
+		said = append(said, n.Delegate+what)
 	}
-	return fmt.Sprintf("%s: %d %s from %s", run, len(es), noun, strings.Join(from, ", "))
+	return run + ": " + strings.Join(said, ", ")
 }
 
-// idleNoticeStep is one look at the mailbox. announced is the set of tasks the
-// person has been told of; it returns the updated set. A session that is busy,
-// or an inbox with nothing new, says nothing; an emptied inbox hands the title
-// back. The title is saved once, when announced goes from empty, so each save
-// has one restore.
+// idleNoticeStep is one look at the mailbox and the session's notices.
+// announced is what the person has been told of; it returns the updated set. A
+// session that is busy, or with nothing new, says nothing; when nothing is left
+// the title is handed back. The title is saved once, when announced goes from
+// empty, so each save has one restore.
 func idleNoticeStep(run, session string, announced map[string]bool, tty io.Writer, notify func(title, body string)) map[string]bool {
 	es, err := delegation.Inbox(run)
 	if err != nil {
 		return announced
 	}
-	if len(es) == 0 {
+	ns := delegation.Notices(session)
+	if len(es) == 0 && len(ns) == 0 {
 		restoreTitle(announced, tty)
 		return map[string]bool{}
 	}
 	if readActivity(session) == activityBusy {
 		return announced
 	}
+	var keys []string
+	for _, e := range es {
+		keys = append(keys, e.Handle)
+	}
+	for _, n := range ns {
+		keys = append(keys, n.Key())
+	}
 	fresh := false
 	next := map[string]bool{}
-	for _, e := range es {
-		next[e.Handle] = true
-		if !announced[e.Handle] {
+	for _, k := range keys {
+		next[k] = true
+		if !announced[k] {
 			fresh = true
 		}
 	}
 	if !fresh {
 		return next
 	}
-	line := idleNoticeLine(run, es)
+	line := idleNoticeLine(run, es, ns)
 	if tty != nil {
 		if len(announced) == 0 {
 			_, _ = io.WriteString(tty, titleSave)
@@ -174,7 +194,11 @@ func idleNoticeStep(run, session string, announced map[string]bool, tty io.Write
 		_, _ = io.WriteString(tty, "\033]0;"+line+"\a\a") // the title, then the bell
 	}
 	if notify != nil {
-		notify("ynh: a task is waiting", line)
+		title := "ynh: a task is waiting"
+		if len(es) == 0 {
+			title = "ynh: a delegate has news"
+		}
+		notify(title, line)
 	}
 	return next
 }
@@ -187,9 +211,11 @@ func restoreTitle(announced map[string]bool, tty io.Writer) {
 	}
 }
 
-// startIdleNotice watches the harness's mailbox for the session and returns the
-// function that stops it. Stopping hands back a title a notice still holds.
-func startIdleNotice(run, session string) (stop func()) {
+// startIdleNotice watches the harness's mailbox and the session's notices and
+// returns the function that stops it. settle, when given, runs before each
+// look, to notice a delegation that ended with no one to record it. Stopping
+// hands back a title a notice still holds.
+func startIdleNotice(run, session string, settle func()) (stop func()) {
 	tty := idleNoticeTTY()
 	done := make(chan struct{})
 	finished := make(chan struct{})
@@ -208,6 +234,9 @@ func startIdleNotice(run, session string) (stop func()) {
 				restoreTitle(announced, w)
 				return
 			case <-t.C:
+				if settle != nil {
+					settle()
+				}
 				announced = idleNoticeStep(run, session, announced, w, idleNoticeNotify)
 			}
 		}

@@ -543,7 +543,7 @@ Without it the run is refused:
 
 ```
 Error: refusing to run my-team one-shot from a folder: it opens at all with nobody to approve, and a folder is not trust-checked.
-Run it with --trust (its remote includes and a2a delegates must be pinned at a full SHA), or install it and accept it (ynh install <folder>, then ynh trust accept local/my-team).
+Run it with --trust (its remote includes, a2a delegates and native delegates from other repositories must be pinned at a full SHA), or install it and accept it (ynh install <folder>, then ynh trust accept local/my-team).
 ```
 
 So every run below passes `--trust`, and prints `auto-approve: all (default)` before it starts.

@@ -23,8 +23,11 @@ func queueNoticeTask(t *testing.T, delegate, parent, task string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(s.End)
 		liveQueueSessions[t.Name()] = true
+		t.Cleanup(func() {
+			s.End()
+			delete(liveQueueSessions, t.Name()) // -count above 1 reruns under the same name
+		})
 	}
 	_, _, err := delegation.Queue(delegation.QueueOptions{
 		Parent: parent, Delegate: delegate, Task: task, Folder: t.TempDir(),
@@ -127,7 +130,7 @@ func TestStartIdleNotice_StopRestoresTheTitle(t *testing.T) {
 	idleNoticeTTY = func() io.WriteCloser { return tty }
 	t.Cleanup(func() { idleNoticeTTY = prev })
 
-	stop := startIdleNotice(run, "s-stop")
+	stop := startIdleNotice(run, "s-stop", nil)
 	deadline := time.Now().Add(5 * idleNoticePoll)
 	for !strings.Contains(tty.String(), "1 task from") && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)

@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/conformance"
 )
 
 // errHelp is returned by arg parsers when -h/--help is passed.
@@ -41,6 +42,11 @@ func declined(format string, a ...any) error {
 }
 
 func main() {
+	// `ynd conformance` links ynd under the vendors' names, and ynr's, to stand in for them.
+	if conformance.FakeVendor() {
+		return
+	}
+
 	if len(os.Args) < 2 {
 		printUsage()
 		os.Exit(1)
@@ -73,6 +79,8 @@ func main() {
 		err = cmdExport(os.Args[2:])
 	case "compose":
 		err = cmdCompose(os.Args[2:])
+	case "conformance":
+		err = cmdConformance(os.Args[2:])
 	case "preview":
 		err = cmdPreview(os.Args[2:])
 	case "diff":
@@ -100,6 +108,13 @@ func main() {
 		// No "Error:" prefix: nothing went wrong, the operator said no. The
 		// non-zero status is what tells a script the work did not happen.
 		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	case errors.Is(err, errCannotRun):
+		if !errors.Is(err, errStructuredReported) {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		}
+		os.Exit(2)
+	case errors.Is(err, errConformanceFailed):
 		os.Exit(1)
 	case errors.Is(err, errStructuredReported):
 		// The command already wrote the JSON error envelope to stderr; a
@@ -136,8 +151,9 @@ Commands:
   export <source>            Export harness as vendor-native plugin directories
   preview <source>           Show assembled vendor output without installing
   diff <source> [vendors]    Compare assembled output across vendors
-  marketplace build          Write vendor marketplace indexes from the registry index (or build a marketplace from a build config)
+  marketplace build          Write vendor marketplace indexes from the registry index
   migrate <path>             Convert legacy manifests to .agents/harness/ in place (asks first)
+  conformance [spec...]      Run the specs' test vectors against an implementation
   validate-output --schema <name|path> [< file.json]
                              Validate JSON on stdin against the named CLI schema
   version                    Print version
@@ -187,5 +203,8 @@ Examples:
   ynd preview ./my-harness -v claude -o ./output
   ynd diff ./my-harness claude cursor
   ynd diff ./my-harness
+  ynd conformance
+  ynd conformance marketplace --format json
+  ynd conformance --implementation ./mytool.yaml
 `, config.Version)
 }

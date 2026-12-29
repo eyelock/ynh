@@ -3,6 +3,7 @@ package vendor
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -573,6 +574,19 @@ func TestCursorPrintModeWarnings(t *testing.T) {
 		t.Errorf("tool and session hooks fire in print mode, got %q", w)
 	}
 	if w := CursorPrintModeWarnings(t.TempDir()); len(w) != 0 {
+		t.Errorf("no hooks file: %q", w)
+	}
+
+	all := CursorWorkerHookWarnings(write(allCanonicalHooks()))
+	if len(all) != len(allCanonicalHooks()) {
+		t.Fatalf("the worker runs no hook, so every event warns, got %q", all)
+	}
+	for i, event := range slices.Sorted(maps.Keys(allCanonicalHooks())) {
+		if !strings.Contains(all[i].Message, "hook event "+event+":") || !strings.Contains(all[i].Message, "will not run") {
+			t.Errorf("warning %d = %q, want it to name %s", i, all[i].Message, event)
+		}
+	}
+	if w := CursorWorkerHookWarnings(t.TempDir()); len(w) != 0 {
 		t.Errorf("no hooks file: %q", w)
 	}
 }

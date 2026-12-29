@@ -195,9 +195,9 @@ An entry it cannot move stops the migration and leaves the home as it was;
 `.agents/harness/marketplace.json`, is now also the build input
 ([ynh #395](https://github.com/eyelock/ynh/issues/395)), with the entries a
 build config held in its `harnesses` and its new `plugins` list. **The build
-config is read for this release only**: `ynd marketplace build` still builds
-from it, but prints a warning naming `ynd migrate`, and the release after
-refuses it with the same line ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)).
+config is no longer read**: v0.19 read it with a warning, and since v0.20
+`ynd marketplace build` and `ynd validate` refuse it, naming `ynd migrate`
+([ynh #1067](https://github.com/eyelock/ynh/issues/1067)).
 
 ```bash
 ynd migrate --dry-run .     # what would be folded
@@ -210,8 +210,9 @@ and a `plugin` entry in `plugins`; an entry's name is read from its manifest
 (for a remote source, taken from its path or repository), its `description` and
 `version` overrides become the entry's own fields, and its source is written in
 the registry's form: a `./` path stays one, a repository is a `github` or `url`
-source, and one with a `path` is a `git-subdir` source. A name listed in both
-with a different source refuses, and nothing is changed. So does a `harness`
+source, and one with a `path` is a `git-subdir` source. A name the index
+already lists with a different source, or in the other list, refuses, and
+nothing is changed. So does a `harness`
 entry whose path is not under the index's `metadata.harnessRoot`, because the
 index reads a harness's path relative to `harnessRoot`: move the harness under
 it, or list it by hand. When the root also holds a legacy `registry.json` and
@@ -243,9 +244,10 @@ if it should still appear there.
   `~/.ynh/cache/`, like an install, is renamed on load so a remote that has
   not moved keeps working.
 
-- **0.22**: `ynd migrate` folds a root build config into the registry index.
-  `ynd marketplace build` reads a build config for this release only, with a
-  warning; the release after refuses it ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)).
+- **0.19**: `ynd migrate` folds a root build config into the registry index.
+  `ynd marketplace build` reads a build config with a warning.
+- **0.20**: `ynd marketplace build` and `ynd validate` refuse a build config
+  ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)).
 
 Dropping a format entirely means deleting its migrator file and unregistering
 it from the chains. No other code changes: the pattern is designed for

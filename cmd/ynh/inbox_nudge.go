@@ -10,14 +10,16 @@ import (
 	"github.com/eyelock/ynh/internal/vendor"
 )
 
-// The typed nudge (docs/delegate-sessions.md, "The typed nudge"): with
-// idle_nudge on, `ynh run` types the inbox's waiting line into an interactive
-// session that takes tasks, when the vendor has reported the session idle (the
-// inbox's on_stop hook) and a task waits that the model has not been told of.
+// The typed nudge (docs/delegate-sessions.md, "The typed nudge"): with the
+// nudge on (idle_nudge, or by default for a harness with A2A delegates), `ynh
+// run` types the inbox's line into an interactive session that takes tasks,
+// when the vendor has reported the session idle (the inbox's on_stop hook) and
+// a task or a delegate's notice waits that the model has not been told of. A
+// permission prompt is raised within a turn, when the session is not idle.
 // The vendor-side rules (a person typing, unsent text, output quiet, one line)
 // live in internal/vendor; this file decides what is due.
 
-// nudgeNotice is what a run says when idle_nudge is on and nothing will be
+// nudgeNotice is what a run says when idle_nudge is set and nothing will be
 // typed, "" when the nudge will run. why is the inbox's refusal, "" when the
 // session takes tasks.
 func nudgeNotice(want, wired bool, why string) string {
@@ -62,11 +64,14 @@ func questionOutstanding(parent, folder string) bool {
 }
 
 // nudgeSource is the nudge for session of the installed harness run, whose
-// delegates are those of parent started from folder. A task is
+// delegates are those of parent started from folder. holdOnQuestion holds it
+// while a delegate's question is open, for a session whose questions may be a
+// client dialog (delegate_questions: client). A task is
 // due once: the handles the on_stop hook announced and the ones already typed
 // share the session's announced file, so a model that declined a task is not
-// asked again.
-func nudgeSource(run, session, parent, folder string) vendor.NudgeSource {
+// asked again. A delegate notice is dropped once typed.
+func nudgeSource(run, session, parent, folder string, holdOnQuestion bool) vendor.NudgeSource {
+	var typed []delegation.Notice // what the line last returned names
 	return vendor.NudgeSource{
 		Pending: func() string {
 			if !presence.IsIdle(session) {
@@ -74,12 +79,12 @@ func nudgeSource(run, session, parent, folder string) vendor.NudgeSource {
 			}
 			// Held while a delegate's question is outstanding: the idle
 			// marker is still set then, and the question may be a dialog.
-			if questionOutstanding(parent, folder) {
+			if holdOnQuestion && questionOutstanding(parent, folder) {
 				return ""
 			}
 			es, err := delegation.Inbox(run)
-			if err != nil || len(es) == 0 {
-				return ""
+			if err != nil {
+				es = nil
 			}
 			announced := readAnnounced(session)
 			var fresh []delegation.InboxEntry
@@ -88,14 +93,20 @@ func nudgeSource(run, session, parent, folder string) vendor.NudgeSource {
 					fresh = append(fresh, e)
 				}
 			}
-			if len(fresh) == 0 {
-				return ""
+			typed = delegation.Notices(session)
+			var tasks, notices string
+			if len(fresh) > 0 {
+				tasks = waitingLine(fresh)
 			}
-			return waitingLine(fresh)
+			if len(typed) > 0 {
+				notices = noticeLine(typed)
+			}
+			return joinLines(tasks, notices)
 		},
 		Sent: func(string) {
 			// The model is busy now; the before_prompt hook will say so too.
 			presence.SetIdle(session, false)
+			delegation.DropNotices(typed)
 			es, err := delegation.Inbox(run)
 			if err != nil {
 				return
@@ -115,16 +126,19 @@ func nudgeSource(run, session, parent, folder string) vendor.NudgeSource {
 	}
 }
 
-// startNudge registers the nudge for this run when idle_nudge asks for it and
-// the session can take it, printing why not otherwise. It returns the function
-// that removes the registration.
-func startNudge(w io.Writer, want, wired bool, why, run, session, parent, folder string) func() {
+// startNudge registers the nudge for this run when it is wanted and the
+// session can take it, saying why not when the harness asked for it itself
+// (asked) and saying nothing for the default. It returns the function that
+// removes the registration.
+func startNudge(w io.Writer, want, asked, wired bool, why, run, session, parent, folder string, holdOnQuestion bool) func() {
 	if msg := nudgeNotice(want, wired, why); msg != "" {
-		_, _ = fmt.Fprintln(w, "nudge: "+msg)
+		if asked {
+			_, _ = fmt.Fprintln(w, "nudge: "+msg)
+		}
 		return func() {}
 	}
 	if !want {
 		return func() {}
 	}
-	return vendor.OnChildNudge(nudgeSource(run, session, parent, folder))
+	return vendor.OnChildNudge(nudgeSource(run, session, parent, folder, holdOnQuestion))
 }

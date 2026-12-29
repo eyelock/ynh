@@ -199,8 +199,8 @@ A marketplace.json build config at the root (one that lists "harnesses"
 with typed entries) is folded into the registry index, which is created if
 there is none, and removed. A name listed in both with a different source
 refuses and changes nothing, and so does a harness outside the index's
-metadata.harnessRoot. The build config is read by ynd marketplace
-build for one release only.
+metadata.harnessRoot. ynd marketplace build and ynd validate
+refuse a build config.
 
 Usage:
   ynd migrate [path]              Migrate all matching dirs under path (default: .)
@@ -228,7 +228,7 @@ var skipDuringMigrate = map[string]bool{
 // refuseToMigrate reports why a target must not be swept, or "" when it may be.
 //
 // A pure predicate: it reads nothing it could damage and is kept separate from
-// the code that migrates, per .claude/rules/destructive-operations.md.
+// the code that migrates, per .agents/rules/destructive-operations.md.
 //
 // The git-working-copy refusal applies only when no target was given. Pointing
 // this at a repository deliberately is legitimate; defaulting into one because

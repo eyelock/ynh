@@ -10,9 +10,9 @@ does not check its own commands.
 
 | What | Accepted, installed harness | Run from a folder |
 |---|---|---|
-| Runs at all | yes | yes; ynh prints `<name> runs from a folder, so its own commands are not trust-checked; the commands it brings from other repositories are.` |
+| Runs at all | yes | interactive: yes. A one-shot `ynh run` or `ynh agent run` needs `--trust`, and is refused without it, exit 1: `Error: refusing to run <name> one-shot from a folder: it opens at <level> with nobody to approve, and a folder is not trust-checked.` Either way ynh prints `<name> runs from a folder, so its own commands are not trust-checked; the commands it brings from other repositories are.` |
 | The workspace folders it asks for, when no workspace allow-list is set | granted: `workspace: granted <folder> (harness trust-accepted)` | not granted: `warning: workspace: "<folder>" not granted: ... a harness run from a path has no trust record` |
-| `ynh agent run --harness <harness> --auto-approve edits` or `all` | runs | refused, exit 1: `Error: refusing --auto-approve edits: <name> runs from a folder, which is not trust-checked, so nothing it executes is vouched for.` |
+| `ynh agent run --harness <harness> --auto-approve edits` or `all` | runs | with `--trust`, refused, exit 1: `Error: refusing --auto-approve edits: <name> runs from a folder, which is not trust-checked, so nothing it executes is vouched for.` Without `--trust`, refused first as a one-shot run (the row above) |
 
 ## By vendor
 

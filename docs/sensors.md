@@ -533,9 +533,9 @@ of two includes of one URL it means.
 
 `ynh install` refuses such a harness, at the top level and in every profile,
 rather than installing it and leaving it unavailable at `ynh run`. To read each
-profile's includes it fetches them along with the top-level ones, and a
-refused install of a git or registry source removes the copy it made, so
-nothing is left half-installed.
+profile's includes it fetches them along with the top-level ones. These checks
+run before anything is installed, so a refused install leaves nothing
+half-installed, and a previous install stays as it was.
 
 ### Three refusals
 

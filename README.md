@@ -4,15 +4,13 @@
 
 ```bash
 brew tap eyelock/tap && brew install ynh
-ynh install github.com/eyelock/ynh
-ynh trust show github.com/eyelock/ynh/ynh-guide     # read the hooks and sensors it will run
-ynh trust accept github.com/eyelock/ynh/ynh-guide   # accept them
-ynh-guide
+ynd create harness david     # your name, your harness
+ynh include add ./david github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+ynh install ./david --trust
+david
 ```
 
-The ynh harness runs hooks and sensors, so ynh refuses to start it until you accept it.
-
-That gets you a guided session that teaches you ynh — and helps you create your own harness. Once you have one:
+That makes a harness of your own, with one skill in it: `ynh-guide`, which teaches you ynh and helps you build the harness up. Ask it something: "use ynh-guide, what can I do with ynh?". When your harness is in a Git repository, install it anywhere:
 
 ```bash
 ynh install github.com/myorg/david
@@ -49,16 +47,16 @@ On Cursor, `ynh run` starts Cursor in your project and never passes `--trust`. I
 # Install ynh
 brew tap eyelock/tap && brew install ynh
 
-# Try the ynh harness — it teaches you ynh
-ynh install github.com/eyelock/ynh
-ynh trust show github.com/eyelock/ynh/ynh-guide     # read the hooks and sensors it will run
-ynh trust accept github.com/eyelock/ynh/ynh-guide   # accept them
-ynh-guide
+# Make a harness of your own, with the skill that teaches you ynh
+ynd create harness david     # your name, your harness
+ynh include add ./david github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+ynh install ./david --trust
+david
 ```
 
-The ynh harness runs hooks and sensors, so until you accept it ynh refuses to start it, lists what it would run, and names these two commands.
+`--trust` accepts the harness as it is now: here that is one skill and the default vendor, with no hooks or sensors. See [Trust](docs/trust.md).
 
-Inside the session, use `/ynh-create-harness` to build your own. Or do it manually:
+Inside the session, ask `ynh-guide` to help you create, adopt or fix a harness. Or do it all by hand:
 
 ```bash
 # Create a harness
@@ -90,7 +88,7 @@ ynh manages the **guide layer** of that harness: the proactive steering that hap
 
 **Refine** — Scaffold with `ynd create`, lint and validate with `ynd lint`/`ynd validate`, compress prompts with `ynd compress`, preview assembled output with `ynd preview`, diff across vendors with `ynd diff`. Edit focuses, profiles, hooks, MCP servers, includes, and delegates from the CLI with `ynh focus`/`profile`/`hook`/`mcp`/`include`/`delegate` — the same surface a GUI consumer drives.
 
-**Share**: export as vendor-native plugins with `ynd export`, or as one portable [Agent Plugins](https://agent-plugins.org) package with `ynd export --format agent-plugin`. Build team marketplaces with `ynd marketplace build`. Publish to registries. Bake harnesses into Docker images for CI/CD.
+**Share**: export as vendor-native plugins with `ynd export`, or as one portable [Agent Plugins](https://agent-plugins.org) package with `ynd export --format agent-plugin`. Write team marketplace indexes with `ynd marketplace build`. Publish to registries. Bake harnesses into Docker images for CI/CD.
 
 ## Documentation
 

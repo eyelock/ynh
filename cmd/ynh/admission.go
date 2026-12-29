@@ -11,10 +11,12 @@ import (
 	"github.com/eyelock/ynh/internal/harness"
 )
 
-// trustPurpose is what an Admission is asked for. It changes only the words
-// of a refusal ("refusing to run", "refusing to build an image of"), never
-// the decision: every purpose gets the same answer for the same harness and
-// the same trust record (ynh #1006).
+// trustPurpose is what an Admission is asked for. It changes the words of a
+// refusal ("refusing to run", "refusing to build an image of") and, for the
+// same harness and trust record, one check: purposeRun and purposeResume
+// (`ynh run` and `ynh agent run`, resumed or not) also refuse an installed
+// harness whose digest is not the one YNH_EXPECT_TRUST_DIGEST names, when it
+// is set (ynh #1025). No other purpose reads it (ynh #1006).
 type trustPurpose string
 
 const (
@@ -255,12 +257,12 @@ var grantRows = []struct {
 
 // agentAdmission is what `ynh agent run` hands the loop: the refusal, or the
 // grants of a one-shot run on the backend the loop resolved.
-func agentAdmission(adm Admission, backend string, manualApproval bool, requested string) agent.Admission {
+func agentAdmission(adm Admission, backend string, manualApproval bool, requested string, folderTrusted bool) agent.Admission {
 	if err := adm.err(); err != nil {
 		return agent.Admission{Refusal: err}
 	}
 	// An agent worker is always one-shot (ynh #1058, N2).
-	if err := oneShotAcceptanceRefusal(adm); err != nil {
+	if err := oneShotRefusal(adm, folderTrusted); err != nil {
 		return agent.Admission{Refusal: err}
 	}
 	g := grantsFor(adm, backend, true, manualApproval)

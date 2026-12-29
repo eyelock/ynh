@@ -212,35 +212,18 @@ func TestCmdValidate_SingleFile_Unknown(t *testing.T) {
 	}
 }
 
-func TestValidateMarketplaceConfig_Valid(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "marketplace.json")
+// A build config is refused, however well formed (ynh #1067).
+func TestValidateMarketplaceConfig_Refused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "marketplace.json")
 	writeFile(t, path, []byte(`{
 		"name": "test-marketplace",
 		"owner": {"name": "tester"},
 		"harnesses": [{"type": "plugin", "source": "./plugins/my-plugin"}]
 	}`))
 
-	if err := cmdValidate([]string{path}); err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
-}
-
-func TestValidateMarketplaceConfig_InvalidRemoteSource(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "marketplace.json")
-	writeFile(t, path, []byte(`{
-		"name": "test-marketplace",
-		"owner": {"name": "tester"},
-		"harnesses": [{"type": "plugin", "source": "github.com/user"}]
-	}`))
-
 	err := cmdValidate([]string{path})
-	if err == nil {
-		t.Fatal("expected validation error for bad remote source")
-	}
-	if !strings.Contains(err.Error(), "validation failed") {
-		t.Errorf("unexpected error: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "validation failed") {
+		t.Errorf("want a validation failure, got %v", err)
 	}
 }
 
@@ -1571,7 +1554,7 @@ func TestValidateHarness_ReportsWhatWasChecked(t *testing.T) {
 	writeFile(t, filepath.Join(hr, ".agents", "harness", "plugin.json"), []byte(`{
   "$schema": "https://eyelock.github.io/ynh/schema/plugin.schema.json",
   "name": "h", "version": "0.1.0",
-  "includes": [{"git": "https://github.com/eyelock/ynm", "pick": ["skills/ynm-memory"]}],
+  "includes": [{"git": "https://github.com/eyelock/ynm", "pick": ["skills/ynm-agent"]}],
   "mcp_servers": {"ynm": {"command": "ynm", "args": ["serve"]}},
   "hooks": {"on_stop": [{"command": "ynm hook stop"}]}
 }`))
@@ -1589,7 +1572,7 @@ func TestValidateHarness_ReportsWhatWasChecked(t *testing.T) {
 		": valid",
 		"checked:",
 		"manifest     " + filepath.Join(hr, ".agents", "harness", "plugin.json") + " against https://eyelock.github.io/ynh/schema/plugin.schema.json",
-		"includes     https://github.com/eyelock/ynm pick skills/ynm-memory",
+		"includes     https://github.com/eyelock/ynm pick skills/ynm-agent",
 		"mcp_servers  ynm runs `ynm serve`",
 		"hooks        on_stop runs `ynm hook stop`",
 		"skills       hello",
@@ -2134,5 +2117,20 @@ func TestValidateHarness_ArtifactsInBothLayouts(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "reads the root folders now") {
 		t.Errorf("stale ynh #1202 notice still printed:\n%s", out.String())
+	}
+}
+
+// A registry that holds no harness still has its index checked (Spec 9, 2.3).
+func TestValidateRegistryDirectoryWithNoHarness(t *testing.T) {
+	dir := t.TempDir()
+	index := filepath.Join(dir, ".agents", "harness", "marketplace.json")
+	if err := os.MkdirAll(filepath.Dir(index), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(index, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdValidate([]string{dir}); err == nil {
+		t.Fatal("an index that does not match its schema was accepted")
 	}
 }

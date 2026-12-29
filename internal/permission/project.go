@@ -184,6 +184,10 @@ func codexProject(path string) (*ProjectMode, error) {
 		found.Args = append(found.Args, "--sandbox", "read-only")
 		found.Level = None
 	}
+	// The project's words alone would run read-only commands at none.
+	if found != nil && found.Level == None {
+		found.Args = append(found.Args, codexNoShell...)
+	}
 	return found, nil
 }
 

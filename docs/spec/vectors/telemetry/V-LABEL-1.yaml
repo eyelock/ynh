@@ -1,0 +1,23 @@
+id: V-LABEL-1
+statements: ["4.1"]
+cases:
+  - name: "config.json, then the manifest, YNH_LABELS and --label"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0", "labels": {"b": "manifest", "c": "manifest", "d": "manifest"}}'
+      "{home}/.ynh/config.json": '{"labels": {"a": "config", "b": "config", "c": "config", "d": "config"}}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_LABELS: "c:env,d:env"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--label", "d:flag"]
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env:
+          YNH_LABELS: "a:config,b:manifest,c:env,d:flag"
+          YNR_RESOURCE_ATTRIBUTES: "ynh.session.id=<var:own>,ynh.label.a=config,ynh.label.b=manifest,ynh.label.c=env,ynh.label.d=flag"
+      telemetry: { file_names: "ynh-.+\\.jsonl" }

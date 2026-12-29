@@ -379,7 +379,7 @@ const copilotPluginHookFile = "hooks.json"
 // live (Copilot CLI 1.0.105, 2026-10-30): all six events fire from this file via --plugin-dir in
 // an UNTRUSTED folder, so plugin hooks need no folder trust. The repository
 // .github/hooks/ route was not retested. See
-// .claude/skills/vendor-adapters/references/copilot.md.
+// .agents/skills/vendor-adapters/references/copilot.md.
 func (c *Copilot) GenerateHookConfig(hooks map[string][]plugin.HookEntry) (map[string][]byte, error) {
 	data, err := copilotHookDocument(hooks, pluginRootCommand(copilotPluginRootVar))
 	if err != nil || data == nil {
@@ -396,7 +396,7 @@ func (c *Copilot) GenerateHookConfig(hooks map[string][]plugin.HookEntry) (map[s
 func (c *Copilot) SessionHookScriptDir() string { return c.ConfigDir() }
 
 // GeneratePluginHookConfig writes the plugin hook file, hooks.json at the
-// plugin root, for `ynd export` and marketplace packages. The document is the
+// plugin root, for `ynd export`. The document is the
 // session file's: "./" commands are anchored to "${PLUGIN_ROOT}", and the
 // exporter copies the scripts into the plugin.
 //
@@ -547,6 +547,28 @@ func (c *Copilot) AgentPluginLayout() AgentPluginLayout {
 
 func (c *Copilot) MarketplaceManifestDir() string { return filepath.Join(".github", "plugin") }
 
+// copilotSource is indexSource without the git-subdir form, which GitHub's
+// plugin reference does not list: a folder in a github.com repository is a
+// github source with a path, which the reference does list, and a folder
+// anywhere else is a url source with a path, which it does not. Copilot CLI
+// 1.0.129 installed both live, and honoured a github source's ref and sha
+// (2026-12-29, ynh #1456).
+func copilotSource(name string, s *MarketplaceSource) any {
+	value, typ := indexSource(name, s)
+	if typ != "git-subdir" {
+		return value
+	}
+	m := value.(map[string]string)
+	m["source"] = "url"
+	if s.Type == "github" {
+		if repo, ok := strings.CutPrefix(s.Repo, "github.com/"); ok {
+			m["source"], m["repo"] = "github", repo
+			delete(m, "url")
+		}
+	}
+	return m
+}
+
 // GenerateMarketplaceIndex: Copilot CLI 1.0.105 installed a marketplace from
 // this index live (2026-11-05, `copilot plugin marketplace add <dir>` then
 // `copilot plugin install`, with no prompt): docs/vendor-parity.md L28. The
@@ -576,15 +598,11 @@ func (c *Copilot) GenerateMarketplaceIndex(cfg MarketplaceIndexConfig, plugins [
 		Description: cfg.Description,
 	}
 	for _, p := range plugins {
-		src, srcType := indexSource(p.Name, p.Source)
-		if srcType == "git-subdir" {
-			return nil, &UnsupportedSourceError{Vendor: "Copilot CLI", Entry: p.Name, Type: srcType}
-		}
 		idx.Plugins = append(idx.Plugins, indexPlugin{
 			Name:        p.Name,
 			Description: p.Description,
 			Version:     p.Version,
-			Source:      src,
+			Source:      copilotSource(p.Name, p.Source),
 		})
 	}
 

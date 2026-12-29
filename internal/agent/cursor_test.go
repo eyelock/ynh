@@ -1,8 +1,11 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -149,5 +152,45 @@ func TestCursorSession_FirstTurnOmitsResume(t *testing.T) {
 	sess.firstTurn = false
 	if sess.firstTurn {
 		t.Error("expected firstTurn=false after first turn")
+	}
+}
+
+// The result line as cursor-agent 2026.11.22 writes it. Written out, not
+// marshalled from cursorUsage, so a wrong field name fails here.
+func TestParseCursorOutput_LiveUsageFieldNames(t *testing.T) {
+	raw := `{"type":"result","subtype":"success","is_error":false,"result":"OK","usage":{"inputTokens":8727,"outputTokens":25,"cacheReadTokens":5248,"cacheWriteTokens":7,"reasoningTokens":24}}` + "\n"
+	turn, err := parseCursorOutput(strings.NewReader(raw))
+	if err != nil {
+		t.Fatalf("parseCursorOutput: %v", err)
+	}
+	u := turn.Usage
+	if u.InputTokens != 8727 || u.OutputTokens != 25 || u.CacheTokens != 5248 || u.CacheCreationTokens != 7 {
+		t.Errorf("unexpected usage: %+v", u)
+	}
+	if !turn.UsageReported || !turn.CacheReported || !turn.CacheCreationReported {
+		t.Errorf("usage, cache reads and cache writes must all be reported: %+v", turn)
+	}
+}
+
+// The worker runs none of the harness's hooks, so starting it says so before
+// any turn (ynh #1379).
+func TestCursorBackend_StartSaysWhichHooksWillNotRun(t *testing.T) {
+	stubCursorTrust(t, trustEveryFolder)
+	onlyStubOnPath(t, "agent", "exit 0\n")
+	config := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(config, ".cursor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(config, ".cursor", "hooks.json"), []byte(`{"hooks":{"preToolUse":[{"command":"x"}]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	sess, err := (&CursorBackend{}).Start(context.Background(), StartOptions{ConfigPath: config, Stderr: &stderr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sess.Close() }()
+	if !strings.Contains(stderr.String(), "hook event before_tool") {
+		t.Errorf("stderr = %q, want the before_tool warning", stderr.String())
 	}
 }

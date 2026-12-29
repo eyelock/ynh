@@ -112,7 +112,7 @@ var subcommandHelp = map[string]subHelp{
 			{"--ref <ref>", "Set the pinned tag, branch or commit"},
 			includeTrustFlag,
 		},
-		Notes:   includeUpdateNote + "\n\nExample:\n  ynh include update my-harness https://github.com/eyelock/ynm --path integrations --pick skills/ynm-memory",
+		Notes:   includeUpdateNote + "\n\nExample:\n  ynh include update my-harness https://github.com/eyelock/ynm --path .agents --pick skills/ynm-agent",
 		Parsers: []string{"cmdIncludeUpdate", "takeTrustFlag"},
 	},
 

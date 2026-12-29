@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -26,6 +27,7 @@ import (
 	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/baseline"
 	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/gate"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/labels"
@@ -111,12 +113,21 @@ type RunOptions struct {
 	// mode narrowed AutoApprove (see StartOptions).
 	ProjectArgs []string
 	ProjectMode string
-	// Model overrides the worker's default model. Empty means backend default.
+	// Model overrides the worker's default model. Empty falls back to the
+	// harness's default_model, then the backend's default.
 	Model string
 	// Effort is the reasoning effort to ask the worker for: "low", "medium"
-	// or "high". Empty falls back to the harness's agent.effort, and then to
-	// asking for none. Not restored on resume, like Model.
+	// or "high". Empty falls back to the harness's default_effort, then its
+	// agent.effort, and then to asking for none. Not restored on resume, like Model.
 	Effort string
+	// Context is the level (small, medium or large) at which the worker
+	// compacts. Empty falls back to a resumed session's checkpoint, then the
+	// harness's default_context, and then to passing nothing.
+	Context string
+	// Memory is the memory size for the worker: "small", "medium" or "large".
+	// Empty falls back to a named context level, then default_memory, then
+	// default_context, and then to setting none. Not restored on resume.
+	Memory string
 
 	// Budget limits — zero means unlimited.
 	MaxTurns  int
@@ -333,6 +344,13 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				Fix:     "pass --harness <name> to resume with verification",
 			})
 		}
+	}
+
+	// The level somebody named for this run: --context, else one the session
+	// was started or resumed with by name. Memory follows it.
+	chosenContext := opts.Context
+	if chosenContext == "" && resuming && resumeCP.ContextChosen {
+		chosenContext = resumeCP.Context
 	}
 
 	// On a resume the backend comes from the checkpoint: the resume token is
@@ -571,7 +589,14 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 
 		var nsFocus *plugin.Focus
+		// OpenCode's session-start hooks run while the harness is assembled, in
+		// ynh's own environment, so the size is set there too (ynh #1348).
+		restoreMemory, err := setMemorySizeEnv(harness.ResolveMemorySize(opts.Memory, chosenContext, loadedHarness))
+		if err != nil {
+			return result, err
+		}
 		configPath, nsFocus, envPassthrough, instructionsArgs, err = assembleHarness(harnessObj, opts.Backend, sel, workspaceDirs, opts.Instructions, opts.Stderr)
+		restoreMemory()
 		if err != nil {
 			return result, fmt.Errorf("assembling harness: %w", err)
 		}
@@ -618,14 +643,30 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 	}
 
-	// The harness's effort applies when the flag gave none. It is checked
-	// here, once the harness has loaded, so a level the backend cannot honour
-	// still stops the run before a worker starts.
-	if opts.Effort == "" && harnessObj != nil && harnessObj.Agent != nil && harnessObj.Agent.Effort != "" {
-		if err := validateEffort(harnessObj.Agent.Effort, opts.Backend); err != nil {
-			return result, fmt.Errorf("harness agent.effort: %w", err)
+	// Model and effort: the flag, then the harness's default_model and
+	// default_effort (delegation.Resolve, the order a delegation uses), then
+	// agent.effort where default_effort is absent, else the vendor's own. A
+	// harness's effort is checked here, once it has loaded, so a level the
+	// backend cannot honour still stops the run before a worker starts.
+	modelSource := "--model"
+	if harnessObj != nil {
+		m := delegation.Resolve(opts.Model, "", harnessObj.DefaultModel)
+		if m.From == delegation.FromDelegateDefault {
+			modelSource = "harness default_model"
 		}
-		opts.Effort = harnessObj.Agent.Effort
+		opts.Model = m.Value
+		if opts.Effort == "" {
+			field, level := "default_effort", harnessObj.DefaultEffort
+			if level == "" && harnessObj.Agent != nil {
+				field, level = "agent.effort", harnessObj.Agent.Effort
+			}
+			if level != "" {
+				if err := validateEffort(level, opts.Backend); err != nil {
+					return result, fmt.Errorf("harness %s: %w", field, err)
+				}
+				opts.Effort = level
+			}
+		}
 	}
 
 	// A model tier word (fast, balanced, deep) becomes the backend's model, or
@@ -640,10 +681,29 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 		resolved, mErr := vendor.ResolveModel(opts.Backend, opts.Model, harnessObj.ModelTiers(), cfg)
 		if mErr != nil {
-			return result, fmt.Errorf("--model: %w", mErr)
+			return result, fmt.Errorf("%s: %w", modelSource, mErr)
 		}
 		opts.Model = resolved
 	}
+
+	// Where the worker compacts: the flag, then default_context. Checked here,
+	// with the model resolved, so a level the backend cannot take stops the run
+	// before a worker starts.
+	contextReq := delegation.ContextRequest{Vendor: opts.Backend, Chosen: chosenContext, Model: opts.Model}
+	var contextFrom string
+	switch {
+	case opts.Context != "":
+		contextFrom = contextFromFlag
+	case resuming && resumeCP.Context != "":
+		contextFrom = contextFromCheckpoint
+		if !resumeCP.ContextChosen {
+			contextReq.Default = resumeCP.Context
+		}
+	case harnessObj != nil && harnessObj.DefaultContext != "":
+		contextFrom = delegation.FromDelegateDefault
+		contextReq.Default = harnessObj.DefaultContext
+	}
+	contextLevel := cmp.Or(contextReq.Chosen, contextReq.Default)
 
 	// ── Select backend ────────────────────────────────────────────────────────
 	wb := opts.backendOverride
@@ -820,10 +880,48 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			}
 		}
 	}
+	// After the passthrough, so a chosen size wins over one the harness
+	// passes through from the caller.
+	if size := harness.ResolveMemorySize(opts.Memory, chosenContext, loadedHarness); size != "" {
+		workerEnv = append(workerEnv, harness.MemorySizeEnv+"="+size)
+	}
 	// After the passthrough, so the run's own span is the vendor's parent
 	// even when a harness passes the caller's TRACEPARENT through.
 	if e := labels.EnvEntry(opts.Labels); e != "" {
 		workerEnv = append(workerEnv, e)
+	}
+	contextReq.OpencodeConfig = envEntry(workerEnvFor(workerEnv), permission.ConfigContentEnv)
+	contextReq.ModelLimit = func(model string) int {
+		limit, err := opencodeModelLimit(workerEnvFor(workerEnv), opts.WorktreeDir, model)
+		if err != nil {
+			_, _ = fmt.Fprintf(opts.Stderr, "ynh: could not read OpenCode's input limit for %s, so the context level may be set above it: %v\n", model, err)
+		}
+		return limit
+	}
+	contextApplied := false
+	if contextLevel != "" {
+		result.Context, result.ContextFrom, result.ContextApplied = contextLevel, contextFrom, &contextApplied
+	}
+	contextSet, contextNotice, err := delegation.ResolveContext(contextReq)
+	if err != nil {
+		return result, err
+	}
+	if contextNotice != "" {
+		_, _ = fmt.Fprintln(opts.Stderr, contextNotice)
+	}
+	if len(contextSet.Args) > 0 && opts.Backend == vendorClaude {
+		// It beats --autocompact, however the harness passed it through.
+		workerEnv = slices.DeleteFunc(workerEnv, func(kv string) bool {
+			return strings.HasPrefix(kv, delegation.ClaudeCompactWindowEnv+"=")
+		})
+	}
+	contextApplied = len(contextSet.Args) > 0 || len(contextSet.Env) > 0
+	if contextLevel != "" {
+		if emitErr := traj.Emit(KindWorkerContext, 0, WorkerContextData{
+			Context: contextLevel, ContextFrom: contextFrom, ContextApplied: contextApplied,
+		}); emitErr != nil {
+			return result, fmt.Errorf("writing trajectory: %w", emitErr)
+		}
 	}
 	var relayEndpoint string
 	if opts.Telemetry != nil {
@@ -832,7 +930,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		// is one. Last, so its settings win over anything passed through.
 		relayEndpoint = opts.Telemetry.RelayEndpoint(wb.Name())
 		if relayEndpoint != "" && SupportsTelemetryRelay(wb.Name()) {
-			workerEnv = withBackendRelayEnv(wb.Name(), workerEnv, relayEndpoint)
+			workerEnv = withBackendRelayEnv(wb.Name(), workerEnv, relayEndpoint, opts.Telemetry.RelayToolDetails())
 		} else {
 			relayEndpoint = ""
 		}
@@ -895,6 +993,9 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			})
 		}
 	}
+	if size := harness.ResolveMemorySize(opts.Memory, chosenContext, loadedHarness); size != "" && wb.Name() == vendorCursor {
+		warn.Print(opts.Stderr, vendor.CursorMemoryWarning(size))
+	}
 	trustedHooks := opts.HookTrust != nil && loadedHarness != nil && opts.HookTrust(loadedHarness, loadedID, wb.Name(), configPath)
 	var srtDenyRead []string
 	if opts.Sandbox == "srt" {
@@ -925,6 +1026,8 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		ProjectMode:      opts.ProjectMode,
 		Model:            opts.Model,
 		Effort:           opts.Effort,
+		ContextArgs:      contextSet.Args,
+		ContextEnv:       contextSet.Env,
 		IsolatedMCP:      isolatedMCP,
 		// The profile's mcp_manual_approval is already resolved into harnessObj.
 		MCPManualApproval: harnessObj != nil && harnessObj.MCPManualApproval,
@@ -933,7 +1036,8 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		Env:               workerEnv,
 		Stderr:            opts.Stderr,
 
-		TelemetryEndpoint: relayEndpoint,
+		TelemetryEndpoint:    relayEndpoint,
+		TelemetryToolDetails: relayEndpoint != "" && opts.Telemetry.RelayToolDetails(),
 	})
 	if err != nil {
 		if ctx.Err() != nil {
@@ -977,6 +1081,8 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		ConvergenceSensor: opts.ConvergenceSensor,
 		MaxTurns:          opts.MaxTurns,
 		MaxTokens:         opts.MaxTokens,
+		Context:           contextLevel,
+		ContextChosen:     contextReq.Chosen != "",
 	}
 	planIterations := 0
 	result.planIterations = &planIterations
@@ -1944,6 +2050,25 @@ func assembleHarness(h *harness.Harness, backendName string, sel harness.Selecti
 	return dir, nsFocus, res.EnvPassthrough, res.InstructionsArgs, nil
 }
 
+// setMemorySizeEnv puts a chosen memory size in this process's environment and
+// returns what puts the earlier value back. With no size it changes nothing.
+func setMemorySizeEnv(size string) (func(), error) {
+	if size == "" {
+		return func() {}, nil
+	}
+	old, had := os.LookupEnv(harness.MemorySizeEnv)
+	if err := os.Setenv(harness.MemorySizeEnv, size); err != nil {
+		return nil, err
+	}
+	return func() {
+		if had {
+			_ = os.Setenv(harness.MemorySizeEnv, old)
+		} else {
+			_ = os.Unsetenv(harness.MemorySizeEnv)
+		}
+	}, nil
+}
+
 // gitAutoCommit runs `git add -A && git commit` in the given directory.
 // A git commit with nothing to commit is silently ignored.
 func gitAutoCommit(dir string, turnN int) error {
@@ -1965,7 +2090,7 @@ func gitAutoCommit(dir string, turnN int) error {
 }
 
 // resumeBackend picks the backend a resume drives: the checkpoint's, which a
-// --backend flag may repeat but not change. The resume token belongs to that
+// --vendor (or --backend) flag may repeat but not change. The resume token belongs to that
 // backend (a codex thread id, a claude, cursor or opencode session id) and is meaningless
 // to any other. A checkpoint without a backend predates recording it and was
 // claude's, the only backend then.
@@ -1984,7 +2109,7 @@ func resumeBackend(flag, recorded string) (string, error) {
 	if got != want {
 		return "", fmt.Errorf(
 			"this session was started on the %q backend, so it cannot resume on %q: its resume token is %s's; "+
-				"omit --backend or pass --backend %s", want, got, want, want)
+				"omit --vendor or pass --vendor %s", want, got, want, want)
 	}
 	return got, nil
 }
@@ -2005,6 +2130,12 @@ func resumeTaskConflict(focus, task string, cp *Checkpoint) string {
 	}
 	return ""
 }
+
+// Backends lists the vendors the loop can drive.
+func Backends() []string { return []string{"claude", "codex", "cursor", "opencode"} }
+
+// SupportsBackend reports whether the loop can drive the named vendor.
+func SupportsBackend(name string) bool { return slices.Contains(Backends(), name) }
 
 // validateBackend defaults the backend name and rejects unknown values
 // (including common near-misses like "claude-code") with a clear error
@@ -2166,7 +2297,7 @@ func loadedHarnessName(h *harness.Harness) string {
 // resolveToolsDeny renders the harness's tools.deny for the backend through
 // vendor.ToolDenyArgs, as `ynh run` does (docs/tool-deny.md). A tool the vendor
 // cannot deny stays available, so each is named on stderr: a deny is never
-// dropped silently.
+// dropped silently. A scoped entry the vendor widens is named too.
 func resolveToolsDeny(w io.Writer, backend string, deny []string) (vendor.ToolDenial, error) {
 	denial, err := vendor.ToolDenyArgs(backend, deny)
 	if err != nil {
@@ -2175,6 +2306,9 @@ func resolveToolsDeny(w io.Writer, backend string, deny []string) (vendor.ToolDe
 	if w != nil {
 		for _, gap := range denial.Unsupported {
 			_, _ = fmt.Fprintf(w, "ynh: tools.deny %q is not enforced on %s: %s\n", gap.Tool, backend, gap.Why)
+		}
+		for _, wide := range denial.Widened {
+			_, _ = fmt.Fprintf(w, "ynh: tools.deny %q is widened on %s: %s is denied\n", wide.Tool, backend, wide.Denied)
 		}
 	}
 	return denial, nil
@@ -2212,4 +2346,17 @@ func validateInstructions(text, backend string) error {
 			"so --instructions cannot be honoured; run without --instructions, put the text in the task, or use a different backend")
 	}
 	return nil
+}
+
+// envEntry is name's last value in env ("NAME=value" pairs), or "".
+// opencodeModelLimit is a variable so tests never run the real binary.
+var opencodeModelLimit = vendor.OpencodeInputLimit
+
+func envEntry(env []string, name string) (value string) {
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, name+"="); ok {
+			value = v
+		}
+	}
+	return value
 }

@@ -156,7 +156,7 @@ func TestContentChangedResolvesNoneForADelegate(t *testing.T) {
 func TestAgentAdmissionCarriesTheContentNarrowing(t *testing.T) {
 	adm := Admission{minted: true, Trusted: true, ID: "local/x", ContentChanged: []string{"harness"}}
 	for _, v := range grantVendors {
-		a := agentAdmission(adm, v.name, false, "all")
+		a := agentAdmission(adm, v.name, false, "all", false)
 		if a.Refusal != nil || a.MCPApprove || !a.ContentNarrowed || !strings.Contains(a.ContentLine, "(--auto-approve all is narrowed to none)") {
 			t.Errorf("%s: %+v", v.name, a)
 		}

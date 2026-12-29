@@ -29,6 +29,10 @@ type Telemetry interface {
 	// when there is none. It is asked once, just before the worker starts,
 	// so the relay can be started only for a backend that can use it.
 	RelayEndpoint(backend string) string
+	// RelayToolDetails reports whether that relay keeps tool inputs and
+	// error strings out, so Claude Code's tool details may be on. It is
+	// asked after RelayEndpoint.
+	RelayToolDetails() bool
 	// StartCall opens a span for one call of kind (CallCheck) on turn. It returns the environment for
 	// the process it starts, and a function that ends the span with the
 	// call's outcome; ok is false when the call itself could not run.

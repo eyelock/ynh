@@ -24,20 +24,22 @@ The `~/.ynh/` directory is created automatically on first use. To customize the 
 export YNH_HOME="$HOME/.config/ynh"
 ```
 
-## Try the ynh Harness
+## Try ynh with Its Guide
 
-The fastest way to see what ynh does is to install the ynh harness itself:
+The fastest way to see what ynh does is to make a harness of your own and put ynh's guide in it:
 
 ```bash
-ynh install github.com/eyelock/ynh
-ynh trust show github.com/eyelock/ynh/ynh-guide    # review what it will run
-ynh trust accept github.com/eyelock/ynh/ynh-guide  # record that you did: it accepts the commit just installed
-ynh-guide
+ynd create harness david     # your name, your harness
+ynh include add ./david github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+ynh install ./david --trust
+david
 ```
 
-The ynh harness declares hooks and sensors, so ynh refuses to launch it until you have accepted what it executes (exit 1, with the exact commands to run). Review it with `ynh trust show`, then `ynh trust accept`. See [Trust](trust.md).
+`ynh-guide` is one skill. It answers questions about ynh and walks you through adopting a setup you already have, creating a harness, sharing it with a team and fixing one that does not work. Ask for it by name: "use ynh-guide to help me adopt my .claude folder".
 
-This gives you an AI session with skills that teach you ynh — including `/ynh-create-harness` to build your own harness interactively.
+The include takes that one skill and nothing else, so there are no hooks or sensors to review. `--trust` accepts the harness as it is now. See [Trust](trust.md).
+
+To use the guide without ynh installed, add it to your vendor from [ynh's own marketplace](marketplace.md#ynh-s-own-marketplace).
 
 ## Create a Harness
 

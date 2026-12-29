@@ -8,7 +8,7 @@
       "name": "ynh-guide",
       "source": {
         "source": "local",
-        "path": "."
+        "path": "./"
       },
       "policy": {
         "installation": "AVAILABLE"
@@ -18,7 +18,7 @@
       "name": "ynh-dev",
       "source": {
         "source": "local",
-        "path": "./.claude"
+        "path": "./.agents"
       },
       "policy": {
         "installation": "AVAILABLE"

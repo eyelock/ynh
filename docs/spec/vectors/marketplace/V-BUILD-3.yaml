@@ -1,0 +1,13 @@
+# 6.3: only plugins reach a vendor index.
+id: V-BUILD-3
+statements: ["6.3"]
+cases:
+  - name: the harness is left out
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "harnesses": [{"name": "h", "source": "./h"}], "plugins": [{"name": "p", "source": "./p"}]}'
+    role: builder
+    with: { vendor: claude }
+    expect:
+      files:
+        .claude-plugin/marketplace.json:
+          json: { name: r, owner: { name: v }, plugins: [{ name: p, source: "./p" }] }

@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
-	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/migration"
@@ -41,6 +39,8 @@ func cmdUpdate(args []string) error {
 			return refuseUnpinned(args[0], "--trust", bad)
 		}
 	}
+	// The sources are walked more than once below; each is fetched once.
+	defer resolver.FetchEachRemoteOnce()()
 	if err := updateHarness(args, trustFlag); err != nil {
 		return err
 	}
@@ -88,7 +88,7 @@ func updateHarness(args []string, quiet bool) error {
 	// harness references still get refreshed below.
 	hasHarnessSource := harnessHasRemoteSource(p)
 	isLocalBody := p.InstalledFrom != nil && (p.InstalledFrom.SourceType == "local" || p.InstalledFrom.SourceType == "source")
-	if len(p.Includes) == 0 && len(p.DelegatesTo) == 0 && !hasHarnessSource {
+	if len(declaredIncludes(p)) == 0 && len(p.DelegatesTo) == 0 && !hasHarnessSource {
 		if isLocalBody {
 			fmt.Printf("Harness %q is local — edits at %s are live; nothing to fetch.\n", name, p.Dir)
 		} else {
@@ -131,53 +131,65 @@ func updateHarness(args []string, quiet bool) error {
 			harnessSHA = result.SHA
 			harnessResolvedRef = result.ResolvedRef
 			shaAdvanced := harnessSHA != "" && p.InstalledFrom != nil && harnessSHA != p.InstalledFrom.SHA
-			// An update that was refused leaves the record behind the cache,
-			// so the next one must take the source again, and refuse it again.
+			// The cache can already be at a commit this install is not, when
+			// another harness from the same repository fetched it first.
 			if result.Changed || shaAdvanced {
 				updated++
-				// Sync the installed harness directory with the new content.
-				// Skip when source path is empty (whole-repo install) or path
-				// doesn't exist in the new tree.
+				// Replace the installed harness directory with the new content:
+				// the whole repository, or the --path recorded at install. A
+				// source that cannot be installed leaves the old copy and its
+				// record, and fails the update.
+				unchanged := func(err error) error {
+					return fmt.Errorf("updating %q, so the installed copy is unchanged: %w", name, err)
+				}
 				newSrcDir := result.Path
 				if p.InstalledFrom.Path != "" {
-					newSrcDir = filepath.Join(result.Path, p.InstalledFrom.Path)
+					if newSrcDir, err = fetchedSubdir(result.Path, p.InstalledFrom.Path); err != nil {
+						return unchanged(err)
+					}
 				}
-				if _, statErr := os.Stat(newSrcDir); statErr == nil {
-					// Checked before anything is written: a source that is
-					// refused leaves the installed copy and its record.
-					if err := checkRefreshedSource(newSrcDir); err != nil {
-						return fmt.Errorf("updating %q, so the installed copy is unchanged: %w", name, err)
-					}
-					fmt.Printf("  Updated.\n")
-					ins, err := harness.LoadInstalledRecord(name, p)
-					if err != nil {
-						return fmt.Errorf("reading install record: %w", err)
-					}
-					if ins != nil {
-						recordFetched(ins, harnessSHA, harnessResolvedRef)
-						if err := harness.SaveInstalledRecord(name, p, ins); err != nil {
-							return fmt.Errorf("updating install record: %w", err)
-						}
-					}
-					if err := assembler.CopyInstall(newSrcDir, p.Dir); err != nil {
-						fmt.Fprintf(os.Stderr, "  Warning: copying refreshed harness: %v\n", err)
-					} else if err := migration.AdoptRefreshedManifest(newSrcDir, p.Dir); err != nil {
-						// An install already moved to .agents/harness must not keep
-						// serving its old plugin.json under the fresh one.
-						fmt.Fprintf(os.Stderr, "  Warning: %v\n", err)
-					}
-					// Reload after content refresh so include/delegate slices
-					// reflect any newly-added entries from upstream.
-					if reloaded, reloadErr := harness.LoadDir(p.Dir); reloadErr == nil {
-						p = reloaded
-					}
-				} else {
-					fmt.Printf("  Updated.\n")
+				ins, err := harness.LoadInstalledRecord(name, p)
+				if err != nil {
+					return fmt.Errorf("reading install record: %w", err)
 				}
+				if ins == nil {
+					return fmt.Errorf("harness %q has no install record", name)
+				}
+				recordFetched(ins, harnessSHA, harnessResolvedRef)
+				// A repository root with no manifest is not a harness, as
+				// install holds, unless this install was made from one.
+				fallback := synthesizedName(p.Name)
+				if p.InstalledFrom.Path == "" && fallback == "" {
+					if _, err := migration.FormatChain().Run(newSrcDir); err != nil {
+						return unchanged(err)
+					}
+					if !harness.IsHarnessDir(newSrcDir) {
+						return unchanged(fmt.Errorf("its source no longer has a harness manifest: run 'ynh uninstall %s', then 'ynh install'", name))
+					}
+				}
+				// Loading first also gives a source with no manifest one.
+				fresh, err := loadOrSynthesizeHarnessAs(newSrcDir, fallback)
+				if err != nil {
+					return unchanged(fmt.Errorf("the new source does not load: %w", err))
+				}
+				if fresh.Name != p.Name {
+					return unchanged(renamedError(name, fresh.Name))
+				}
+				if err := checkFetchedSources(fresh); err != nil {
+					return unchanged(err)
+				}
+				if err := replaceInstalledCopy(p.Dir, newSrcDir, ins); err != nil {
+					return fmt.Errorf("updating %q: %w", name, err)
+				}
+				// Reload after content refresh so include/delegate slices
+				// reflect any newly-added entries from upstream.
+				if reloaded, reloadErr := harness.LoadDir(p.Dir); reloadErr == nil {
+					p = reloaded
+				}
+				fmt.Printf("  Updated.\n")
 			} else if replaced {
-				// The installed copy was just replaced. The SHA is being written
-				// below; count it as updated so callers know ref_installed
-				// changed.
+				// The installed copy was just replaced; count it as updated so
+				// callers know ref_installed changed.
 				updated++
 				fmt.Printf("  Updated.\n")
 			} else {
@@ -190,9 +202,20 @@ func updateHarness(args []string, quiet bool) error {
 		return err
 	}
 	resolvedSources := make([]plugin.ResolvedSourceJSON, 0, len(p.Includes)+len(p.DelegatesTo))
-	for _, inc := range p.Includes {
+	// Each include is compared with what the record held before this update,
+	// under the ref it tracks now.
+	var recorded []plugin.ResolvedSourceJSON
+	if ins, loadErr := harness.LoadInstalledRecord(name, p); loadErr == nil && ins != nil {
+		recorded = ins.Resolved
+	}
+	for _, d := range declaredIncludes(p) {
+		inc := d.inc
 		// Local-path includes have no cache entry to refresh.
 		if inc.IsLocal() {
+			continue
+		}
+		// Nor does a folder of the installed copy, updated with the harness.
+		if _, ok := resolver.InstalledFolder(inc.GitSource, p.Dir); ok {
 			continue
 		}
 		if err := cfg.CheckSource(inc.Git, p.Dir); err != nil {
@@ -211,7 +234,7 @@ func updateHarness(args []string, quiet bool) error {
 			Path: inc.Path,
 			SHA:  result.SHA,
 		})
-		if result.Changed || result.SHA != inc.SHA {
+		if result.Changed || result.SHA != recordedSHA(recorded, inc.Git, result.ResolvedRef, inc.Path) {
 			updated++
 			fmt.Printf("  Updated.\n")
 		} else {
@@ -219,6 +242,9 @@ func updateHarness(args []string, quiet bool) error {
 		}
 	}
 	for _, del := range p.DelegatesTo {
+		if _, ok := resolver.InstalledFolder(del.GitSource, p.Dir); ok {
+			continue
+		}
 		if err := cfg.CheckSource(del.Git, p.Dir); err != nil {
 			return fmt.Errorf("delegate %q: %w", del.Git, err)
 		}
@@ -244,9 +270,10 @@ func updateHarness(args []string, quiet bool) error {
 	}
 	// An include's own remote includes are read from the cache by the trust
 	// gate at any depth, so fetch the whole include graph, not only the top
-	// level fetched above (ynh #1214).
-	if len(p.Includes) > 0 {
-		if _, err := resolver.Resolve(p, cfg); err != nil {
+	// level fetched above (ynh #1214), those a profile adds at any depth too
+	// (ynh #1489).
+	if len(declaredIncludes(p)) > 0 {
+		if err := resolver.FetchEveryProfile(p, cfg); err != nil {
 			fmt.Fprintf(os.Stderr, "  Warning: fetching nested includes: %v\n", err)
 		}
 	}
@@ -257,6 +284,9 @@ func updateHarness(args []string, quiet bool) error {
 			return fmt.Errorf("nested delegate: %w", nerr)
 		}
 		fmt.Fprintf(os.Stderr, "  Warning: nested delegates: %v\n", nerr)
+	}
+	if err := fetchDelegateProfileIncludes(p, cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "  Warning: fetching delegates' profile includes: %v\n", err)
 	}
 	for _, n := range nested {
 		checked++
@@ -290,19 +320,13 @@ func updateHarness(args []string, quiet bool) error {
 	return nil
 }
 
-// checkRefreshedSource holds the harness at dir, a fetched source about to be
-// copied over an install, to what an install of it is held to. A folder with no
-// manifest names no sources.
-func checkRefreshedSource(dir string) error {
-	if _, err := migration.FormatChain().Run(dir); err != nil {
-		return err
+// recordedSHA is the commit resolved holds for an include, or "" for none. ref
+// is the one the include tracks, which for an include with no ref is a branch.
+func recordedSHA(resolved []plugin.ResolvedSourceJSON, git, ref, path string) string {
+	for _, r := range resolved {
+		if r.Git == git && r.Ref == ref && r.Path == path {
+			return r.SHA
+		}
 	}
-	if !harness.IsHarnessDir(dir) {
-		return nil
-	}
-	fresh, err := harness.LoadDir(dir)
-	if err != nil {
-		return fmt.Errorf("the new source does not load: %w", err)
-	}
-	return checkFetchedSources(fresh)
+	return ""
 }

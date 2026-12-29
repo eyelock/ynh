@@ -3,6 +3,7 @@ package vendor
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,6 +24,46 @@ import (
 // postToolUse were not exercised outside ynh), so this is Cursor's limit, not ynh's; interactive CLI and IDE behaviour is
 // UNVERIFIED. configPath is the assembled directory holding .cursor/hooks.json.
 func CursorPrintModeWarnings(configPath string) []warn.Warning {
+	hooks := assembledCursorHooks(configPath)
+	var warnings []warn.Warning
+	for _, ev := range []struct{ native, canonical string }{
+		{cursorHookEventMap["before_prompt"], "before_prompt"},
+		{cursorHookEventMap["on_stop"], "on_stop"},
+	} {
+		if _, ok := hooks[ev.native]; ok {
+			// No fix: print mode is Cursor's limit. The hooks do run in an interactive session.
+			warnings = append(warnings, warn.Warning{Message: fmt.Sprintf("hook event %s: Cursor's CLI does not run %s hooks in print mode (confirmed live), so those hooks will not fire this session", ev.canonical, ev.native)})
+		}
+	}
+	slices.SortFunc(warnings, func(a, b warn.Warning) int { return strings.Compare(a.Message, b.Message) })
+	return warnings
+}
+
+// CursorWorkerHookWarnings returns a warning naming each hook event of the
+// harness assembled at configPath. The agent loop's Cursor worker starts in the
+// task's worktree and is not given that directory's .cursor/hooks.json, so none
+// of them runs there (ynh #1379). Seen live for on_session_start and
+// before_tool (cursor-agent 2026.11.22-e9042b2, 2026-12-23); the other events
+// follow from the file not reaching the worker and were not run live.
+func CursorWorkerHookWarnings(configPath string) []warn.Warning {
+	hooks := assembledCursorHooks(configPath)
+	var warnings []warn.Warning
+	for _, canonical := range slices.Sorted(maps.Keys(cursorHookEventMap)) {
+		if _, ok := hooks[cursorHookEventMap[canonical]]; !ok {
+			continue
+		}
+		msg := fmt.Sprintf("hook event %s: ynh does not give Cursor's worker the harness's hooks, so they will not run this session", canonical)
+		if canonical == "before_tool" {
+			msg += "; the tools they guard run unchecked by them"
+		}
+		warnings = append(warnings, warn.Warning{Message: msg, Fix: "use another backend if the run depends on these hooks"})
+	}
+	return warnings
+}
+
+// assembledCursorHooks reads the events in configPath's .cursor/hooks.json,
+// keyed by Cursor's names; nil when there is no readable file.
+func assembledCursorHooks(configPath string) map[string]json.RawMessage {
 	data, err := os.ReadFile(filepath.Join(configPath, ".cursor", "hooks.json"))
 	if err != nil {
 		return nil
@@ -33,16 +74,5 @@ func CursorPrintModeWarnings(configPath string) []warn.Warning {
 	if json.Unmarshal(data, &doc) != nil {
 		return nil
 	}
-	var warnings []warn.Warning
-	for _, ev := range []struct{ native, canonical string }{
-		{cursorHookEventMap["before_prompt"], "before_prompt"},
-		{cursorHookEventMap["on_stop"], "on_stop"},
-	} {
-		if _, ok := doc.Hooks[ev.native]; ok {
-			// No fix: print mode is Cursor's limit. The hooks do run in an interactive session.
-			warnings = append(warnings, warn.Warning{Message: fmt.Sprintf("hook event %s: Cursor's CLI does not run %s hooks in print mode (confirmed live), so those hooks will not fire this session", ev.canonical, ev.native)})
-		}
-	}
-	slices.SortFunc(warnings, func(a, b warn.Warning) int { return strings.Compare(a.Message, b.Message) })
-	return warnings
+	return doc.Hooks
 }

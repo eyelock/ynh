@@ -54,7 +54,8 @@ func baseYnhVersion(image string) string {
 }
 
 // baseVersionWarning explains that the image will run an older ynh than the
-// one building it, or returns "" when it will not or that cannot be told.
+// one building it, or returns false when it will not or that cannot be told.
+// baseVer is what baseYnhVersion read from base.
 //
 // A builder version that is not a release (a dev build such as
 // "dev-feat-x-abc1234-dirty") counts as newer than every release, so building
@@ -66,8 +67,7 @@ func baseYnhVersion(image string) string {
 // pre-release build, often of the very code the builder is, and a dev build
 // has no release number to order it against. Warning there is a false alarm,
 // so it stays silent.
-func baseVersionWarning(base, builder string) (warn.Warning, bool) {
-	baseVer := baseYnhVersion(base)
+func baseVersionWarning(base, baseVer, builder string) (warn.Warning, bool) {
 	b, ok := parseRelease(baseVer)
 	if !ok {
 		return warn.Warning{}, false
@@ -96,10 +96,10 @@ var trustGateRelease = release{core: [3]int{0, 18, 0}}
 // gate, so it runs the harness baked into the image with no check and no
 // warning, or returns false when the base is new enough or its version cannot
 // be told (a base that is not a local image, or whose version is not a
-// release). It warns rather than refuses: the base is the builder's choice,
-// and what the image bakes is what the builder just accepted.
-func baseTrustGateWarning(base string) (warn.Warning, bool) {
-	baseVer := baseYnhVersion(base)
+// release). It serves only a dry run, which builds no image, so it can only
+// warn; a real build asks the built image's ynh and fails (buildCheckedImage).
+// baseVer is what baseYnhVersion read from base.
+func baseTrustGateWarning(base, baseVer string) (warn.Warning, bool) {
 	b, ok := parseRelease(baseVer)
 	// A pre-release of 0.18.0 counts as the gate's release: compare the core only.
 	if !ok || compareRelease(release{core: b.core}, trustGateRelease) >= 0 {

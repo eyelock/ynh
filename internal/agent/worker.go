@@ -139,6 +139,9 @@ type StartOptions struct {
 	// Effort is "", "low", "medium" or "high": the reasoning effort to ask
 	// for, already validated for this backend. Empty passes no effort setting.
 	Effort string
+	// ContextArgs and ContextEnv set where the vendor compacts (--context).
+	ContextArgs []string
+	ContextEnv  []string
 	// ResumeToken, when non-empty, starts the worker in resume mode against a
 	// prior conversation rather than a fresh one. The value is a backend-native
 	// handle previously obtained from WorkerSession.ResumeToken (claude session
@@ -165,6 +168,9 @@ type StartOptions struct {
 	// vendor CLI's telemetry there; its environment already carries the
 	// settings, and this is for what has to go on the command line.
 	TelemetryEndpoint string
+	// TelemetryToolDetails is true when that relay keeps tool inputs and
+	// error strings out, so Claude Code's tool details may be on.
+	TelemetryToolDetails bool
 	// Stderr captures subprocess stderr if non-nil.
 	Stderr io.Writer
 }

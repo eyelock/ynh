@@ -3,9 +3,11 @@
 package vendor
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -20,6 +22,39 @@ const NudgeSupported = true
 // wrapper needs: with stdin or stdout redirected there is no person to guard.
 func nudgeTerminal() bool {
 	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+}
+
+// typeNudge types line and its Enter into w while holding input, the lock the
+// person's keystrokes are written under: what they type meanwhile is passed on
+// afterwards, neither submitted with the line nor lost. A second gap follows
+// the Enter, so held keys do not arrive with it as one paste. sent, when set,
+// is called with line as soon as the Enter is in. Nothing is typed when the
+// person has typed since the caller last looked. gone is closed once the vendor
+// has exited: then no Enter is written and sent is not called, which the write's
+// own error cannot be relied on for (Linux accepts it with nobody to read it).
+func typeNudge(w io.Writer, g *inputGuard, input sync.Locker, gone <-chan struct{}, line string, sent func(string)) error {
+	input.Lock()
+	defer input.Unlock()
+	if !g.clear(time.Now()) {
+		return nil
+	}
+	if _, err := w.Write(g.nudgeBytes(line)); err != nil {
+		return err
+	}
+	time.Sleep(NudgeEnterDelay)
+	select {
+	case <-gone:
+		return nil
+	default:
+	}
+	if _, err := w.Write([]byte("\r")); err != nil {
+		return err
+	}
+	if sent != nil {
+		sent(line)
+	}
+	time.Sleep(NudgeEnterDelay)
+	return nil
 }
 
 // runChildPTY runs cmd in a pty ynh owns and types src's nudges into it. It
@@ -80,7 +115,8 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 	}
 
 	done := make(chan struct{})
-	defer close(done)
+	stop := sync.OnceFunc(func() { close(done) })
+	defer stop()
 	go func() {
 		for {
 			select {
@@ -98,13 +134,19 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 	}()
 
 	g := newInputGuard(time.Now())
+	// input is held while a nudge goes in, so what the person types meanwhile
+	// waits its turn instead of joining the line.
+	var input sync.Mutex
 	go func() { // the person to the vendor
 		buf := make([]byte, 4096)
 		for {
 			n, err := stdin.Read(buf)
 			if n > 0 {
+				input.Lock()
 				g.typed(buf[:n], time.Now())
-				if _, werr := ptmx.Write(buf[:n]); werr != nil {
+				_, werr := ptmx.Write(buf[:n])
+				input.Unlock()
+				if werr != nil {
 					return
 				}
 			}
@@ -120,7 +162,7 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 		for {
 			n, err := ptmx.Read(buf)
 			if n > 0 {
-				g.output(time.Now())
+				g.output(buf[:n], time.Now())
 				_, _ = stdout.Write(buf[:n])
 			}
 			if err != nil {
@@ -128,7 +170,9 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 			}
 		}
 	}()
+	nudgeDone := make(chan struct{})
 	go func() { // the nudge
+		defer close(nudgeDone)
 		t := time.NewTicker(nudgePoll)
 		defer t.Stop()
 		for {
@@ -143,22 +187,22 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 				if text == "" {
 					continue
 				}
-				text = oneLine(text)
-				if _, err := ptmx.Write([]byte(text)); err != nil {
+				if err := typeNudge(ptmx, g, &input, done, oneLine(text), src.Sent); err != nil {
 					return
-				}
-				time.Sleep(NudgeEnterDelay)
-				if _, err := ptmx.Write([]byte("\r")); err != nil {
-					return
-				}
-				if src.Sent != nil {
-					src.Sent(text)
 				}
 			}
 		}
 	}()
 
 	werr := cmd.Wait()
+	// A vendor can exit the moment the Enter reaches it: let a nudge in hand
+	// finish, so Sent has recorded it before ynh goes on. Bounded, because a
+	// write to a pty nobody reads can block.
+	stop()
+	select {
+	case <-nudgeDone:
+	case <-time.After(5 * time.Second):
+	}
 	// The vendor has gone; take what it last wrote before the terminal returns.
 	select {
 	case <-outDone:

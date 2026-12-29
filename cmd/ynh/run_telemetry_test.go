@@ -17,6 +17,7 @@ import (
 
 	"github.com/eyelock/ynh/internal/agent"
 	"github.com/eyelock/ynh/internal/config"
+	"github.com/eyelock/ynh/internal/telemetry"
 )
 
 func TestStartRunRelay(t *testing.T) {
@@ -39,6 +40,7 @@ func TestStartRunRelay(t *testing.T) {
 		{name: "copilot with the variable", backend: "copilot", env: "1", spool: "spool", started: true},
 		{name: "off", backend: "copilot", spool: "spool"},
 		{name: "codex with the flag", backend: "codex", flag: true, spool: "spool", started: true},
+		{name: "opencode with the flag", backend: "opencode", flag: true, spool: "spool", started: true},
 		{name: "cursor is not configured under ynh run", backend: "cursor", flag: true, spool: "spool", note: "does not configure cursor's telemetry"},
 		{name: "operator's OTLP", backend: "copilot", flag: true, spool: "otlp", note: "OTEL_EXPORTER_OTLP_* is set"},
 		{name: "operator's OTLP over http/protobuf", backend: "copilot", flag: true, spool: "otlp-protobuf", note: "OTEL_EXPORTER_OTLP_* is set"},
@@ -86,6 +88,11 @@ func TestStartRunRelay(t *testing.T) {
 				if !gone(pid, 3*time.Second) {
 					t.Error("the relay outlived stop")
 				}
+			} else if tt.started && tt.backend == "opencode" {
+				if got, want := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"), relayStubEndpoint+"/opencode"; len(args) != 0 || got != want {
+					t.Errorf("args %q, endpoint %q, want none and %q", args, got, want)
+				}
+				stop()
 			} else if tt.started {
 				if len(args) != 0 {
 					t.Errorf("copilot got arguments %q", args)
@@ -167,7 +174,7 @@ func TestStartRunRelay_Claude(t *testing.T) {
 		t.Setenv("YNH_TELEMETRY_RELAY_ENDPOINT", "")
 		// startRunRelay sets variables with os.Setenv; registering each one
 		// here has t restore it, so one case does not leak into the next.
-		for _, kv := range agent.RunRelayEnv("claude", "") {
+		for _, kv := range agent.RunRelayEnv("claude", "", false) {
 			t.Setenv(kv[0], "")
 		}
 		t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
@@ -175,6 +182,44 @@ func TestStartRunRelay_Claude(t *testing.T) {
 		t.Setenv("CLAUDE_CODE_ENABLE_TELEMETRY", "")
 		return installStubYnr(t, "serve")
 	}
+
+	// Tool details, which name the skill and subagent, are on only behind a
+	// relay that says it keeps tool inputs and error strings out.
+	for caps, want := range map[string]string{"0.1.0": "0", "0.2.0": "1"} {
+		t.Run("tool details with ynr capabilities "+caps, func(t *testing.T) {
+			stub := setup(t)
+			t.Setenv("YNR_SPOOL", filepath.Join(t.TempDir(), "spool"))
+			t.Setenv("OTEL_LOG_TOOL_DETAILS", "1") // inherited from the operator
+			if err := os.WriteFile(filepath.Join(stub.dir, "caps"), []byte(caps), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var stderr bytes.Buffer
+			stop, args := startRunRelay("claude", true, "", "", nil, &stderr)
+			defer stop()
+			if got := os.Getenv("OTEL_LOG_TOOL_DETAILS"); got != want {
+				t.Errorf("environment: OTEL_LOG_TOOL_DETAILS = %q, want %q (stderr %q)", got, want, stderr.String())
+			}
+			if got := claudeSettingsOf(t, args)["OTEL_LOG_TOOL_DETAILS"]; got != want {
+				t.Errorf("--settings: OTEL_LOG_TOOL_DETAILS = %q, want %q", got, want)
+			}
+		})
+	}
+
+	// An enclosing run's tool details were for its relay: a nested launch
+	// that wires none must not hand them to the operator's endpoint.
+	t.Run("inherited tool details are dropped beside an operator endpoint", func(t *testing.T) {
+		setup(t)
+		for _, kv := range agent.RunRelayEnv("claude", relayStubEndpoint, true) {
+			t.Setenv(kv[0], kv[1])
+		}
+		t.Setenv(telemetry.RelaySetupEnv, telemetry.RelayPerLaunch+":claude")
+		t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://collector.example:4318")
+		stop, _ := startRunRelay("claude", false, "", "", nil, io.Discard)
+		defer stop()
+		if got, ok := os.LookupEnv("OTEL_LOG_TOOL_DETAILS"); ok {
+			t.Errorf("OTEL_LOG_TOOL_DETAILS = %q, want unset", got)
+		}
+	})
 
 	t.Run("per-launch relay: exact environment and settings, stopped on exit", func(t *testing.T) {
 		stub := setup(t)
@@ -185,7 +230,7 @@ func TestStartRunRelay_Claude(t *testing.T) {
 			t.Fatalf("no relay started (stderr %q)", stderr.String())
 		}
 		want := map[string]string{}
-		for _, kv := range agent.RunRelayEnv("claude", relayStubEndpoint) {
+		for _, kv := range agent.RunRelayEnv("claude", relayStubEndpoint, false) {
 			want[kv[0]] = kv[1]
 		}
 		for k, v := range want {
@@ -361,9 +406,9 @@ func TestStartRunRelay_Claude(t *testing.T) {
 	t.Run("unsupported vendor with a standing endpoint: a note, no change", func(t *testing.T) {
 		setup(t)
 		var stderr bytes.Buffer
-		stop, args := startRunRelay("opencode", false, "http://127.0.0.1:4318", "", nil, &stderr)
+		stop, args := startRunRelay("cursor", false, "http://127.0.0.1:4318", "", nil, &stderr)
 		defer stop()
-		if len(args) != 0 || !strings.Contains(stderr.String(), "does not configure opencode's telemetry") {
+		if len(args) != 0 || !strings.Contains(stderr.String(), "does not configure cursor's telemetry") {
 			t.Errorf("args %q stderr %q", args, stderr.String())
 		}
 	})
@@ -407,7 +452,7 @@ func TestStartRunRelay_RealRelayStampsSessionID(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("YNH_TELEMETRY_RELAY", "")
 	t.Setenv("YNH_TELEMETRY_RELAY_ENDPOINT", "")
-	for _, kv := range agent.RunRelayEnv("claude", "") {
+	for _, kv := range agent.RunRelayEnv("claude", "", false) {
 		t.Setenv(kv[0], "")
 	}
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")

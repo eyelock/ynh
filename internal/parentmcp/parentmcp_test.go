@@ -183,3 +183,50 @@ func TestTheServerExposesOneToolAndRoundTrips(t *testing.T) {
 		t.Error("an unknown tool should be a tool error")
 	}
 }
+
+func TestAQuestionForAPersonReturnsAtOnceAndIsNeverOpen(t *testing.T) {
+	path := record(t)
+	o, err := AskPerson(path, "may I delete the branch?")
+	if err != nil || o.State != StateNeedsHuman || o.QuestionID != "q1" || !strings.Contains(o.Message, "Do not guess") {
+		t.Fatalf("got %+v, %v", o, err)
+	}
+	rec, _ := delegation.Load(path)
+	if len(rec.Questions) != 1 || !rec.Questions[0].NeedsHuman || rec.Questions[0].Open() {
+		t.Fatalf("record = %+v", rec.Questions)
+	}
+	// Waiting on it, or withdrawing it, says the same and does not wait.
+	for _, withdraw := range []bool{false, true} {
+		o, err = Ask(context.Background(), path, "", "q1", withdraw, time.Minute, 10*time.Millisecond)
+		if err != nil || o.State != StateNeedsHuman {
+			t.Fatalf("withdraw %v: got %+v, %v", withdraw, o, err)
+		}
+	}
+	if _, err := AskPerson(path, " "); err == nil {
+		t.Error("an empty question was recorded")
+	}
+}
+
+func TestNeedsHumanOnTheToolCall(t *testing.T) {
+	path := record(t)
+	srv := New(Config{Record: path, PollEvery: 10 * time.Millisecond, MaxWait: 50 * time.Millisecond})
+	call := func(args string) string {
+		var out strings.Builder
+		in := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ask_parent","arguments":` + args + `}}` + "\n"
+		if err := srv.Serve(context.Background(), strings.NewReader(in), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	if got := call(`{"question":"spend it?","needs_human":true}`); !strings.Contains(got, `"state":"needs_human"`) || strings.Contains(got, `"isError":true`) {
+		t.Errorf("got %s", got)
+	}
+	for _, bad := range []string{`{"question":"x","needs_human":true,"question_id":"q1"}`, `{"question":"x","needs_human":true,"withdraw":true}`} {
+		if got := call(bad); !strings.Contains(got, `"isError":true`) {
+			t.Errorf("%s: got %s", bad, got)
+		}
+	}
+	// Without needs_human the call waits for an answer, as before.
+	if got := call(`{"question":"which branch?"}`); !strings.Contains(got, `"state":"unanswered"`) {
+		t.Errorf("got %s", got)
+	}
+}

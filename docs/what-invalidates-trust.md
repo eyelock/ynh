@@ -66,7 +66,7 @@ includes and native delegates:
 |---|---|---|
 | A remote include or native delegate is not in the cache | `refusing to run <name>: what its includes execute could not be read in full.`, and `Fetch them by running it with --trust ...` | `ynh run ./<folder> --trust`, with each remote include and native delegate pinned to a full commit SHA |
 | A remote include is in the cache, or a native delegate brings commands, never accepted | `refusing to run <name>: it brings commands from other repositories that you have not accepted:`, and `Accept them for this folder: ynh trust accept <folder>` | `ynh trust accept <folder>`, or `ynh run ./<folder> --trust` |
-| A one-shot run of the folder (`ynh run ./<folder> -- "<task>"`, or a prompt or focus) without `--trust` | `refusing to run <name> one-shot from a folder: it opens at all with nobody to approve, and a folder is not trust-checked.` | `ynh run ./<folder> --trust`, with each remote include and delegate pinned to a full commit SHA; or install the folder and `ynh trust accept local/<name>` |
+| A one-shot run of the folder (`ynh run ./<folder> -- "<task>"`, or a prompt or focus; or any `ynh agent run --harness ./<folder>`) without `--trust` | `refusing to run <name> one-shot from a folder: it opens at all with nobody to approve, and a folder is not trust-checked.` | `ynh run ./<folder> --trust` or `ynh agent run --harness ./<folder> --trust` (with the run's task or focus), with each remote include and delegate pinned to a full commit SHA; or install the folder, `ynh trust accept local/<name>` and run `local/<name>` |
 | `ynh check ./<folder>` without `--trust`, with a remote include not in the cache | the same refusal | `ynh check ./<folder> --trust`, with each remote include pinned to a full commit SHA; or `ynh run ./<folder> --trust` once, then check again |
 
 ## Images
@@ -74,9 +74,10 @@ includes and native delegates:
 | Event | What you see | What restores trust |
 |---|---|---|
 | `ynh image <id>` of a harness that is `unreviewed` or `changed` | `refusing to build an image of <id>: ...`, before Docker starts | accept it, then build |
-| `ynh image <name> --from <source>` of a harness with commands, without `--trust` | `refusing to build an image of <name> from <source>: ...` and a `Fix:` line | build with `--trust`, and `--ref <40-character-sha>` for a Git source |
+| `ynh image <name> --from <source>` of a harness with commands, workspace folders or settings to accept, without `--trust` | `refusing to build an image of <name> from <source>: ...` and a `Fix:` line | build with `--trust`, and `--ref <40-character-sha>` for a Git source |
 | `YNH_EXPECT_TRUST_DIGEST` is set and differs from the digest the image computes, or is not a full digest | `refusing to run local/<name>: its trust digest is not the one you expect.` or `... is not a full trust digest` | expect the digest of the harness you accept, or unset it |
-| The image was built with ynh v0.18 and runs a v0.19.0 base, or the other way round | the image's run: `refusing to run local/<name>: ...` | build with ynh v0.19.0 on a v0.19.0 base |
+| `ynh image` bakes a trust record onto a v0.18 base | the build fails and tags nothing: `the image would refuse its own harness, so it was not tagged: ...` | build on a v0.19.0 base (`docker pull` it if the cached one is stale) |
+| The image was built with ynh v0.18 and runs a v0.19.0 base | the image's run: `refusing to run local/<name>: ...` | build with ynh v0.19.0 on a v0.19.0 base |
 | A layer built on top of the image changes the harness's commands or settings | the image's run: `refusing to run local/<name>: what it executes or its settings differ from what you accepted on <date>.` | change the harness before the build, accept it, and build again |
 
 ## Related

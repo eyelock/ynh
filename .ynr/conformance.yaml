@@ -9,13 +9,13 @@ vendor_aliases: [claude]
 units: [ynh.run]
 scenarios:
   - name: agent run, its sensor passes, so it converges
-    run: ANTHROPIC_API_KEY=@canary:secret ynh agent run --harness ./testdata/conformance/converges --no-plan --max-turns 3 --task @canary:prompt
+    run: ANTHROPIC_API_KEY=@canary:secret ynh agent run --harness ./testdata/conformance/converges --trust --no-plan --max-turns 3 --task @canary:prompt
     expect: { outcome: converged }
   - name: agent run, its sensor never passes, so the turn cap ends it
-    run: ANTHROPIC_API_KEY=@canary:secret ynh agent run --harness ./testdata/conformance/never-converges --no-plan --max-turns 1 --task @canary:prompt
+    run: ANTHROPIC_API_KEY=@canary:secret ynh agent run --harness ./testdata/conformance/never-converges --trust --no-plan --max-turns 1 --task @canary:prompt
     expect: { outcome: turn_cap }
   - name: agent run, the stub's 120 tokens a turn exceed the token budget
-    run: ANTHROPIC_API_KEY=@canary:secret ynh agent run --harness ./testdata/conformance/never-converges --no-plan --max-turns 3 --max-tokens 50 --task @canary:prompt
+    run: ANTHROPIC_API_KEY=@canary:secret ynh agent run --harness ./testdata/conformance/never-converges --trust --no-plan --max-turns 3 --max-tokens 50 --task @canary:prompt
     expect: { outcome: token_budget }
   - name: agent run, refused before any worker starts
     run: ANTHROPIC_API_KEY=@canary:secret ynh agent run --harness ./testdata/conformance/converges --backend cursor --effort high --task @canary:prompt

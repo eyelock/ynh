@@ -42,6 +42,37 @@ func TestToolDenyArgs(t *testing.T) {
 	}
 }
 
+// A scoped entry a vendor denies more broadly than written is listed; one it
+// passes as written, or cannot deny at all, is not.
+func TestToolDenyArgs_Widened(t *testing.T) {
+	deny := []string{"Bash(git push:*)", "Read(.env)", "Write(a)", "mcp__srv__t(x)", "Agent(x)", "Edit"}
+	want := map[string][]ToolDenyWiden{
+		"claude": nil,
+		"codex":  {{"Bash(git push:*)", "the whole shell tool"}},
+		"opencode": {
+			{"Bash(git push:*)", "the whole bash action"},
+			{"Read(.env)", "the whole read action"},
+			{"Write(a)", "the whole edit action"},
+			{"Agent(x)", "the whole task action"},
+		},
+		"copilot": {
+			{"Read(.env)", "every read"},
+			{"Write(a)", "every write"},
+			{"mcp__srv__t(x)", "every call of srv(t)"},
+		},
+		"cursor": nil,
+	}
+	for name, w := range want {
+		d, err := ToolDenyArgs(name, deny)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !reflect.DeepEqual(d.Widened, w) {
+			t.Errorf("%s widened = %q, want %q", name, d.Widened, w)
+		}
+	}
+}
+
 func TestToolDenyArgs_EveryVendorDecides(t *testing.T) {
 	for name := range registry {
 		if _, err := ToolDenyArgs(name, []string{"Agent"}); err != nil {

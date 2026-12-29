@@ -13,10 +13,9 @@ import (
 	"github.com/eyelock/ynh/internal/plugin"
 )
 
-// BuildConfigDeprecation is the line `ynd marketplace build` prints when it
-// reads a build config, and the one the release after refuses with (ynh #395,
-// M3; the refusal is ynh #1067).
-const BuildConfigDeprecation = "the build config (a marketplace.json that lists \"harnesses\" with typed entries) is read for this release only: run `ynd migrate` to fold it into the registry index (.agents/harness/marketplace.json); the next release refuses it"
+// BuildConfigRefusal is the line `ynd marketplace build` and `ynd validate`
+// refuse a build config with (ynh #395, M3; ynh #1067).
+const BuildConfigRefusal = "the build config (a marketplace.json that lists \"harnesses\" with typed entries) is no longer read: run `ynd migrate` to fold it into the registry index (.agents/harness/marketplace.json)"
 
 // FoldResult says what folding a build config into a registry index did.
 type FoldResult struct {
@@ -67,21 +66,13 @@ func FoldBuildConfig(cfg *MarketplaceConfig, configDir string, existing *plugin.
 		harnessRoot = strings.TrimSuffix(mj.Metadata.HarnessRoot, "/")
 	}
 
-	listed := map[string]struct {
-		kind string
-		e    plugin.HarnessEntry
-	}{}
+	// Keyed by list and name: an index may hold one name in both (ynh #1456).
+	listed := map[string]map[string]plugin.HarnessEntry{"harnesses": {}, "plugins": {}}
 	for _, e := range mj.Harnesses {
-		listed[e.Name] = struct {
-			kind string
-			e    plugin.HarnessEntry
-		}{"harnesses", e}
+		listed["harnesses"][e.Name] = e
 	}
 	for _, e := range mj.Plugins {
-		listed[e.Name] = struct {
-			kind string
-			e    plugin.HarnessEntry
-		}{"plugins", e}
+		listed["plugins"][e.Name] = e
 	}
 
 	for i, entry := range cfg.Harnesses {
@@ -93,9 +84,9 @@ func FoldBuildConfig(cfg *MarketplaceConfig, configDir string, existing *plugin.
 		if err != nil {
 			return nil, fmt.Errorf("build config entry %q: %w", name, err)
 		}
-		kind := "plugins"
+		kind, other := "plugins", "harnesses"
 		if entry.Type == "harness" {
-			kind = "harnesses"
+			kind, other = "harnesses", "plugins"
 			// A harness's relative path is read under harnessRoot, so a path
 			// outside it would mean something else in the index.
 			if p, ok := localPath(entry); ok && harnessRoot != "" && !strings.HasPrefix(p, harnessRoot+"/") {
@@ -104,17 +95,20 @@ func FoldBuildConfig(cfg *MarketplaceConfig, configDir string, existing *plugin.
 		}
 		ne := plugin.HarnessEntry{Name: name, Source: src, Description: entry.Description, Version: entry.Version}
 
-		if prev, ok := listed[name]; ok {
-			if prev.kind != kind || !sameSource(prev.e.Source, src) {
-				return nil, fmt.Errorf("refusing to fold: %q is listed in the registry index under %s with source %s, and the build config lists it under %s with source %s; rename one, or remove one by hand", name, prev.kind, prev.e.Source, kind, src)
+		prevKind := kind
+		prev, ok := listed[kind][name]
+		if !ok {
+			prevKind = other
+			prev, ok = listed[other][name]
+		}
+		if ok {
+			if prevKind != kind || !sameSource(prev.Source, src) {
+				return nil, fmt.Errorf("refusing to fold: %q is listed in the registry index under %s with source %s, and the build config lists it under %s with source %s; rename one, or remove one by hand", name, prevKind, prev.Source, kind, src)
 			}
 			res.Already = append(res.Already, name)
 			continue
 		}
-		listed[name] = struct {
-			kind string
-			e    plugin.HarnessEntry
-		}{kind, ne}
+		listed[kind][name] = ne
 		if kind == "harnesses" {
 			mj.Harnesses = append(mj.Harnesses, ne)
 		} else {
@@ -196,9 +190,9 @@ func foldEntrySource(e MarketplaceEntry) (json.RawMessage, error) {
 // last element of its path, or of its repository.
 func foldEntryName(e MarketplaceEntry, configDir string) (string, error) {
 	if isLocalSource(e.Source) {
-		dir, err := resolveEntrySource(e.Source, configDir)
-		if err != nil {
-			return "", err
+		dir := e.Source
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(configDir, dir)
 		}
 		if e.Path != "" {
 			if err := pathutil.CheckSubpath(e.Path); err != nil {

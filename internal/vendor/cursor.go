@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/eyelock/ynh/internal/plugin"
+	"github.com/eyelock/ynh/internal/telemetry"
 	"github.com/eyelock/ynh/internal/warn"
 )
 
@@ -253,7 +255,7 @@ func (c *Cursor) GenerateHookConfig(hooks map[string][]plugin.HookEntry) (map[st
 // "hooks" field. A Cursor plugin reads hooks/hooks.json by default, and a
 // manifest "hooks" path replaces that discovery
 // (cursor.com/docs/reference/plugins), so Cursor reads this file and nothing
-// else. The exporter uses it for `ynd export` and marketplace packages. Each
+// else. The exporter uses it for `ynd export`. Each
 // context reads exactly one of the two files (#454, #469). The document is the
 // project file's except for "./" commands, which name a script shipped in the
 // plugin and are anchored to ${CURSOR_PLUGIN_ROOT}, which Cursor expands in a
@@ -375,13 +377,6 @@ func (c *Cursor) MarketplaceManifestDir() string { return ".cursor-plugin" }
 //
 //   - `description` nests under `metadata`, rather than sitting at the top level
 //   - plugins carry no `version`
-//
-// The `source` field deliberately keeps `./plugins/<name>` rather than the bare
-// `"plugin-name"` the reference shows. That is not a third divergence: the
-// reference's example describes a marketplace whose plugins sit at its root —
-// like this repository's own committed index, which uses "." and "./.claude" —
-// while `ynd marketplace build` copies each plugin into `./plugins/<name>`.
-// The source has to say where the plugin actually is.
 func (c *Cursor) GenerateMarketplaceIndex(cfg MarketplaceIndexConfig, plugins []MarketplacePluginInfo) ([]byte, error) {
 	type indexPlugin struct {
 		Name        string `json:"name"`
@@ -431,17 +426,35 @@ func (c *Cursor) GenerateMarketplaceIndex(cfg MarketplaceIndexConfig, plugins []
 // assembled directory. A plugin reads a different path; see
 // GeneratePluginMCPConfig.
 func (c *Cursor) GenerateMCPConfig(servers map[string]plugin.MCPServer) (map[string][]byte, error) {
-	data, err := cursorMCPDocument(servers)
+	data, err := cursorMCPDocument(withSessionResourceEnv(servers))
 	if err != nil || data == nil {
 		return nil, err
 	}
 	return map[string][]byte{filepath.Join(".cursor", "mcp.json"): data}, nil
 }
 
+// withSessionResourceEnv names YNR_RESOURCE_ATTRIBUTES in each stdio server's
+// env, unless the server sets it: cursor-agent hands a server neither that nor
+// the standard variable otherwise (ynr ADR-006). Unset, the server gets the
+// literal reference, which is not a key=value pair, so a reader skips it. Only
+// the config of a session ynh starts does this, not an exported plugin's.
+func withSessionResourceEnv(servers map[string]plugin.MCPServer) map[string]plugin.MCPServer {
+	out := make(map[string]plugin.MCPServer, len(servers))
+	for name, s := range servers {
+		if _, own := s.Env[telemetry.SessionResourceEnv]; s.Command != "" && !own {
+			env := map[string]string{telemetry.SessionResourceEnv: "${env:" + telemetry.SessionResourceEnv + "}"}
+			maps.Copy(env, s.Env)
+			s.Env = env
+		}
+		out[name] = s
+	}
+	return out
+}
+
 // GeneratePluginMCPConfig writes the plugin MCP file, mcp.json (no dot) at the
 // plugin root, which a Cursor plugin discovers automatically
-// (cursor.com/docs/reference/plugins). The exporter uses it for `ynd export`
-// and marketplace packages. The document is the same as the project file;
+// (cursor.com/docs/reference/plugins). The exporter uses it for `ynd export`.
+// The document is the same as the project file;
 // only the path differs, and each context reads exactly one of them (#470).
 func (c *Cursor) GeneratePluginMCPConfig(servers map[string]plugin.MCPServer) (map[string][]byte, error) {
 	data, err := cursorMCPDocument(servers)

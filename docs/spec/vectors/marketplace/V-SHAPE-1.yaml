@@ -1,0 +1,31 @@
+# 2.1: the shape comes from the directory that holds the file, else from the
+# harnesses key.
+id: V-SHAPE-1
+statements: ["2.1"]
+cases:
+  - name: a registry index in .agents/harness/ is checked as one
+    files:
+      .agents/harness/marketplace.json: |
+        {
+          "$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json",
+          "name": "registry",
+          "owner": {"name": "vector"},
+          "harnesses": []
+        }
+    role: validator
+    with: { path: "{work}/.agents/harness/marketplace.json" }
+    expect: { result: accepted }
+  - name: a vendor index's content in .agents/harness/ is refused as a registry index
+    files:
+      .agents/harness/marketplace.json: |
+        {"name": "vendor", "plugins": [{"name": "p", "source": "./p"}]}
+    role: validator
+    with: { path: "{work}/.agents/harness/marketplace.json" }
+    expect: { result: refused }
+  - name: a harnesses key in a vendor directory does not change the shape
+    files:
+      .claude-plugin/marketplace.json: |
+        {"name": "vendor", "plugins": [{"name": "p", "source": "./p"}], "harnesses": []}
+    role: validator
+    with: { path: "{work}/.claude-plugin/marketplace.json" }
+    expect: { result: accepted }

@@ -1,0 +1,50 @@
+# 5.4: the entry's ref is fetched, else the default branch; a fetched commit
+# that is not the entry's sha is refused and nothing is installed.
+id: V-INST-3
+statements: ["5.4"]
+cases:
+  - name: no ref fetches the default branch
+    repos:
+      other: &two-commits
+        - tag: v1
+          files:
+            .agents/harness/plugin.json: '{"name": "vector-harness", "version": "1.0.0"}'
+        - files:
+            .agents/harness/plugin.json: '{"name": "vector-harness", "version": "2.0.0"}'
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"},
+               "harnesses": [{"name": "vector-harness", "source": {"type": "url", "url": "{repo:other}"}}]}
+    setup: &install
+      - { role: registrar, with: { url: "{repo:reg}" } }
+      - { role: name-installer, with: { name: "vector-harness" } }
+    role: lister
+    expect:
+      stdout: { contains_json: { harnesses: [{ name: vector-harness, version_installed: "2.0.0" }] } }
+  - name: a ref and the sha of its commit
+    repos:
+      other: *two-commits
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"},
+               "harnesses": [{"name": "vector-harness", "source": {"type": "url", "url": "{repo:other}", "ref": "v1", "sha": "{sha:other:1}"}}]}
+    setup: *install
+    role: lister
+    expect:
+      stdout: { contains_json: { harnesses: [{ name: vector-harness, version_installed: "1.0.0" }] } }
+  - name: a sha that is not the fetched commit installs nothing
+    repos:
+      other: *two-commits
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"},
+               "harnesses": [{"name": "vector-harness", "source": {"type": "url", "url": "{repo:other}", "ref": "v1", "sha": "{sha:other:2}"}}]}
+    setup:
+      - { role: registrar, with: { url: "{repo:reg}" } }
+      - { role: name-installer, with: { name: "vector-harness" }, result: refused }
+    role: lister
+    expect:
+      stdout: { contains_json: { harnesses: "<empty>" } }

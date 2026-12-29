@@ -48,9 +48,9 @@ func (r updateRepo) link(rel, target string) {
 	runGitInDir(r.t, r.src, "commit", "-m", "link")
 }
 
-// assertRefusedUnchanged updates twice: the install and its record must not
+// assertRefusedTwiceUnchanged updates twice: the install and its record must not
 // move, so that a later update says it again.
-func assertRefusedUnchanged(t *testing.T, id, want string) {
+func assertRefusedTwiceUnchanged(t *testing.T, id, want string) {
 	t.Helper()
 	dir := harness.InstalledDirByID(id)
 	read := func() (string, string) {
@@ -123,7 +123,7 @@ func TestUpdate_RefusedSourceKeepsInstalledCopy(t *testing.T) {
 				if unloadable && name == "manifest that does not parse" {
 					want = "neither does its source"
 				}
-				assertRefusedUnchanged(t, id, want)
+				assertRefusedTwiceUnchanged(t, id, want)
 			})
 		}
 	}
@@ -188,6 +188,6 @@ func TestInstallAndUpdate_PathIsALink(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.link("sub", outside(t))
-		assertRefusedUnchanged(t, id, "leads outside")
+		assertRefusedTwiceUnchanged(t, id, "leads outside")
 	})
 }

@@ -1,0 +1,24 @@
+id: V-DEST-2
+statements: ["6.2"]
+# That no connection is opened, and the look for a spool once a minute, are not checked
+# here.
+cases:
+  - name: "with no destination nothing is written and the environment is left alone"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNR_SPOOL: ""
+      OTEL_RESOURCE_ATTRIBUTES: "team=a"
+      YNR_RESOURCE_ATTRIBUTES: "ynh.session.id=0123456789abcdef0123456789abcdef"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: none
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_RESOURCE_ATTRIBUTES: "team=a", YNR_RESOURCE_ATTRIBUTES: "<absent>", TRACEPARENT: "<absent>", OTEL_EXPORTER_OTLP_ENDPOINT: "<absent>" }
+      files: { "{home}/.local": absent }

@@ -78,14 +78,15 @@ Expected output includes `.cursor/mcp.json`:
       "command": "npx",
       "args": ["-y", "@modelcontextprotocol/server-sqlite", "/tmp/demo.db"],
       "env": {
-        "NODE_ENV": "production"
+        "NODE_ENV": "production",
+        "YNR_RESOURCE_ATTRIBUTES": "${env:YNR_RESOURCE_ATTRIBUTES}"
       }
     }
   }
 }
 ```
 
-Cursor uses the same JSON structure as Claude but places the file at `.cursor/mcp.json` instead of `.claude/.mcp.json`.
+Cursor uses the same JSON structure as Claude but places the file at `.cursor/mcp.json` instead of `.claude/.mcp.json`. Each stdio server's `env` also names `YNR_RESOURCE_ATTRIBUTES`, ynh's [session resource variable](../telemetry.md#the-session-resource-variable).
 
 `.cursor/mcp.json` is the only MCP file in the Cursor preview, because it is the one project path Cursor reads MCP servers from. There is no root `mcp.json`: that path belongs to a Cursor plugin, and `ynd export -v cursor` writes it there instead (see [MCP Servers: Config File Locations](../mcp.md#config-file-locations)). Check it:
 

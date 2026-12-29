@@ -30,7 +30,10 @@ const (
 	// KindWorkerModel is emitted when the worker first reports the model it
 	// runs on, and again if it reports a different one. The header cannot
 	// carry it: it is written before the worker has said anything.
-	KindWorkerModel          EventKind = "worker_model"
+	KindWorkerModel EventKind = "worker_model"
+	// KindWorkerContext is emitted before the worker starts when a context
+	// level was asked for, saying whether the backend is given it.
+	KindWorkerContext        EventKind = "worker_context"
 	KindTurnApprovalRequired EventKind = "turn_approval_required"
 	KindStuckDetected        EventKind = "stuck_detected"
 	// KindTamperDetected is emitted when the gate's own reference point moved
@@ -108,7 +111,8 @@ type SessionStartData struct {
 	// worker reports it only after this header is written.
 	ModelRequested string `json:"model_requested,omitempty"`
 	// EffortRequested is the reasoning effort the run asked for, from
-	// --effort or the harness's agent.effort. Absent when none was asked for.
+	// --effort, the harness's default_effort or its agent.effort. Absent when
+	// none was asked for.
 	EffortRequested string `json:"effort_requested,omitempty"`
 	// AutoApprove is the --auto-approve level the worker was granted, "edits"
 	// or "all". Absent means none: no permission flag was passed.
@@ -156,11 +160,12 @@ type SessionResumedData struct {
 	// granted. It is not restored from the checkpoint, so it can differ from
 	// the level the session started with.
 	AutoApprove string `json:"auto_approve,omitempty"`
-	// ModelRequested is the model this resumed process asked for with
-	// --model, which a resume does not restore from the checkpoint.
+	// ModelRequested is the model this resumed process asked for, from its
+	// own --model (not restored from the checkpoint) or the harness's
+	// default_model.
 	ModelRequested string `json:"model_requested,omitempty"`
 	// EffortRequested is the effort this resumed process asked for. Like
-	// ModelRequested it is not restored from the checkpoint.
+	// ModelRequested, a flag's value is not restored from the checkpoint.
 	EffortRequested string `json:"effort_requested,omitempty"`
 }
 
@@ -168,6 +173,19 @@ type SessionResumedData struct {
 // worker reported, in the backend's own words.
 type WorkerModelData struct {
 	Model string `json:"model"`
+}
+
+// Where a run's context level came from, beside delegation.FromDelegateDefault.
+const (
+	contextFromFlag       = "flag"
+	contextFromCheckpoint = "checkpoint"
+)
+
+// WorkerContextData is the payload for KindWorkerContext events.
+type WorkerContextData struct {
+	Context        string `json:"context"`
+	ContextFrom    string `json:"context_from"`
+	ContextApplied bool   `json:"context_applied"`
 }
 
 // SensorResultData is the payload for KindSensorResult events.

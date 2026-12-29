@@ -2,6 +2,9 @@
 
 ynh can generate vendor-native marketplace indexes from collections of harnesses and plugins. This page covers how each vendor's marketplace system works, the state of cross-vendor distribution, and how ynh bridges the differences.
 
+The contract for these files, what a conforming tool must read, write and refuse, is
+the [Marketplace Spec (Spec 9)](spec/marketplace.md).
+
 ## ynh's own marketplace
 
 **This repository is itself a plugin marketplace.** Add it in any of the four
@@ -13,18 +16,20 @@ Two plugins, and neither is a copy of anything:
 
 | Plugin | Directory | Contents |
 |---|---|---|
-| `ynh-guide` | the repository root | 8 skills, 3 agents, 1 rule, 1 command |
-| `ynh-dev` | `.claude/` | 5 skills, 3 agents, 4 rules, 3 commands |
+| `ynh-guide` | the repository root | one skill, for people using ynh |
+| `ynh-dev` | `.agents/` | `ynh-guide` and 5 contributor skills, 3 agents, 4 rules, 3 commands |
 
-Both directories already had the plugin layout — `skills/`, `agents/`,
-`rules/`, `commands/`. They each carry a vendor manifest, and the marketplace
-indexes point at them in place:
+`.agents/` has the plugin layout: `skills/`, `agents/`, `rules/`, `commands/`. The root has
+none of those folders, so the `ynh-guide` manifest names its one skill:
+`"skills": ["./.agents/skills/ynh-guide"]`. Claude Code, Copilot and Codex all read that
+key from `.claude-plugin/plugin.json` and install that skill alone. Without it, the plugin
+installs and is empty. The marketplace indexes point at both folders in place:
 
 ```
 .claude-plugin/plugin.json           ynh-guide      (repo root)
 .cursor-plugin/plugin.json           ynh-guide
-.claude/.claude-plugin/plugin.json   ynh-dev
-.claude/.cursor-plugin/plugin.json   ynh-dev
+.agents/.claude-plugin/plugin.json   ynh-dev
+.agents/.cursor-plugin/plugin.json   ynh-dev
 
 .claude-plugin/marketplace.json      Claude Code
 .cursor-plugin/marketplace.json      Cursor
@@ -34,32 +39,24 @@ indexes point at them in place:
 
 ### Committed, not generated
 
-`ynd marketplace build` has two inputs. Given a build config (`./marketplace.json`
-with typed entries, **read for this release only**: it warns, and `ynd migrate`
-folds it into the registry index) it produces a **standalone** marketplace: plugins copied into
-`./plugins/<name>/` with a generated README, ready to push as its own repository.
-That is the right tool for publishing a marketplace of harnesses you do not own,
-and the wrong one here: it would duplicate every skill in the repository into
-`plugins/`, and CI would have to build and commit the result on every change.
-
-Given a **registry index** (`.agents/harness/marketplace.json`, which it reads with
-no argument), it builds no content. It writes each vendor's index in place at the
-repository root, with each entry's source in the form that vendor takes
-([ynd marketplace build](ynd.md#marketplace-build)). That is the layout a
-repository that is already the plugin needs.
+`ynd marketplace build` reads the **registry index**
+(`.agents/harness/marketplace.json`) and builds no content. It writes each
+vendor's index in place at the repository root, with each entry's source in the
+form that vendor takes ([ynd marketplace build](ynd.md#marketplace-build)). That
+is the layout a repository that is already the plugin needs.
 
 Only the index's `plugins` entries reach a vendor index. Its `harnesses` entries
 stay in the registry index for `ynh search` and `ynh install`: a harness is not a
 vendor plugin, so it has no place in a Claude, Cursor, Copilot or Codex index,
 and a harness whose source is a github repository with a path never makes the
-Copilot or Codex build refuse. An index with no plugins is refused by the build,
+Codex build refuse. An index with no plugins is refused by the build,
 which writes nothing, so a hand-kept vendor index is never overwritten with an empty one.
 
 ynh's own four indexes are still committed and hand-maintained, and
 `make check-marketplace` asserts they still agree with the plugin manifests: they
-list their plugins at `"."` and `"./.claude"`, and ynh has no registry index
+list their plugins at `"./"` and `"./.agents"`, and ynh has no registry index
 listing them (the registry index takes `./path`, github, url and git-subdir
-sources, not `"."`). They could come from the in-place build once ynh has one;
+sources, not `"./"`). They could come from the in-place build once ynh has one;
 that is not done here.
 
 ### Four indexes, three formats
@@ -70,12 +67,12 @@ The vendors do not share one file, and two of them do not share a shape:
 |---|---|---|---|
 | description | top-level `description` | `metadata.description` | — |
 | display | `owner` | `owner` | `interface.displayName` |
-| plugin source | `"."` (relative) | `"."` (relative) | `{"source":"local","path":"."}` |
-| remote source (from the registry index build) | `github`, `url`, `git-subdir` objects; Copilot refuses `git-subdir` | the same objects as Claude | refused: local only |
+| plugin source | `"./"` (relative) | `"./"` (relative) | `{"source":"local","path":"./"}` |
+| remote source (from the registry index build) | `github`, `url`, `git-subdir` objects; for a folder, Copilot gets `github` or `url` with a `path` instead of `git-subdir` | the same objects as Claude Code | refused: local only |
 | per-plugin version | yes | no | no |
 | install policy | — | — | `policy.installation` |
 
-Shapes follow `.claude/skills/vendor-adapters/references/` — the hand-tested
+Shapes follow `.agents/skills/vendor-adapters/references/` — the hand-tested
 per-vendor references, which are the authority when they and this page disagree.
 
 `make check-marketplace` asserts the Cursor and Codex shapes specifically,
@@ -100,13 +97,18 @@ generator gets the shapes wrong.
 ### Or with ynh
 
 ```bash
-ynh install github.com/eyelock/ynh                          # ynh-guide
-ynh trust show github.com/eyelock/ynh/ynh-guide             # read the hooks and sensors it will run
-ynh trust accept github.com/eyelock/ynh/ynh-guide           # accept them
-ynh run github.com/eyelock/ynh/ynh-guide --profile ynh-dev  # adds the developer set
+# The guide, in a harness of yours
+ynh include add <harness> github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+
+# The contributor harness, ynh-dev
+ynh install github.com/eyelock/ynh
+ynh trust show github.com/eyelock/ynh/ynh-dev      # read the hooks and sensors it will run
+ynh trust accept github.com/eyelock/ynh/ynh-dev    # accept them
+ynh-dev
 ```
 
-The ynh harness runs hooks and sensors, so ynh refuses to start it until you accept it.
+`--path .agents` matters: it takes the skill without the repository's own `AGENTS.md`, which is
+for contributors. `ynh-dev` runs hooks and sensors, so ynh refuses to start it until you accept it.
 
 Same artifacts, one install, plus profiles and focuses that the native plugin
 formats have no equivalent for.
@@ -354,7 +356,7 @@ ynh includes Codex in marketplace generation. `ynd marketplace build` writes a C
 
 ## GitHub Copilot CLI
 
-Copilot's plugin loader (`--plugin-dir`) reads the same `.claude-plugin/plugin.json` schema Claude Code uses, confirmed by hands-on testing. Copilot CLI 1.0.105 installed a marketplace from `ynd marketplace build` and loaded its plugin live on 2026-11-05. In an interactive session the plugin's MCP tool ran once its call was approved; a one-shot run refuses the call, as no one is there to approve it ([L28](vendor-parity.md#l28-copilot-marketplace-index), [L37](vendor-parity.md#l37-copilot-package-mcp-tools-need-approval)).
+Copilot's plugin loader (`--plugin-dir`) reads the same `.claude-plugin/plugin.json` schema Claude Code uses, confirmed by hands-on testing. Copilot CLI 1.0.105 installed a marketplace from `ynd marketplace build` (the v0.19 content build, since removed) and loaded its plugin live on 2026-11-05. In an interactive session the plugin's MCP tool ran once its call was approved; a one-shot run refuses the call, as no one is there to approve it ([L28](vendor-parity.md#l28-copilot-marketplace-index), [L37](vendor-parity.md#l37-copilot-package-mcp-tools-need-approval)).
 
 ### Current State
 
@@ -376,138 +378,42 @@ OpenCode 2 loads a config directory (`OPENCODE_CONFIG_DIR`) and plugins by npm n
 
 ## ynh and Marketplaces
 
-ynh acts as the translation layer between your harness definition and vendor-native distribution formats. The `ynd marketplace build` command takes a `marketplace.json` config, resolves all harness includes, and produces a Git-ready directory with vendor indexes for Claude Code, Cursor, Codex and Copilot (OpenCode has no marketplace format, so it gets none).
+ynh acts as the translation layer between your harness definition and vendor-native distribution formats. `ynd export` turns a harness into a plugin; `ynd marketplace build` writes the indexes that point at plugins.
 
 ### What ynh Does
 
-1. **Reads** your `marketplace.json` config listing harnesses and plugins
-2. **Resolves** all remote includes (Git repos, pick filtering, monorepo subpaths)
-3. **Exports** each entry as a merged plugin with `.claude-plugin/` (shared by Claude Code and Copilot), `.cursor-plugin/` and `.codex-plugin/` manifests, printing any export warning to stderr prefixed with the entry's name (`warning: reviewer: ...`)
-4. **Generates** vendor-native `marketplace.json` indexes for Claude Code, Cursor, Codex and Copilot
-5. **Initializes** the output as a Git repo (required by Claude Code for relative source path resolution)
+1. **Reads** the registry index, `.agents/harness/marketplace.json`
+2. **Maps** each `plugins` entry's source (a `./` path, `github`, `url` or `git-subdir`) to the form each vendor's index takes, refusing one a vendor cannot carry
+3. **Writes** vendor-native `marketplace.json` indexes for Claude Code, Cursor, Codex and Copilot (OpenCode has no marketplace format, so it gets none)
 
-### marketplace.json (ynh Config)
+No content is copied or exported. To publish a harness, export it into a directory in the repository (`ynd export <harness> -o <dir> --merged`) and list that directory under `plugins`.
 
-ynh's `marketplace.json` is a build config — it describes *what* to include in the marketplace. The vendor-native `marketplace.json` files (in `.claude-plugin/` and `.cursor-plugin/`) are generated output.
+### The registry index
 
 ```json
 {
   "name": "my-marketplace",
   "owner": { "name": "My Org" },
-  "description": "Skills and harnesses for the team",
-  "harnesses": [
-    {
-      "type": "plugin",
-      "source": "./plugins/formatter"
-    },
-    {
-      "type": "harness",
-      "source": "./harnesses/reviewer",
-      "description": "Override description for the marketplace"
-    },
-    {
-      "type": "harness",
-      "source": "github.com/user/repo",
-      "path": "harnesses/baz"
-    }
+  "plugins": [
+    { "name": "formatter", "source": "./plugins/formatter" },
+    { "name": "reviewer", "source": { "type": "github", "repo": "org/reviewer" } }
   ]
 }
 ```
 
-| Field | Required | Notes |
-|-------|----------|-------|
-| `name` | Yes | Marketplace name |
-| `owner.name` | Yes | Publisher name |
-| `owner.email` | No | Contact email |
-| `description` | No | Marketplace description |
-| `harnesses[].type` | Yes | `"harness"` or `"plugin"` |
-| `harnesses[].source` | Yes | Local path or remote Git source (see below) |
-| `harnesses[].description` | No | Overrides plugin.json description |
-| `harnesses[].version` | No | Overrides plugin.json version |
-| `harnesses[].path` | No | Monorepo subdirectory within a remote repo |
-
-**Source formats:**
-
-| Format | Example | Notes |
-|--------|---------|-------|
-| Relative path | `"./plugins/my-plugin"` | Resolved relative to marketplace.json |
-| Absolute path | `"/home/ci/harnesses/reviewer"` | Used as-is |
-| GitHub shorthand | `"github.com/org/repo"` | Cloned and cached; same shorthand as harness `git:` includes |
-| HTTPS URL | `"https://github.com/org/repo.git"` | Any Git host |
-| SSH URL | `"git@github.com:org/repo.git"` | Any Git host |
-
-> **Note:** The `github.com/org/repo` shorthand works in both harness `git:` includes and `harnesses[].source`. However, the vendor-native `marketplace.json` format (inside `.claude-plugin/` or `.cursor-plugin/`) uses a different object syntax for remote plugins — that format is output generated by ynh, not authored directly.
-
-### Entry Types
-
-- **`plugin`**: a self-contained plugin directory, either a Claude Code plugin (`.claude-plugin/plugin.json`) or an [Agent Plugins](https://agent-plugins.org) package (root `plugin.json` with the spec's `$schema`). Copied as-is with missing vendor manifests generated. An Agent Plugins package gets only Claude Code's compatibility manifest: the clients that load the format detect it from the root manifest, and a second manifest of their own would make the package ambiguous.
-- **`harness`**: a ynh harness (has `.agents/harness/plugin.json` with includes), or an Agent Plugins package ynh [derives a harness from](harnesses.md#installing-an-agent-plugin). Fully exported: remote includes resolved, pick filtering applied, delegates generated, every vendor's manifest written.
-
-### Output Structure
-
-```
-dist/
-├── plugins/
-│   ├── formatter/
-│   │   ├── .claude-plugin/plugin.json
-│   │   ├── .cursor-plugin/plugin.json
-│   │   └── skills/auto-format/SKILL.md
-│   └── reviewer/
-│       ├── .claude-plugin/plugin.json
-│       ├── .cursor-plugin/plugin.json
-│       └── skills/...
-├── .claude-plugin/marketplace.json    # Claude Code index
-├── .cursor-plugin/marketplace.json    # Cursor index
-├── .git/                              # auto-initialized
-└── README.md                          # auto-generated
-```
-
-### Agent Plugins Output
-
-`--format agent-plugin` builds each `harness` entry as one portable
-[Agent Plugins](https://agent-plugins.org) package instead of a merged
-vendor tree, the same package `ynd export --format agent-plugin` writes.
-Every selected vendor's index is still written, because every vendor's
-marketplace points at plugin directories and the ones that load the format
-(Codex, Copilot, VS Code, Cursor) detect it from the root manifest. Claude
-Code, which does not, finds its compatibility manifest inside the package.
-A harness name outside the spec's rule is normalised, and the directory and
-every index use the normalised name.
-
-```
-dist/
-├── plugins/
-│   └── reviewer/
-│       ├── plugin.json                  # portable manifest
-│       ├── skills/...                   # portable
-│       ├── mcp.json                     # portable, when the harness declares servers
-│       ├── com.github.copilot/{agents,commands}/   # Copilot's namespace; commands/ not loaded live
-│       ├── .claude-plugin/plugin.json   # Claude Code compatibility
-│       ├── agents/  AGENTS.md
-│       └── ...
-├── .agents/plugins/marketplace.json     # Codex index
-├── .claude-plugin/marketplace.json      # Claude Code index
-├── .cursor-plugin/marketplace.json      # Cursor index
-└── .github/plugin/marketplace.json      # Copilot index
-```
+The fields and source shapes are in the [registry index schema](https://github.com/eyelock/ynh/blob/main/docs/schema/marketplace.schema.json).
 
 ### CLI Usage
 
 ```bash
-# Build from marketplace.json in current directory
+# Write the indexes from the registry index in the current directory
 ynd marketplace build
 
-# Custom config, output, and vendor targeting
-ynd marketplace build config/marketplace.json -o ./dist -v claude,cursor
+# A registry index elsewhere, for some vendors
+ynd marketplace build repo/.agents/harness/marketplace.json -v claude,cursor
 
-# Each harness entry as a portable Agent Plugins package
-ynd marketplace build --format agent-plugin
-
-# Clean rebuild
-ynd marketplace build --clean
-
-# Validate a marketplace.json config
-ynd validate marketplace.json
+# Validate the registry index
+ynd validate .agents/harness/marketplace.json
 ```
 
 Three files are called `marketplace.json`, and `ynd validate <file>` tells them
@@ -517,13 +423,13 @@ apart before it lints one:
 |---|---|---|
 | Registry index (what `ynh` reads) | `.agents/harness/` | `marketplace.schema.json` |
 | Vendor index (what `ynd marketplace build` writes) | `.claude-plugin/`, `.cursor-plugin/`, `.github/plugin/` or `.agents/plugins/` | a name and plugins, each with a name and a source; under `.github/plugin/`, a `git-subdir`, `npm`, `archive` or `command` source is refused |
-| Build config (what `ynd marketplace build` reads) | anywhere else, and it lists `harnesses` | the build config's own checks |
+| Old build config | anywhere else, and it lists `harnesses` | refused: run `ynd migrate` |
 
 A file that is none of the three is refused, not linted as one of them.
 
 ### Distribution
 
-Once built, push the output directory to a Git repository. Users can then:
+Once the indexes are written, commit them and push the repository. Users can then:
 
 **Claude Code:**
 ```bash
@@ -589,15 +495,13 @@ For the architectural rationale and contributor-facing rules, see [`.github/CONT
 
 ### Design Decisions
 
-**Why one marketplace.json per vendor?** Vendor formats reject unknown fields. Claude Code requires `.claude-plugin/marketplace.json`, Cursor `.cursor-plugin/marketplace.json` and Copilot `.github/plugin/marketplace.json`. ynh generates each from the same source config, producing one physical plugin directory that serves every vendor.
+**Why one marketplace.json per vendor?** Vendor formats reject unknown fields. Claude Code requires `.claude-plugin/marketplace.json`, Cursor `.cursor-plugin/marketplace.json` and Copilot `.github/plugin/marketplace.json`. ynh writes each from the same registry index, so every vendor's index points at the same plugin sources.
 
 **Why does Codex get its own index format?** Codex's marketplace schema uses `source`/`policy` objects rather than the Claude/Cursor plugin-directory convention, so it can't share the Claude and Cursor index shape. `ynd marketplace build` generates its index at `.agents/plugins/marketplace.json` alongside the other vendors' ones, using Codex's native format. A Codex plugin carries skills, hooks and MCP servers but no agents, rules, commands or instructions, so a plugin in a Codex-consumed marketplace delivers only those regardless of what the harness defines for the other vendors.
 
-**Why auto-init Git?** Claude Code's plugin loader resolves relative `source` paths (e.g., `./plugins/formatter`) within the Git working tree. A marketplace directory that isn't a Git repo causes path resolution failures at install time.
-
 ## Cross-Vendor Compatibility
 
-What an export or a marketplace build carries to each vendor, and whose each gap is, is in the `ynd export` matrix of [Vendor Feature Parity](vendor-parity.md#ynd-export). The file each part becomes is in [Export Output by Vendor](vendors.md#export-output-by-vendor).
+What an export carries to each vendor, and whose each gap is, is in the `ynd export` matrix of [Vendor Feature Parity](vendor-parity.md#ynd-export). The file each part becomes is in [Export Output by Vendor](vendors.md#export-output-by-vendor).
 
 ## References
 

@@ -81,19 +81,6 @@ func TestClaudeOwnMCPAllowRule(t *testing.T) {
 	}
 }
 
-func TestMCPServerNamesReadsTheRunDirsFile(t *testing.T) {
-	dir := t.TempDir()
-	if got := mcpServerNames(dir); got != nil {
-		t.Errorf("no file: got %v", got)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ".mcp.json"), []byte(`{"mcpServers":{"b":{},"a":{}}}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := mcpServerNames(dir); len(got) != 2 || got[0] != "a" || got[1] != "b" {
-		t.Errorf("got %v, want [a b]", got)
-	}
-}
-
 func TestDelegationNamesHarnessOnlyForTheRecordsDelegate(t *testing.T) {
 	rec := filepath.Join(t.TempDir(), "dlg-1.json")
 	if err := os.WriteFile(rec, []byte(`{"handle":"dlg-1","parent":"local/p","delegate":"local/dlg","folder":"/f"}`), 0o600); err != nil {

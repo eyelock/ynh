@@ -1,0 +1,278 @@
+id: V-VENDOR-1
+statements: ["2.8", "5.2.1", "5.2.2"]
+cases:
+  - name: "Claude Code: every switch off over the operator's own"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+      OTEL_LOG_USER_PROMPTS: "1"
+      OTEL_LOG_TOOL_CONTENT: "1"
+      OTEL_LOG_RAW_API_BODIES: "1"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env:
+          OTEL_LOG_USER_PROMPTS: "0"
+          OTEL_LOG_ASSISTANT_RESPONSES: "0"
+          OTEL_LOG_TOOL_CONTENT: "0"
+          OTEL_LOG_RAW_API_BODIES: "0"
+          OTEL_LOG_MANAGED_SETTINGS: "0"
+          ENABLE_BETA_TRACING_DETAILED: "0"
+          OTEL_LOG_TOOL_DETAILS: "0"
+      relay: { started: true }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "Claude Code: the switches are in --settings too"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+      OTEL_LOG_USER_PROMPTS: "1"
+      OTEL_LOG_TOOL_CONTENT: "1"
+      OTEL_LOG_RAW_API_BODIES: "1"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        prompt_contains: "\"OTEL_LOG_USER_PROMPTS\":\"0\""
+      relay: { started: true }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "Claude Code: tool details off behind a relay older than 0.2.0"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+    fake_ynr:
+      info: "{\"capabilities\":\"0.1.0\"}"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env:
+          OTEL_LOG_TOOL_DETAILS: "0"
+      relay: { started: true }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "Claude Code: tool details on behind a relay that keeps content out"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+    fake_ynr:
+      info: "{\"capabilities\":\"0.2.0\"}"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env:
+          OTEL_LOG_TOOL_DETAILS: "1"
+      relay: { started: true }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "Codex: prompts are not logged"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+    role: launcher
+    with: { harness: h, vendor: codex }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: codex
+        prompt_contains: "otel.log_user_prompt=false"
+      relay: { started: true }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "Codex: logs are off"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+    role: launcher
+    with: { harness: h, vendor: codex }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: codex
+        prompt_contains: "otel.exporter=\"none\""
+      relay: { started: true }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "Copilot CLI: content is not captured"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+    role: launcher
+    with: { harness: h, vendor: copilot }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: copilot
+        env:
+          OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT: "NO_CONTENT"
+          OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "false"
+      relay: { started: true }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "OpenCode: sent to the relay's path that keeps only the model call"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+    role: launcher
+    with: { harness: h, vendor: opencode }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: opencode
+        env:
+          OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9/opencode"
+      relay: { started: true }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "Claude Code: tool details on behind a standing relay that keeps content out"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY_ENDPOINT: "http://127.0.0.1:4318"
+    fake_ynr:
+      info: "{\"capabilities\":\"0.2.0\",\"relay\":{\"endpoint\":\"http://127.0.0.1:4318\",\"capabilities\":\"0.2.0\"}}"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env:
+          OTEL_LOG_TOOL_DETAILS: "1"
+      relay: { started: false }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "Claude Code: tool details off behind a standing relay older than 0.2.0, whatever ynr is installed"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY_ENDPOINT: "http://127.0.0.1:4318"
+    fake_ynr:
+      info: "{\"capabilities\":\"0.2.0\",\"relay\":{\"endpoint\":\"http://127.0.0.1:4318\",\"capabilities\":\"0.1.0\"}}"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env:
+          OTEL_LOG_TOOL_DETAILS: "0"
+      relay: { started: false }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "Claude Code: tool details off when the running standing relay is not at the configured endpoint"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY_ENDPOINT: "http://127.0.0.1:4318"
+    fake_ynr:
+      info: "{\"capabilities\":\"0.2.0\",\"relay\":{\"endpoint\":\"http://127.0.0.1:4319\",\"capabilities\":\"0.2.0\"}}"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env:
+          OTEL_LOG_TOOL_DETAILS: "0"
+      relay: { started: false }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "agent run: every switch off, and tool details off behind a relay older than 0.2.0"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0", "sensors": {"s": {"category": "behaviour", "source": {"command": "true"}, "output": {"format": "text"}}}}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+      OTEL_LOG_USER_PROMPTS: "1"
+      OTEL_LOG_TOOL_CONTENT: "1"
+      OTEL_LOG_RAW_API_BODIES: "1"
+    fake_ynr:
+      info: "{\"capabilities\":\"0.1.0\"}"
+    fake_vendor:
+      stdout: |
+        {"type":"system","subtype":"init","session_id":"s","model":"m-1"}
+        {"type":"result","subtype":"success","is_error":false,"session_id":"s","usage":{"input_tokens":100,"output_tokens":20},"total_cost_usd":0.01}
+    role: cli
+    args: ["agent", "run", "--harness", "local/h", "--no-plan", "--task", "work", "--max-turns", "3"]
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env:
+          OTEL_LOG_USER_PROMPTS: "0"
+          OTEL_LOG_ASSISTANT_RESPONSES: "0"
+          OTEL_LOG_TOOL_CONTENT: "0"
+          OTEL_LOG_RAW_API_BODIES: "0"
+          OTEL_LOG_MANAGED_SETTINGS: "0"
+          ENABLE_BETA_TRACING_DETAILED: "0"
+          OTEL_LOG_TOOL_DETAILS: "0"
+      relay: { started: true }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "agent run: tool details on behind a relay that keeps content out"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0", "sensors": {"s": {"category": "behaviour", "source": {"command": "true"}, "output": {"format": "text"}}}}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+    fake_ynr:
+      info: "{\"capabilities\":\"0.2.0\"}"
+    fake_vendor:
+      stdout: |
+        {"type":"system","subtype":"init","session_id":"s","model":"m-1"}
+        {"type":"result","subtype":"success","is_error":false,"session_id":"s","usage":{"input_tokens":100,"output_tokens":20},"total_cost_usd":0.01}
+    role: cli
+    args: ["agent", "run", "--harness", "local/h", "--no-plan", "--task", "work", "--max-turns", "3"]
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env:
+          OTEL_LOG_TOOL_DETAILS: "1"
+      relay: { started: true }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }

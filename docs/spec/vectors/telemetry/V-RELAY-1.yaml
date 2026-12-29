@@ -1,0 +1,40 @@
+id: V-RELAY-1
+statements: ["3.1", "7.4"]
+# The relay's limits and its scrubber are ynr's.
+cases:
+  - name: "ynh starts the relay with the launch's id as its stamp"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      relay:
+        args: [relay, --spool, "<var:spool>", --format, json, --exit-on-stdin-eof, "--resource-attr", "ynh.session.id=<var:own>"]
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_RESOURCE_ATTRIBUTES: "ynh.session.id=<var:own>", OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9" }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "and starts it without when the relay refuses the stamp"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+    fake_ynr: { refuse: "--resource-attr" }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      relay: { args: [--exit-on-stdin-eof] }
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9" }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }

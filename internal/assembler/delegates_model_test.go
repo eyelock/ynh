@@ -157,3 +157,24 @@ func TestNativeSubagentResolvesModelTier(t *testing.T) {
 		t.Errorf("a direct value passes unchanged:\n%s", agent)
 	}
 }
+
+// A subagent runs inside the parent's session, so an entry's context level is
+// reported as not honoured (ynh #1353).
+func TestNativeSubagentContextWarns(t *testing.T) {
+	t.Setenv("YNH_HOME", t.TempDir())
+	repo := delegateRepo(t, t.TempDir(), map[string]any{"name": "probe", "version": "0.1.0", "description": "Probes things."}, "lint")
+	adapter, err := vendor.Get("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warnings strings.Builder
+	_, err = AssembleDelegates(t.TempDir(), adapter,
+		[]harness.Delegate{{Transport: harness.TransportNative, Context: "small", GitSource: harness.GitSource{Git: repo}}}, "",
+		DelegateOptions{Warn: &warnings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(warnings.String(), "context level") || !strings.Contains(warnings.String(), "probe") {
+		t.Errorf("warnings = %q", warnings.String())
+	}
+}

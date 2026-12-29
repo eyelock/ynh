@@ -26,6 +26,8 @@ func TestDelegateRunArgs(t *testing.T) {
 			[]string{"run", "local/rev", "--", "go", "--model=opus", "--effort", "high"}},
 		{"codex effort", delegation.Record{Delegate: "local/rev", Task: "go", Vendor: "codex", Effort: "low"},
 			[]string{"run", "local/rev", "--", "go", "-c", `model_reasoning_effort="low"`}},
+		{"copilot effort", delegation.Record{Delegate: "local/rev", Task: "go", Vendor: "copilot", Model: "gpt-5.6", Effort: "medium"},
+			[]string{"run", "local/rev", "--", "go", "--model=gpt-5.6", "--reasoning-effort", "medium"}},
 		{"profile", delegation.Record{Delegate: "local/rev", Task: "go", Profile: "ci"},
 			[]string{"run", "local/rev", "--profile", "ci", "--", "go"}},
 		{"a task that starts with a dash is still the prompt", delegation.Record{Delegate: "local/rev", Task: "--help me"},
@@ -66,6 +68,19 @@ func TestDelegateLauncherDropsTheParentsSelectors(t *testing.T) {
 	}
 	if !contains(cmd.Env, "YNH_DELEGATION_HANDLE=dlg-1") {
 		t.Errorf("env lacks the handle: %v", cmd.Env)
+	}
+}
+
+// The parent's memory size is not the delegate's: its own default_memory, or
+// nothing, applies.
+func TestDelegateLauncherDropsTheParentsMemorySize(t *testing.T) {
+	t.Setenv(harness.MemorySizeEnv, "small")
+	t.Setenv("YNH_HOME", t.TempDir())
+	rec := &delegation.Record{Handle: "dlg-1", Parent: "local/p", Delegate: "local/d", Folder: "/x", Task: "t"}
+	for _, kv := range delegateLauncher(rec).Env {
+		if strings.HasPrefix(kv, harness.MemorySizeEnv+"=") {
+			t.Errorf("the delegate inherits %s", kv)
+		}
 	}
 }
 

@@ -51,10 +51,13 @@ func (b *CursorBackend) Start(ctx context.Context, opts StartOptions) (WorkerSes
 			return nil, err
 		}
 	}
-	// The worker runs Cursor in print mode, which skips beforeSubmitPrompt and
-	// stop hooks.
+	// The worker runs none of the harness's hooks: say so before the first turn.
 	if opts.ConfigPath != "" {
-		warn.Print(os.Stderr, vendor.CursorPrintModeWarnings(opts.ConfigPath)...)
+		out := opts.Stderr
+		if out == nil {
+			out = os.Stderr
+		}
+		warn.Print(out, vendor.CursorWorkerHookWarnings(opts.ConfigPath)...)
 	}
 
 	// Resume token = cursor chatId. cursor already persists chats on disk and
@@ -209,13 +212,14 @@ type cursorContent struct {
 	Text string `json:"text,omitempty"`
 }
 
+// cursorUsage is the result event's usage, in cursor-agent's camelCase names
+// (live on 2026.11.22). Its reasoningTokens is not decoded.
 type cursorUsage struct {
-	InputTokens  int64 `json:"input_tokens"`
-	OutputTokens int64 `json:"output_tokens"`
-	CacheTokens  int64 `json:"cache_read_input_tokens,omitempty"`
-	// Claude's cache-write total. A pointer, so its absence is not a zero;
-	// the cache_creation breakdown beside it is not decoded.
-	CacheCreationTokens *int64 `json:"cache_creation_input_tokens,omitempty"`
+	InputTokens  int64 `json:"inputTokens"`
+	OutputTokens int64 `json:"outputTokens"`
+	CacheTokens  int64 `json:"cacheReadTokens,omitempty"`
+	// The cache-write total. A pointer, so its absence is not a zero.
+	CacheCreationTokens *int64 `json:"cacheWriteTokens,omitempty"`
 }
 
 // add sums the record into turn's usage.
@@ -279,8 +283,8 @@ func parseCursorOutput(r io.Reader) (Turn, error) {
 					Message: firstNonBlank(rawString(ev.Result), turn.Content, "turn failed"),
 				}
 			}
-			// cursor's usage, when it reports any, is Claude Code's shape,
-			// which carries cache_read_input_tokens. It reports no cost.
+			// cursor's usage, when it reports any, carries cacheReadTokens.
+			// It reports no cost.
 			turn.CacheReported = turn.UsageReported
 			return turn, nil
 		}

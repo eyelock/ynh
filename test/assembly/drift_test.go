@@ -15,11 +15,11 @@ import (
 // Kind is run-only (the file is in the run's folder alone), other-only or
 // differs, and Why says what the difference is.
 //
-// This table is today's drift (ynh #918, part 1a): what the one assembly
-// pipeline is to remove. A difference that is not in it fails the test, and so
-// does an entry whose difference has gone, so each change to the three
-// commands has to say what it did to the table. The line numbers are at
-// develop 96f9bd53.
+// The table is the differences left after ynh #918 moved all three commands
+// onto assembler.Build, each with its reason. A difference that is not in it
+// fails the test, and so does an entry whose difference has gone, so each
+// change to the three commands has to say what it did to the table. The line
+// numbers in the reasons are at develop 96f9bd53.
 type drift struct {
 	Pair, Kind, Path, Why string
 }

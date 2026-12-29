@@ -9,6 +9,7 @@ import (
 
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/plugin"
 )
 
 // networkURL makes the repository at dir answer to an https URL, through git's
@@ -149,6 +150,61 @@ func TestFetchedInstall_RefusesLocalSourcesAfterInstall(t *testing.T) {
 	}
 	if err := cmdRun([]string{id, "--install"}); err == nil || !strings.Contains(err.Error(), refused) {
 		t.Fatalf("run: %v", err)
+	}
+}
+
+// update refuses a source that upstream adds after the install, and keeps the
+// installed copy, whether or not that copy still loads.
+func TestUpdate_RefusesLocalSourceAddedUpstream(t *testing.T) {
+	for name, field := range map[string]func(string) string{
+		"local include": func(p string) string { return `"includes":[{"local":"` + p + `"}]` },
+		"git path":      func(p string) string { return `"includes":[{"git":"` + p + `"}]` },
+		"delegate path": func(p string) string { return `"delegates_to":[{"git":"` + p + `"}]` },
+		"profile include": func(p string) string {
+			return `"profiles":{"x":{"includes":[{"local":"` + p + `"}]}}`
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			isolatedHome(t)
+			src := t.TempDir()
+			initGitRepo(t, src)
+			commit := func(fields string) {
+				mkdirAll(t, filepath.Join(src, ".agents/harness"))
+				writeTestFile(t, filepath.Join(src, ".agents/harness/plugin.json"),
+					`{"name":"later","version":"0.1.0","default_vendor":"claude"`+fields+`}`)
+				runGitInDir(t, src, "add", ".")
+				runGitInDir(t, src, "commit", "-m", "c")
+			}
+			commit("")
+			url := networkURL(t, "later", src)
+			if err := cmdInstall([]string{url}); err != nil {
+				t.Fatal(err)
+			}
+			commit("," + field(privateDir(t)))
+			const id = "example.invalid/acme/later/later"
+			dir := harness.InstalledDirByID(id)
+			manifest := func() string {
+				data, err := os.ReadFile(plugin.PluginPath(dir))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(data)
+			}
+			installed := manifest()
+			assertRefusedUnchanged(t, id, dir, refused)
+			if manifest() != installed {
+				t.Error("the refused source replaced the installed copy")
+			}
+			// Both skill layouts stop the installed copy loading, so update
+			// goes to replace it.
+			for _, skills := range []string{"skills/a", ".agents/skills/b"} {
+				writeRepoFile(t, dir, skills+"/SKILL.md", "---\nname: x\ndescription: x\n---\n")
+			}
+			assertRefusedUnchanged(t, id, dir, refused)
+			if manifest() != installed {
+				t.Error("the refused source replaced the unloadable copy")
+			}
+		})
 	}
 }
 

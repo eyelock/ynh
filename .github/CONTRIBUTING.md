@@ -70,7 +70,7 @@ docs/                     User guide (GitHub Pages)
 
 **Vendor-adaptive launch.** Each vendor gets the strategy that matches its capabilities. Claude supports `--plugin-dir`, and OpenCode loads a config directory named by `OPENCODE_CONFIG_DIR`, so ynh needs no symlinks for them. Codex and Cursor lack native plugin loading: Codex reads the harness through inline `-c` overrides, a Cursor run starts in your project without the harness's files, and symlinks are planted only by `--install`. Every vendor CLI runs as a supervised child process of ynh, with signal forwarding. This pragmatic split avoids forcing a lowest-common-denominator approach.
 
-**Single manifest.** Harnesses use a single `plugin.json` inside `.agents/harness/` as their manifest: all config (identity, includes, hooks, MCP servers, profiles) lives in one place. The directory was `.ynh-plugin/` before it moved under `.agents/`; ynh no longer reads it (#404), and nothing creates it. `internal/plugin` knows only `PluginDir`; `LegacyPluginDir` exists for the migrator. `migration.ManifestDirMigrator` is the one place the old layout is understood, and it is in `FormatChain`, which every load runs first: in a tree ynh owns (an install under `~/.ynh/harnesses/` or a git clone under `~/.ynh/cache/`) it renames `.ynh-plugin/` to `.agents/harness/`, so a remote source that has not moved keeps working; in any other tree it returns an error naming `ynd migrate`, and a tree with both layouts (or a symlink) is an error in every tree. Only `ynd migrate` (`MigrateChain`) renames a tree the user owns, never as a side effect of reading (#406). `ynd validate` and `ynd preview` ask `migration.LegacyManifestDir` for the same answer. `resolver.EnsureRepo` resets a clone and runs `git clean` after every fetch because ynh may have renamed its manifest directory, which git would otherwise refuse to check out over. `ynh update` overlays upstream onto an install, so `migration.AdoptRefreshedManifest` keeps a still-legacy upstream's fresh `plugin.json` from being shadowed by the moved one. Every reader and writer goes through the path helpers (`PluginPath`, `InstalledPath`, `MarketplacePath`, `HarnessRoot`) rather than joining the directory name by hand. Do not confuse `LegacyPluginDir` with `IsClaudePluginDir`, which detects the unsupported `.claude-plugin/plugin.json` layout.
+**Single manifest.** Harnesses use a single `plugin.json` inside `.agents/harness/` as their manifest: all config (identity, includes, hooks, MCP servers, profiles) lives in one place. The directory was `.ynh-plugin/` before it moved under `.agents/`; ynh no longer reads it (#404), and nothing creates it. `internal/plugin` knows only `PluginDir`; `LegacyPluginDir` exists for the migrator. `migration.ManifestDirMigrator` is the one place the old layout is understood, and it is in `FormatChain`, which every load runs first: in a tree ynh owns (an install under `~/.ynh/harnesses/` or a git clone under `~/.ynh/cache/`) it renames `.ynh-plugin/` to `.agents/harness/`, so a remote source that has not moved keeps working; in any other tree it returns an error naming `ynd migrate`, and a tree with both layouts (or a symlink) is an error in every tree. Only `ynd migrate` (`MigrateChain`) renames a tree the user owns, never as a side effect of reading (#406). `ynd validate` and `ynd preview` ask `migration.LegacyManifestDir` for the same answer. `resolver.EnsureRepo` resets a clone and runs `git clean` after every fetch because ynh may have renamed its manifest directory, which git would otherwise refuse to check out over. `ynh update` replaces an install with a fresh copy of its source (`replaceInstalledCopy`), so nothing moved or deleted upstream stays behind. Every reader and writer goes through the path helpers (`PluginPath`, `InstalledPath`, `MarketplacePath`, `HarnessRoot`) rather than joining the directory name by hand. Do not confuse `LegacyPluginDir` with `IsClaudePluginDir`, which detects the unsupported `.claude-plugin/plugin.json` layout.
 
 **Migration via filter chain.** All backward compatibility lives in `internal/migration/`. Each migration is one struct implementing `Migrator` — its own `Applies` conditions and `Run` transform. Loaders call the chain once before reading; they never branch on old formats themselves. Removing support for a legacy format means deleting that one file and unregistering the struct. No other code changes.
 
@@ -233,7 +233,7 @@ make e2e
 
 **What the suite locks:**
 
-- Every documented entry point on `ynh` and `ynd` (init, install, uninstall, update, run, ls, info, installed, schema, vendors, sources, paths, status, search, registry, backend, delegate, fork, include, focus, profile, hook, doctor, mcp, sensors, check, agent, image, prune, migrate, quarantine; create, lint, validate, fmt, compress, inspect, export, compose, preview, diff, marketplace, migrate, validate-output)
+- Every documented entry point on `ynh` and `ynd` (init, install, uninstall, update, run, ls, info, installed, schema, vendors, sources, paths, status, search, registry, backend, delegate, fork, include, focus, profile, hook, doctor, mcp, sensors, check, agent, image, prune, migrate, quarantine; create, lint, validate, fmt, compress, inspect, export, compose, preview, diff, marketplace, migrate, validate-output, conformance)
 - The Claude, Codex and Cursor adapters end-to-end (Copilot only for its exported MCP file and `--resume`; OpenCode is not in the matrix yet): instructions files, hooks (with matchers + per-vendor event remapping), MCP servers (command + URL forms, env passthrough)
 - Profile + focus resolution (hook replace + inherit, MCP deep-merge, mutex/unknown errors)
 - Schema/security guards (path traversal, --ref + local, fork update, duplicate sources)
@@ -297,7 +297,7 @@ ynd is self-contained in `cmd/ynd/` with its own command routing, file discovery
 - **Backup system** (`compress.go`): Backups are stored in `~/.ynd/backups/` mirroring the absolute file path. Override with `YND_BACKUP_DIR` env var (used in tests).
 - **Vendor-aware output** (`inspect.go`): Inspect writes artifacts to `.{vendor}/` by default (e.g., `.claude/skills/`). Override with `-o`. Discovery searches both project root and all vendor dirs.
 - **Export** (`export.go`): Produces vendor-native plugin directories from harness definitions. Resolves includes, applies pick filtering, generates vendor manifests. Supports per-vendor and merged output modes.
-- **Marketplace** (`marketplace.go`): Builds marketplace indexes from `marketplace.json` config. Exports harnesses with merged manifests, copies standalone plugins, generates `marketplace.json` indexes for each vendor.
+- **Marketplace** (`marketplace.go`): Writes each vendor's `marketplace.json` index from the registry index, building no content.
 
 ### Exporter
 
@@ -307,7 +307,7 @@ The exporter (`internal/exporter/`) takes the same inputs as the assembler but p
 - Output goes to plugin root (not inside `ConfigDir`)
 - Generates vendor-specific manifests (`.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `.codex-plugin/plugin.json`)
 - Codex export puts `skills/` at the plugin root (different from runtime `.codex/`)
-- Supports merged mode (every selected vendor's manifest in one directory, Codex included) for marketplace builds
+- Supports merged mode (every selected vendor's manifest in one directory, Codex included)
 
 The exporter reuses `assembler.CopyPicked`, `CopyAllArtifacts`, `CopyFile`, and `BuildDelegateAgent` for content operations but owns its own layout decisions per vendor.
 
@@ -337,7 +337,7 @@ func (c Chain) Run(dir string) ([]string, error)  // returns descriptions of app
 
 **Removing a migration:** delete the file and remove the struct from the chains. No other code changes: loaders never branch on old formats directly.
 
-**Which trees a migrator may rewrite:** only `MigrateChain()`, run by `ynd migrate` behind its confirmation, rewrites a tree ynh did not install. `FormatChain()`, which every read command runs, rewrites only installs under `~/.ynh/harnesses/` (`insideHarnessesDir`). A format that has no read fallback (`.harness.json`, `registry.json`) makes `FormatChain()` return an error naming `ynd migrate <dir>` instead (#406). Keep each decision a pure predicate, per `.claude/rules/destructive-operations.md`.
+**Which trees a migrator may rewrite:** only `MigrateChain()`, run by `ynd migrate` behind its confirmation, rewrites a tree ynh did not install. `FormatChain()`, which every read command runs, rewrites only installs under `~/.ynh/harnesses/` (`insideHarnessesDir`). A format that has no read fallback (`.harness.json`, `registry.json`) makes `FormatChain()` return an error naming `ynd migrate <dir>` instead (#406). Keep each decision a pure predicate, per `.agents/rules/destructive-operations.md`.
 
 **Rule:** loaders (`internal/plugin`, `internal/registry`, `internal/harness`) call the migration chain before reading. They assume the new format. Legacy detection logic lives only in `Applies()` methods inside `internal/migration/`.
 
@@ -345,7 +345,7 @@ func (c Chain) Run(dir string) ([]string, error)  // returns descriptions of app
 
 ### Vendor Adapters
 
-Each vendor is an adapter, `internal/vendor/<name>.go`, that implements the `Adapter` interface and self-registers via `init()`. The adapter file is not the whole job. A new vendor also declares its hook events, its hook timeout field (or why it has none), its session-start context and its workspace flag (or why it has none), adds itself to the per-vendor tables in `internal/vendor/` that read those declarations, and needs the schema, the Docker image, the parity checks, tests and the docs that list vendors. The [`add-vendor-adapter`](../.claude/skills/add-vendor-adapter/SKILL.md) skill is the checklist for all of it; this section covers only the interface and the two launch patterns.
+Each vendor is an adapter, `internal/vendor/<name>.go`, that implements the `Adapter` interface and self-registers via `init()`. The adapter file is not the whole job. A new vendor also declares its hook events, its hook timeout field (or why it has none), its session-start context and its workspace flag (or why it has none), adds itself to the per-vendor tables in `internal/vendor/` that read those declarations, and needs the schema, the Docker image, the parity checks, tests and the docs that list vendors. The [`add-vendor-adapter`](../.agents/skills/add-vendor-adapter/SKILL.md) skill is the checklist for all of it; this section covers only the interface and the two launch patterns.
 
 **Interface** (`internal/vendor/adapter.go`):
 
@@ -436,7 +436,7 @@ The resolver clones Git repos into `~/.ynh/cache/` using a deterministic directo
 
 ### Assembler
 
-The assembler builds the vendor's layout in a staging folder, which `ynh run` seals as a content-addressed snapshot (`~/.ynh/run/.snapshots/<idfsname>/<hash>/`); `~/.ynh/run/<idfsname>` (e.g. `run/local--foo`) is a symlink to the newest one. The layout has the vendor's expected layout. It accepts the narrow `LayoutProvider` interface (not the full `Adapter`) and copies files from resolved content into the right artifact directories (e.g., `skills/` files go into `.claude/skills/`), and copies instructions (`instructions.md` or `AGENTS.md` as fallback) to the vendor's project instructions file (e.g., `CLAUDE.md`). After assembly, hook and MCP configs are generated via the adapter's `GenerateHookConfig()` and `GenerateMCPConfig()` methods, and plugin manifests via `GeneratePluginManifest()`. A snapshot is reused when its inputs hash the same and its tree still hashes to its name (`runsnap.Seal` re-hashes it; one a vendor wrote into is replaced, or, while a session holds it, left alone and a sibling `<hash>.<n>` is sealed), and ynh never rewrites a snapshot a session holds (a session running on it is not disturbed); a run deletes every snapshot that is neither current nor held by a live session (the session holds a shared lock for the vendor's life). Two modes:
+The assembler builds the vendor's layout in a staging folder, which `ynh run` seals as a content-addressed snapshot (`~/.ynh/run/.snapshots/<idfsname>/<hash>/`); `~/.ynh/run/<idfsname>` (e.g. `run/local--foo`) is a symlink to the newest one. The layout has the vendor's expected layout. It accepts the narrow `LayoutProvider` interface (not the full `Adapter`) and copies files from resolved content into the right artifact directories (e.g., `skills/` files go into `.claude/skills/`), and copies instructions (`instructions.md` or `AGENTS.md` as fallback) to the vendor's project instructions file (e.g., `CLAUDE.md`). After assembly, hook and MCP configs are generated via the adapter's `GenerateHookConfig()` and `GenerateMCPConfig()` methods, and plugin manifests via `GeneratePluginManifest()`. A snapshot is reused when its inputs hash the same and its tree still hashes to its name (`runsnap.Seal` re-hashes it; one a vendor wrote into is replaced, or, while a session holds it, left alone and a sibling `<hash>.<n>` is sealed), and ynh never rewrites a snapshot a session holds (a session running on it is not disturbed); a run deletes every snapshot that is not current, not pinned and not held by a live session (the session holds a shared lock for the vendor's life). A pin, `run/.pins/<idfsname>/<vendor>`, is the link Codex and Cursor project symlinks go through: `--install` makes it, each later run of that vendor moves it on, and uninstall or prune removes it. Two modes:
 
 - **With pick list**: Only specified paths are copied
 - **Without pick list**: All recognized artifact directories are scanned and copied
@@ -678,9 +678,16 @@ The `<idfsname>` directory naming uses the canonical id with `/` → `--` (one-d
 
 ## Using ynh's Own Harness
 
-Contributors can work with ynh's own harness, using its `ynh-dev` profile through the `contribute` focus (`--focus contribute`). The steps to install and accept it are in [Getting started](../docs/getting-started.md).
+Everything ynh ships for agents is in `.agents/`, and [`AGENTS.md`](../AGENTS.md) says what each part is. The repository's harness is `ynh-dev`. From a checkout:
 
-Inside the session, `/ynh-create-harness` walks you through creating your own harness. The development-focused skills (`ynh-dev`, `vendor-adapters`, etc.) live in `.claude/` and are loaded natively by Claude — they're not part of the installable harness.
+```bash
+ynh install . --trust
+ynh-dev                      # or: ynh-dev --focus contribute
+```
+
+It has the contributor skills (`ynh-dev`, `add-vendor-adapter`, `add-ynd-command`, `capability-bump`, `vendor-adapters`), the `evals`, `ynh-contributor` and `ynh-releaser` agents, the rules, the sensors for build, lint and tests, and `ynh-guide`, the skill ynh's users get. Claude Code does not read `.agents/` by itself, so a plain `claude` in the checkout has none of these: run the harness.
+
+If an older `ynh-dev` is installed, `ynh install .` refuses because the launcher name is taken. Remove that one with `ynh uninstall` first.
 
 ## Repository Settings
 

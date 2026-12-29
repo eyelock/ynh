@@ -24,7 +24,7 @@ import (
 //
 // Every fact here was hand-tested against v2.0.27 with the free
 // opencode/nemotron-3-ultra-free model (no login), and is marked CONFIRMED
-// where it drove a decision. See .claude/skills/vendor-adapters/references/opencode.md.
+// where it drove a decision. See .agents/skills/vendor-adapters/references/opencode.md.
 type OpenCodeBackend struct{}
 
 func (b *OpenCodeBackend) Name() string { return "opencode" }
@@ -296,7 +296,11 @@ func openCodeEnv(opts StartOptions, isolationEnv []string) ([]string, error) {
 		env = append(env, "OPENCODE_CONFIG_DIR="+dir)
 	}
 	env = append(env, isolationEnv...)
-	env, err := permission.MergeEnv(env, permissionEnv(vendorOpenCode, opts))
+	env, err := permission.MergeEnv(env, opts.ContextEnv)
+	if err != nil {
+		return nil, err
+	}
+	env, err = permission.MergeEnv(env, permissionEnv(vendorOpenCode, opts))
 	if err != nil {
 		return nil, err
 	}

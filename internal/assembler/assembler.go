@@ -593,13 +593,13 @@ func CopyTree(src, dst string) error {
 // is copied as it is, so that a link there is refused.
 func CopyInstall(src, dst string) error {
 	record := filepath.Join(filepath.FromSlash(plugin.PluginDir), plugin.InstalledFile)
-	manifestDir := filepath.FromSlash(plugin.PluginDir)
 	// A source that is itself a link is copied as what it links to: recreated
 	// as a link, dst would be that folder, and writes to it would land there.
 	src, err := filepath.EvalSymlinks(src)
 	if err != nil {
 		return err
 	}
+	manifestDir := filepath.FromSlash(plugin.PluginDir)
 	err = copyTree(src, dst, func(rel, target string) bool {
 		onManifestPath := strings.HasPrefix(manifestDir+string(filepath.Separator), rel+string(filepath.Separator))
 		if !onManifestPath && pathutil.LinkLeaves(src, rel) {

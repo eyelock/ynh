@@ -20,7 +20,7 @@ import (
 // `ynd compress`, whose prompt read "Apply? [y/N] " while returning "y" on a
 // bare Enter, so the operator was told the default was No by a prompt that
 // meant Yes, and their source files were overwritten. The rule this breaks is
-// written down in .claude/rules/destructive-operations.md; nothing enforced it.
+// written down in .agents/rules/destructive-operations.md; nothing enforced it.
 //
 // Reviewing the argument order by eye is exactly the check that failed for
 // months, so this asserts it mechanically instead.

@@ -1,0 +1,19 @@
+id: V-SPOOL-2
+statements: ["7.3"]
+# The reader's side of the format (writer folders, provenance from the folder) is ynr's.
+cases:
+  - name: "a file ends .open.jsonl while it is written and .jsonl once closed, in the folder named"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        spool_files: "ynh-[0-9a-f-]{36}-[0-9]{6}\\.open\\.jsonl"
+      telemetry:
+        file_names: "ynh-[0-9a-f-]{36}-[0-9]{6}\\.jsonl"

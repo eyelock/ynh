@@ -50,6 +50,7 @@ A session that opens A2A delegate endpoints records their card addresses (`endpo
 | Field | Meaning |
 |---|---|
 | `session_id` | ynh's own id for the session, a random UUID. Not the vendor's session id. |
+| `telemetry_session_id` | The launch's `ynh.session.id`, the id ynr records for it ([Telemetry](telemetry.md)), so a client can join what `ynh ps` shows to what ynr recorded. Omitted when the launch writes no telemetry record when it starts (no destination, or `OTEL_SDK_DISABLED=true`). |
 | `harness` | The harness's run name. |
 | `vendor` | `claude`, `codex`, `copilot`, `cursor` or `opencode`. |
 | `vendor_pid` | The vendor CLI's process id; absent until it has started. |
@@ -76,7 +77,8 @@ A record is live only if the wrapper pid exists and its start time equals `start
 | OS | Source |
 |---|---|
 | Linux | `starttime` in `/proc/<pid>/stat` |
-| macOS and the BSDs | `ps -o lstart=` |
+| macOS | `sysctl kern.proc.pid`, with no `ps` process |
+| the BSDs | `ps -o lstart=` |
 | Windows | `GetProcessTimes` creation time, and the process must still be active |
 
 `last_beat` is a courtesy for people; liveness never depends on it.
@@ -87,7 +89,13 @@ A session whose harness has A2A delegates gets ynh's delegate MCP server (see [D
 
 ## Where the files are, and history
 
-Records live in `$YNH_HOME/presence/<session_id>.json`. Ended and dead records stay as history and are shown only by `--all`. They are not removed automatically yet, and the older `$YNH_HOME/sessions` files (which bind a `--session-name` to a vendor session) are a separate thing and are untouched.
+Records live in `$YNH_HOME/presence/<session_id>.json`, and move to `presence/ended/` when the session ends. Ended and dead records stay as history and are shown only by `--all`. They are not removed automatically yet, and the older `$YNH_HOME/sessions` files (which bind a `--session-name` to a vendor session) are a separate thing and are untouched.
+
+A listing without `--all` does not open ended records, so they add nothing to its cost. For delegations, `$YNH_HOME/delegations-open/` names the records not yet final, and a listing reads those alone; the first listing builds it from every record. The records themselves stay where they are. A dead presence record stays where it is and is checked on each listing until `ynh reap --history` removes it.
+
+Upgrading: a record an earlier ynh ended is moved by the first listing that meets it. An earlier ynh does not look in `presence/ended/`, so its `ps --all` and `reap --history` miss the records there.
+
+The delegation index has a limit too. Once it is built, a record that an earlier ynh writes (such as one it queues to a live session, from a long-running older server, or after a downgrade and upgrade again) is not in it until this ynh writes that record. Until then `ynh ps`, the live-session limit and `ynh stop` do not see that delegation.
 
 ## When a session of the harness is already live
 
@@ -113,7 +121,7 @@ A session is named by its `session_id` or its `address` (`ynh:<id>`), as `ynh ps
 
 - `ynh stop <session>` stops one live session. A delegate's session is stopped in the two steps of [Stopping a delegate](delegate-sessions.md#stopping-a-delegate): it is told to finish its step and hand back, and killed only if it has not ended when the grace period (`--grace`, default five minutes, or `YNH_STOP_GRACE`) is over; the line printed says `finished on request` or `killed after the grace period`. Any other session (an interactive one, a one-shot run) has no channel for a message, so the rest of this item applies as it always did. The record is checked against the process table first, so a pid that now belongs to another process is never signalled. ynh asks the vendor process to terminate (the wrapper, its parent, then ends the record cleanly), but only while the process at the recorded pid still started when the record says; otherwise it signals the wrapper, whose identity was just checked, and kills it if it has not gone within five seconds. A session that is not live is refused, with a Fix line.
 - `ynh stop --owner <session>` stops every live session that session started: its delegates (a record's `owner_session`). `ynh ps --owner <session>` lists them first, and also any endpoint-only delegates (`source` `endpoint`), which have no record and are not stopped.
-- `ynh reap` stops every `orphaned` session: a delegate keeps running when its owner exits, `ynh ps` lists it as orphaned, and reap clears it. `--history` also deletes the records of ended and dead sessions, which `ynh ps --all` otherwise keeps; `--dry-run` says what would be done and does nothing. A live session is never removed.
+- `ynh reap` stops every `orphaned` session: a delegate keeps running when its owner exits, `ynh ps` lists it as orphaned, and reap clears it. Reap stops the whole process group the delegate's `ynh run` leads (SIGTERM, then SIGKILL to what is left after five seconds), so a background child of the vendor in that group cannot keep the run alive; on Windows, and for a run that leads no group of its own, it stops the session as `ynh stop` stops one that is not a delegate's. `--history` also deletes the records of ended and dead sessions, which `ynh ps --all` otherwise keeps; `--dry-run` says what would be done and does nothing. A live session is never removed.
 
 ## Reading a delegate's output
 

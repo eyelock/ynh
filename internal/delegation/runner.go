@@ -55,6 +55,9 @@ type StartOptions struct {
 	ModelTier, ModelTableFrom string
 	EffortFrom                string
 	Vendor                    string
+	// Context is an optional context level and ContextFrom where it came from
+	// (Resolve). A chosen level Vendor cannot take refuses the delegation here.
+	Context, ContextFrom string
 	// AutoApprove and AutoApproveFrom are the resolved level the delegate
 	// opens at and its source.
 	AutoApprove, AutoApproveFrom string
@@ -90,6 +93,10 @@ func Start(o StartOptions) (*Record, string, error) {
 	if _, err := VendorEffortArgs(o.Vendor, o.Effort); err != nil {
 		return nil, "", fmt.Errorf("starting a delegation: %w", err)
 	}
+	applied, err := DelegateContext(o.Vendor, o.Context, o.ContextFrom, o.Model)
+	if err != nil {
+		return nil, "", fmt.Errorf("starting a delegation: %w", err)
+	}
 	anc, err := Guard(o.Parent, o.Delegate, Chain(os.Getenv), os.Getenv)
 	if err != nil {
 		return nil, "", err
@@ -107,7 +114,11 @@ func Start(o StartOptions) (*Record, string, error) {
 		Handle: handle, Parent: o.Parent, Delegate: o.Delegate, Folder: folder,
 		Task: o.Task, Bead: o.Bead, OwnerSession: o.OwnerSession, Model: o.Model, ModelFrom: o.ModelFrom, ModelTier: o.ModelTier, ModelTableFrom: o.ModelTableFrom, Effort: o.Effort, EffortFrom: o.EffortFrom, Vendor: o.Vendor, Profile: o.Profile, Focus: o.Focus, Chain: anc, Route: RouteHeadless, RouteReason: o.RouteReason,
 		AutoApprove: o.AutoApprove, AutoApproveFrom: o.AutoApproveFrom,
-		Log: strings.TrimSuffix(path, ".json") + ".log",
+		Log:     strings.TrimSuffix(path, ".json") + ".log",
+		Context: o.Context, ContextFrom: o.ContextFrom,
+	}
+	if o.Context != "" {
+		rec.ContextApplied = &applied
 	}
 	if err := create(path, rec); err != nil {
 		return nil, "", err
@@ -162,13 +173,13 @@ type Launcher func(rec *Record) *exec.Cmd
 // graceCheckEvery is how often the supervisor looks for a passed stop deadline.
 var graceCheckEvery = 500 * time.Millisecond
 
-// Supervise is the session process: it runs the delegate's ynh run as its
-// child, moves the record from started to running, and records how the run
-// ended.
 // FolderGoneMsg is the reason a run's record carries when its supervisor ended it
 // because the run's folder was removed.
 const FolderGoneMsg = "canceled: the run's folder was removed"
 
+// Supervise is the session process: it runs the delegate's ynh run as its
+// child, moves the record from started to running, and records how the run
+// ended.
 func Supervise(path string, launch Launcher) error {
 	// A cancel signals the delegate's group, not this process; a stray signal
 	// to this one is a cancel too.
@@ -246,7 +257,6 @@ func Supervise(path string, launch Launcher) error {
 	defer graceTick.Stop()
 	var werr error
 	cancelled := false
-	folderGone := false
 loop:
 	for {
 		select {
@@ -263,7 +273,6 @@ loop:
 						r.Error = FolderGoneMsg
 					}
 				})
-				folderGone = true
 				go stopGroup(pgid)
 			}
 			if r, err := Load(path); err == nil && !r.Status.Final() && graceOver(r) {
@@ -291,13 +300,15 @@ loop:
 	_, err = Update(path, func(r *Record) {
 		r.Result = tail.String()
 		r.ExitCode = code
-		r.Error = sigMsg
 		if r.Status.Final() { // a cancel got there first and stays
-			if folderGone && r.Status == StatusCancelled {
-				r.Error = FolderGoneMsg // the signal text of the group stop would hide why
+			// An error already there says why; the signal text of the group
+			// stop would hide it.
+			if r.Error == "" {
+				r.Error = sigMsg
 			}
 			return
 		}
+		r.Error = sigMsg
 		if r.StopRequestedAt != nil { // it ended itself after the stop message
 			r.StopOutcome = StopFinished
 		}

@@ -411,6 +411,10 @@ func checkDelegate(id, owner, harnessDir string, d harness.Delegate) (doctorFind
 		return doctorFinding{}, false, dir
 	}
 
+	if dir, ok := resolver.InstalledFolder(gs, harnessDir); ok {
+		return doctorFinding{}, false, filepath.Join(dir, gs.Path)
+	}
+
 	repo := resolver.GitSourceURL(gs.Git, harnessDir)
 
 	if resolver.IsOwnRepoSource(gs, harnessDir) {

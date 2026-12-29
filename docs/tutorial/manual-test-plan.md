@@ -124,12 +124,12 @@ These need a real OpenCode 2.x install (`brew install anomalyco/tap/opencode-v2`
 | Test | Tutorial step |
 |---|---|
 | Set up source material | [Set up source material](marketplace.md#set-up-source-material) |
-| Create marketplace config | [Create the marketplace config](marketplace.md#create-the-marketplace-config) |
-| Build marketplace | [Build the marketplace](marketplace.md#build-the-marketplace) |
+| Create the registry index | [Create the registry index](marketplace.md#create-the-registry-index) |
+| Write the indexes | [Write the vendor indexes](marketplace.md#write-the-vendor-indexes) |
 | Verify output | [Verify the output](marketplace.md#verify-the-output) |
 | Test with Claude Code | [Test with Claude Code](marketplace.md#test-with-claude-code) |
-| Build --clean | [Build with --clean](marketplace.md#build-with-clean) |
 | Build specific vendors | [Build for specific vendors](marketplace.md#build-for-specific-vendors) |
+| Old build config refused | [An old build config](marketplace.md#an-old-build-config) |
 
 ### Registry & Discovery
 
@@ -488,12 +488,12 @@ ynd export
 # Expected: Error: usage: ynd export <harness-dir|git-url> [--harness dir] [flags]
 ```
 
-### E9: Marketplace build without config
+### E9: Marketplace build without a registry index
 
 ```bash
 mkdir -p /tmp/ynh-edge/e9 && cd /tmp/ynh-edge/e9
 ynd marketplace build
-# Expected: Error: reading marketplace config: open marketplace.json: no such file or directory
+# Expected: Error: no registry index: ynd marketplace build reads .agents/harness/marketplace.json, and the current directory has none
 
 cd /
 rm -rf /tmp/ynh-edge/e9
@@ -851,7 +851,8 @@ ynh run -v ollama/codex
 
 ynh vendors --format json | jq '.[] | select(.name=="ollama/claude")'
 # Expected: a row present (name, display_name, cli, config_dir, available, supports_initial_prompt,
-# supports_resume).
+# supports_resume, supports_agent_run (false for a backend row), supports_effort, supports_context,
+# key_env (empty for a backend row), key_required).
 # No live Ollama server is required for this check: model discovery is best-effort — an
 # unreachable/unconfigured-type backend falls back to the bare "<backend>/<vendor>" row
 # instead of erroring the whole `ynh vendors` listing.

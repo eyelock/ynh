@@ -58,7 +58,24 @@ func TestMain(m *testing.M) {
 		if os.Getenv("A2ASERVE_WAIT") != "" {
 			wait = time.Second
 		}
-		o, err := parentmcp.Ask(context.Background(), path, os.Getenv("A2ASERVE_QUESTION"), "", false, wait, 20*time.Millisecond)
+		// "person:<question>" raises it for a person and works on a moment.
+		if q, ok := strings.CutPrefix(os.Getenv("A2ASERVE_QUESTION"), "person:"); ok {
+			if _, err := parentmcp.AskPerson(path, q); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			stay := 2 * time.Second
+			if os.Getenv("A2ASERVE_STAY") != "" {
+				stay = time.Minute
+			}
+			time.Sleep(stay)
+			fmt.Println("went on without it")
+			os.Exit(0)
+		}
+		// "<question>|person:<question>" withdraws the first once its wait is
+		// over, raises the second for a person and works on for a moment.
+		question, person, then := strings.Cut(os.Getenv("A2ASERVE_QUESTION"), "|person:")
+		o, err := parentmcp.Ask(context.Background(), path, question, "", false, wait, 20*time.Millisecond)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -68,6 +85,17 @@ func TestMain(m *testing.M) {
 			fmt.Println("you said " + o.Answer)
 		default:
 			fmt.Println("no answer: " + o.State)
+		}
+		if then {
+			if _, err := parentmcp.Ask(context.Background(), path, "", o.QuestionID, true, wait, 20*time.Millisecond); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			if _, err := parentmcp.AskPerson(path, person); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			time.Sleep(3 * time.Second)
 		}
 		os.Exit(0)
 	}
@@ -461,6 +489,42 @@ func TestAQuestionNobodyAnswersEndsWithTheDelegatesWait(t *testing.T) {
 	}
 }
 
+// A withdrawn question leaves the task input-required; a later question for a
+// person must not stop the next message following the record to its end.
+func TestAMessageAfterALapsedQuestionAndOneForAPersonFollowsTheRecord(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		ready func(*delegation.Record) bool
+	}{
+		{"finished", func(r *delegation.Record) bool { return r.Status.Final() }},
+		{"still running", func(r *delegation.Record) bool {
+			return r.Status == delegation.StatusRunning && len(r.HumanQuestions()) > 0
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			folder := setup(t)
+			e := open(t, folder, "reviewer")
+			c, ctx := client(t, e, e.Token)
+			task := send(t, c, ctx, "", "askshort:Which colour?|person:may I spend it?", false)
+			if task.Status.State != a2a.TaskStateInputRequired {
+				t.Fatalf("got %s", task.Status.State)
+			}
+			waitRecord(t, tc.ready)
+			done := send(t, c, ctx, string(task.ID), "never mind", false)
+			if done.Status.State != a2a.TaskStateCompleted || !strings.Contains(artifactText(done), "no answer: unanswered") {
+				t.Fatalf("got %s %q %+v", done.Status.State, artifactText(done), done.Status.Message)
+			}
+			if done.Status.Message == nil || !strings.Contains(messageText(done.Status.Message), "may I spend it?") {
+				t.Errorf("status message = %+v", done.Status.Message)
+			}
+			rec := waitRecord(t, func(r *delegation.Record) bool { return r.Status.Final() })
+			if qs := rec.HumanQuestions(); len(qs) != 1 || qs[0].Answer != nil {
+				t.Errorf("the person's question = %+v", qs)
+			}
+		})
+	}
+}
+
 // A delegation the guard refuses is the task's failure, with the reason and
 // its Fix line: the parent's delegate tool returns it as its result, and no
 // session or record is started (ynh #892).
@@ -755,5 +819,50 @@ func TestBeadMetadataReachesTheRecordOnTheHeadlessRoute(t *testing.T) {
 	}
 	if rec := onlyRecord(t); rec.Bead != "ynw-42" || rec.Route != delegation.RouteHeadless {
 		t.Fatalf("record bead %q route %q, want ynw-42 on the headless route", rec.Bead, rec.Route)
+	}
+}
+
+func TestAQuestionForAPersonIsOnTheCompletedTask(t *testing.T) {
+	folder := setup(t)
+	e := open(t, folder, "reviewer")
+	c, ctx := client(t, e, e.Token)
+	task := send(t, c, ctx, "", "ask:person:may I spend it?", false)
+	if task.Status.State != a2a.TaskStateCompleted || task.Status.Message == nil {
+		t.Fatalf("got %s %+v", task.Status.State, task.Status.Message)
+	}
+	if got := messageText(task.Status.Message); !strings.Contains(got, "need a person") || !strings.Contains(got, "may I spend it?") {
+		t.Errorf("status message = %q", got)
+	}
+	path, err := delegation.FindHandle(task.Metadata[MetaHandle].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Answer(path, "yes"); err == nil || !strings.Contains(err.Error(), "needs a person") {
+		t.Errorf("Answer = %v", err)
+	}
+}
+
+// A cancel writes the task's final status from two places at once, and either
+// may win: the words about a person's question must be there both ways.
+func TestACanceledTaskKeepsTheQuestionForAPerson(t *testing.T) {
+	t.Setenv(delegation.StopGraceEnv, "1")
+	t.Setenv("A2ASERVE_STAY", "1") // the run is still going when it is canceled
+	folder := setup(t)
+	e := open(t, folder, "reviewer")
+	c, ctx := client(t, e, e.Token)
+	task := send(t, c, ctx, "", "ask:person:may I spend it?", true)
+	waitState(t, c, ctx, task.ID, a2a.TaskStateWorking)
+	waitRecord(t, func(r *delegation.Record) bool {
+		return r.Status == delegation.StatusRunning && len(r.HumanQuestions()) > 0
+	})
+	canceled, err := c.CancelTask(ctx, &a2a.CancelTaskRequest{ID: task.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range []*a2a.Task{canceled, waitState(t, c, ctx, task.ID, a2a.TaskStateCanceled)} {
+		if got.Status.State != a2a.TaskStateCanceled || got.Status.Message == nil ||
+			!strings.Contains(messageText(got.Status.Message), "may I spend it?") {
+			t.Fatalf("got %s %+v", got.Status.State, got.Status.Message)
+		}
 	}
 }

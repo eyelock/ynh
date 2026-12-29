@@ -47,6 +47,8 @@ const MetaHandle = "ynh.handle"
 const (
 	MetaModel  = "ynh.model"
 	MetaEffort = "ynh.effort"
+	// MetaContext is the call's own context level.
+	MetaContext = "ynh.context"
 )
 
 // LogTailLines is how much of a failed run's log goes into the task's status
@@ -75,7 +77,10 @@ type Options struct {
 	// is read from the first message and wins over all of them.
 	Model, Effort               string
 	DefaultModel, DefaultEffort string
-	Vendor                      string
+	// Context is the entry's own context level and DefaultContext the
+	// delegate harness's default_context.
+	Context, DefaultContext string
+	Vendor                  string
 	// ResolveModel turns the model the call, the entry or the delegate's
 	// default chose into the vendor's: a model tier word (fast, balanced,
 	// deep) becomes the vendor model, anything else passes unchanged. An error
@@ -320,6 +325,8 @@ func (x *executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 			// question is no longer open (the delegate gave up waiting and went on, or finished) shows
 			// input-required until it is next asked: the message is then not
 			// an answer, and the task follows the record to where it is.
+			// A question for a person is never open, so nothing answers it here:
+			// with no lapsed question and the run going on, Answer refuses.
 			if cur, lerr := delegation.Load(path); lerr == nil && OpenQuestion(cur) == nil && (cur.Status.Final() || cur.Status == delegation.StatusQueued || hasLapsed(cur)) {
 				// fall through to follow the record
 			} else if err := Answer(path, messageText(ec.Message)); err != nil {
@@ -370,14 +377,14 @@ func (x *executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 				if !yield(a2a.NewArtifactEvent(ec, a2a.NewTextPart(rec.Result)), nil) {
 					return
 				}
-				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCompleted, nil), nil)
+				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCompleted, humanMessage(ec, rec)), nil)
 				return
 			case delegation.StatusFailed:
 				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateFailed, failureMessage(ec, rec)), nil)
 				return
 
 			case delegation.StatusCancelled:
-				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCanceled, nil), nil)
+				yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCanceled, humanMessage(ec, rec)), nil)
 				return
 			}
 			if q := OpenQuestion(rec); q != nil {
@@ -388,22 +395,26 @@ func (x *executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 	}
 }
 
-// callChoice is the per-call model and effort a message carries in its
-// metadata, "" for each it does not.
-func callChoice(m *a2a.Message) (model, effort string) {
+// callChoice is the per-call model, effort and context level a message carries
+// in its metadata, "" for each it does not.
+func callChoice(m *a2a.Message) (model, effort, level string) {
 	model, _ = m.Metadata[MetaModel].(string)
 	effort, _ = m.Metadata[MetaEffort].(string)
-	return model, effort
+	level, _ = m.Metadata[MetaContext].(string)
+	return model, effort, level
 }
 
-// askedFor words the model and effort a call named, for a refusal.
-func askedFor(model, effort string) string {
+// askedFor words what a call named, for a refusal.
+func askedFor(model, effort, level string) string {
 	var parts []string
 	if model != "" {
 		parts = append(parts, "model "+model)
 	}
 	if effort != "" {
 		parts = append(parts, "effort "+effort)
+	}
+	if level != "" {
+		parts = append(parts, "context "+level)
 	}
 	return strings.Join(parts, " and ")
 }
@@ -434,15 +445,15 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 	}
 	if onLive != "headless" {
 		if live := delegation.LiveSessionsOf(x.o.Delegate); len(live) > 0 {
-			// A live session keeps its own model and effort, so a call that
-			// names either is refused before it is queued, never dropped
+			// A live session keeps its own model, effort and context level, so
+			// a call that names one is refused before it is queued, never dropped
 			// quietly (ynh #1074).
-			if m, e := callChoice(ec.Message); m != "" || e != "" {
-				return nil, "", fmt.Errorf("%s: this call asks for %s, but a live session of the delegate (%s) is open and keeps its own model and effort, so a queued task cannot be given them. "+
-					"Resend with on_live headless to run it in a session of its own with %s, or without model and effort to queue it at the live session",
-					x.o.Delegate, askedFor(m, e), live[0].SessionID, askedFor(m, e))
+			if m, e, c := callChoice(ec.Message); m != "" || e != "" || c != "" {
+				return nil, "", fmt.Errorf("%s: this call asks for %s, but a live session of the delegate (%s) is open and keeps its own model, effort and context level, so a queued task cannot be given them. "+
+					"Resend with on_live headless to run it in a session of its own with %s, or without model, effort and context to queue it at the live session",
+					x.o.Delegate, askedFor(m, e, c), live[0].SessionID, askedFor(m, e, c))
 			}
-			// The live session runs with its own model and effort; if it ends
+			// The live session runs with its own settings; if it ends
 			// and the task falls back to headless, the task opens with what the
 			// entry and the delegate's defaults resolve to, kept on the record.
 			model := delegation.Resolve("", x.o.Model, x.o.DefaultModel)
@@ -458,7 +469,7 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 				Parent: x.o.Parent, Delegate: x.o.Delegate, Task: messageText(ec.Message), Bead: bead, OwnerSession: x.o.OwnerSession,
 				Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
 				AutoApprove: level, AutoApproveFrom: from,
-				FallbackModel: model, FallbackEffort: effort, Vendor: x.o.Vendor,
+				FallbackModel: model, FallbackEffort: effort, FallbackContext: delegation.Resolve("", x.o.Context, x.o.DefaultContext), Vendor: x.o.Vendor,
 				Session: live[0], TakeBy: x.o.TakeBy,
 			})
 		}
@@ -474,9 +485,10 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 	if onLive != "headless" {
 		reason = delegation.LiveRefusalOf(x.o.Delegate)
 	}
-	callModel, callEffort := callChoice(ec.Message)
+	callModel, callEffort, callContext := callChoice(ec.Message)
 	model := delegation.Resolve(callModel, x.o.Model, x.o.DefaultModel)
 	effort := delegation.Resolve(callEffort, x.o.Effort, x.o.DefaultEffort)
+	compaction := delegation.Resolve(callContext, x.o.Context, x.o.DefaultContext)
 	if x.o.ResolveModel != nil {
 		resolved, err := x.o.ResolveModel(model.Value)
 		if err != nil {
@@ -489,6 +501,7 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 		Model: model.Value, ModelFrom: model.From, ModelTier: model.Tier, ModelTableFrom: model.TableFrom, Effort: effort.Value, EffortFrom: effort.From, Vendor: x.o.Vendor,
 		Profile: x.o.Profile, Focus: x.o.Focus, Folder: x.o.Folder, Supervisor: x.o.Supervisor,
 		RouteReason: reason,
+		Context:     compaction.Value, ContextFrom: compaction.From,
 		AutoApprove: level, AutoApproveFrom: from,
 	})
 }
@@ -498,13 +511,18 @@ func (x *executor) begin(ec *a2asrv.ExecutorContext) (*delegation.Record, string
 // period (delegation.StopGrace) is over. The task ends canceled.
 func (x *executor) Cancel(ctx context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[a2a.Event, error] {
 	return func(yield func(a2a.Event, error) bool) {
+		var note *a2a.Message
 		if p := x.path(ec.TaskID); p != "" {
-			if _, err := delegation.Stop(ctx, p, 0, -1); err != nil {
+			rec, err := delegation.Stop(ctx, p, 0, -1)
+			if err != nil {
 				yield(nil, err)
 				return
 			}
+			// This event races Execute's own for the task's final status, so
+			// both must carry the questions for a person.
+			note = humanMessage(ec, rec)
 		}
-		yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCanceled, nil), nil)
+		yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateCanceled, note), nil)
 	}
 }
 
@@ -527,10 +545,18 @@ func hasLapsed(rec *delegation.Record) bool {
 	return false
 }
 
+// NoQuestion is why a message on rec's task, with no open question, is refused.
+func NoQuestion(rec *delegation.Record) error {
+	if len(rec.HumanQuestions()) > 0 {
+		return errors.New("the delegate's question needs a person and cannot be answered on this task: put it to the person, and start a new task with their answer")
+	}
+	return errors.New("the delegate has no open question: a message on a task is an answer, and this task is not asking")
+}
+
 // Answer records text as the answer to the open question.
 func Answer(path, text string) error {
 	var found bool
-	_, err := delegation.Update(path, func(r *delegation.Record) {
+	rec, err := delegation.Update(path, func(r *delegation.Record) {
 		for i := range r.Questions {
 			if r.Questions[i].Open() {
 				now := time.Now().UTC()
@@ -544,7 +570,7 @@ func Answer(path, text string) error {
 		return err
 	}
 	if !found {
-		return errors.New("the delegate has no open question: a message on a task is an answer, and this task is not asking")
+		return NoQuestion(rec)
 	}
 	return nil
 }
@@ -600,10 +626,24 @@ func ReasonText(rec *delegation.Record) string {
 	return t
 }
 
+// humanMessage is the status message of a finished task whose delegate raised
+// questions for a person, nil when it raised none.
+func humanMessage(ec a2a.TaskInfoProvider, rec *delegation.Record) *a2a.Message {
+	note := rec.HumanNote()
+	if note == "" {
+		return nil
+	}
+	return agentMessage(ec, note)
+}
+
 // failureMessage is the agent message of a failed task: FailureText, with the
 // reason and resets_at in its metadata (MetaReason, MetaResetsAt) beside it.
 func failureMessage(ec a2a.TaskInfoProvider, rec *delegation.Record) *a2a.Message {
-	m := agentMessage(ec, FailureText(rec))
+	text := FailureText(rec)
+	if note := rec.HumanNote(); note != "" {
+		text += "\n" + note
+	}
+	m := agentMessage(ec, text)
 	if rec.Reason != "" {
 		m.Metadata = map[string]any{MetaReason: rec.Reason}
 		if rec.ResetsAt != "" {

@@ -1,4 +1,4 @@
-.PHONY: clean deps install build test test-coverage e2e format lint check check-tidy check-go-pin check-spoolexporter-pin check-artifacts check-vendor-parity check-marketplace check-eval-stand-ins conformance scan-artifacts run docs help docker-build docker-push vulncheck evals
+.PHONY: clean deps install build test test-coverage e2e format lint check check-tidy check-go-pin check-spoolexporter-pin check-artifacts check-vendor-parity check-marketplace spec-vectors check-eval-stand-ins conformance scan-artifacts run docs help docker-build docker-push vulncheck evals
 
 BINARY_NAME := ynh
 BINARY_NAME_DEV := ynd
@@ -103,10 +103,10 @@ check-tidy: ## Fail if go.mod or go.sum is not tidy (read-only; CI's `go mod tid
 	@# when the module cache is cold.
 	$(GO) mod tidy -diff
 
-# The harness artifacts this repo ships (skills/ agents/ rules/) plus the one it
-# uses on itself (.claude/). testdata/ is deliberately excluded: its fixtures are
-# malformed on purpose, so `ynd lint .` at the repo root can never be green.
-ARTIFACT_DIRS := skills agents rules .claude
+# The harness artifacts this repo ships and uses on itself (.agents/), and its
+# Claude Code folder (.claude/). testdata/ is deliberately excluded: its fixtures
+# are malformed on purpose, so `ynd lint .` at the repo root can never be green.
+ARTIFACT_DIRS := .agents .claude
 
 # NVIDIA SkillSpector — security scanner for agent skills — run through the
 # eyelock/actions/skillspector gate image, the same gate CI runs. Pinned by
@@ -116,7 +116,7 @@ ARTIFACT_DIRS := skills agents rules .claude
 SKILLSPECTOR_IMAGE := ghcr.io/eyelock/skillspector:1.1.0@sha256:729992e6f4e82c269330affe6e3f189a1395ae15022e60a50fe70e4fd6d7b31c
 # Skills are found wherever a SKILL.md is; these are scanned as one unit each.
 # Keep in step with the Skill Security job in .github/workflows/ci.yml.
-SKILLSPECTOR_ARGS := --include agents --include rules --include .claude --exclude 'testdata/*'
+SKILLSPECTOR_ARGS := --include .agents/agents --include .agents/rules --include .agents/commands --include .claude --exclude 'testdata/*'
 
 # govulncheck. Pinned so a toolchain-side change cannot silently alter what
 # gates a merge, the same reasoning as the SkillSpector pin above.
@@ -141,6 +141,9 @@ scan-artifacts: ## Security-scan the harness artifacts with SkillSpector (needs 
 
 check-marketplace: ## Assert the committed marketplace indexes match the plugin manifests
 	@./scripts/marketplace-consistency.sh
+
+spec-vectors: build ## Run the specs' test vectors against the built ynh (ynd conformance)
+	@$(BUILD_DIR)/$(BINARY_NAME_DEV) conformance
 
 CONFORMANCE_FORMAT ?= text
 
@@ -205,4 +208,4 @@ docker-push: ## Push base Docker image to GHCR
 #   e2e                             ci.yml E2E Suite job, e2e.yml (release gate)
 # `format` rewrites files where CI's Format Check only reports them, so commit
 # what it changes.
-check: deps format lint check-tidy check-go-pin check-spoolexporter-pin test build check-artifacts check-vendor-parity check-marketplace ## Run every CI check that needs neither Docker nor the network
+check: deps format lint check-tidy check-go-pin check-spoolexporter-pin test build check-artifacts check-vendor-parity check-marketplace spec-vectors ## Run every CI check that needs neither Docker nor the network

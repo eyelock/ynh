@@ -161,7 +161,7 @@ func cmdReapTo(args []string, stdout, stderr io.Writer) error {
 				stopped++
 				continue
 			}
-			if err := presence.Stop(e, stopWait); err != nil {
+			if err := presence.StopGroup(e, stopWait); err != nil {
 				errs = append(errs, err)
 				continue
 			}

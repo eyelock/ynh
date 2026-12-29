@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/eyelock/ynh/internal/agent"
+	"github.com/eyelock/ynh/internal/presence"
 	"github.com/eyelock/ynh/internal/telemetry"
 	"github.com/eyelock/ynh/internal/vendor"
 )
@@ -33,7 +35,7 @@ func launchTelemetryEnv(t *testing.T, spool bool) string {
 			_ = os.Unsetenv(name)
 		}
 	}
-	for _, name := range []string{"YNR_SPOOL", "TRACEPARENT", "TRACESTATE", "YNH_LABELS", telemetry.RelayWiredEnv, telemetry.RelaySetupEnv} {
+	for _, name := range []string{"YNR_SPOOL", telemetry.SessionResourceEnv, "TRACEPARENT", "TRACESTATE", "YNH_LABELS", telemetry.RelayWiredEnv, telemetry.RelaySetupEnv} {
 		t.Setenv(name, "")
 		_ = os.Unsetenv(name)
 	}
@@ -222,7 +224,7 @@ func TestLaunchRecord_RecordsTheParentSession(t *testing.T) {
 // launch's would (here the spool); an endpoint the operator set, even in that
 // session, is still theirs.
 func TestLaunchRecord_ParentRelaySettingsAreNotTheOperators(t *testing.T) {
-	for _, parentVendor := range []string{"claude", "copilot"} {
+	for _, parentVendor := range []string{"claude", "copilot", "opencode"} {
 		for _, operators := range []bool{false, true} {
 			name := parentVendor + "/ynh's endpoints"
 			if operators {
@@ -237,7 +239,7 @@ func TestLaunchRecord_ParentRelaySettingsAreNotTheOperators(t *testing.T) {
 					return srv.URL
 				}
 				relay := count(&relayPosts)
-				for _, kv := range agent.RunRelayEnv(parentVendor, relay) {
+				for _, kv := range agent.RunRelayEnv(parentVendor, relay, false) {
 					t.Setenv(kv[0], kv[1])
 				}
 				if operators {
@@ -279,7 +281,7 @@ func TestLaunchRecord_ParentRelaySettingsAreNotTheOperators(t *testing.T) {
 // marker and read as the operator's to anything started under it.
 func TestLaunchRecord_NestedWiringDropsTheParentsEndpoints(t *testing.T) {
 	launchTelemetryEnv(t, true)
-	for _, kv := range agent.RunRelayEnv("claude", "http://127.0.0.1:41000") {
+	for _, kv := range agent.RunRelayEnv("claude", "http://127.0.0.1:41000", false) {
 		t.Setenv(kv[0], kv[1])
 	}
 	var traces, endpoint string
@@ -298,7 +300,7 @@ func TestLaunchRecord_NestedWiringDropsTheParentsEndpoints(t *testing.T) {
 func vendorRelayEnv() []string {
 	names := []string{telemetry.RelayWiredEnv, telemetry.RelaySetupEnv, "OTEL_RESOURCE_ATTRIBUTES"}
 	for _, v := range []string{"claude", "copilot"} {
-		for _, kv := range agent.RunRelayEnv(v, "") {
+		for _, kv := range agent.RunRelayEnv(v, "", false) {
 			names = append(names, kv[0])
 		}
 	}
@@ -340,12 +342,12 @@ func TestLaunchRecord_NoRelayDropsTheParentsPerLaunchRelay(t *testing.T) {
 		spool  bool
 	}{
 		{name: "relay off", vendor: "claude", spool: true},
-		{name: "unsupported vendor", vendor: "opencode", args: []string{"--telemetry-relay"}, spool: true},
+		{name: "unsupported vendor", vendor: "cursor", args: []string{"--telemetry-relay"}, spool: true},
 		{name: "no spool", vendor: "claude", args: []string{"--telemetry-relay"}},
 		{name: "relay fails to start", vendor: "claude", args: []string{"--telemetry-relay"}, ynr: "exit", spool: true},
 		{name: "relay off by variable", vendor: "copilot", env: map[string]string{"YNH_TELEMETRY_RELAY": "off"}, spool: true},
 	}
-	for _, parentVendor := range []string{"claude", "copilot"} {
+	for _, parentVendor := range []string{"claude", "copilot", "opencode"} {
 		for _, tc := range cases {
 			t.Run(parentVendor+" parent/"+tc.name, func(t *testing.T) {
 				launchTelemetryEnv(t, true)
@@ -426,8 +428,8 @@ func TestLaunchRecord_NoRelayLeavesAnInheritedStandingRelay(t *testing.T) {
 	}
 }
 
-// OTEL_SDK_DISABLED=true leaves the environment untouched, an inherited
-// per-launch relay included.
+// OTEL_SDK_DISABLED=true leaves an inherited per-launch relay's settings
+// untouched.
 func TestLaunchRecord_SDKDisabledLeavesTheParentsRelay(t *testing.T) {
 	launchTelemetryEnv(t, true)
 	installStubYnr(t, "serve")
@@ -449,7 +451,7 @@ func TestLaunchRecord_SDKDisabledLeavesTheParentsRelay(t *testing.T) {
 // relay of its own that stamps its own id, not the parent's.
 func TestLaunchRecord_NestedPerLaunchRelayIsTheDelegatesOwn(t *testing.T) {
 	const parent = "0123456789abcdef0123456789abcdef"
-	for _, parentVendor := range []string{"claude", "copilot"} {
+	for _, parentVendor := range []string{"claude", "copilot", "opencode"} {
 		for _, childVendor := range []string{"claude", "copilot"} {
 			t.Run(parentVendor+" parent/"+childVendor, func(t *testing.T) {
 				dir := launchTelemetryEnv(t, true)
@@ -493,6 +495,56 @@ func TestLaunchRecord_TopLevelHasNoParentSession(t *testing.T) {
 		if _, ok := r.attrs[string(telemetry.AttrSessionParentID)]; ok {
 			t.Errorf("%s carries a parent_id on a top-level launch", r.name)
 		}
+	}
+}
+
+// The session variable carries this launch's own id and labels, replacing
+// what was inherited, and is where the parent id comes from when the vendor
+// dropped OTEL_RESOURCE_ATTRIBUTES (ynr ADR-006).
+func TestLaunchRecord_SessionResourceVariable(t *testing.T) {
+	dir := launchTelemetryEnv(t, true)
+	parent := "0123456789abcdef0123456789abcdef"
+	t.Setenv(telemetry.SessionResourceEnv, "ynh.session.id="+parent+",ynh.label.old=x")
+	var got, listed string
+	if err := launchWith(t, "claude", func() error {
+		got = os.Getenv(telemetry.SessionResourceEnv)
+		live, err := presence.List(false)
+		if err != nil || len(live) != 1 {
+			return fmt.Errorf("presence: %d live sessions, %v", len(live), err)
+		}
+		listed = live[0].TelemetrySessionID
+		return nil
+	}, "--label", "wheelhouse:ynw"); err != nil {
+		t.Fatal(err)
+	}
+	var id, parentID string
+	for _, r := range readSpoolRecords(t, dir) {
+		if r.name == telemetry.SpanSession {
+			id, _ = r.attrs[string(telemetry.AttrSessionID)].(string)
+			parentID, _ = r.attrs[string(telemetry.AttrSessionParentID)].(string)
+		}
+	}
+	if want := "ynh.session.id=" + id + ",ynh.label.wheelhouse=ynw"; id == "" || got != want {
+		t.Errorf("%s = %q, want %q", telemetry.SessionResourceEnv, got, want)
+	}
+	if listed != id {
+		t.Errorf("presence telemetry_session_id %q, want %q", listed, id)
+	}
+	if parentID != parent {
+		t.Errorf("parent_id %q, want %q", parentID, parent)
+	}
+}
+
+func TestLaunchRecord_NoDestinationRemovesTheSessionVariable(t *testing.T) {
+	launchTelemetryEnv(t, false)
+	t.Setenv(telemetry.SessionResourceEnv, "ynh.session.id=0123456789abcdef0123456789abcdef")
+	if err := launchWith(t, "claude", func() error {
+		if v, ok := os.LookupEnv(telemetry.SessionResourceEnv); ok {
+			t.Errorf("inherited %s left as %q", telemetry.SessionResourceEnv, v)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -584,7 +636,7 @@ func TestLaunchRecord_LabelsOnTheVendorsResource(t *testing.T) {
 		t.Setenv(telemetryRelayEndpointEnv, "")
 		// The relay wiring sets these with os.Setenv; registering each has t
 		// restore it, so this does not leak into the next test.
-		for _, kv := range agent.RunRelayEnv("claude", "") {
+		for _, kv := range agent.RunRelayEnv("claude", "", false) {
 			t.Setenv(kv[0], "")
 		}
 		t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=dev,ynh.label.site=lab")
@@ -611,4 +663,53 @@ func TestLaunchRecord_LabelsOnTheVendorsResource(t *testing.T) {
 			t.Errorf("OTEL_RESOURCE_ATTRIBUTES = %q, want it as it was, %q", got, want)
 		}
 	})
+}
+
+// A delegate is a launch with a parent: its own manifest's labels beat the
+// YNH_LABELS it inherited, on its records and for its children. A top-level
+// launch keeps YNH_LABELS over the manifest.
+func TestLaunchRecord_LabelOrderWithAndWithoutAParent(t *testing.T) {
+	for _, tc := range []struct {
+		name, resource, record, seat string
+	}{
+		{"inherited session id", "ynh.session.id=0123456789abcdef0123456789abcdef", "", "review"},
+		// Claude Code does not pass OTEL_* to the server that starts a delegate.
+		{"delegate with no inherited id", "", "/nowhere/dlg.json", "review"},
+		{"top level", "", "", "desk"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := launchTelemetryEnv(t, true)
+			t.Setenv("OTEL_RESOURCE_ATTRIBUTES", tc.resource)
+			t.Setenv("YNH_LABELS", "seat:desk,wheelhouse:w")
+			if tc.record != "" {
+				t.Setenv(delegationRecordEnv, tc.record)
+			}
+			work := t.TempDir()
+			harnessDir := filepath.Join(work, "h")
+			if err := writePluginJSONFile(harnessDir, []byte(`{"name":"h","version":"1","default_vendor":"claude","labels":{"seat":"review"}}`)); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(work)
+			var child string
+			stubLaunch(t, func(string, runArgs) error {
+				child = os.Getenv("YNH_LABELS")
+				return nil
+			})
+			if err := cmdRun([]string{harnessDir}); err != nil {
+				t.Fatal(err)
+			}
+			if want := "seat:" + tc.seat + ",wheelhouse:w"; child != want {
+				t.Errorf("vendor YNH_LABELS = %q, want %q", child, want)
+			}
+			resources := spoolResourceAttrs(t, dir)
+			if len(resources) == 0 {
+				t.Fatal("no records in the spool")
+			}
+			for _, r := range resources {
+				if r["ynh.label.seat"] != tc.seat || r["ynh.label.wheelhouse"] != "w" {
+					t.Errorf("resource labels = %v, want seat %s and wheelhouse w", r, tc.seat)
+				}
+			}
+		})
+	}
 }

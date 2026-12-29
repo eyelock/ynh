@@ -80,8 +80,9 @@ ynh run writes the entry that calls this; it is not meant to be typed.`,
 
 Internal. The MCP server a vendor starts over stdio for a delegate session: one
 tool, ask_parent, which puts a question to the parent that started the delegate
-and waits for the answer (docs/delegate-sessions.md, "Questions from a
-delegate"). The question goes on the delegation record at --record.
+and waits for the answer, or, with needs_human, records it for a person and
+returns at once (docs/delegate-sessions.md, "Questions from a delegate"). The
+question goes on the delegation record at --record.
 
   --record <path>      The delegation record of this session.
   --max-wait <seconds> The longest one call may be held (45, or YNH_PARENT_ASK_MAX_WAIT).
@@ -186,7 +187,7 @@ whose only manifest is a legacy .harness.json is refused with the
 'ynd migrate' fix.
 
 Flags:
-  -v <vendor>              Override vendor (` + strings.Join(vendor.Available(), ", ") + `), or
+  -v, --vendor <vendor>    Override vendor (` + strings.Join(vendor.Available(), ", ") + `), or
                            "<backend>/<vendor>[/<model>]" to redirect at a local
                            model backend (see: ynh backend)
   --focus <name>           Load a named focus (sets prompt and profile; implies
@@ -209,6 +210,18 @@ Flags:
   --resume=<id>            Continue one specific session by id
                            A trailing prompt is sent to the resumed session,
                            a --focus prompt is not; some vendors refuse it
+  --memory small|medium|large
+                           How much memory the session should load: set as
+                           AGENT_MEMORY_SIZE for its hooks. Without it the
+                           --context level applies, then default_memory,
+                           then default_context; with none, the caller's
+                           AGENT_MEMORY_SIZE is left as it is
+  --context small|medium|large
+                           Where the session compacts: 300k, 500k or 700k
+                           tokens. Without it the harness's default_context
+                           applies; unset, ynh passes nothing. Copilot CLI,
+                           Cursor, and OpenCode with no --model refuse it;
+                           any other value goes to the vendor
   --on-live refuse|allow   When a session of the harness is already live (ynh ps):
                            refuse stops this run, allow starts it quietly. Without
                            it the harness's on_live applies; unset, ynh warns
@@ -224,7 +237,7 @@ Flags:
                            YNH_LABELS; see docs/telemetry.md
   --telemetry-relay        Start ynr relay for the session and send the vendor's
                            own telemetry to the spool (claude, copilot,
-                           codex). Also
+                           codex, opencode). Also
                            YNH_TELEMETRY_RELAY, or "telemetry_relay": true in
                            config.json
   --telemetry-relay-endpoint <url>
@@ -697,22 +710,33 @@ Flags:
   --task <text|@file>         The task to work on
   --focus <name>              Load a named focus instead of a task
   --profile <name>            Apply a named profile overlay
-  --backend <name>            Worker backend: claude (default), codex, cursor,
-                              opencode.
+  --vendor, -v <name>         Vendor: claude, codex, cursor or opencode. Default:
+                              YNH_VENDOR, the harness's default_vendor, your
+                              configured default_vendor, then claude.
+                              --backend is the older spelling.
                               On --resume, the session's own backend is
                               used; naming a different one is refused.
   --model <name>              Model override: a backend model, or a model tier
                               word (fast, balanced, deep) resolved to the
                               backend's model, or refused with a reason when it
-                              has none
+                              has none. Default: the harness's default_model
   --instructions <text>       Per-run context added to the worker's instructions
                               (claude, codex, opencode; not cursor).
   --effort low|medium|high    Reasoning effort, mapped to the backend's own
                               setting (claude, codex; refused on cursor and
                               opencode).
-                              Overrides the harness's agent.effort. Not
-                              restored on --resume.
+                              Default: the harness's default_effort, then its
+                              agent.effort. Not restored on --resume.
   --worktree <path>          Run against a specific worktree
+  --memory small|medium|large How much memory the worker should load: set as
+                              AGENT_MEMORY_SIZE for it. Without it a named
+                              context level applies, then default_memory,
+                              then default_context; with none, ynh sets none.
+  --context small|medium|large Where the worker compacts: 300k, 500k or 700k
+                              tokens. Without it a --resume keeps the
+                              session's level, else default_context applies;
+                              unset, ynh passes nothing. Refused on cursor,
+                              and on opencode with no known model.
   --max-turns <n>             Stop after n turns
   --max-wall <duration>       Stop after a wall-clock budget
   --max-tokens <n>            Stop after a token budget
@@ -722,8 +746,10 @@ Flags:
   --sandbox none|srt          Wrap the worker in srt with ynh's network and
                               write allowlist (claude, codex, cursor; opencode
                               on Linux only, refused on macOS); none by default
-  --trust                     For a run from a folder only (--harness <path>):
-                              accept the commands it brings from other
+  --trust                     For a run from a folder only (--harness <path>),
+                              which is refused without it, includes or none,
+                              on --resume too. Accepts the folder for this run,
+                              and the commands it brings from other
                               repositories, if each source is pinned to a full
                               commit SHA. Refused for an installed harness
   --auto-approve none|edits|all
@@ -740,8 +766,8 @@ Flags:
   --resume <dir>              Continue a run from its --emit-jsonl folder
   --telemetry-relay           Start ynr relay for the run and send the
                               vendor's own telemetry to the spool (claude,
-                              codex). Also YNH_TELEMETRY_RELAY, or
-                              "telemetry_relay": true in config.json
+                              codex, opencode). Also YNH_TELEMETRY_RELAY,
+                              or "telemetry_relay": true in config.json
   --label key:value           A label for the run (repeatable; key: removes
                               one). Merged over config.json, the harness
                               manifest and YNH_LABELS; see docs/telemetry.md

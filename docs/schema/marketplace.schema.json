@@ -39,11 +39,14 @@
     },
     "harnesses": {
       "type": "array",
-      "items": { "$ref": "#/$defs/harnessEntry" }
+      "items": {
+        "$ref": "#/$defs/harnessEntry",
+        "not": { "required": ["excludeVendors"] }
+      }
     },
     "plugins": {
       "type": "array",
-      "description": "Plugins listed beside the harnesses, with the same fields and source shape. ynh search and ynh install read harnesses only; ynd marketplace build writes this list, and not harnesses, into each vendor's index, and refuses an index with no plugins.",
+      "description": "Plugins listed beside the harnesses, with the same fields and source shape. ynh search and ynh install read harnesses only; ynd marketplace build writes this list, and not harnesses, into each vendor's index, and refuses an index with no plugins. A plugin may share a harness's name.",
       "items": { "$ref": "#/$defs/harnessEntry" }
     }
   },
@@ -71,7 +74,12 @@
         },
         "keywords": { "type": "array", "items": { "type": "string" } },
         "category": { "type": "string" },
-        "tags": { "type": "array", "items": { "type": "string" } }
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "excludeVendors": {
+          "type": "array",
+          "items": { "enum": ["claude", "codex", "copilot", "cursor"] },
+          "description": "Vendors whose index `ynd marketplace build` leaves this plugin out of. A plugins entry only."
+        }
       }
     },
     "source": {

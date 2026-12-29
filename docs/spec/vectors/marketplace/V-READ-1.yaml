@@ -1,0 +1,50 @@
+# 4.1: the index is .agents/harness/marketplace.json; a repository with none, or
+# one that is not JSON, is refused.
+id: V-READ-1
+statements: ["4.1"]
+cases:
+  - name: the index is read from .agents/harness/
+    repos:
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "harnesses": [{"name": "vector-harness", "source": "./h"}]}
+            h/.agents/harness/plugin.json: &manifest '{"name": "vector-harness", "version": "1.0.0"}'
+    setup: &add
+      - { role: registrar, with: { url: "{repo:reg}" } }
+    role: name-installer
+    with: &install { name: "vector-harness@repos/reg" }
+    expect: { result: accepted }
+  - name: no index, only one at the root
+    repos:
+      reg:
+        - files:
+            marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "harnesses": [{"name": "vector-harness", "source": "./h"}]}
+            h/.agents/harness/plugin.json: *manifest
+    setup: *add
+    role: name-installer
+    with: *install
+    expect: &refused { result: refused }
+  - name: an index that is not JSON
+    repos:
+      reg:
+        - files:
+            .agents/harness/marketplace.json: "not json"
+            h/.agents/harness/plugin.json: *manifest
+    setup: *add
+    role: name-installer
+    with: *install
+    expect: *refused
+  - name: only the old manifest directory
+    open: "9.6"
+    repos:
+      reg:
+        - files:
+            .ynh-plugin/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "harnesses": [{"name": "vector-harness", "source": "./h"}]}
+            h/.agents/harness/plugin.json: *manifest
+    setup: *add
+    role: name-installer
+    with: *install
+    expect: *refused

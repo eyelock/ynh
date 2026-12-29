@@ -64,10 +64,13 @@ func TestVendorEffortArgs(t *testing.T) {
 	if got, err := VendorEffortArgs("codex", "low"); err != nil || !reflect.DeepEqual(got, []string{"-c", `model_reasoning_effort="low"`}) {
 		t.Errorf("codex = %q, %v", got, err)
 	}
+	if got, err := VendorEffortArgs("copilot", "medium"); err != nil || !reflect.DeepEqual(got, []string{"--reasoning-effort", "medium"}) {
+		t.Errorf("copilot = %q, %v", got, err)
+	}
 	if got, err := VendorEffortArgs("cursor", ""); err != nil || got != nil {
 		t.Errorf("no effort must be no arguments on any vendor: %q, %v", got, err)
 	}
-	for _, v := range []string{"cursor", "opencode", "copilot", ""} {
+	for _, v := range []string{"cursor", "opencode", ""} {
 		if _, err := VendorEffortArgs(v, "high"); err == nil || !strings.Contains(err.Error(), "cannot be honoured") {
 			t.Errorf("%s: want a refusal, got %v", v, err)
 		}

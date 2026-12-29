@@ -42,6 +42,7 @@ var features = []string{
 	"delegate-graph-flattens",           // delegates_to is flattened: each reachable harness is one agent, the root never its own delegate (#547)
 	"image-format-json",                 // `ynh image <name> --format json`: the image build result as JSON (ynh #1025)
 	"include-cycles-resolve",            // an include cycle resolves, noted in `ynh info` include_notes, and one source at two versions fails (#547)
+	"ps-telemetry-session-id",           // `ynh ps --format json` reports telemetry_session_id, the launch's ynh.session.id (ynh #1361)
 	"run-labels",                        // `ynh run` and `ynh agent run` take run labels: config.json, the manifest, YNH_LABELS, --label; `ynh ls --label` (ynw-17g.16)
 	"trust-counts-composed-mcp-servers", // `ynh trust` mcp_servers lists servers from includes (source) and delegates (delegate) (#573, ynw-9cc.9)
 	"trust-folder-includes",             // `ynh check <folder> --trust` and `ynh trust show <folder>`: a folder's remote includes, reviewed and accepted (ynh #1039)
@@ -139,7 +140,7 @@ type Config struct {
 	// reaches (docs/delegates-reference.md).
 	ModelTiers map[string]map[string]string `json:"model_tiers,omitempty"`
 	// TelemetryRelay turns on the telemetry relay for every `ynh agent run`
-	// and every `ynh run` (docs/telemetry.md); a Claude Code, Copilot or Codex `ynh run` starts one,
+	// and every `ynh run` (docs/telemetry.md); a Claude Code, Codex, Copilot CLI or OpenCode `ynh run` starts one,
 	// interactive sessions included. --telemetry-relay and YNH_TELEMETRY_RELAY come
 	// first.
 	TelemetryRelay bool `json:"telemetry_relay,omitempty"`

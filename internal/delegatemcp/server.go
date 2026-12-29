@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/eyelock/ynh/internal/modeltier"
@@ -78,11 +79,14 @@ type Config struct {
 	// Version is reported as the server's version.
 	Version string
 	// Questions is where a delegate's question goes: QuestionsModel (the
-	// default of this server on its own) leaves it in the tool result for the
-	// parent's model to put to the person; QuestionsClient first puts it to a
-	// client that offers elicitation or Tasks. `ynh run` always passes one,
-	// resolving an unset delegate_questions by session.
+	// default) leaves it in the tool result for the parent's model;
+	// QuestionsClient first puts it to a client that offers elicitation or
+	// Tasks.
 	Questions string
+	// Session is the parent run's session id (YNH_SESSION_ID). When that
+	// session reads notices (delegation.OpenNotices), a read of a delegation's
+	// state clears its notice.
+	Session string
 }
 
 // Where a delegate's question goes (Config.Questions, the harness's
@@ -92,8 +96,8 @@ const (
 	QuestionsClient = "client"
 )
 
-// ValidQuestions reports whether v is a delegate_questions value; empty is auto
-// by session, which `ynh run` resolves to model or client before it gets here.
+// ValidQuestions reports whether v is a delegate_questions value; empty is
+// model, which `ynh run` passes by name.
 func ValidQuestions(v string) bool { return v == "" || v == QuestionsModel || v == QuestionsClient }
 
 // Server is the MCP server.
@@ -117,6 +121,9 @@ type Server struct {
 	// outstanding holds the questions whose elicitation the client has not yet
 	// answered, refused or declined.
 	outstanding map[string]bool
+	// inflight holds, for each request being served, whether the client has
+	// cancelled it (notifications/cancelled), by request id.
+	inflight map[string]*atomic.Bool
 }
 
 type a2aTask struct {
@@ -136,7 +143,7 @@ func New(cfg Config) *Server {
 	if cfg.Version == "" {
 		cfg.Version = "0"
 	}
-	return &Server{cfg: cfg, clients: map[string]*a2aclient.Client{}, a2a: map[string]a2aTask{}, pending: map[string]chan elicitReply{}, asked: map[string]bool{}, outstanding: map[string]bool{}}
+	return &Server{cfg: cfg, clients: map[string]*a2aclient.Client{}, a2a: map[string]a2aTask{}, pending: map[string]chan elicitReply{}, asked: map[string]bool{}, outstanding: map[string]bool{}, inflight: map[string]*atomic.Bool{}}
 }
 
 // ToolName is the name of the tool for the delegate called name: the name
@@ -152,6 +159,8 @@ type rpc struct {
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  any             `json:"result,omitempty"`
 	Error   *rpcError       `json:"error,omitempty"`
+	// cancelled is set once the client gives up on this request.
+	cancelled *atomic.Bool
 }
 
 type rpcError struct {
@@ -177,13 +186,28 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 			s.deliver(sc.Bytes())
 			continue
 		}
-		if req.Method == "" || len(req.ID) == 0 {
-			// Not a request, or a notification.
+		if req.Method == "notifications/cancelled" && len(req.ID) == 0 {
+			s.cancelRequest(req.Params)
 			continue
 		}
+		if req.Method == "" || len(req.ID) == 0 {
+			// Not a request, or another notification.
+			continue
+		}
+		// Registered before the next line is read, so a cancel always finds it.
+		req.cancelled = new(atomic.Bool)
+		id := string(req.ID)
+		s.mu.Lock()
+		s.inflight[id] = req.cancelled
+		s.mu.Unlock()
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer func() {
+				s.mu.Lock()
+				delete(s.inflight, id)
+				s.mu.Unlock()
+			}()
 			s.handle(ctx, req)
 		}()
 	}
@@ -197,8 +221,35 @@ func (s *Server) send(r rpc) {
 	_ = s.out.Encode(r)
 }
 
-// reply answers req, in the shape the revision it was made in requires.
-func (s *Server) reply(req rpc, result map[string]any) {
+// cancelRequest marks the request a notifications/cancelled names. The call
+// runs on as before (a task it is starting still starts); its answer is one the
+// client no longer reads.
+func (s *Server) cancelRequest(params json.RawMessage) {
+	var p struct {
+		RequestID json.RawMessage `json:"requestId"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c := s.inflight[string(p.RequestID)]; c != nil {
+		c.Store(true)
+	}
+}
+
+// reply answers req, in the shape the revision it was made in requires. read is
+// the delegations the answer shows: once it goes out the model has read them,
+// so their notices are cleared. An answer to a cancelled request reaches no
+// one, and clears nothing.
+func (s *Server) reply(req rpc, result map[string]any, read ...Result) {
+	if req.cancelled == nil || !req.cancelled.Load() {
+		for _, r := range read {
+			if r.record != nil {
+				delegation.SeenNotices(s.cfg.Session, r.record)
+			}
+		}
+	}
 	s.send(rpc{ID: req.ID, Result: mcpwire.Shape(req.Method, req.Params, result)})
 }
 func (s *Server) fail(id json.RawMessage, code int, msg string) {
@@ -327,12 +378,31 @@ type Result struct {
 	ModelTableFrom string `json:"model_table_from,omitempty"`
 	Effort         string `json:"effort,omitempty"`
 	EffortFrom     string `json:"effort_from,omitempty"`
+	// Context is the level the delegate is given for where its session
+	// compacts, ContextFrom where it came from (the words of ModelFrom) and
+	// ContextApplied whether its vendor takes it. Context and ContextApplied
+	// are absent when no layer named a level.
+	Context        string `json:"context,omitempty"`
+	ContextFrom    string `json:"context_from,omitempty"`
+	ContextApplied *bool  `json:"context_applied,omitempty"`
 	// AutoApprove is the permission level the delegate opens at and
 	// AutoApproveFrom where it came from: one of permission.Sources.
 	// A task queued to a live interactive session has no level and
 	// auto_approve_from "interactive": a person approves each action there.
 	AutoApprove     string `json:"auto_approve,omitempty"`
 	AutoApproveFrom string `json:"auto_approve_from,omitempty"`
+	// NeedsHuman lists, on a finished delegation, the questions only a person
+	// can answer.
+	NeedsHuman []HumanQuestion `json:"needs_human,omitempty"`
+	// record is the state this result was built from (Server.reply).
+	record *delegation.Record
+}
+
+// HumanQuestion is a question the delegate raised for a person.
+type HumanQuestion struct {
+	ID       string `json:"question_id"`
+	Question string `json:"question"`
+	AskedAt  string `json:"asked_at"`
 }
 
 // ListResult is delegate_list's structured result.
@@ -366,6 +436,12 @@ var resultSchema = map[string]any{
 		"model_table_from":  map[string]any{"type": "string", "enum": []string{modeltier.FromBuiltin, modeltier.FromHarness, modeltier.FromUser}, "description": "which layer of the model tier table set the cell the tier resolved through: the vendor adapter's built-in row, the delegate harness's model_tiers or the user's config; absent with model_tier"},
 		"effort":            map[string]any{"type": "string", "enum": []string{"low", "medium", "high"}, "description": "the reasoning effort the delegate was started with; absent when none was named"},
 		"effort_from":       map[string]any{"type": "string", "enum": delegation.Froms, "description": "where the effort came from: this call, the parent's delegates_to entry, the delegate harness's default_effort, the vendor's own default, or live_session (a task queued at a live session runs with that session's own effort, which is not known, so no effort is given)"},
+		"context":           map[string]any{"type": "string", "enum": delegation.ContextLevels, "description": "the level the delegate is given for where its session compacts; absent when none was named"},
+		"context_from":      map[string]any{"type": "string", "enum": delegation.Froms, "description": "where the context level came from: this call, the parent's delegates_to entry, the delegate harness's default_context, vendor_default (none was named) or live_session (a task queued at a live session compacts where that session does)"},
+		"context_applied":   map[string]any{"type": "boolean", "description": "whether the delegate's vendor takes the level; false only for a default_context it cannot take, absent with context"},
+		"needs_human": map[string]any{"type": "array", "description": "on a finished delegation, the delegate's questions that need a person: put them to the person and do not answer in their place; delegate_reply refuses them, and the answer starts a new task", "items": map[string]any{"type": "object",
+			"properties": map[string]any{"question_id": map[string]any{"type": "string"}, "question": map[string]any{"type": "string"}, "asked_at": map[string]any{"type": "string"}},
+			"required":   []string{"question_id", "question", "asked_at"}}},
 	},
 	"required": []string{"task_id", "state", "message"},
 }
@@ -412,10 +488,15 @@ func (s *Server) delegateName(rec *delegation.Record) string {
 	return id
 }
 
+// notified reports whether this server's session is told when a delegate asks
+// or finishes.
+func (s *Server) notified() bool { return delegation.NoticesOpen(s.cfg.Session) }
+
 func (s *Server) resultOf(rec *delegation.Record) Result {
 	r := Result{TaskID: rec.Handle, State: stateOf(rec), Delegate: s.delegateName(rec), Route: rec.Route, Session: rec.Session, Cwd: rec.SessionCwd, RouteReason: rec.RouteReason,
 		Model: rec.Model, ModelFrom: rec.ModelFrom, ModelTier: rec.ModelTier, ModelTableFrom: rec.ModelTableFrom, Effort: rec.Effort, EffortFrom: rec.EffortFrom,
-		AutoApprove: rec.AutoApprove, AutoApproveFrom: rec.AutoApproveFrom}
+		Context: rec.Context, ContextFrom: rec.ContextFrom, ContextApplied: rec.ContextApplied,
+		AutoApprove: rec.AutoApprove, AutoApproveFrom: rec.AutoApproveFrom, record: rec}
 	s.mu.Lock()
 	if t, ok := s.a2a[rec.Handle]; ok {
 		r.ContextID = t.contextID
@@ -445,6 +526,9 @@ func (s *Server) resultOf(rec *delegation.Record) Result {
 		r.WaitingSeconds = int(time.Since(q.AskedAt).Seconds())
 	default:
 		r.Message = "still running: call delegate_status or delegate_result with this task_id, with a wait if you want to hold the call"
+		if s.notified() {
+			r.Message = "still running: ynh tells this session when it asks a question or finishes, so there is no need to poll. delegate_status or delegate_result with this task_id shows where it is, with a wait to hold the call"
+		}
 		if delegation.StopRequested(rec) && rec.StopGraceUntil != nil {
 			r.StopDeadline = rec.StopGraceUntil.UTC().Format(time.RFC3339)
 			r.Message = "asked to stop and finishing its step: it has until " + r.StopDeadline + " to end itself, then it is killed. Call delegate_status or delegate_result with a wait to follow it"
@@ -457,6 +541,19 @@ func (s *Server) resultOf(rec *delegation.Record) Result {
 	case delegation.StopKilled:
 		r.Ended = rec.StopOutcome
 		r.Message = "killed after the grace period: the delegate did not end itself within it"
+	}
+	if r.final() {
+		for _, q := range rec.HumanQuestions() {
+			r.NeedsHuman = append(r.NeedsHuman, HumanQuestion{ID: q.ID, Question: q.Text, AskedAt: q.AskedAt.UTC().Format(time.RFC3339)})
+		}
+		if note := rec.HumanNote(); note != "" {
+			if r.State == "failed" {
+				// The message may end with the log tail: start a new line.
+				r.Message += "\n" + note
+			} else {
+				r.Message = strings.TrimSuffix(r.Message, ".") + ". " + note
+			}
+		}
 	}
 	return r
 }
@@ -488,7 +585,11 @@ func (s *Server) tools() []any {
 	names := make([]Delegate, len(s.cfg.Delegates))
 	copy(names, s.cfg.Delegates)
 	sort.Slice(names, func(i, j int) bool { return names[i].Name < names[j].Name })
-	waitProp := map[string]any{"type": "integer", "minimum": 0, "description": fmt.Sprintf("seconds to hold the call for the delegate to finish or ask something, at most %d (with none the call returns at once; a client that offers MCP Tasks is given a task at once whatever the wait)", int(s.cfg.MaxWait.Seconds()))}
+	atOnce := "with none the call returns at once"
+	if s.cfg.Questions == QuestionsClient {
+		atOnce += "; a client that offers MCP Tasks is given a task at once whatever the wait"
+	}
+	waitProp := map[string]any{"type": "integer", "minimum": 0, "description": fmt.Sprintf("seconds to hold the call for the delegate to finish or ask something, at most %d (%s)", int(s.cfg.MaxWait.Seconds()), atOnce)}
 	handleProp := map[string]any{"type": "string", "description": "the task_id of a delegation"}
 	tool := func(name, desc string, props map[string]any, required []string) map[string]any {
 		schema := map[string]any{"type": "object", "properties": props}
@@ -497,14 +598,22 @@ func (s *Server) tools() []any {
 		}
 		return map[string]any{"name": name, "description": desc, "inputSchema": schema, "outputSchema": resultSchema}
 	}
+	follow := "Poll with delegate_status or delegate_result, answer a question with delegate_reply."
+	switch {
+	case s.cfg.Questions == QuestionsClient:
+		follow = "A client that offers MCP Tasks (Claude Code interactive) is given a task at once and wait is not used: hold with delegate_status and a wait instead. " + follow
+	case s.notified():
+		follow = "ynh tells this session when the delegate asks a question or finishes, so there is no need to poll: read it with delegate_status and answer a question with delegate_reply."
+	}
 	for _, d := range names {
 		out = append(out, tool(ToolName(d.Name),
-			fmt.Sprintf("Give the delegate %q a task. If a live interactive session of it is open and accepts tasks, the task is queued in front of that session (state submitted, route live) and nothing starts; otherwise a session of its own starts (state working, route headless); on_live chooses. With no wait it returns at once with a task_id; with a wait it holds the call for that long, at most the server's limit. A client that offers MCP Tasks (Claude Code interactive) is given a task at once and wait is not used: hold with delegate_status and a wait instead. Poll with delegate_status or delegate_result, answer a question with delegate_reply.", d.Name),
+			fmt.Sprintf("Give the delegate %q a task. If a live interactive session of it is open and accepts tasks, the task is queued in front of that session (state submitted, route live) and nothing starts; otherwise a session of its own starts (state working, route headless); on_live chooses. With no wait it returns at once with a task_id; with a wait it holds the call for that long, at most the server's limit. %s", d.Name, follow),
 			map[string]any{"task": map[string]any{"type": "string", "description": "what the delegate is to do"}, "wait": waitProp,
 				"on_live":      map[string]any{"type": "string", "enum": []string{"queue", "headless"}, "description": "when a live interactive session of the delegate is open and accepts tasks: queue (the default) puts the task in front of that session and starts nothing, headless starts a session of its own. The result's route, session and cwd say which one got it"},
 				"bead":         map[string]any{"type": "string", "description": "optional: the bead (work item) this task is for. It is recorded on the delegation and shown in the bead column of ynh ps"},
 				"model":        map[string]any{"type": "string", "description": "the model the delegate opens with, for this call only: it wins over the parent's delegates_to entry, the delegate's own default and the vendor's default. Choose it from the task's size, cost or urgency. Omit it to take the next layer down. Used when a session of its own starts: a live interactive session of the delegate keeps its own model, so a call that names one while a live session is open is refused unless on_live is headless."},
 				"effort":       map[string]any{"type": "string", "enum": []string{"low", "medium", "high"}, "description": "the reasoning effort the delegate opens with, for this call only, chosen the same way as model. Refused where the delegate's vendor has no effort setting, and refused while a live interactive session of the delegate is open unless on_live is headless, because that session keeps its own effort."},
+				"context":      map[string]any{"type": "string", "enum": delegation.ContextLevels, "description": "where the delegate's session compacts, for this call only: small (300,000 tokens), medium (500,000) or large (700,000). It wins over the parent's delegates_to entry and the delegate's default_context. Refused where the delegate's vendor cannot take a level, and refused while a live interactive session of the delegate is open unless on_live is headless, because that session keeps its own."},
 				"auto_approve": map[string]any{"type": "string", "enum": []string{"none", "edits", "all"}, "description": "narrow, for this call, the permission level the delegate opens at when it runs unattended. It may only narrow: a level wider than the delegate's own ceiling (its harness, the delegates_to entry, and this session's own level) is refused before the session starts. The result's auto_approve and auto_approve_from say what it opened at"}},
 			[]string{"task"}))
 	}
@@ -534,6 +643,7 @@ type toolArgs struct {
 	Task    string `json:"task"`
 	Model   string `json:"model"`
 	Effort  string `json:"effort"`
+	Context string `json:"context"`
 	TaskID  string `json:"task_id"`
 	Message string `json:"message"`
 	Wait    *int   `json:"wait"`
@@ -582,7 +692,7 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 		for _, r := range recs {
 			out.Delegations = append(out.Delegations, s.resultOf(r))
 		}
-		s.reply(req, toolResult(out, false))
+		s.reply(req, toolResult(out, false), out.Delegations...)
 	case "ynh_ps":
 		res, err := pslist.List(a.All)
 		if err != nil {
@@ -601,7 +711,7 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 			s.reply(req, toolError(err.Error()))
 			return
 		}
-		s.reply(req, toolResult(r, false))
+		s.reply(req, toolResult(r, false), r)
 	case "delegate_cancel":
 		path, err := s.find(a.TaskID)
 		if err != nil {
@@ -621,14 +731,15 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 			s.reply(req, toolError(err.Error()))
 			return
 		}
-		s.reply(req, toolResult(s.resultOf(rec), false))
+		r := s.resultOf(rec)
+		s.reply(req, toolResult(r, false), r)
 	case "delegate_reply":
 		r, err := s.replyTo(ctx, a.TaskID, a.Message, wait, s.clientCaps(req.Params))
 		if err != nil {
 			s.reply(req, toolError(err.Error()))
 			return
 		}
-		s.reply(req, toolResult(r, false))
+		s.reply(req, toolResult(r, false), r)
 	default:
 		s.reply(req, toolError("unknown tool "+p.Name))
 	}
@@ -746,7 +857,7 @@ func sendError(d Delegate, err error) error {
 
 // start sends the task through the delegate's A2A endpoint and returns the
 // delegation's record path and the result as it stands.
-func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, onLive, autoApprove, bead string) (string, Result, error) {
+func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, level, onLive, autoApprove, bead string) (string, Result, error) {
 	c, err := s.client(ctx, d)
 	if err != nil {
 		return "", Result{}, err
@@ -762,6 +873,9 @@ func (s *Server) start(ctx context.Context, d Delegate, task, model, effort, onL
 	}
 	if effort != "" {
 		meta[a2aserve.MetaEffort] = effort
+	}
+	if level != "" {
+		meta[a2aserve.MetaContext] = level
 	}
 	if autoApprove != "" {
 		meta[a2aserve.MetaAutoApprove] = autoApprove
@@ -820,7 +934,11 @@ func (s *Server) startTool(ctx context.Context, req rpc, d Delegate, a toolArgs,
 		s.reply(req, toolError("effort: "+err.Error()))
 		return
 	}
-	path, failed, err := s.start(ctx, d, a.Task, a.Model, a.Effort, a.OnLive, a.AutoApprove, a.Bead)
+	if err := delegation.CheckContext(a.Context); err != nil {
+		s.reply(req, toolError("context: "+err.Error()))
+		return
+	}
+	path, failed, err := s.start(ctx, d, a.Task, a.Model, a.Effort, a.Context, a.OnLive, a.AutoApprove, a.Bead)
 	if err != nil {
 		s.reply(req, toolError(err.Error()))
 		return
@@ -846,7 +964,7 @@ func (s *Server) startTool(ctx context.Context, req rpc, d Delegate, a toolArgs,
 		s.reply(req, toolError(err.Error()))
 		return
 	}
-	s.reply(req, toolResult(r, false))
+	s.reply(req, toolResult(r, false), r)
 }
 
 // replyTo answers the delegation's open question with a message on its task:
@@ -870,7 +988,7 @@ func (s *Server) replyTo(ctx context.Context, handle, message string, wait time.
 		return Result{}, err
 	}
 	if a2aserve.OpenQuestion(rec) == nil {
-		return Result{}, errors.New("the delegate has no open question: a message on a task is an answer, and this task is not asking")
+		return Result{}, a2aserve.NoQuestion(rec)
 	}
 	s.mu.Lock()
 	t, known := s.a2a[handle]
@@ -981,7 +1099,7 @@ func (s *Server) taskMethod(ctx context.Context, req rpc) {
 		case "completed", "failed":
 			v["result"] = toolResult(r, false)
 		}
-		s.reply(req, v)
+		s.reply(req, v, r)
 	}
 }
 

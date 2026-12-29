@@ -9,7 +9,7 @@ import (
 
 // refuseToMigrate is a pure predicate. These tests pass it dangerous paths
 // deliberately, which is only safe because it decides and never deletes, per
-// .claude/rules/destructive-operations.md. Nothing here calls cmdMigrate.
+// .agents/rules/destructive-operations.md. Nothing here calls cmdMigrate.
 func TestRefuseToMigrate_HardRefusals(t *testing.T) {
 	home, err := os.UserHomeDir()
 	if err != nil {

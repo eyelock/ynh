@@ -25,7 +25,7 @@ The base image ships with all vendor CLIs pre-installed (Claude Code, Codex, Cur
 docker pull ghcr.io/eyelock/ynh:latest
 ```
 
-> **Tip:** Use a base with ynh v0.19.0 or later; an older one refuses the image you build here. If the base image isn't published yet, you can build it locally from the ynh repo: `make docker-build`
+> **Tip:** Use a base with ynh v0.19.0 or later; on an older one the build you run here fails, because the image would refuse its own harness. If the base image isn't published yet, you can build it locally from the ynh repo: `make docker-build`
 
 Verify:
 
@@ -187,7 +187,6 @@ docker run --rm -v $(pwd):/workspace -e OPENAI_API_KEY \
 
 Preview the generated Dockerfile without building. ynh only reads the base image's labels, if the image is present:
 
-*This launches:* `docker image inspect --format {{json .Config.Labels}} ghcr.io/eyelock/ynh:latest`
 *This launches:* `docker image inspect --format {{json .Config.Labels}} ghcr.io/eyelock/ynh:latest`
 ```bash
 ynh image local/docker-demo --dry-run

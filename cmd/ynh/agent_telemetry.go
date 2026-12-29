@@ -142,6 +142,8 @@ func (r runTelemetry) WorkerEnv() []string { return r.run.WorkerEnv() }
 
 func (r runTelemetry) RelayEndpoint(backend string) string { return r.relay.endpoint(backend) }
 
+func (r runTelemetry) RelayToolDetails() bool { return r.relay != nil && r.relay.toolDetails }
+
 func (r runTelemetry) StartCall(_ string, turn int) ([]string, func(string, bool)) {
 	return r.run.StartCall(telemetry.SpanCheck, telemetry.AttrRunTurn.Int(turn))
 }
@@ -235,6 +237,9 @@ type runRelay struct {
 	// stamps on every record it writes (ynr's --resource-attr). Empty means
 	// none is passed. A standing relay gets nothing: it serves many seats.
 	sessionID string
+	// toolDetails is set when Claude Code is pointed at a relay that keeps
+	// tool inputs and error strings out (telemetry.RelayKeepsContentOut).
+	toolDetails bool
 	// endpointURL is the standing endpoint once it has passed the checks.
 	endpointURL string
 
@@ -306,6 +311,9 @@ func (r *runRelay) start(backend string) {
 		// A standing relay writes to its own spool: no spool folder here,
 		// and no relay to start or stop.
 		r.endpointURL = r.standing
+		if bin, err := exec.LookPath("ynr"); err == nil && backend == "claude" {
+			r.toolDetails = telemetry.RelayKeepsContentOut(bin, r.standing)
+		}
 		return
 	}
 	switch r.tel.Destination() {
@@ -326,6 +334,7 @@ func (r *runRelay) start(backend string) {
 	r.sigs = make(chan os.Signal, 1)
 	signal.Notify(r.sigs, syscall.SIGINT, syscall.SIGTERM)
 	r.relay = relay
+	r.toolDetails = backend == "claude" && telemetry.RelayKeepsContentOut(bin, "")
 }
 
 // startWithSession starts the per-launch relay with the launch's session id

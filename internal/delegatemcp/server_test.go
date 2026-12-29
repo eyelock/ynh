@@ -56,6 +56,26 @@ func TestMain(m *testing.M) {
 		if os.Getenv("DELEGATEMCP_WAIT") != "" {
 			wait = time.Second
 		}
+		// "person:<question>" raises it for a person and works on, until the file
+		// DELEGATEMCP_RELEASE names exists when a test sets it.
+		if q, ok := strings.CutPrefix(os.Getenv("DELEGATEMCP_QUESTION"), "person:"); ok {
+			if _, err := parentmcp.AskPerson(path, q); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			if f := os.Getenv("DELEGATEMCP_RELEASE"); f != "" {
+				for end := time.Now().Add(time.Minute); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+					if _, err := os.Stat(f); err == nil {
+						break
+					}
+				}
+			}
+			fmt.Println("went on without it")
+			if strings.HasSuffix(q, "(then fail)") {
+				os.Exit(3)
+			}
+			os.Exit(0)
+		}
 		o, err := parentmcp.Ask(context.Background(), path, os.Getenv("DELEGATEMCP_QUESTION"), "", false, wait, 20*time.Millisecond)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -487,6 +507,9 @@ func (s *session) taskGet(id string) map[string]any {
 }
 
 func TestTasksPath(t *testing.T) {
+	// The delegate never reads the stop request below, so it is killed when the
+	// grace ends, and tasks/cancel holds until then only for a grace under MaxWait.
+	t.Setenv(delegation.StopGraceEnv, "1")
 	s := newSession(t, setup(t), "", clientQuestions)
 	s.initialize(true)
 	r := s.rpc("tools/call", map[string]any{"name": "delegate_to_reviewer", "arguments": map[string]any{"task": "ask:which branch?"}})
@@ -525,6 +548,10 @@ func TestTasksPath(t *testing.T) {
 	// Cancel.
 	r = s.rpc("tools/call", map[string]any{"name": "delegate_to_reviewer", "arguments": map[string]any{"task": "sleep 30"}})
 	_ = json.Unmarshal(r.Result, &task)
+	id, _ = task["taskId"].(string)
+	// Cancel a run that has started: one that has not is cancelled at once,
+	// which would leave the graceful path to chance.
+	waitRunning(t, id)
 	c := s.rpc("tasks/cancel", map[string]any{"taskId": task["taskId"]})
 	var cv map[string]any
 	_ = json.Unmarshal(c.Result, &cv)
@@ -534,6 +561,22 @@ func TestTasksPath(t *testing.T) {
 	if e := s.rpc("tasks/get", map[string]any{"taskId": "dlg-0000000000000000"}); e.Error == nil {
 		t.Error("tasks/get of an unknown task should be an error")
 	}
+}
+
+// waitRunning waits until the delegation's run is recorded.
+func waitRunning(t *testing.T, id string) {
+	t.Helper()
+	path, err := delegation.FindHandle(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 200; i++ {
+		if rec, err := delegation.Load(path); err == nil && rec.Pgid > 1 {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("the run of %s did not start", id)
 }
 
 func TestTasksClientCapabilitiesPerRequest(t *testing.T) {

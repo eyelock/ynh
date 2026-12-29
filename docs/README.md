@@ -4,12 +4,13 @@
 
 ```bash
 brew tap eyelock/tap && brew install ynh
-ynh install github.com/eyelock/ynh
-ynh trust accept github.com/eyelock/ynh/ynh-guide
-ynh-guide
+ynd create harness david     # your name, your harness
+ynh include add ./david github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+ynh install ./david --trust
+david
 ```
 
-That gets you a guided session that teaches you ynh — and helps you create your own harness. Once you have one:
+That makes a harness of your own, with one skill in it: `ynh-guide`, which teaches you ynh and helps you build the harness up. Ask it something: "use ynh-guide, what can I do with ynh?". When your harness is in a Git repository, install it anywhere:
 
 ```bash
 ynh install github.com/myorg/david
@@ -62,14 +63,14 @@ Start with the tutorial [Your First Trusted Harness](tutorial/first-trusted-harn
 }
 ```
 
-**Discover and share.** Search registries for harnesses by name or keyword, install with a single command. Export your harness as vendor-native plugins or as one portable [Agent Plugins](https://agent-plugins.org) package, install such a package back as a harness, or build a marketplace indexing multiple harnesses for your team or community.
+**Discover and share.** Search registries for harnesses by name or keyword, install with a single command. Export your harness as vendor-native plugins or as one portable [Agent Plugins](https://agent-plugins.org) package, install such a package back as a harness, or write vendor marketplace indexes for your team or community.
 
 ```bash
 ynh search "go development"       # find harnesses across registries
 ynh install go-dev                 # install by name
 ynd export ./david                 # vendor-native plugins
 ynd export ./david --format agent-plugin   # one portable Agent Plugins package
-ynd marketplace build              # build a shareable marketplace
+ynd marketplace build              # write vendor marketplace indexes
 ```
 
 **Git is the package manager.** No lock files. No build steps. Skills from [skills.sh](https://skills.sh), agents from your team repo, rules from a company monorepo - they all work as-is. Standard-format files, versioned with Git tags. Registries are just Git repos with a `.agents/harness/marketplace.json`.
@@ -80,16 +81,16 @@ ynd marketplace build              # build a shareable marketplace
 # Install ynh
 brew tap eyelock/tap && brew install ynh
 
-# Try the ynh harness — it teaches you ynh
-ynh install github.com/eyelock/ynh
-ynh trust show github.com/eyelock/ynh/ynh-guide     # read the hooks and sensors it will run
-ynh trust accept github.com/eyelock/ynh/ynh-guide   # accept them
-ynh-guide
+# Make a harness of your own, with the skill that teaches you ynh
+ynd create harness david     # your name, your harness
+ynh include add ./david github.com/eyelock/ynh --path .agents --pick skills/ynh-guide
+ynh install ./david --trust
+david
 ```
 
-The ynh harness runs hooks and sensors, so until you accept it ynh refuses to start it, lists what it would run, and names these two commands.
+`--trust` accepts the harness as it is now: here that is one skill and the default vendor, with no hooks or sensors. See [Trust](trust.md).
 
-Inside the session, use `/ynh-create-harness` to build your own. Or do it manually:
+Inside the session, ask `ynh-guide` to help you create, adopt or fix a harness. Or do it all by hand:
 
 ```bash
 # Create a harness
@@ -113,16 +114,20 @@ Add skills, agents, rules, and commands to the harness directory. Pull from Git 
 ## Guides
 
 - **[Harness Engineering](harness-engineering.md)** - Why harness management matters (Fowler, OpenAI, Anthropic)
-- **[Getting Started](getting-started.md)** - Install, try the ynh harness, then create your own
+- **[Getting Started](getting-started.md)** - Install, try ynh with its guide, then create your own
 - **[Tutorials](tutorial/README.md)** - Progressive tutorials: build, refine, share & scale
 - **[Artifacts Guide](artifacts.md)** - Skills, agents, rules, commands, and project instructions
 - **[Agent Skills Standard](skills-standard.md)** - Cross-platform spec, frontmatter fields, catalog budget, discovery paths
 - **[Harness Reference](harnesses.md)** - Harness manifest, includes, delegates, profiles
 - **[Trust](tutorial/first-trusted-harness.md)** - What a harness will run, accepting it, and when ynh asks again ([why](why-trust.md), [reference](trust.md))
 - **[Delegates](delegate-sessions.md)** - Hand work to another harness, as its own session ([how-to](how-to/add-a-delegate.md), [reference](delegates-reference.md))
+- **[Model, effort, context and memory](levers.md)** - what each vendor receives for each, where to set it, and which setting wins
 - **[Vendor Support](vendors.md)** - Claude Code, Codex, Cursor, Copilot CLI, OpenCode - capabilities and launch strategies
 - **[Vendor Feature Parity](vendor-parity.md)** - what each vendor gets from a harness, and whose each gap is
 - **[Telemetry Spec (Spec 8)](spec/telemetry.md)** - The normative telemetry contract: what ynh emits, identity, labels, privacy, the spool and relay ([guide](telemetry.md))
+- **[Harness Manifest Spec (Spec 1)](spec/harness-manifest.md)** - The normative manifest contract: fields, defaults and refusals ([guide](harnesses.md))
+- **[Structured Output Spec (Spec 7)](spec/structured-output.md)** - The normative `--format json` contract: flags, errors, exit codes, schemas, warnings and the capabilities version ([guide](cli-structured.md))
 - **[ynd Developer Tools](ynd.md)** - CLI for scaffolding, linting, formatting, compressing, inspecting, exporting, and marketplace building
+- **[Marketplace Spec (Spec 9)](spec/marketplace.md)** - The normative registry index and vendor index contract ([guide](marketplace.md))
 - **[Marketplace & Distribution](marketplace.md)** - Cross-vendor marketplace systems, distribution formats, and ynh's marketplace builder
 - **[Docker](docker.md)** - Run harnesses in containers, build harness appliance images for CI/CD

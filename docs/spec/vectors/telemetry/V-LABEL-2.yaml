@@ -1,0 +1,45 @@
+id: V-LABEL-2
+statements: ["4.2"]
+cases:
+  - name: "an inherited session id: the manifest beats YNH_LABELS"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0", "labels": {"b": "manifest", "c": "manifest", "d": "manifest"}}'
+      "{home}/.ynh/config.json": '{"labels": {"a": "config", "b": "config", "c": "config", "d": "config"}}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_RESOURCE_ATTRIBUTES: "ynh.session.id=0123456789abcdef0123456789abcdef"
+      YNH_LABELS: "c:env,d:env,e:env"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--label", "d:flag"]
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env:
+          YNH_LABELS: "a:config,b:manifest,c:manifest,d:flag,e:env"
+          YNR_RESOURCE_ATTRIBUTES: "ynh.session.id=<var:own>,ynh.label.a=config,ynh.label.b=manifest,ynh.label.c=manifest,ynh.label.d=flag,ynh.label.e=env"
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "a delegation record: the manifest beats YNH_LABELS"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0", "labels": {"b": "manifest", "c": "manifest", "d": "manifest"}}'
+      "{home}/.ynh/config.json": '{"labels": {"a": "config", "b": "config", "c": "config", "d": "config"}}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_DELEGATION_RECORD: "{work}/record.json"
+      YNH_LABELS: "c:env,d:env,e:env"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--label", "d:flag"]
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env:
+          YNH_LABELS: "a:config,b:manifest,c:manifest,d:flag,e:env"
+          YNR_RESOURCE_ATTRIBUTES: "ynh.session.id=<var:own>,ynh.label.a=config,ynh.label.b=manifest,ynh.label.c=manifest,ynh.label.d=flag,ynh.label.e=env"
+      telemetry: { file_names: "ynh-.+\\.jsonl" }

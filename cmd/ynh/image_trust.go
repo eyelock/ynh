@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -99,8 +100,8 @@ func writeImageTrust(homeDir, name string, rec trustRecord, tree map[string]trus
 func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, isLocal bool, ref string) (*trustRecord, *imageTree, error) {
 	id := "local/" + p.Name
 	empty := trustStore{Version: 1, Harnesses: map[string]trustRecord{}}
-	// --trust judges what the includes execute, so they are fetched before
-	// the gate reads them, as `ynh install --trust` does (checkInstallTrust).
+	// --trust judges what the includes and native delegates execute, so they
+	// are fetched before the gate reads them, as `ynh install --trust` does (checkInstallTrust).
 	// Without this a cold include cache reads as unavailable and --trust can
 	// never get past the gate (ynw-twt3a).
 	if ia.trust {
@@ -110,7 +111,10 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 		if err := refuseUnpinnedDelegates("this image", "--trust", p); err != nil {
 			return nil, nil, err
 		}
-		if err := fetchIncludesForTrust(p, cfg); err != nil {
+		if err := fetchIncludesForTrust("this image", p, cfg); err != nil {
+			return nil, nil, err
+		}
+		if err := fetchDelegatesForTrust("this image", p, cfg); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -140,7 +144,7 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 			if st.State == trustUnavailable && !ia.trust {
 				// The gate's own hint, 'ynh update local/<name>', names an id
 				// that is not installed: no route exists for a --from source
-				// except --trust, which fetches the includes itself.
+				// except --trust, which fetches the includes and native delegates itself.
 				msg = strings.Replace(msg, "Run 'ynh update "+id+"' to fetch its includes, then review it again.",
 					fromUnavailableFix(ia, isLocal), 1)
 				// The resolver's own 'run `ynh update`' line is no route either.
@@ -162,6 +166,9 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 		var b strings.Builder
 		fmt.Fprintf(&b, "refusing to build an image of %s from %s: you have not accepted what it executes.\n", p.Name, ia.from)
 		b.WriteString(listExecutables(st.Executables, st.Hooks, st.MCPServers))
+		if list := listSettings(st.Settings, st.DefaultVendor); list != "" {
+			b.WriteString("Its settings that widen what runs, or what runs without asking:\n" + list + "\n")
+		}
 		b.WriteString(listWorkspace(p))
 		if isLocal {
 			fmt.Fprintf(&b, "  Fix: review it, then build with 'ynh image %s --from %s --trust'", ia.name, ia.from)
@@ -203,8 +210,11 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 
 // fetchIncludesForTrust fetches every include of p, those a profile adds
 // included, into the include cache, so the trust gate can read what they
-// execute. A fetch that fails refuses --trust, naming the harness.
-func fetchIncludesForTrust(p *harness.Harness, cfg *config.Config) error {
+// execute. That takes in the includes that a profile of an included harness
+// adds, which are fetched only at a full SHA (ynh #1443): nothing is installed
+// yet for 'ynh update' to fetch them. A fetch that fails refuses --trust,
+// naming the harness. what names what is being refused: "this install" or "this image".
+func fetchIncludesForTrust(what string, p *harness.Harness, cfg *config.Config) error {
 	if _, err := resolver.Resolve(p, cfg); err != nil {
 		return fmt.Errorf("--trust could not read the includes of %s: %w", p.Name, err)
 	}
@@ -217,17 +227,26 @@ func fetchIncludesForTrust(p *harness.Harness, cfg *config.Config) error {
 			return fmt.Errorf("--trust could not read the profile includes of %s: %w", p.Name, err)
 		}
 	}
+	// The gate reads every profile of every harness the includes reach.
+	err = resolver.WarmPinnedIncludes(p, cfg)
+	var unpinned *resolver.UnpinnedUncachedError
+	if errors.As(err, &unpinned) {
+		return refuseUnpinned(what, "--trust", []string{fmt.Sprintf("%s: %s", unpinned.Git, notPinned(unpinned.Ref))})
+	}
+	if err != nil {
+		return fmt.Errorf("--trust could not read the profile includes of %s: %w", p.Name, err)
+	}
 	return nil
 }
 
-// fromUnavailableFix is the Fix line for a --from build whose includes are not
-// in the cache: nothing is installed to update, so it names --trust, which
-// fetches them, at a full SHA for a remote source.
+// fromUnavailableFix is the Fix line for a --from build whose includes or native
+// delegates are not in the cache: nothing is installed to update, so it names
+// --trust, which fetches them, at a full SHA for a remote source.
 func fromUnavailableFix(ia imageArgs, isLocal bool) string {
 	if isLocal {
-		return fmt.Sprintf("Fix: review it, then build with 'ynh image %s --from %s --trust', which fetches its includes (each remote include must be pinned to a 40-character commit SHA).", ia.name, ia.from)
+		return fmt.Sprintf("Fix: review it, then build with 'ynh image %s --from %s --trust', which fetches its includes and native delegates (each remote include and native delegate must be pinned to a 40-character commit SHA).", ia.name, ia.from)
 	}
-	return fmt.Sprintf("Fix: review it, then build with 'ynh image %s --from %s --ref <40-character commit SHA> --trust', which fetches its includes (each remote include must be pinned to a 40-character commit SHA).", ia.name, ia.from)
+	return fmt.Sprintf("Fix: review it, then build with 'ynh image %s --from %s --ref <40-character commit SHA> --trust', which fetches its includes and native delegates (each remote include and native delegate must be pinned to a 40-character commit SHA).", ia.name, ia.from)
 }
 
 // bakeNoCommandsRecord is the record --trust bakes for a harness that executes

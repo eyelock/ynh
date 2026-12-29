@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/eyelock/ynh/internal/config"
@@ -95,6 +96,10 @@ type Question struct {
 	// without an answer. A lapsed question is no longer open: the delegation
 	// is back to working.
 	LapsedAt *time.Time `json:"lapsed_at,omitempty"`
+	// NeedsHuman marks a question only a person can answer. Nobody waits for
+	// it, so it is never open: the run goes on, the final result lists it, and
+	// the person's answer goes to a new task.
+	NeedsHuman bool `json:"needs_human,omitempty"`
 }
 
 // DeclinedAnswer is the answer recorded when the parent (or the human behind
@@ -103,7 +108,34 @@ type Question struct {
 const DeclinedAnswer = "(the parent declined to answer)"
 
 // Open reports whether the question still waits for an answer.
-func (q Question) Open() bool { return q.Answer == nil && q.LapsedAt == nil }
+func (q Question) Open() bool { return !q.NeedsHuman && q.Answer == nil && q.LapsedAt == nil }
+
+// HumanQuestions are the questions the delegate raised for a person.
+func (r *Record) HumanQuestions() []Question {
+	var out []Question
+	for _, q := range r.Questions {
+		if q.NeedsHuman {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// HumanNote tells whoever reads a run's final result which questions need a
+// person, "" when there are none. ynh cannot enforce what it asks of the
+// parent's model.
+func (r *Record) HumanNote() string {
+	qs := r.HumanQuestions()
+	if len(qs) == 0 {
+		return ""
+	}
+	parts := make([]string, len(qs))
+	for i, q := range qs {
+		parts[i] = fmt.Sprintf("%s: %q", q.ID, q.Text)
+	}
+	return "The delegate has questions that need a person (" + strings.Join(parts, "; ") + "). " +
+		"Do not answer them in the person's place: put them to the person. They cannot be answered on this task; start a new task with the person's answer."
+}
 
 // Record is the delegation record. Every field is written by this package
 // except Questions, which the delegate's ask tool fills (package parentmcp) and the parent's side answers.
@@ -137,6 +169,13 @@ type Record struct {
 	ModelTableFrom string `json:"model_table_from,omitempty"`
 	Effort         string `json:"effort,omitempty"`
 	EffortFrom     string `json:"effort_from,omitempty"`
+	// Context is the level the delegate is given for where its session
+	// compacts, ContextFrom where it came from (the words of ModelFrom) and
+	// ContextApplied whether its vendor takes it; Context and ContextApplied
+	// are absent when no layer named a level.
+	Context        string `json:"context,omitempty"`
+	ContextFrom    string `json:"context_from,omitempty"`
+	ContextApplied *bool  `json:"context_applied,omitempty"`
 	Vendor         string `json:"vendor,omitempty"`
 	Profile        string `json:"profile,omitempty"`
 	Focus          string `json:"focus,omitempty"`
@@ -159,9 +198,14 @@ type Record struct {
 	FallbackModelTableFrom  string `json:"fallback_model_table_from,omitempty"`
 	FallbackEffort          string `json:"fallback_effort,omitempty"`
 	FallbackEffortFrom      string `json:"fallback_effort_from,omitempty"`
+	FallbackContext         string `json:"fallback_context,omitempty"`
+	FallbackContextFrom     string `json:"fallback_context_from,omitempty"`
 	FallbackAutoApprove     string `json:"fallback_auto_approve,omitempty"`
 	FallbackAutoApproveFrom string `json:"fallback_auto_approve_from,omitempty"`
 	AutoApproveFrom         string `json:"auto_approve_from,omitempty"`
+	// Opened is set once the delegate's own run has recorded the level it
+	// opened at; no later run rewrites it (ynh #1404).
+	Opened bool `json:"opened,omitempty"`
 	// Chain is the ancestry of the delegate: the canonical ids of the
 	// harnesses above it, root first, ending with Parent (Guard).
 	Chain []string `json:"chain,omitempty"`
@@ -203,7 +247,8 @@ type Record struct {
 
 	// ExitCode is the exit code of the delegate's ynh run, which is the vendor
 	// CLI's own, passed through exactly. It is absent until the run ends, and
-	// when the run was ended by a signal, which Error then says.
+	// when the run was ended by a signal. Error then says so, except on a
+	// record already final with an Error of its own, which is kept.
 	ExitCode *int `json:"exit_code,omitempty"`
 	// Result is the delegate's output (its standard output, the last part of
 	// it when long) once the run has ended.
@@ -310,14 +355,17 @@ func Update(path string, fn func(*Record)) (*Record, error) {
 	if err != nil {
 		return nil, err
 	}
-	before := r.Status
+	before, asked := r.Status, len(r.Questions)
 	fn(r)
 	if r.Status != before {
 		r.History = append(r.History, Change{Status: r.Status, At: time.Now().UTC()})
 	}
+	postNotices(path, r, before, asked)
 	if err := write(path, r); err != nil {
 		return nil, err
 	}
+	trackLive(path, r)
+	trackOpen(path, r)
 	return r, nil
 }
 
@@ -330,5 +378,10 @@ func create(path string, r *Record) error {
 	r.Status = StatusStarted
 	r.History = []Change{{Status: StatusStarted, At: now}}
 	r.CreatedAt = now
-	return write(path, r)
+	if err := write(path, r); err != nil {
+		return err
+	}
+	trackLive(path, r)
+	trackOpen(path, r)
+	return nil
 }

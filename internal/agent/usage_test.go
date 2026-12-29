@@ -581,14 +581,14 @@ func TestParseCursorOutput_CacheWrites(t *testing.T) {
 	}{
 		{
 			name: "reported",
-			raw: `{"type":"result","is_error":false,"result":"ok","usage":{"input_tokens":3,"output_tokens":2,"cache_read_input_tokens":5,"cache_creation_input_tokens":11,"cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":11}}}
+			raw: `{"type":"result","is_error":false,"result":"ok","usage":{"inputTokens":3,"outputTokens":2,"cacheReadTokens":5,"cacheWriteTokens":11}}
 `,
 			wantReported: true,
 			wantWrites:   11,
 		},
 		{
 			name: "not reported",
-			raw: `{"type":"result","is_error":false,"result":"ok","usage":{"input_tokens":3,"output_tokens":2}}
+			raw: `{"type":"result","is_error":false,"result":"ok","usage":{"inputTokens":3,"outputTokens":2}}
 `,
 		},
 	}

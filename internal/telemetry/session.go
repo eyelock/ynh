@@ -35,9 +35,9 @@ func NewSessionID() string {
 func (t *Telemetry) StartSession(attrs ...attribute.KeyValue) *Session {
 	id := t.sessionID
 	all := []attribute.KeyValue{AttrSessionID.String(id)}
-	// An id inherited in OTEL_RESOURCE_ATTRIBUTES is the enclosing ynh
-	// launch's: Setup recorded it as the parent before Env replaces it with
-	// this launch's own. With none inherited the attribute is absent.
+	// An inherited id (parentSessionID) is the enclosing ynh launch's: Setup
+	// recorded it as the parent before Env replaces it with this launch's
+	// own. With none inherited the attribute is absent.
 	if parent := t.parentID; parent != "" {
 		all = append(all, AttrSessionParentID.String(parent))
 	}
@@ -49,11 +49,14 @@ func (t *Telemetry) StartSession(attrs ...attribute.KeyValue) *Session {
 func (s *Session) ID() string { return s.id }
 
 // Env is what every process the launch starts should carry, or nil when
-// telemetry is off, so the vendor's environment is then exactly what it was:
+// telemetry is off (ApplyEnv then only removes an inherited
+// YNR_RESOURCE_ATTRIBUTES):
 //
 //   - TRACEPARENT (and TRACESTATE, if any) naming the ynh.session span
 //   - OTEL_RESOURCE_ATTRIBUTES: the process's current value, an operator's
 //     kept, with ynh.session.id appended and percent-encoded
+//   - YNR_RESOURCE_ATTRIBUTES: only this launch's id and run labels, never
+//     anything inherited (ynr ADR-006, "The session resource variable")
 //
 // getenv reads the current environment, as os.Getenv does.
 func (s *Session) Env(getenv func(string) string) []string {
@@ -73,16 +76,21 @@ func (s *Session) Env(getenv func(string) string) []string {
 	if v := carrier.Get("tracestate"); v != "" {
 		env = append(env, "TRACESTATE="+v)
 	}
-	return append(env, resourceEnv+"="+withSessionID(getenv(resourceEnv), s.id))
+	return append(env,
+		resourceEnv+"="+withSessionID(getenv(resourceEnv), s.id),
+		SessionResourceEnv+"="+WithLabels(withSessionID("", s.id), s.t.opts.Labels))
 }
 
 // ApplyEnv sets Env in this process's environment, which the vendor CLI and
 // everything else `ynh run` starts inherit. It reports whether it set
 // anything. TRACESTATE is removed when the launch has none, so the vendor
-// never pairs the launch's TRACEPARENT with a stale state.
+// never pairs the launch's TRACEPARENT with a stale state. With telemetry
+// off there is nothing to say about this session, so an inherited
+// YNR_RESOURCE_ATTRIBUTES is removed rather than left naming the parent.
 func (s *Session) ApplyEnv() bool {
 	env := s.Env(os.Getenv)
 	if env == nil {
+		_ = os.Unsetenv(SessionResourceEnv)
 		return false
 	}
 	hasState := false
@@ -99,7 +107,24 @@ func (s *Session) ApplyEnv() bool {
 	return true
 }
 
-// inheritedSessionID is the ynh.session.id an OTEL_RESOURCE_ATTRIBUTES value
+// parentSessionID is the enclosing launch's id: the one in
+// OTEL_RESOURCE_ATTRIBUTES, else the one in YNR_RESOURCE_ATTRIBUTES, which is
+// all that reaches here through a vendor that drops the standard variable.
+func parentSessionID(getenv func(string) string) string {
+	if id := inheritedSessionID(getenv(resourceEnv)); id != "" {
+		return id
+	}
+	return inheritedSessionID(getenv(SessionResourceEnv))
+}
+
+// HasParentSession reports whether this process inherited a ynh.session.id
+// (parentSessionID), so it runs inside another ynh launch. Ask before this
+// launch puts its own id in the environment.
+func HasParentSession() bool {
+	return parentSessionID(os.Getenv) != ""
+}
+
+// inheritedSessionID is the ynh.session.id a resource attributes value
 // carries, percent-decoded, or "" when it has none. Only an enclosing ynh
 // launch puts one there.
 func inheritedSessionID(raw string) string {

@@ -2,6 +2,7 @@ package vendor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -370,6 +371,11 @@ func codexHookDocument(hooks map[string][]plugin.HookEntry, anchor func(string) 
 
 		for _, entry := range entries {
 			key := entry.Matcher
+			if codexMatcherEvents[event] {
+				if err := validateCodexMatcher(key); err != nil {
+					return nil, errors.New(codexMatcherError(event, key, err))
+				}
+			}
 			if idx, exists := groupIdx[key]; exists {
 				groups[idx].entries = append(groups[idx].entries, entry)
 			} else {

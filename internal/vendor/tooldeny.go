@@ -20,8 +20,9 @@ const (
 	// have no deny there.
 	copilotToolDenyFlag = "--deny-tool"
 	// OpenCode takes a permission block in OPENCODE_CONFIG_CONTENT, set to
-	// "deny" per action (opencode.ai/docs/permissions). Not yet shown live
-	// (ynh #1058, as the permission levels).
+	// "deny" per action (opencode.ai/docs/permissions). Shown live on
+	// OpenCode 2.5.1 (ynh #1421): it reads "bash" as its shell action and
+	// "task" as subagent, offers no denied tool and refuses a call to one.
 	opencodeToolDenyKey = "permission"
 
 	// Codex has --disable <FEATURE> (`codex exec --help`, codex-cli 0.177.1).
@@ -43,7 +44,14 @@ type ToolDenial struct {
 	// Unsupported lists each denied tool the vendor cannot deny, with why. The
 	// tool stays available, so the caller says so.
 	Unsupported []ToolDenyGap
+	// Widened lists each scoped entry the vendor denies more broadly than it
+	// was written, so the caller says so.
+	Widened []ToolDenyWiden
 }
+
+// ToolDenyWiden is one scoped entry a vendor widens; Denied is what is denied
+// in its place.
+type ToolDenyWiden struct{ Tool, Denied string }
 
 // ToolDenyGap is one tool a vendor cannot deny.
 type ToolDenyGap struct{ Tool, Why string }
@@ -74,31 +82,43 @@ func ToolDenyArgs(vendorName string, deny []string) (ToolDenial, error) {
 	case "copilot":
 		for _, t := range deny {
 			name, scope, scoped := splitToolSpec(t)
-			rule := ""
+			rule, widened := "", ""
 			if kind, ok := copilotToolKinds[name]; ok {
 				rule = kind
-				if scoped && kind == "shell" {
+				switch {
+				case scoped && kind == "shell":
 					rule += "(" + scope + ")"
+				case scoped:
+					widened = "every " + kind
 				}
 			} else if mcp, ok := copilotMCPRule(name); ok {
 				rule = mcp
+				if scoped {
+					widened = "every call of " + mcp
+				}
 			}
 			if rule == "" {
 				d.Unsupported = append(d.Unsupported, ToolDenyGap{t, "Copilot CLI documents no deny rule for it"})
 				continue
 			}
 			d.Args = append(d.Args, copilotToolDenyFlag, rule)
+			if widened != "" {
+				d.Widened = append(d.Widened, ToolDenyWiden{t, widened})
+			}
 		}
 	case "opencode":
 		keys := map[string]string{}
 		for _, t := range deny {
-			name, _, _ := splitToolSpec(t)
+			name, _, scoped := splitToolSpec(t)
 			key, ok := opencodeToolKeys[name]
 			if !ok {
 				d.Unsupported = append(d.Unsupported, ToolDenyGap{t, "OpenCode has no permission key for it"})
 				continue
 			}
 			keys[key] = "deny" // a scoped name denies the whole action: over-restricting is safe
+			if scoped {
+				d.Widened = append(d.Widened, ToolDenyWiden{t, "the whole " + key + " action"})
+			}
 		}
 		if len(keys) > 0 {
 			b, err := json.Marshal(map[string]any{opencodeToolDenyKey: keys})
@@ -114,7 +134,10 @@ func ToolDenyArgs(vendorName string, deny []string) (ToolDenial, error) {
 		for _, t := range deny {
 			// A scoped name (Bash(git push:*)) denies the whole shell tool:
 			// over-restricting is safe.
-			if name, _, _ := splitToolSpec(t); name == "Bash" {
+			if name, _, scoped := splitToolSpec(t); name == "Bash" {
+				if scoped {
+					d.Widened = append(d.Widened, ToolDenyWiden{t, "the whole shell tool"})
+				}
 				if !shellDenied {
 					d.Args = append(d.Args, "--disable", codexShellToolFeature)
 					shellDenied = true

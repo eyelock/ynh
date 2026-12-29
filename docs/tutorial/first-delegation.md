@@ -413,7 +413,9 @@ auto_approve_from: entry
 
 `edits` is held exactly or refused, never widened. Codex and Cursor have no mode that approves edits
 while refusing commands, so a reviewer started at `edits` on either is refused when it starts. On
-Codex, use `none`, or run reviewer on another vendor.
+Codex, a reviewer at `none` can read no file
+([Codex at `none`](../permission-levels.md#codex-at-none)), so give it `all`, or run it on another
+vendor.
 
 Cursor refuses `none` too (print mode still writes files), so on Cursor use `all`, or another vendor.
 

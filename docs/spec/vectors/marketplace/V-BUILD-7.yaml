@@ -1,0 +1,27 @@
+# 6.7: each chosen vendor's index is written in its directory. OpenCode has none.
+id: V-BUILD-7
+statements: ["6.7"]
+cases:
+  - name: every vendor
+    files:
+      .agents/harness/marketplace.json: &index '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": "./p"}]}'
+    role: builder
+    expect:
+      result: accepted
+      files:
+        .claude-plugin/marketplace.json: { json: { name: r, owner: "<any>", plugins: "<any>" } }
+        .cursor-plugin/marketplace.json: { json: { name: r, owner: "<any>", metadata: "<any>", plugins: "<any>" } }
+        .github/plugin/marketplace.json: { json: { name: r, owner: "<any>", plugins: "<any>" } }
+        .agents/plugins/marketplace.json: { json: { name: r, interface: "<any>", plugins: "<any>" } }
+  - name: only the chosen vendor
+    files:
+      .agents/harness/marketplace.json: *index
+    role: builder
+    with: { vendor: cursor }
+    expect:
+      result: accepted
+      files:
+        .claude-plugin/marketplace.json: absent
+        .github/plugin/marketplace.json: absent
+        .agents/plugins/marketplace.json: absent
+        .cursor-plugin/marketplace.json: { json: { name: r, owner: "<any>", metadata: "<any>", plugins: "<any>" } }
