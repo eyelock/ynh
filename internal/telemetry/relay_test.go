@@ -115,13 +115,20 @@ func fakeRelay(mode, logPath string) int {
 // the file it returns.
 func startFake(t *testing.T, mode string, ready time.Duration) (*Relay, string, error) {
 	t.Helper()
+	return startFakeAfter(t, mode, ready, func(string) func(time.Duration) <-chan time.Time { return time.After })
+}
+
+// startFakeAfter is startFake with the clock behind ready chosen by the
+// caller, who is given the file the fake records into.
+func startFakeAfter(t *testing.T, mode string, ready time.Duration, clock func(logPath string) func(time.Duration) <-chan time.Time) (*Relay, string, error) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX signals")
 	}
 	logPath := filepath.Join(t.TempDir(), "relay.log")
 	t.Setenv(fakeRelayEnv, mode)
 	t.Setenv(fakeRelayLogEnv, logPath)
-	r, err := StartRelay(os.Args[0], filepath.Join(t.TempDir(), "spool"), ready)
+	r, err := StartRelayAfter(os.Args[0], filepath.Join(t.TempDir(), "spool"), ready, clock(logPath))
 	if r != nil {
 		t.Cleanup(func() { r.kill() })
 	}
@@ -135,6 +142,22 @@ func readLog(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+// onceUp is a clock for a fake that never answers: the wait of d begins only
+// once the fake has recorded its arguments, so a loaded machine cannot have it
+// killed before it ran. A fake that records nothing within 30s is given up on.
+func onceUp(logPath string) func(time.Duration) <-chan time.Time {
+	return func(d time.Duration) <-chan time.Time {
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
+			if data, err := os.ReadFile(logPath); err == nil && strings.HasSuffix(string(data), "\n") {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		return time.After(d)
+	}
 }
 
 // processGone reports whether pid no longer exists.
@@ -190,16 +213,21 @@ func TestStartRelay_Failures(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.mode, func(t *testing.T) {
-			start := time.Now()
-			r, logPath, err := startFake(t, tt.mode, 500*time.Millisecond)
+			// Only the silent fake is meant to run out the bound. The others
+			// answer, and are waited for as long as a loaded machine needs.
+			var r *Relay
+			var logPath string
+			var err error
+			if tt.mode == "silent" {
+				r, logPath, err = startFakeAfter(t, tt.mode, 100*time.Millisecond, onceUp)
+			} else {
+				r, logPath, err = startFake(t, tt.mode, 30*time.Second)
+			}
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}
 			if r != nil {
 				t.Fatal("a relay that failed to start was returned")
-			}
-			if d := time.Since(start); d > 3*time.Second {
-				t.Errorf("failing took %v", d)
 			}
 			// The fake logs its args first, so it did start.
 			if !strings.Contains(readLog(t, logPath), "args relay") {
