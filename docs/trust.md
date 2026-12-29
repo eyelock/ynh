@@ -76,7 +76,7 @@ Only regular files inside the harness are read:
 
 - **The vendor a run is given.** `default_vendor` is the harness's own content and is covered. The `-v <vendor>` of one run, or `YNH_VENDOR`, is your choice for that run and is not.
 - **Instructions, skills, agents, rules and commands.** They are context the vendor reads, not something ynh runs or grants, so changing one does not change the digest or make an accepted harness read `changed`. They are tracked separately, and a change takes away what the run may do without asking: see [Content digests](#content-digests). A harness's `launch_focus` and the focus a `delegates_to` entry selects are covered, because ynh itself sends those prompts as the user's message.
-- **Settings that choose or limit a run.** `default_model`, `default_effort`, `default_memory`, `default_context`, `model_tiers` (the model each [tier word](delegates-reference.md#model-tiers) stands for), the `agent` limits, `mcp_isolation`, `on_live`, `delegate_questions`, `idle_nudge` and `tools.deny` are not covered. Nor are the `model`, `effort` and `context` of a `delegates_to` entry, or a focus that neither `launch_focus` nor a `delegates_to` entry selects.
+- **Settings that choose or limit a run.** `default_model`, `default_effort`, `default_memory`, `default_context`, `model_tiers` (the model each [tier word](delegates-reference.md#model-tiers) stands for), the `agent` limits, `mcp_isolation`, `on_live`, `delegate_questions`, `idle_nudge`, `tools.deny` and a server's `tools.allow` are not covered by the digest (the record keeps the two tool lists apart: see [Tool lists](#tool-lists)). Nor are the `model`, `effort` and `context` of a `delegates_to` entry, or a focus that neither `launch_focus` nor a `delegates_to` entry selects.
 - **The line `idle_nudge` types.** [`idle_nudge`](harnesses.md#idle-nudge-optional) has ynh type a line into an idle session, so ynh does send something, and turning it on or off still leaves the harness `accepted`. The harness supplies only `true` or `false`. ynh writes the line: which parent's task or which delegate's notice is waiting, and which tool to call. It carries none of the task's or the delegate's own words.
 - **The harness's `transport`, on its own.** It is the default for `delegates_to` entries that name none, and each entry is covered with the transport it settles on. So changing it reads `changed` when it moves an entry between `a2a` and `native`, and `accepted` when it moves none.
 - **Descriptive and tuning fields.** `version`, `description`, `author`, `keywords`, `labels`, `reads`, `sensor_overrides`, and a sensor's `category`, `role` and `tolerance`.
@@ -90,9 +90,38 @@ Only regular files inside the harness are read:
 
 > **Watch out**: never pass an overlay built from content you have not reviewed (a harness field, a lane file): its command runs with no trust check.
 
-> **Watch out**: `tools.deny` only narrows a run, so removing an entry widens it, and an accepted harness still reads `accepted`. Look for it in the manifest when you review an update.
-
 The digest is a review aid, not a sandbox: it tells you when what you reviewed has moved, and the list above is what it cannot tell you.
+
+### Tool lists
+
+Adding a [`tools.deny`](tool-deny.md) entry only narrows a run, so it needs no acceptance. Removing one widens the run, and so does widening an MCP server's `tools.allow`. A digest cannot tell the two directions apart, so these lists are not in it. The trust record keeps them as they were at acceptance, and every gate compares them with the harness.
+
+Compared are the top-level `tools.deny` of the harness, and the `tools` block of every MCP server a run composes, included harnesses' servers among them, in the harness itself and under each profile. A run applies neither an included harness's top-level `tools.deny` nor a native delegate's server lists, so those are not compared. An a2a delegate is a harness of its own, with its own lists in its own record.
+
+| Change since the accept | State |
+|---|---|
+| A deny entry is removed, at the top level or on a server the run still has | `changed` |
+| A deny entry is replaced, such as `Bash` becoming `Bash(git push:*)` | `changed`: entries are compared as exact text, so this counts as a removal, even when the new entry is wider |
+| A deny entry is added, or a list is reordered | stays `accepted` |
+| A server's `tools.allow` gains an entry, a replacement included | `changed` |
+| A server's `tools.allow` is removed or emptied, so the server offers all its tools | `changed` |
+| A server's `tools.allow` loses entries but is not empty, or a server with no list gets one | stays `accepted` |
+| The server that carried a list is removed | the digest decides |
+
+The refusal names what moved:
+
+```
+refusing to run local/tooled: it no longer denies tools it denied when you accepted it on <date>: Bash, deny_me (MCP server probe).
+it allows more tools than when you accepted it on <date>: all tools (MCP server probe)
+```
+
+`ynh trust show` lists what the harness denies and allows, and `--format json` carries `tools_deny`, `tools_allow`, `tools_deny_removed` and `tools_allow_widened`. For a folder (`ynh trust show <dir>`), the text lists them for each remote include and native delegate shown, with the reason for a changed list; that form's JSON carries the state only. A run applies `tools.allow` on Copilot CLI only ([Tool deny](tool-deny.md#narrowing-one-mcp-server)), but a wider list reads `changed` whichever vendor you run.
+
+Limits:
+
+- **A record from ynh v0.19 or earlier holds no lists.** The harness stays `accepted`, and a removed deny or a wider allow list is not noticed until you accept it again. `ynh trust show` says so.
+- **The trust digest does not change** when a deny is removed or an allow list widens, so [`YNH_EXPECT_TRUST_DIGEST`](how-to/build-an-image-that-passes-the-trust-gate.md) alone does not notice it. The record does, the one baked into an image included.
+- **An older ynh ignores the lists.** If it writes the trust record, it drops them, and the record then reads as one from before them.
 
 ### Content digests
 
@@ -277,7 +306,7 @@ The two share the records of what the folder [brings from other repositories](#w
 - The commands the folder **brings from other repositories** are refused unless accepted: see [below](#what-a-folder-brings-from-other-repositories).
 - **A run checks the gate offline.** Without `--trust` it never reaches the network: a remote include or native delegate that is not in the cache is refused, and the Fix line says to run it again with `--trust`, once it is pinned to a full SHA.
 - **Fetch and accept them in one step with `--trust`**: `ynh run <dir> --trust`, `ynh check <dir> --trust` and `ynh agent run --harness <dir> --trust` fetch each remote include, under any profile, and each native delegate with the includes it brings, that is missing from the cache, once, then record it as in [the full-SHA rule](#the-full-sha-rule-and-trust-flags). Only an include or native delegate pinned to a full 40-character SHA is fetched, held to the allow-list first; an uncached one at a tag, a branch, a short SHA or no ref is refused and nothing is fetched. The refusal says to pin it and run again with `--trust`; it does not offer `ynh trust accept`, which reads an include from the cache and so cannot help. An include already in the cache is not fetched again. `ynh update <dir>` is not a route: it takes installed ids only. `ynh check <dir>` reaches the network only with `--trust`, so a CI job that only runs sensors can fetch and accept pinned includes itself; without it, an uncached remote include fails before the gate (exit 2) and the refusal says to fetch it with `--trust`.
-- **Review them first with `ynh trust show <dir>`**, which lists each remote include and native delegate that brings commands with its key, ref, commit SHA (when pinned to a full SHA), state (`unreviewed`, `accepted` or `changed`) and the commands it executes, in text or with `--format json` (`{harness, includes[]}`, published as [trust-show-folder.schema.json](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/trust-show-folder.schema.json)). It changes nothing, and refuses an include that is not in the cache as the gate does.
+- **Review them first with `ynh trust show <dir>`**, which lists each remote include and native delegate that brings commands with its key, ref, commit SHA (when pinned to a full SHA), state (`unreviewed`, `accepted` or `changed`) and the commands it executes, in text or with `--format json`. The text also lists the tools its servers deny and allow, and says when a removed deny or a wider allow list is why it changed ([Tool lists](#tool-lists)). The JSON (`{harness, includes[]}`, published as [trust-show-folder.schema.json](https://github.com/eyelock/ynh/blob/develop/docs/schema/cli/trust-show-folder.schema.json)) carries neither. It changes nothing, and refuses an include that is not in the cache as the gate does.
 - **Or accept them by hand with `ynh trust accept <dir>`**, once they are in the cache, which records each remote include and native delegate listed and prints how many commands. An include or native delegate entry that floats is accepted at the commit it is at now, which is recorded and printed ([the full-SHA rule](#the-full-sha-rule-and-trust-flags)). With none to accept it says so. A folder run gets none of the [grants that follow trust](#what-follows-trust): ynh adds no approval for its MCP tools by name, and `ynh agent run --auto-approve` is refused. Its [permission level](permission-levels.md) still applies: a one-shot run with `--trust` at `all`, the default, starts the vendor with everything approved, and on Copilot that includes the MCP tools.
 - A script the digest could not read in full blocks the run of a folder that brings it, exactly as it blocks an installed harness.
 
