@@ -261,6 +261,8 @@ Pin it to a 40-character commit SHA: reinstall at one, for example 'ynh install 
 
 Before it decides, `ynh install --trust` and `ynh image --from --trust` also fetch each native delegate, at any depth, with what it includes, so neither needs the cache filled first. As on a folder run, what is not cached is fetched only when it is pinned to a full SHA and the allow-list permits its source; anything else is refused.
 
+The same two commands fetch what the profiles of included harnesses add, because the gate reads every profile. Such an include that is not cached is fetched only when it is pinned to a full SHA; otherwise the refusal says to pin it.
+
 Notes on the routes:
 
 - `ynh run --trust` is ynh's own flag. It is not passed on to Cursor, and a person's own `ynh run` on Cursor never passes `--trust`. In an interactive session Cursor asks for Workspace Trust itself. A run that ynh passes `--force` (a one-shot run, [`--resume` with a focus](vendors.md#cursor-workspace-trust) included) would skip that question, so ynh asks Cursor first and refuses a folder, added ones included, that it does not already trust. `ynh agent run` on Cursor passes no `--trust` either, and ynh asks Cursor about its folders before the worker starts, at every `--auto-approve` level.
