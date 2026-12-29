@@ -165,6 +165,57 @@ func TestRunChildPTYHoldsTypingDuringTheNudge(t *testing.T) {
 	}
 }
 
+// The vendor exits as soon as it has the line, while Sent is still running: the
+// run does not return until Sent has.
+func TestRunChildPTYWaitsForSent(t *testing.T) {
+	master, slave, err := pty.Open()
+	if err != nil {
+		t.Skipf("no pty here: %v", err)
+	}
+	defer func() { _ = master.Close() }()
+	defer func() { _ = slave.Close() }()
+	oldIn, oldOut := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = slave, slave
+	defer func() { os.Stdin, os.Stdout = oldIn, oldOut }()
+	go func() { // drain the terminal, or the vendor blocks writing to it
+		buf := make([]byte, 4096)
+		for {
+			if _, err := master.Read(buf); err != nil {
+				return
+			}
+		}
+	}()
+
+	var due, recorded atomic.Bool
+	due.Store(true)
+	src := &NudgeSource{
+		Pending: func() string {
+			if due.Load() {
+				return "ynh inbox: 1 task waiting"
+			}
+			return ""
+		},
+		Sent: func(string) {
+			due.Store(false)
+			time.Sleep(2 * time.Second) // far longer than the vendor takes to exit
+			recorded.Store(true)
+		},
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- runChildPTY(exec.Command("sh", "-c", "read x"), src) }()
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Fatalf("runChildPTY: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the nudge was not typed within 20s")
+	}
+	if !recorded.Load() {
+		t.Error("runChildPTY returned before Sent did")
+	}
+}
+
 // With nothing due, the vendor's own exit status passes through and nothing is
 // typed.
 func TestRunChildPTYPassesExitStatus(t *testing.T) {
@@ -192,4 +243,55 @@ func asExit(err error, target **ExitError) bool {
 		*target = e
 	}
 	return ok
+}
+
+// A vendor that exits before the Enter gets no Sent: Linux accepts the write
+// to the pty master with nobody left to read it, so the write cannot tell.
+func TestRunChildPTYNoSentWhenTheVendorHasGone(t *testing.T) {
+	master, slave, err := pty.Open()
+	if err != nil {
+		t.Skipf("no pty here: %v", err)
+	}
+	defer func() { _ = master.Close() }()
+	defer func() { _ = slave.Close() }()
+	oldIn, oldOut := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = slave, slave
+	defer func() { os.Stdin, os.Stdout = oldIn, oldOut }()
+	go func() { // drain the terminal, or the vendor blocks writing to it
+		buf := make([]byte, 4096)
+		for {
+			if _, err := master.Read(buf); err != nil {
+				return
+			}
+		}
+	}()
+
+	var typed, sent atomic.Bool
+	src := &NudgeSource{
+		Pending: func() string {
+			if typed.Swap(true) {
+				return ""
+			}
+			return "ynh inbox: 1 task waiting"
+		},
+		Sent: func(string) { sent.Store(true) },
+	}
+	// Exits on the first byte of the line, well before the Enter.
+	cmd := exec.Command("sh", "-c", "stty raw; dd bs=1 count=1 >/dev/null 2>&1")
+	errCh := make(chan error, 1)
+	go func() { errCh <- runChildPTY(cmd, src) }()
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Fatalf("runChildPTY: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the vendor did not get the line within 20s")
+	}
+	if !typed.Load() {
+		t.Fatal("the vendor exited before the nudge was typed")
+	}
+	if sent.Load() {
+		t.Error("Sent was called for a vendor that had gone before the Enter")
+	}
 }
