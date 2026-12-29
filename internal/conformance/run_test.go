@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -345,10 +346,68 @@ func TestBuiltinRunsTheYnhBesideYnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(dir, "ynh") + " run h"; strings.Join(argv, " ") != want {
+	if want := filepath.Join(dir, "ynh") + " run local/h"; strings.Join(argv, " ") != want {
 		t.Errorf("argv = %v, want %s", argv, want)
 	}
 	if _, err := impl.argv(Call{Role: "validator"}, nil); err == nil {
 		t.Error("a role missing its value built a command")
+	}
+}
+
+// The built-in roles, run against the real ynh and ynd: a vector that names
+// nothing of ynh's validates, installs, builds and launches on every vendor.
+func TestBuiltinRolesRunOnEveryVendor(t *testing.T) {
+	bin := t.TempDir()
+	build := exec.Command("go", "build", "-o", bin+string(os.PathSeparator), "../../cmd/ynh", "../../cmd/ynd")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	impl, err := Builtin(filepath.Join(bin, "ynd"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := runner{impl: impl, self: self, timeout: CaseTimeout}
+
+	text := func(s string) File { return File{Text: &s} }
+	// A hook makes the harness one that must be accepted before it runs.
+	files := map[string]File{
+		"h/.agents/harness/plugin.json": text(`{"name": "h", "version": "0.1.0",
+			"hooks": {"before_tool": [{"command": "true"}]}}`),
+		"m/.agents/harness/marketplace.json": text(`{"$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json",
+			"name": "m", "owner": {"name": "vector"}, "harnesses": []}`),
+	}
+	accepted := Expect{Result: "accepted"}
+	install := Call{Role: "installer", With: map[string]string{"path": "{work}/h"}}
+	cases := []Case{
+		{Name: "validator", Files: files, Call: Call{Role: "validator", With: map[string]string{"path": "{work}/m"}}, Expect: accepted},
+		{Name: "installer", Files: files, Call: install, Expect: accepted},
+		{Name: "builder", Files: map[string]File{
+			".agents/harness/marketplace.json": text(`{"$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json",
+				"name": "m", "owner": {"name": "vector"}, "harnesses": [], "plugins": [{"name": "h", "source": "./h"}]}`),
+			"h/.agents/harness/plugin.json": files["h/.agents/harness/plugin.json"],
+		}, Call: Call{Role: "builder"}, Expect: accepted},
+		{Name: "cli", Call: Call{Role: "cli", Args: []string{"version"}}, Expect: accepted},
+	}
+	for vendor := range vendorPrograms {
+		cases = append(cases, Case{
+			Name: "launcher " + vendor, Files: files, Setup: []Call{install},
+			Call:   Call{Role: "launcher", With: map[string]string{"harness": "h", "vendor": vendor}},
+			Expect: Expect{Result: "accepted", Vendor: &ExpectedVendor{Name: vendor}},
+		})
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			got, err := r.runCase(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Status != StatusPass {
+				t.Errorf("status %s: %v", got.Status, got.Failures)
+			}
+		})
 	}
 }

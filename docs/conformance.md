@@ -52,7 +52,8 @@ parallel. The environment is built from nothing: `HOME`, `TMPDIR`, the implement
 
 A fake vendor stands first on that `PATH` as `claude`, `codex`, `agent` (Cursor), `copilot`
 and `opencode`. It records its arguments, input, environment and folder, and exits 0: a
-vector needs no model and no secret. It answers `--version` with `9999.0.0`, and a call with
+vector needs no model and no secret. It answers `--version` with `9999.0.0` (`2.9999.0` as `opencode`, since ynh supports OpenCode
+2.x only), and a call with
 only `--version` or `--help` does not count as a started session.
 
 ## The implementation file
@@ -65,8 +66,8 @@ name: ynh
 env: { YNH_HOME: "{home}/.ynh" }
 roles:
   validator: [ynd, validate, "{path}"]
-  installer: [ynh, install, "{path}"]
-  launcher: [ynh, run, "{harness}", ["-v", "{vendor}"]]
+  installer: [ynh, install, "{path}", --trust]
+  launcher: [ynh, run, "local/{harness}", ["-v", "{vendor}"]]
   builder: [ynd, marketplace, build]
   cli: [ynh]
 ```
@@ -85,6 +86,12 @@ roles:
   found on `PATH`. Nothing goes through a shell.
 - A role the file leaves out makes the vectors that call it `untested`, so a partial
   implementation can still report.
+
+A vector gives `{harness}` as the plain name in the harness's manifest. ynh installs a folder
+as `local/<name>` and runs only what has been accepted, so its built-in roles add `local/` and
+install with [`--trust`](trust.md#the-full-sha-rule-and-trust-flags). That flag also means ynh's
+installer refuses a harness whose remote include brings commands without a full commit SHA: pin
+such an include in a vector with `{sha:<name>:<n>}`.
 
 ynh's built-in roles use the running `ynd`, and the `ynh` beside it, else the one on `PATH`.
 

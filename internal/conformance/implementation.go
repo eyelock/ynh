@@ -46,8 +46,8 @@ name: ynh
 env: { YNH_HOME: "{home}/.ynh" }
 roles:
   validator: [ynd, validate, "{path}"]
-  installer: [ynh, install, "{path}"]
-  launcher: [ynh, run, "{harness}", ["-v", "{vendor}"]]
+  installer: [ynh, install, "{path}", --trust]
+  launcher: [ynh, run, "local/{harness}", ["-v", "{vendor}"]]
   builder: [ynd, marketplace, build]
   cli: [ynh]
 `

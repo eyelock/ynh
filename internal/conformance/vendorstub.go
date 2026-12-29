@@ -58,9 +58,18 @@ func FakeVendor() bool {
 		os.Exit(1)
 	}
 	if r.probe() {
-		fmt.Println("9999.0.0")
+		fmt.Println(fakeVersion(program))
 	}
 	return true
+}
+
+// fakeVersion is what the fake answers a probe with: newer than any minimum,
+// within the major version ynh supports where it supports only one.
+func fakeVersion(program string) string {
+	if program == vendorPrograms["opencode"] {
+		return "2.9999.0"
+	}
+	return "9999.0.0"
 }
 
 func vendorNames() []string {
