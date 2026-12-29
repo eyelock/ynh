@@ -211,8 +211,9 @@ For each run, in this order:
    only if `env_passthrough` names it (OpenCode's session-start hooks run from ynh itself, so they see your
    environment's).
 
-Cursor does not run a harness's hooks, so ynh warns when a size is chosen for it. What each vendor's
-session-start hook was seen to get is in [Model, effort, context and memory](levers.md#what-a-session-start-hook-saw).
+On Cursor, the `ynh agent run` worker and a baked harness image's run do not run a harness's hooks, so ynh
+warns when a size is chosen there; a person's own `ynh run` does run them. What each vendor's session-start
+hook was seen to get is in [Model, effort, context and memory](levers.md#what-a-session-start-hook-saw).
 
 An [`a2a` delegate](#transport) never gets its parent's size: ynh removes `AGENT_MEMORY_SIZE` from the
 environment of the delegate's `ynh run`. A [`context` level](delegates-reference.md#context-level) from the call or the entry is then the
