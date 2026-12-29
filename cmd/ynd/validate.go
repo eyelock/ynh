@@ -855,7 +855,7 @@ func validateHarnessProfiles(hj map[string]any) []string {
 			issues = append(issues, fmt.Sprintf("profile %q: %s", name, issue))
 		}
 		// Validate MCP servers within profile (skip null entries — they signal removal)
-		for _, issue := range validateProfileMCPServers(profileMap) {
+		for _, issue := range validateProfileMCPServers(hj, profileMap) {
 			issues = append(issues, fmt.Sprintf("profile %q: %s", name, issue))
 		}
 		issues = append(issues, validateProfileSensorOverrides(hj, name, profileMap)...)
@@ -925,7 +925,10 @@ func validateProfileSensorOverrides(hj map[string]any, profile string, profileMa
 
 // validateProfileMCPServers validates mcp_servers within a profile, skipping
 // null entries (which signal removal of inherited servers during merge).
-func validateProfileMCPServers(profile map[string]any) []string {
+// A block for a server the harness's own mcp_servers declares overlays it, so
+// it may set neither command nor url. A server that only an include declares
+// is not overlaid: the profile's block replaces it, so it must be complete.
+func validateProfileMCPServers(hj, profile map[string]any) []string {
 	var issues []string
 
 	servers, ok := profile["mcp_servers"]
@@ -937,6 +940,7 @@ func validateProfileMCPServers(profile map[string]any) []string {
 		issues = append(issues, "'mcp_servers' must be an object")
 		return issues
 	}
+	base, _ := hj["mcp_servers"].(map[string]any)
 
 	for name, entry := range serversMap {
 		if entry == nil {
@@ -951,8 +955,9 @@ func validateProfileMCPServers(profile map[string]any) []string {
 		url, _ := serverMap["url"].(string)
 		hasCommand := cmd != ""
 		hasURL := url != ""
-		if !hasCommand && !hasURL {
-			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have either command or url", name))
+		_, declared := base[name].(map[string]any)
+		if !hasCommand && !hasURL && !declared {
+			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have either command or url, as the harness's mcp_servers declares no server of that name", name))
 		}
 		if hasCommand && hasURL {
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have command or url, not both", name))
