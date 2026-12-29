@@ -5,15 +5,22 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // vendorPrograms maps each vendor to the program its adapter starts.
 var vendorPrograms = map[string]string{
 	"claude": "claude", "codex": "codex", "cursor": "agent", "copilot": "copilot", "opencode": "opencode",
 }
+
+// relayProgram is the program ynh starts a telemetry relay with. The fake
+// stands in for it, so a relay a case forbids shows in the vendor's
+// environment whether or not ynr is installed.
+const relayProgram = "ynr"
 
 // vendorRecordEnv names the file the fake vendor appends its record to.
 const vendorRecordEnv = "YND_CONFORMANCE_VENDOR_RECORD"
@@ -33,13 +40,17 @@ func (r vendorRecord) probe() bool {
 	return len(r.Args) == 1 && (r.Args[0] == "--version" || r.Args[0] == "--help")
 }
 
-// FakeVendor records this process's invocation and reports true when the
-// process was started as a vendor CLI inside a conformance case. The program
-// that runs cases links itself under the vendors' names, so its main must call
-// this first and exit when it answers true.
+// FakeVendor acts as a fake and reports true when the process was started as a
+// vendor CLI or ynr inside a conformance case. The program that runs cases links
+// itself under those names, so its main must call this first and exit when it
+// answers true. As a vendor it records its invocation.
 func FakeVendor() bool {
 	record := os.Getenv(vendorRecordEnv)
 	program := filepath.Base(os.Args[0])
+	if record != "" && program == relayProgram {
+		fakeRelay(os.Args[1:], os.Stdin, os.Stdout)
+		return true
+	}
 	if record == "" || !slices.Contains(vendorNames(), program) {
 		return false
 	}
@@ -61,6 +72,21 @@ func FakeVendor() bool {
 		fmt.Println(fakeVersion(program))
 	}
 	return true
+}
+
+// fakeRelay answers as ynr would. `ynr relay` prints a loopback endpoint and
+// runs until its stdin closes; nothing listens there, since the fake vendor
+// sends nothing. Any other command, `ynr info` among them, reports nothing.
+func fakeRelay(args []string, in io.Reader, out io.Writer) {
+	if len(args) == 0 || args[0] != "relay" {
+		_, _ = fmt.Fprintln(out, "{}")
+		return
+	}
+	// ynh closes stdin and sends SIGTERM together: leave by the former, so
+	// the exit is clean.
+	signal.Ignore(syscall.SIGTERM)
+	_, _ = fmt.Fprintln(out, `{"endpoint":"http://127.0.0.1:9"}`)
+	_, _ = io.Copy(io.Discard, in)
 }
 
 // fakeVersion is what the fake answers a probe with: newer than any minimum,

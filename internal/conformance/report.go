@@ -89,7 +89,7 @@ type Options struct {
 	// ID limits the run to one vector, <spec>/<ID>.
 	ID             string
 	Implementation Implementation
-	// Self is the program to link as the fake vendor. It must call FakeVendor.
+	// Self is the program to link as the fake vendors and ynr. It must call FakeVendor.
 	// Empty means this program.
 	Self string
 	// Timeout bounds each case; zero means CaseTimeout.

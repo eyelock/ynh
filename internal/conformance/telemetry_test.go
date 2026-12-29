@@ -80,6 +80,27 @@ func TestTelemetrySpool(t *testing.T) {
 	}
 }
 
+// Every metric kind is a record, so none of them passes `none`.
+func TestTelemetryMetricKinds(t *testing.T) {
+	for _, kind := range []string{"sum", "gauge", "histogram", "exponentialHistogram", "summary"} {
+		line := `{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"c","` + kind + `":{"dataPoints":[{}]}}]}]}]}`
+		got := runTelemetry(t, line, "none")
+		if got.Status != StatusFail || !strings.Contains(strings.Join(got.Failures, "\n"), "got metric c") {
+			t.Errorf("%s: %+v", kind, got)
+		}
+	}
+}
+
+// The fake ynr stands in for the installed one, so a case that forbids a relay
+// does not depend on the machine having it.
+func TestFakeRelay(t *testing.T) {
+	body := "  role: cli\n  args: ['ynr relay --spool x </dev/null | grep -q http://127.0.0.1:']\n" +
+		"  expect: {result: accepted}\n"
+	if got := runOne(t, CaseTimeout, body); got.Status != StatusPass {
+		t.Errorf("%+v", got)
+	}
+}
+
 // runTelemetry runs a case whose call writes lines to its spool.
 func runTelemetry(t *testing.T, lines, want string) CaseResult {
 	t.Helper()

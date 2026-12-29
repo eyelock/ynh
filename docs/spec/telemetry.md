@@ -28,7 +28,8 @@ does not copy it. Anything this spec adds MUST be added to the registry first.
 Every statement in this spec carries a tag in square brackets: a vector id such as
 `[V-LAUNCH-1]`, or `[untestable: <reason>]`.
 
-A vector is a fixture launch with a fake vendor (no model, no secret, no network). It fixes
+A vector is a fixture launch with a fake vendor, and a fake `ynr` for the relay (no model, no
+secret, no network). It fixes
 the environment and says what the launch MUST, and MUST NOT, write to its spool. Two runners
 check this spec, and they check different things:
 

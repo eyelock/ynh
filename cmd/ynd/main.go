@@ -42,7 +42,7 @@ func declined(format string, a ...any) error {
 }
 
 func main() {
-	// `ynd conformance` links ynd under the vendors' names to stand in for them.
+	// `ynd conformance` links ynd under the vendors' names, and ynr's, to stand in for them.
 	if conformance.FakeVendor() {
 		return
 	}

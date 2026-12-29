@@ -161,10 +161,12 @@ type otlpBatch struct {
 		Resource     otlpResource `json:"resource"`
 		ScopeMetrics []struct {
 			Metrics []struct {
-				Name      string      `json:"name"`
-				Sum       *otlpPoints `json:"sum"`
-				Gauge     *otlpPoints `json:"gauge"`
-				Histogram *otlpPoints `json:"histogram"`
+				Name                 string      `json:"name"`
+				Sum                  *otlpPoints `json:"sum"`
+				Gauge                *otlpPoints `json:"gauge"`
+				Histogram            *otlpPoints `json:"histogram"`
+				ExponentialHistogram *otlpPoints `json:"exponentialHistogram"`
+				Summary              *otlpPoints `json:"summary"`
 			} `json:"metrics"`
 		} `json:"scopeMetrics"`
 	} `json:"resourceMetrics"`
@@ -197,7 +199,7 @@ func (b otlpBatch) records() []record {
 		resource := attributeMap(rm.Resource.Attributes)
 		for _, sm := range rm.ScopeMetrics {
 			for _, m := range sm.Metrics {
-				for _, p := range []*otlpPoints{m.Sum, m.Gauge, m.Histogram} {
+				for _, p := range []*otlpPoints{m.Sum, m.Gauge, m.Histogram, m.ExponentialHistogram, m.Summary} {
 					if p == nil {
 						continue
 					}

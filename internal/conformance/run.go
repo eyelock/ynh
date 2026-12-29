@@ -331,7 +331,7 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 			return res, err
 		}
 	}
-	for _, name := range vendorNames() {
+	for _, name := range append(vendorNames(), relayProgram) {
 		if err := os.Symlink(r.self, filepath.Join(bin, name)); err != nil {
 			return res, err
 		}
@@ -341,7 +341,7 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 	defer cancel()
 
 	// The environment is built from nothing. Only PATH is the caller's, behind
-	// the fake vendors, so that git and the implementation can be found.
+	// the fake vendors and ynr, so that git and the implementation can be found.
 	vars := map[string]string{
 		"PATH": bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"HOME": e.home, "TMPDIR": tmp, vendorRecordEnv: record,

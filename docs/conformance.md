@@ -60,6 +60,11 @@ vector needs no model and no secret. It answers `--version` with `9999.0.0` (`2.
 2.x only), and a call with
 only `--version` or `--help` does not count as a started session.
 
+A fake `ynr` stands beside it, so a case runs the same whether or not ynr is installed. Its
+`ynr relay` prints a loopback endpoint and runs until its input closes, with nothing listening;
+any other command prints `{}`. A relay started when a case forbids one therefore shows in the
+vendor's environment.
+
 ## The implementation file
 
 A spec binds roles, not programs, so a vector calls a role. The implementation file says what
