@@ -5,8 +5,10 @@
 # checks go.mod's spoolexporter is no newer. Move it when ynh's relay contract
 # with ynr changes. 0.6.0 is the first release whose relay scrubs tool_input
 # and hashes account ids (ynr #136, #137), as well as cwd, host.name and
-# user.email. Stages that use it redeclare `ARG YNR_VERSION` to inherit it.
-ARG YNR_VERSION=0.6.0
+# user.email. 0.7.1 matches go.mod's spoolexporter, whose writers keep their
+# files in local/ and factory/ within a limit. Stages that use it redeclare
+# `ARG YNR_VERSION` to inherit it.
+ARG YNR_VERSION=0.7.1
 
 # The Go the image's binaries are built with. It is go.mod's `toolchain` line,
 # and `make check-go-pin` (part of `make check`) fails when the two differ, so
