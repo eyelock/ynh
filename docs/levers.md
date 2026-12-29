@@ -209,12 +209,19 @@ Run live on 2026-12-23 (macOS) for [ynh #1348](https://github.com/eyelock/ynh/is
 | Codex (codex-cli 0.177.1) | `small` | `small` |
 | Copilot CLI 1.0.129 | `small` | not driven by `ynh agent run` |
 | OpenCode 2.5.1 | `small` | `small` (before this check, unset) |
-| Cursor (cursor-agent 2026.11.22-e9042b2) | **the harness's hook does not run** | **the harness's hook does not run** |
+| Cursor (`ynh run`: cursor-agent 2026.12.23-045d656, 2026-12-29, interactive only; `ynh agent run`: 2026.11.22-e9042b2) | `small` | **the harness's hook does not run** |
 
-**Cursor cannot read the size from a harness.** A person's own run starts in your project, and the `ynh agent run` worker in the task's worktree, and neither loads the harness's hooks. ynh still sets the variable, and a `sessionStart` hook in the project's own `.cursor/hooks.json` saw `small` on both. So when a size is chosen for Cursor, by `--memory` or `default_memory`, ynh warns:
+**Cursor's worker cannot read the size from a harness.** The `ynh agent run` worker starts in the task's worktree and does not load the harness's hooks, but a `sessionStart` hook in the project's own `.cursor/hooks.json` saw `small`. When a size is chosen there, ynh warns:
 
 ```
-warning: memory size small: Cursor does not run this harness's hooks, so none of them reads AGENT_MEMORY_SIZE
+warning: memory size small: the Cursor worker does not run a harness's hooks, so none of them reads AGENT_MEMORY_SIZE
+  Fix: read it from a sessionStart hook in the project's .cursor/hooks.json, or use another backend
+```
+
+A person's own run does load them, from v0.20.0: on 2026-12-29 (cursor-agent 2026.12.23-045d656) a harness's `on_session_start` hook saw `small` under `ynh run -v cursor --memory small`. A baked image's run does not, and ynh warns:
+
+```
+warning: memory size small: Cursor does not run this image's harness hooks, so none of them reads AGENT_MEMORY_SIZE
   Fix: read it from a sessionStart hook in the project's .cursor/hooks.json, or run with another vendor
 ```
 

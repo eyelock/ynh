@@ -11,10 +11,10 @@ const cursorVendor = "cursor"
 
 // cursorDelegateRefusal is why the delegate h cannot run on vendorName as a
 // delegate, "" when it can. A delegate session starts in its parent's folder,
-// but cursor-agent runs in ynh's sealed snapshot of the harness, the only
-// place the harness's instructions, rules, skills, agents and MCP servers
-// reach it as files. Started in the parent's folder it would run without them,
-// and trusting that folder would widen the trust gate (ynh #1110). It reads nothing and writes nothing.
+// but cursor-agent would run in ynh's sealed snapshot of the harness: a
+// delegate is not yet given the plugin a person's own run gets (ynh #1295),
+// and trusting the parent's folder would widen the trust gate (ynh #1110). It
+// reads nothing and writes nothing.
 func cursorDelegateRefusal(h *harness.Harness, vendorName string) string {
 	if vendorName != cursorVendor {
 		return ""

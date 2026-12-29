@@ -77,7 +77,7 @@ mkdir -p /tmp/ynh-tutorial/switch
 cd /tmp/ynh-tutorial/switch
 ```
 
-Codex and Cursor have no plugin loading. `ynh run` writes nothing into your project for either, and `--install` plants symlinks there when you want the harness's files in the project:
+`ynh run` writes nothing into your project for Codex or Cursor, and `--install` plants symlinks there when you want the harness's files in the project:
 
 ```bash
 my-harness -v codex --install
@@ -88,13 +88,13 @@ Then launch:
 
 *This launches:* `codex -c ...`
 
-*This launches:* `agent`
+*This launches:* `agent --plugin-dir ~/.ynh/run/.snapshots/local--my-harness/.../.cursor`
 ```bash
 my-harness -v codex
 my-harness -v cursor
 ```
 
-Both start in this directory. Codex gets the harness through `-c` settings and a session Codex home. Cursor gets the harness only through the files `--install` linked here (skills, in this harness), and ynh prints a line saying the rest does not come with it ([Vendor Notes](../vendors.md#vendor-notes)).
+Both start in this directory. Codex gets the harness through `-c` settings and a session Codex home. Cursor gets the harness as a plugin passed with `--plugin-dir`, and ynh prints a line saying so ([Vendor Notes](../vendors.md#vendor-notes)).
 
 **Note:** Codex and Cursor require their CLIs installed separately. If missing, you'll see: `exec: "codex": executable file not found in $PATH`.
 
@@ -275,7 +275,7 @@ rm -rf /tmp/ynh-tutorial
 
 - ynh supports five vendors: Claude, Codex, Copilot, Cursor, OpenCode
 - Claude uses `--plugin-dir` (no symlinks needed); OpenCode loads a config directory named by `OPENCODE_CONFIG_DIR`, also with no symlinks
-- Codex and Cursor have no plugin loading; `ynh run` writes nothing into your project, and `--install` adds symlinks to ynh's staging area
+- `ynh run` writes nothing into your project for Codex or Cursor, and `--install` adds symlinks to ynh's staging area
 - `--install` and `--clean` manage symlinks explicitly without launching
 - `ynh status` shows all symlink installations across projects
 - `ynh prune` cleans orphaned symlink entries, stale launcher scripts, stale run directories and stale pins

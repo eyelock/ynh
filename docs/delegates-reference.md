@@ -376,8 +376,8 @@ Two delegates of different harnesses in one folder each see only their own harne
 ## A Cursor delegate is refused (v0.18.2)
 
 A delegate session starts in its parent's folder, but `cursor-agent` runs in ynh's sealed snapshot of the
-harness, because the harness's instructions, rules, skills, agents and MCP servers reach Cursor only as files
-in the folder it starts in. A Cursor delegate would therefore run in the snapshot, not the parent's folder: it
+harness: a delegate is not given the plugin a person's own run gets ([Vendor Notes](vendors.md#vendor-notes)),
+and passing `--force` in a folder Cursor does not trust is not yet checked. A Cursor delegate would therefore run in the snapshot, not the parent's folder: it
 could not change the project it was asked to work on, and what it wrote would land in a snapshot that later
 runs reuse. Started in the parent's folder instead, it would run without its harness, and trusting that folder
 would widen the trust gate. So v0.18.2 refuses a Cursor delegate, before anything starts and with nothing

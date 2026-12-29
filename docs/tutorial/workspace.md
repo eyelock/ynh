@@ -186,7 +186,7 @@ when it does not get a yes. See [Cursor Workspace Trust](../vendors.md#cursor-wo
 
 *This launches:* `agent -p ""`
 *This launches:* `agent -p ""`
-*This launches:* `agent -p hello --add-dir .../ynh-tutorial/ws/ynh --force`
+*This launches:* `agent --plugin-dir ~/.ynh/run/.snapshots/local--seat/.../.cursor -p hello --add-dir .../ynh-tutorial/ws/ynh --force`
 
 ```bash
 cd /tmp/ynh-tutorial/ws/project

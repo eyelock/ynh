@@ -40,16 +40,16 @@ func init() {
 // install that has the alias also has "agent", and one name is enough.
 const cursorCLI = "agent"
 
-// Cursor implements the Adapter interface for Cursor Agent CLI.
-// Uses .cursor/rules/ for rules and .cursorrules at project root.
 // Cursor is the Cursor Agent CLI adapter. WorkDir, when set, is the folder a
 // person's own run starts in (the project, ynh #1116 C) instead of the sealed
 // snapshot; LaunchLog is where ynh notes each such launch so --resume can tell
 // its own sessions from the ones the person started there without ynh
-// (see CursorLaunchLog).
+// (see CursorLaunchLog). Plugin makes the assembled tree a plugin that the
+// launch passes with --plugin-dir (see cursor_plugin.go).
 type Cursor struct {
 	WorkDir   string
 	LaunchLog string
+	Plugin    bool
 }
 
 // dir is the folder cursor-agent starts in: the project when WorkDir is set,
@@ -109,20 +109,20 @@ func (c *Cursor) Clean(entries []SymlinkEntry) error {
 }
 
 func (c *Cursor) LaunchInteractive(configPath string, extraArgs []string) error {
-	return launchCursor(c.dir(configPath), extraArgs)
+	return c.launch(configPath, extraArgs)
 }
 
 func (c *Cursor) LaunchNonInteractive(configPath string, prompt string, extraArgs []string) error {
 	warn.Print(os.Stderr, CursorPrintModeWarnings(configPath)...)
 	args := append([]string{"-p", prompt}, extraArgs...)
-	return launchCursor(c.dir(configPath), args)
+	return c.launch(configPath, args)
 }
 
 func (c *Cursor) LaunchWithInitialPrompt(configPath, prompt string, extraArgs []string) error {
 	// Positional arg without -p starts an interactive session with the prompt
 	// pre-loaded as the first user message (documented: agent "query").
 	args := append(extraArgs, prompt)
-	return launchCursor(c.dir(configPath), args)
+	return c.launch(configPath, args)
 }
 
 func (c *Cursor) SupportsInitialPrompt() bool { return true }
@@ -142,7 +142,7 @@ func (c *Cursor) LaunchResume(configPath, sessionID, prompt string, interactive 
 	if prompt != "" && !interactive {
 		warn.Print(os.Stderr, CursorPrintModeWarnings(configPath)...)
 	}
-	return launchCursor(c.dir(configPath), cursorResumeArgs(sessionID, prompt, interactive, extraArgs))
+	return c.launch(configPath, cursorResumeArgs(sessionID, prompt, interactive, extraArgs))
 }
 
 // cursorResumeArgs is a resume's arguments: the session selector, then the
@@ -239,9 +239,12 @@ var cursorMatcherEvents = map[string]bool{"preToolUse": true, "postToolUse": tru
 // only project-level path Cursor reads (cursor.com/docs/hooks). It serves
 // `ynh run`, `ynd preview` and the agent loop, which all launch Cursor in the
 // assembled directory. A plugin reads a different path; see
-// GeneratePluginHookConfig.
+// GeneratePluginHookConfig. A plugin session reads the plugin's instead.
 func (c *Cursor) GenerateHookConfig(hooks map[string][]plugin.HookEntry) (map[string][]byte, error) {
-	data, err := cursorHookDocument(hooks, keepHookCommand)
+	if c.Plugin {
+		return c.cursorPluginSessionHooks(hooks)
+	}
+	data, err := cursorHookDocument(hooks, keepHookCommand, "")
 	if err != nil || data == nil {
 		return nil, err
 	}
@@ -261,7 +264,7 @@ func (c *Cursor) GenerateHookConfig(hooks map[string][]plugin.HookEntry) (map[st
 // plugin and are anchored to ${CURSOR_PLUGIN_ROOT}, which Cursor expands in a
 // plugin hook command (cursor.com/docs/reference/plugins, #483).
 func (c *Cursor) GeneratePluginHookConfig(hooks map[string][]plugin.HookEntry) (map[string][]byte, error) {
-	data, err := cursorHookDocument(hooks, pluginRootCommand("CURSOR_PLUGIN_ROOT"))
+	data, err := cursorHookDocument(hooks, pluginRootCommand("CURSOR_PLUGIN_ROOT"), "")
 	if err != nil || data == nil {
 		return nil, err
 	}
@@ -272,8 +275,8 @@ func (c *Cursor) GeneratePluginHookConfig(hooks map[string][]plugin.HookEntry) (
 
 // cursorHookDocument renders canonical hooks in Cursor's flat format, or nil
 // when none of them maps to a Cursor event. anchor rewrites each command for
-// where the file is read.
-func cursorHookDocument(hooks map[string][]plugin.HookEntry, anchor func(string) string) ([]byte, error) {
+// where the file is read, and prefix goes before the result.
+func cursorHookDocument(hooks map[string][]plugin.HookEntry, anchor func(string) string, prefix string) ([]byte, error) {
 	if len(hooks) == 0 {
 		return nil, nil
 	}
@@ -302,7 +305,7 @@ func cursorHookDocument(hooks map[string][]plugin.HookEntry, anchor func(string)
 
 		var hookEntries []cursorHookEntry
 		for _, entry := range entries {
-			e := cursorHookEntry{Command: sessionCommand(sessionContextMode("cursor"), event, entry.Command, anchor), Timeout: hookTimeoutValue("cursor", event, entry.Timeout)}
+			e := cursorHookEntry{Command: prefix + sessionCommand(sessionContextMode("cursor"), event, entry.Command, anchor), Timeout: hookTimeoutValue("cursor", event, entry.Timeout)}
 			if cursorMatcherEvents[cursorEvent] {
 				e.Matcher = entry.Matcher
 			}
@@ -590,14 +593,18 @@ func humanizeRuleName(stem string) string {
 	return strings.Join(words, " ")
 }
 
+// launch runs cursor-agent with args, after the plugin's flag when there is one.
+func (c *Cursor) launch(configPath string, args []string) error {
+	return launchCursor(c.dir(configPath), append(c.cursorPluginArgs(configPath), args...))
+}
+
 func launchCursor(configPath string, extraArgs []string) error {
 	agentBin, err := exec.LookPath(cursorCLI)
 	if err != nil {
 		return err
 	}
 
-	// Cursor Agent has no --cwd or --plugin-dir flags.
-	// Use symlink-based installation (--install) to integrate with projects.
+	// Cursor Agent has no --cwd flag, so the child's folder is set here.
 	// Launch as child process so ynh stays alive for signal handling.
 	cmd := exec.Command(agentBin, extraArgs...)
 	cmd.Dir = configPath // the snapshot, or the project for a person's own run

@@ -1131,7 +1131,7 @@ Confirm `SessionEnd` fires after `Stop`. `ynh run` sets `CLAUDE_CODE_SESSIONEND_
 
 ### L5: Cursor, print mode
 
-A person's own `ynh run -v cursor` carries no hooks into the session ([Vendor Notes](../vendors.md#vendor-notes)), so check Cursor's hooks through an exported plugin. Cursor reads tool permissions from the project's `.cursor/cli.json`; allow `ls` and nothing else. Grant Cursor's own workspace trust for the folder first, by starting `agent` there once.
+Check Cursor's print-mode hooks through an exported plugin. Cursor reads tool permissions from the project's `.cursor/cli.json`; allow `ls` and nothing else. Grant Cursor's own workspace trust for the folder first, by starting `agent` there once.
 
 *Your output will differ: it shows what the model did.*
 

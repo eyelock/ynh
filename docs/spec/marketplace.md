@@ -53,7 +53,7 @@ Three different files are called `marketplace.json`.
 |---|---|---|
 | Registry index | `.agents/harness/` | what a reader reads, and a builder's input |
 | Vendor index | `.claude-plugin/`, `.cursor-plugin/`, `.github/plugin/` or `.agents/plugins/` | what a vendor's own marketplace reads |
-| Build config | anywhere else, with a top-level `harnesses` key | superseded ([section 8](#8-the-build-config)) |
+| Build config | anywhere else, with a top-level `harnesses` key | superseded, and refused by `ynd marketplace build` ([section 8](#8-the-build-config)) |
 
 2.1. A validator MUST take the shape from the directory that holds the file, when that is
 one of those above, and else from the `harnesses` key. `[V-SHAPE-1]`
@@ -210,8 +210,8 @@ no name or no source. `[V-VEND-1]`
 
 The build config, a `marketplace.json` with `name`, `owner` and `harnesses` entries of
 `type`, `source`, `description`, `version` and `path`, is superseded by the registry
-index. `ynd migrate` folds it in, and `ynd marketplace build` still reads it with a
-warning until [ynh #1067](https://github.com/eyelock/ynh/issues/1067) makes it a refusal.
+index. `ynd migrate` folds it in. From v0.20.0 `ynd marketplace build` and `ynd validate`
+refuse it, naming `ynd migrate` ([ynh #1067](https://github.com/eyelock/ynh/issues/1067)).
 This spec defines nothing about it beyond telling it apart ([section 2](#2-the-three-shapes)).
 
 ## 9. Open points
@@ -267,8 +267,8 @@ one.
 and is not carried; `author`, `keywords` and `tags` reach no vendor index. Options: carry
 them, or say they are for readers only.
 
-9.10. **The build config in 1.0.** It is read today and due to be refused in v0.20.0
-(ynh #1067). Until then section 8 is the whole of it.
+9.10. **The build config in 1.0.** Closed: `ynd marketplace build` and `ynd validate`
+refuse it from v0.20.0 (ynh #1067), as [section 8](#8-the-build-config) says.
 
 9.11. **More than one match for `name@label`.** Where an index lists a name twice, or two
 configured registries answer to the same `label`, an install by plain name is refused but
