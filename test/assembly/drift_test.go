@@ -52,6 +52,9 @@ const (
 	whyPassthru = "preview writes no Codex env_passthrough names (assembler.BuildOptions.SkipCodexEnvPassthrough); ynh run (run.go:674) and agent run (assembler.Build, internal/assembler/build.go) do"
 	whyRunStart = "ynh run adds YNH_SESSION_ID to Codex's env_passthrough names for the inbox (inboxEnvNames, run.go:674)"
 	whyGrant    = "OpenCode's workspace grant is a rule in each agent file that has a permissions block: ynh run and agent run both write it through assembler.Build; preview decides no grant and never writes it. Agent run and ynh run agree, so only preview has an entry"
+	whyPlugin   = "ynh run builds a Cursor plugin for a session in the project (ynh #1295): its manifest, hooks and hook scripts are under .cursor/; agent run and preview write the project layout"
+	whyContext  = "ynh run moves an always-applied rule into its sessionStart context, since Cursor does not deliver a plugin's rule body (ynh #1295); agent run and preview keep the .mdc file"
+	whyCursorRT = "ynh run appends --instructions into .cursorrules, from which the plugin's context is made; agent run refuses --instructions on Cursor and preview is given none"
 	whySessCtx  = "OpenCode's launch files (PrepareLaunch: the composed AGENTS.md and the session context) are written by assembler.Build, for ynh run before the seal and for agent run into its own folder; preview never writes them"
 )
 
@@ -111,11 +114,22 @@ var expected = map[string][]drift{
 			{"preview", "run-only", ".ynh-env-passthrough.json", whyPassthru},
 		},
 	),
-	// Cursor's own `ynh run` starts in the project and skips the runtime
-	// instructions (run.go:737); it declares only an A2A delegate, since
-	// Cursor has no native subagents.
+	// Cursor's own `ynh run` starts in the project with the harness as a
+	// plugin (ynh #1295); it declares only an A2A delegate, since Cursor has no
+	// native subagents.
 	"cursor": rows(
-		both("differs", ".cursor/hooks.json", whyStopHk),
+		both("differs", ".cursorrules", whyCursorRT),
+		both("other-only", ".cursor/hooks.json", whyPlugin),
+		both("other-only", ".cursor/rules/style.mdc", whyContext),
+		both("other-only", "hooks/ynh-session-context.sh", whyPlugin),
+		both("other-only", "scripts/guard.sh", whyPlugin),
+		both("other-only", "scripts/start.sh", whyPlugin),
+		both("run-only", ".cursor/.cursor-plugin/plugin.json", whyPlugin),
+		both("run-only", ".cursor/hooks/cursor.json", whyPlugin),
+		both("run-only", ".cursor/hooks/ynh-session-context.json", whyContext),
+		both("run-only", ".cursor/hooks/ynh-session-context.sh", whyPlugin),
+		both("run-only", ".cursor/scripts/guard.sh", whyPlugin),
+		both("run-only", ".cursor/scripts/start.sh", whyPlugin),
 		both("run-only", ".cursor/mcp.json#ynh-delegates", whyDelegate),
 		both("run-only", ".cursor/mcp.json#ynh-parent", whyParent),
 		both("run-only", ".cursor/skills/a2a-cli/LICENSE", whyA2ASkill),
@@ -153,25 +167,24 @@ func actualDrift(a assembled) map[string]bool {
 }
 
 // runtimeInstructions is where `ynh run --instructions` puts the text: on the
-// vendor's command line, in the assembled folder, or nowhere (a Cursor run in
-// the project skips it). Agent run puts it in the same place, except for Codex,
-// whose worker runs in the worktree and takes it inline (see agentRuntime).
+// vendor's command line or in the assembled folder. Agent run puts it in the
+// same place, except for Codex, whose worker runs in the worktree and takes it
+// inline (see agentRuntime), and Cursor, whose worker takes none.
 var runtimeInstructions = map[string][]string{
 	"claude":           {"args"},
 	"claude/installed": {"args"},
 	"codex":            {"args"},
 	"codex/installed":  {"args"},
-	"cursor":           nil,
+	"cursor":           {"tree"},
 	"opencode":         {"tree"},
 }
 
 // agentRuntime is where `ynh agent run --instructions` puts the text. Codex's
 // worker is handed it as the one -c developer_instructions override, the same
 // route ynh run takes for a session in a folder that is not its run directory;
-// Cursor's worker, which runs in the worktree, reads none from the tree: ynh
-// run in a project leaves it out, and agent run refuses --instructions on
-// cursor before assembling (validateInstructions), so the entry is nil only
-// for the assembler.
+// Cursor's worker, which runs in the worktree, reads none from the tree: agent
+// run refuses --instructions on cursor before assembling
+// (validateInstructions), so the entry is nil only for the assembler.
 var agentRuntime = map[string][]string{
 	"claude":           {"args"},
 	"claude/installed": {"args"},

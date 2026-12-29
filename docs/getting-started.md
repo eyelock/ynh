@@ -309,7 +309,7 @@ david -v cursor               # runs in your project
 david -v cursor --clean       # removes symlinks
 ```
 
-`--install` links skills, agents, rules and commands only, not instructions, hooks or MCP servers. On Cursor that matters: a plain `david -v cursor` carries none of the harness into the session (see [Vendor Support](vendors.md#vendor-notes)).
+`--install` links skills, agents, rules and commands only, not instructions, hooks or MCP servers. On Cursor a plain `david -v cursor` carries the whole harness as a plugin, so `--install` is for using its files outside ynh (see [Vendor Support](vendors.md#vendor-notes)).
 
 Use `ynh status` to see all symlink installations and `ynh prune` to clean up orphaned ones.
 

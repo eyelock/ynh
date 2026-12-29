@@ -490,11 +490,11 @@ func cmdRun(args []string) (runErr error) {
 		adapter = &vendor.Codex{WorkDir: folder, Marker: codexMarker}
 	}
 	// A person's own Cursor run starts in the project and never passes --trust:
-	// Cursor asks for workspace trust itself (ynh #1116 C, #1149). The
-	// harness's instructions, rules, skills, agents and MCP servers cannot
-	// reach cursor-agent there without writing into the project, so ynh writes
-	// nothing there and says so. A Cursor delegate is refused before it gets
-	// here (ynh #1110).
+	// Cursor asks for workspace trust itself (ynh #1116 C, #1149). The harness
+	// reaches it as a plugin in the sealed snapshot, passed with --plugin-dir,
+	// so nothing is written into the project (ynh #1295). A baked image's tree
+	// is not such a plugin. A Cursor delegate is refused before it gets here
+	// (ynh #1110).
 	cursorInProject := false
 	if adapter.Name() == cursorVendor && ra.Action == "" && !delegationNamesHarness(runDirName) {
 		folder, err := os.Getwd()
@@ -502,13 +502,19 @@ func cmdRun(args []string) (runErr error) {
 			return err
 		}
 		cursorInProject = true
+		_, baked := findPreassembledVendorDir(runDirName, p.Name, vendorName)
 		adapter = &vendor.Cursor{
 			WorkDir:   folder,
 			LaunchLog: filepath.Join(config.CacheDir(), "cursor-launches", runDirName+".json"),
+			Plugin:    !baked,
 		}
-		fmt.Fprintln(os.Stderr, vendor.CursorProjectLaunchLine(folder))
-		if memorySize != "" {
-			warn.Print(os.Stderr, vendor.CursorMemoryWarning(memorySize))
+		if !baked {
+			fmt.Fprintln(os.Stderr, vendor.CursorProjectLaunchLine(folder))
+		} else {
+			fmt.Fprintln(os.Stderr, vendor.CursorImageLaunchLine(folder))
+			if memorySize != "" {
+				warn.Print(os.Stderr, vendor.CursorMemoryWarning(memorySize))
+			}
 		}
 	}
 	// A live session of this harness: warn, refuse or say nothing, as the
@@ -702,10 +708,10 @@ func cmdRun(args []string) (runErr error) {
 			})
 			inboxWired = true
 		}
-		// The per-run instructions go in before the seal, and not for a
-		// session that works in its own folder.
+		// The per-run instructions go in before the seal, and not for a Codex
+		// session that works in its own folder, which takes them inline.
 		runtimeInstructions := ra.Instructions
-		if codexInFolder || cursorInProject {
+		if codexInFolder {
 			runtimeInstructions = ""
 		}
 		var wsGrant func() ([]string, error)

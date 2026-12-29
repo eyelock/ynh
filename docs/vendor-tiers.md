@@ -85,19 +85,20 @@ Recorded uses of rule 1, both in v0.19.0:
 
 ## Cursor under this rule
 
-Cursor is extended. Its cells on [Vendor Feature Parity](vendor-parity.md) on `develop` at
-[c3ee7d20](https://github.com/eyelock/ynh/commit/c3ee7d20), counted by mark:
+Cursor is extended. Its cells on [Vendor Feature Parity](vendor-parity.md), with
+[ynh #1295](https://github.com/eyelock/ynh/issues/1295)'s change to a person's own run, counted by mark:
 
 | Surface | Y | P | X | U | N |
 |---|---|---|---|---|---|
-| [`ynh run`](vendor-parity.md#ynh-run) | 1 | 2 | 5 | 6 | 12 |
+| [`ynh run`](vendor-parity.md#ynh-run) | 1 | 3 | 5 | 17 | 0 |
 | [`ynh agent run`](vendor-parity.md#ynh-agent-run) | 1 | 0 | 6 | 3 | 2 |
 | [`ynd export`](vendor-parity.md#ynd-export) | 5 | 3 | 1 | 3 | 0 |
 
-The 12 **U** cells, by evidence level. All are allowed, and none blocks a release:
+The 23 **U** cells, by evidence level. All are allowed, and none blocks a release:
 
 | Limit | U cells | Open issue for the live check | Evidence level |
 |---|---|---|---|
+| [L50](vendor-parity.md#l50-a-person-s-own-cursor-run-most-of-the-harness-not-shown-live), a person's own run with the harness | 11 | [ynh #1295](https://github.com/eyelock/ynh/issues/1295) | unverified |
 | [L1](vendor-parity.md#l1-project-instructions-on-cursor), project instructions | 1 | [ynh #751](https://github.com/eyelock/ynh/issues/751) | deferred |
 | [L11](vendor-parity.md#l11-cursor-workspace-folders), workspace folders | 1 | [ynh #751](https://github.com/eyelock/ynh/issues/751) | deferred |
 | [L35](vendor-parity.md#l35-cursor-under-ynh-run-not-shown-live), native delegates | 2 | [ynh #751](https://github.com/eyelock/ynh/issues/751) | deferred |
@@ -110,9 +111,7 @@ The 12 **U** cells, by evidence level. All are allowed, and none blocks a releas
 
 The other marks:
 
-- **N cells**: ynh's to fix, and none blocks a release. The 12 under `ynh run` are
-  [L50](vendor-parity.md#l50-a-person-s-own-cursor-run-gets-no-harness)
-  ([ynh #1295](https://github.com/eyelock/ynh/issues/1295)); the 2 under `ynh agent run` are
+- **N cells**: ynh's to fix, and none blocks a release. The 2 are under `ynh agent run`,
   [L36](vendor-parity.md#l36-the-cursor-backend-not-shown-live)
   ([ynh #1379](https://github.com/eyelock/ynh/issues/1379)).
 - **P cells** (such as [L8](vendor-parity.md#l8-cursor-print-mode-skips-two-hooks), print mode

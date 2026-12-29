@@ -12,8 +12,8 @@ import (
 )
 
 // A person's own Cursor run starts in the project, not the sealed snapshot
-// (ynh #1116 C), and carries none of the harness's files: nothing is written
-// into the project. Cursor keys its chats by the folder they started in and
+// (ynh #1116 C), and nothing is written into the project: the harness reaches it
+// as a plugin (cursor_plugin.go). Cursor keys its chats by the folder they started in and
 // records no instructions ynh could mark, so --resume finds ynh's own sessions
 // by a launch log: ynh notes each launch (folder, start time), and a chat is
 // ynh's only when it started in exactly that folder, at or just after one of
@@ -173,18 +173,23 @@ func (c *Cursor) ResolveProjectSession(folder string) (string, error) {
 	return newestCandidate(candidates, time.Time{})
 }
 
-// CursorMemoryWarning says that a chosen memory size reaches no hook of the
-// harness on Cursor: cursor-agent runs in the project or worktree and reads
-// hooks from there, not from the assembled harness. The variable is still set,
-// so a hook of the project's own sees it (ynh #1348).
+// CursorMemoryWarning says that a chosen memory size reaches no hook of a baked
+// image's harness on Cursor: ynh does not load that harness into the session.
+// The variable is still set, so a hook of the project's own sees it (ynh #1348).
 func CursorMemoryWarning(size string) warn.Warning {
 	return warn.Warning{
-		Message: fmt.Sprintf("memory size %s: Cursor does not run this harness's hooks, so none of them reads AGENT_MEMORY_SIZE", size),
+		Message: fmt.Sprintf("memory size %s: Cursor does not run this image's harness hooks, so none of them reads AGENT_MEMORY_SIZE", size),
 		Fix:     "read it from a sessionStart hook in the project's .cursor/hooks.json, or run with another vendor",
 	}
 }
 
 // CursorProjectLaunchLine is the one line a person's own Cursor run prints.
 func CursorProjectLaunchLine(project string) string {
-	return fmt.Sprintf("ynh: Cursor runs in %s without this harness's instructions, rules, skills, agents or MCP servers; Cursor asks for workspace trust itself. Full harness support for Cursor is not available yet.", project)
+	return fmt.Sprintf("ynh: Cursor runs in %s with this harness loaded as a plugin from outside it; Cursor asks for workspace trust itself.", project)
+}
+
+// CursorImageLaunchLine is that line for a baked image's run, whose tree is in
+// Cursor's project layout and is not loaded.
+func CursorImageLaunchLine(project string) string {
+	return fmt.Sprintf("ynh: Cursor runs in %s without this image's harness: ynh does not load a baked harness into Cursor yet; Cursor asks for workspace trust itself.", project)
 }

@@ -181,7 +181,7 @@ YNH_WORKSPACE_ROOTS=/tmp/ynh-tutorial/ws ynh run local/seat -v codex -- "hello"
 
 Cursor takes `--add-dir` as well:
 
-*This launches:* `agent -p hello --add-dir .../ynh-tutorial/ws/ynh --force`
+*This launches:* `agent --plugin-dir ~/.ynh/run/.snapshots/local--seat/.../.cursor -p hello --add-dir .../ynh-tutorial/ws/ynh --force`
 
 ```bash
 cd /tmp/ynh-tutorial/ws/project

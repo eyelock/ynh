@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eyelock/ynh/internal/plugin"
 )
 
 // A person's own Cursor run starts in the project: cursor-agent's working
@@ -43,9 +45,31 @@ func TestCursorLaunchStartsInWorkDir(t *testing.T) {
 }
 
 func TestCursorProjectLaunchLine(t *testing.T) {
-	want := "ynh: Cursor runs in /work/p without this harness's instructions, rules, skills, agents or MCP servers; Cursor asks for workspace trust itself. Full harness support for Cursor is not available yet."
+	want := "ynh: Cursor runs in /work/p with this harness loaded as a plugin from outside it; Cursor asks for workspace trust itself."
 	if got := CursorProjectLaunchLine("/work/p"); got != want {
 		t.Errorf("line = %q, want %q", got, want)
+	}
+}
+
+// A plugin session's hooks are in the plugin hook file, and print mode's
+// warnings are read from there.
+func TestCursorPrintModeWarningsFromPluginHooks(t *testing.T) {
+	dir := t.TempDir()
+	files, err := (&Cursor{Plugin: true}).GenerateHookConfig(map[string][]plugin.HookEntry{"on_stop": {{Command: "x"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, data := range files {
+		path := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w := CursorPrintModeWarnings(dir); len(w) != 1 || !strings.Contains(w[0].Message, "on_stop") {
+		t.Errorf("warnings = %v, want one for on_stop", w)
 	}
 }
 

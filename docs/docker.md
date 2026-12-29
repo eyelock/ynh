@@ -99,7 +99,7 @@ The harness image pre-assembles vendor layouts for all five vendors (Claude, Cod
 
 That includes workspace folders on OpenCode. OpenCode has no flag to add a directory; ynh grants one by editing the agent files in the run directory, and ynh does not edit a pre-assembled one. A run from an image reports each requested folder once on stderr as `not granted: opencode: a pre-assembled run directory is not edited; bake the folder into the image`, and never as `granted`. Put the folder in the image at build time.
 
-> **Known issue:** a person's own `ynh run -v cursor`, from the image too, starts `agent` in the working directory and gives it none of the harness: no instructions, rules, skills, agents, commands, MCP servers, hooks or session-start context. A focus's prompt and granted workspace folders are still passed. Use another vendor when the run needs the harness. See limit [L50](vendor-parity.md#l50-a-person-s-own-cursor-run-gets-no-harness) and [ynh #1295](https://github.com/eyelock/ynh/issues/1295).
+> **Known issue:** a person's own `ynh run -v cursor` from a harness image starts `agent` in the working directory and gives it none of the image's harness: no instructions, rules, skills, agents, commands, MCP servers, hooks or session-start context (a run outside an image does, as a plugin). A focus's prompt and granted workspace folders are still passed. Use another vendor when the run needs the harness. See limit [L50](vendor-parity.md#l50-a-person-s-own-cursor-run-most-of-the-harness-not-shown-live) and [ynh #1295](https://github.com/eyelock/ynh/issues/1295).
 
 ### Hooks and MCP servers in the image
 
