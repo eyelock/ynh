@@ -1,0 +1,48 @@
+# 6.10: a plugin is left out of the vendors its excludeVendors names.
+id: V-BUILD-10
+statements: ["6.10"]
+cases:
+  - name: left out of one vendor's index, and not of another's
+    files:
+      .agents/harness/marketplace.json: &two |
+        {"name": "r", "owner": {"name": "v"}, "plugins": [
+          {"name": "a", "source": "./a"},
+          {"name": "b", "source": "./b", "excludeVendors": ["cursor"]}]}
+    role: builder
+    with: { vendor: "claude,cursor" }
+    expect:
+      files:
+        .claude-plugin/marketplace.json:
+          json: { name: r, owner: { name: v }, plugins: [{ name: a, source: "./a" }, { name: b, source: "./b" }] }
+        .cursor-plugin/marketplace.json:
+          json: { name: r, owner: { name: v }, metadata: {}, plugins: [{ name: a, source: "./a" }] }
+  - name: a source the excluded vendor cannot carry is not refused
+    files:
+      .agents/harness/marketplace.json: |
+        {"name": "r", "owner": {"name": "v"}, "plugins": [
+          {"name": "a", "source": "./a"},
+          {"name": "b", "source": {"type": "url", "url": "https://example.invalid/b.git"}, "excludeVendors": ["codex"]}]}
+    role: builder
+    with: { vendor: codex }
+    expect:
+      files:
+        .agents/plugins/marketplace.json:
+          json:
+            name: r
+            interface: { displayName: r }
+            plugins: [{ name: a, source: { source: local, path: "./a" }, policy: { installation: AVAILABLE } }]
+  - name: an unknown vendor is refused
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "a", "source": "./a", "excludeVendors": ["curser"]}]}'
+    role: builder
+    expect: { result: refused }
+  - name: a chosen vendor left with no plugin refuses the whole build
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "a", "source": "./a", "excludeVendors": ["cursor"]}]}'
+    role: builder
+    with: { vendor: "claude,cursor" }
+    expect:
+      result: refused
+      files:
+        .claude-plugin/marketplace.json: absent
+        .cursor-plugin/marketplace.json: absent

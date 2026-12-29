@@ -66,21 +66,13 @@ func FoldBuildConfig(cfg *MarketplaceConfig, configDir string, existing *plugin.
 		harnessRoot = strings.TrimSuffix(mj.Metadata.HarnessRoot, "/")
 	}
 
-	listed := map[string]struct {
-		kind string
-		e    plugin.HarnessEntry
-	}{}
+	// Keyed by list and name: an index may hold one name in both (ynh #1456).
+	listed := map[string]map[string]plugin.HarnessEntry{"harnesses": {}, "plugins": {}}
 	for _, e := range mj.Harnesses {
-		listed[e.Name] = struct {
-			kind string
-			e    plugin.HarnessEntry
-		}{"harnesses", e}
+		listed["harnesses"][e.Name] = e
 	}
 	for _, e := range mj.Plugins {
-		listed[e.Name] = struct {
-			kind string
-			e    plugin.HarnessEntry
-		}{"plugins", e}
+		listed["plugins"][e.Name] = e
 	}
 
 	for i, entry := range cfg.Harnesses {
@@ -92,9 +84,9 @@ func FoldBuildConfig(cfg *MarketplaceConfig, configDir string, existing *plugin.
 		if err != nil {
 			return nil, fmt.Errorf("build config entry %q: %w", name, err)
 		}
-		kind := "plugins"
+		kind, other := "plugins", "harnesses"
 		if entry.Type == "harness" {
-			kind = "harnesses"
+			kind, other = "harnesses", "plugins"
 			// A harness's relative path is read under harnessRoot, so a path
 			// outside it would mean something else in the index.
 			if p, ok := localPath(entry); ok && harnessRoot != "" && !strings.HasPrefix(p, harnessRoot+"/") {
@@ -103,17 +95,20 @@ func FoldBuildConfig(cfg *MarketplaceConfig, configDir string, existing *plugin.
 		}
 		ne := plugin.HarnessEntry{Name: name, Source: src, Description: entry.Description, Version: entry.Version}
 
-		if prev, ok := listed[name]; ok {
-			if prev.kind != kind || !sameSource(prev.e.Source, src) {
-				return nil, fmt.Errorf("refusing to fold: %q is listed in the registry index under %s with source %s, and the build config lists it under %s with source %s; rename one, or remove one by hand", name, prev.kind, prev.e.Source, kind, src)
+		prevKind := kind
+		prev, ok := listed[kind][name]
+		if !ok {
+			prevKind = other
+			prev, ok = listed[other][name]
+		}
+		if ok {
+			if prevKind != kind || !sameSource(prev.Source, src) {
+				return nil, fmt.Errorf("refusing to fold: %q is listed in the registry index under %s with source %s, and the build config lists it under %s with source %s; rename one, or remove one by hand", name, prevKind, prev.Source, kind, src)
 			}
 			res.Already = append(res.Already, name)
 			continue
 		}
-		listed[name] = struct {
-			kind string
-			e    plugin.HarnessEntry
-		}{kind, ne}
+		listed[kind][name] = ne
 		if kind == "harnesses" {
 			mj.Harnesses = append(mj.Harnesses, ne)
 		} else {

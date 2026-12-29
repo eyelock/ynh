@@ -210,8 +210,9 @@ and a `plugin` entry in `plugins`; an entry's name is read from its manifest
 (for a remote source, taken from its path or repository), its `description` and
 `version` overrides become the entry's own fields, and its source is written in
 the registry's form: a `./` path stays one, a repository is a `github` or `url`
-source, and one with a `path` is a `git-subdir` source. A name listed in both
-with a different source refuses, and nothing is changed. So does a `harness`
+source, and one with a `path` is a `git-subdir` source. A name the index
+already lists with a different source, or in the other list, refuses, and
+nothing is changed. So does a `harness`
 entry whose path is not under the index's `metadata.harnessRoot`, because the
 index reads a harness's path relative to `harnessRoot`: move the harness under
 it, or list it by hand. When the root also holds a legacy `registry.json` and

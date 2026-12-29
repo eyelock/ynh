@@ -398,7 +398,7 @@ func (e *UnsupportedSourceError) Error() string {
 // indexSource returns the "source" value of a Claude-style marketplace entry
 // (Claude Code, Cursor and Copilot CLI read this shape): a relative path
 // string, or an object naming where the plugin is. It returns the source's
-// effective type too, so a vendor can refuse the ones it cannot install from.
+// effective type too, so a vendor can write another form for some of them.
 func indexSource(name string, s *MarketplaceSource) (value any, typ string) {
 	if s == nil {
 		return "./plugins/" + name, "local"

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/eyelock/ynh/internal/plugin"
@@ -16,7 +17,7 @@ import (
 // index from it, in place, with each entry's source mapped to that vendor's
 // form and no content built. Harnesses and plugins both are listed in it; ynh search
 // and ynh install read the harnesses only (M2), and the build writes the
-// plugins only (ynh #1218).
+// plugins only (ynh #1218), so one name may be in both lists (ynh #1456).
 
 // RegistryBuildOptions configures BuildFromRegistryIndex.
 type RegistryBuildOptions struct {
@@ -31,6 +32,8 @@ type RegistryBuildOptions struct {
 type RegistryIndex struct {
 	Name, Description, OwnerName, OwnerEmail string
 	Entries                                  []vendor.MarketplacePluginInfo
+	// Excluded maps a plugin's name to the vendors whose index leaves it out.
+	Excluded map[string][]string
 }
 
 // LoadRegistryIndex reads and checks the registry index at path.
@@ -49,23 +52,23 @@ func LoadRegistryIndex(path string) (*RegistryIndex, error) {
 	if mj.Owner == nil || mj.Owner.Name == "" {
 		return nil, fmt.Errorf("registry index %s: owner.name is required", path)
 	}
-	idx := &RegistryIndex{Name: mj.Name, OwnerName: mj.Owner.Name, OwnerEmail: mj.Owner.Email}
+	idx := &RegistryIndex{Name: mj.Name, OwnerName: mj.Owner.Name, OwnerEmail: mj.Owner.Email, Excluded: map[string][]string{}}
 	if mj.Metadata != nil {
 		idx.Description = mj.Metadata.Description
 	}
-	seen := map[string]bool{}
 	harnesses := 0
 	for _, list := range []struct {
 		kind    string
 		entries []plugin.HarnessEntry
 	}{{"harnesses", mj.Harnesses}, {"plugins", mj.Plugins}} {
+		seen := map[string]bool{}
 		for i := range list.entries {
 			e := &list.entries[i]
 			if e.Name == "" {
 				return nil, fmt.Errorf("registry index %s: %s[%d]: name is required", path, list.kind, i)
 			}
 			if seen[e.Name] {
-				return nil, fmt.Errorf("registry index %s: %q is listed twice", path, e.Name)
+				return nil, fmt.Errorf("registry index %s: %q is listed twice in %s", path, e.Name, list.kind)
 			}
 			seen[e.Name] = true
 			if list.kind == "harnesses" {
@@ -79,6 +82,13 @@ func LoadRegistryIndex(path string) (*RegistryIndex, error) {
 			if err != nil {
 				return nil, fmt.Errorf("registry index %s: %s entry %q: %w", path, list.kind, e.Name, err)
 			}
+			for _, v := range e.ExcludeVendors {
+				// A misspelt vendor would leave the plugin in, so it is refused.
+				if adapter, err := vendor.Get(v); err != nil || adapter.MarketplaceManifestDir() == "" {
+					return nil, fmt.Errorf("registry index %s: %s entry %q: excludeVendors: %q is not a vendor with a marketplace index", path, list.kind, e.Name, v)
+				}
+			}
+			idx.Excluded[e.Name] = e.ExcludeVendors
 			idx.Entries = append(idx.Entries, vendor.MarketplacePluginInfo{
 				Name: e.Name, Description: e.Description, Version: e.Version, Source: src,
 			})
@@ -151,9 +161,23 @@ func BuildFromRegistryIndex(idx *RegistryIndex, opts RegistryBuildOptions) ([]st
 		if err != nil {
 			return nil, err
 		}
-		data, err := adapter.GenerateMarketplaceIndex(cfg, idx.Entries)
+		if adapter.MarketplaceManifestDir() == "" {
+			continue
+		}
+		var entries []vendor.MarketplacePluginInfo
+		for _, e := range idx.Entries {
+			if !slices.Contains(idx.Excluded[e.Name], v) {
+				entries = append(entries, e)
+			}
+		}
+		// An index with no plugins is invalid, and leaving the old file would
+		// keep listing the excluded ones.
+		if len(entries) == 0 {
+			return nil, fmt.Errorf("%s: every plugin lists it in excludeVendors, so there is nothing to write into its index\n  Fix: build the other vendors with -v", v)
+		}
+		data, err := adapter.GenerateMarketplaceIndex(cfg, entries)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w\n  Fix: build the other vendors with -v, or give the entry a source %s can carry", v, err, v)
+			return nil, fmt.Errorf("%s: %w\n  Fix: build the other vendors with -v, give the entry a source %s can carry, or add %q to its excludeVendors", v, err, v, v)
 		}
 		if data == nil {
 			continue

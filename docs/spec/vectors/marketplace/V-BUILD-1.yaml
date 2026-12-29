@@ -1,5 +1,5 @@
 # 6.1: an index with no name, no owner.name, an entry with no name, or a name
-# listed twice is refused.
+# listed twice in one list is refused. A name in both lists is accepted.
 id: V-BUILD-1
 statements: ["6.1"]
 cases:
@@ -26,6 +26,11 @@ cases:
   - name: a name in harnesses and in plugins
     files:
       .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "harnesses": [{"name": "p", "source": "./h"}], "plugins": [{"name": "p", "source": "./p"}]}'
+    role: builder
+    expect: { result: accepted }
+  - name: a name twice in harnesses
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "harnesses": [{"name": "h", "source": "./h"}, {"name": "h", "source": "./i"}], "plugins": [{"name": "p", "source": "./p"}]}'
     role: builder
     expect: *refused
   - name: a name twice in plugins
