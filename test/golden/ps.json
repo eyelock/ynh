@@ -11,7 +11,7 @@
       "cwd": "/Users/example/projects/app",
       "mode": "interactive",
       "accepts_tasks": false,
-      "no_tasks_reason": "opencode's generated plugin drops hook output, so a live session cannot be told a task is waiting",
+      "no_tasks_reason": "the harness sets mcp_manual_approval, so the inbox tools cannot be allowed at launch",
       "address": "ynh:a1b2c3d4",
       "state": "alive",
       "last_beat": "2026-11-17T09:05:00Z",

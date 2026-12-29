@@ -148,7 +148,7 @@ checks and the Codex sandbox cost are in the [reference](delegates-reference.md#
 - **None does:** a headless session starts as before, `route: headless`.
 - **Choose per call:** `on_live` on `delegate_to_<name>` is `queue` (the default) or `headless`, for work that must not land in a person's window. The a2a CLI sends it as the message metadata `ynh.on_live`.
 
-The mailbox is a delegation record in state `queued` (A2A `submitted`) under `$YNH_HOME/inbox/<harness>/`. Nothing listens in the session: the live session takes the task through the **`ynh-inbox`** MCP server that `ynh run` adds to an interactive session on Claude Code, Codex and Copilot CLI:
+The mailbox is a delegation record in state `queued` (A2A `submitted`) under `$YNH_HOME/inbox/<harness>/`. Nothing listens in the session: the live session takes the task through the **`ynh-inbox`** MCP server that `ynh run` adds to an interactive session on Claude Code, Codex, Copilot CLI and OpenCode:
 
 | Tool | What it does |
 |---|---|
@@ -160,7 +160,7 @@ The mailbox is a delegation record in state `queued` (A2A `submitted`) under `$Y
 
 Codex (0.177.1) speaks MCP 2026-07-28 to these servers and loads no tools from a reply that lacks that revision's `resultType`, `ttlMs` and `cacheScope`; `ynh-delegates`, `ynh-inbox` and `ynh-parent` send them to a client that names that revision ([ynh #1292](https://github.com/eyelock/ynh/issues/1292)).
 
-`ynh run` allows these tools at launch, so there is no approval prompt: Claude Code `--allowedTools=mcp__plugin_<harness>_ynh-inbox`, Codex `-c mcp_servers.ynh-inbox.default_tools_approval_mode="approve"`, Copilot CLI `--allow-tool=ynh-inbox`. A harness that sets `mcp_manual_approval` takes no tasks (its sessions have `accepts_tasks: false`), and neither does OpenCode, whose generated plugin drops hook output, nor Cursor, which has not been run this way, nor a Codex session of a harness that is not accepted (Codex runs a harness's hooks only once it is accepted). A delegation to a harness whose live session takes no task starts a headless session, as before, and its result carries `route_reason`, the reason the session recorded (`no_tasks_reason` in `ynh ps --json`).
+`ynh run` allows these tools at launch, so there is no approval prompt: Claude Code `--allowedTools=mcp__plugin_<harness>_ynh-inbox`, Codex `-c mcp_servers.ynh-inbox.default_tools_approval_mode="approve"`, Copilot CLI `--allow-tool=ynh-inbox`; OpenCode needs no rule. A harness that sets `mcp_manual_approval` takes no tasks (its sessions have `accepts_tasks: false`), and neither does Cursor, which has not been run this way, nor a Codex session of a harness that is not accepted (Codex runs a harness's hooks only once it is accepted). A delegation to a harness whose live session takes no task starts a headless session, as before, and its result carries `route_reason`, the reason the session recorded (`no_tasks_reason` in `ynh ps --json`).
 
 #### Telling the session a task is waiting
 
@@ -178,6 +178,15 @@ The model finishes the person's request first, says a task is waiting and from w
 
 An `on_stop` hook wakes the model for a task once per session, and not at all on the stop that a block itself caused (`stop_hook_active`), so a model that declines a task is not woken again in a loop. `before_prompt` repeats while the task waits: the person's next prompt is the cue. The hook behaviour, and that a session left idle at its prompt runs no hook (so a person presses Enter on any prompt), was measured live on Claude Code 2.1.326, Codex 0.166.0 and Copilot CLI 1.0.113 ([ynh #907](https://github.com/eyelock/ynh/issues/907)).
 
+On OpenCode the two hooks tell the model nothing, because the generated plugin drops hook output; they only record when a turn starts and ends. The plugin tells the session instead: while it is open it runs `ynh inbox-hook --event deliver` once a second and adds what that prints to the session as a synthetic message (`session.synthetic`). `ynh run` hands the plugin that command in `YNH_INBOX_DELIVER`, for a session that takes tasks only.
+
+- An idle session starts a turn. A session in the middle of a turn gets the line into that turn.
+- Text typed and not sent stays in the input box, and an open dialog is left alone. Nothing is typed.
+- The line goes to the session of the person's latest prompt, never to a subagent's child session. Before the first prompt there is no session to tell, so a task waits until the person's first turn.
+- Each task and notice is told once. A model that declines a task is not reminded by the person's next prompt, as it is on the other vendors.
+
+Checked live on OpenCode 2.5.1 ([ynh #1320](https://github.com/eyelock/ynh/issues/1320)); other versions, Linux and resumed sessions have not been run.
+
 #### The idle notice
 
 To tell a person at an idle prompt, `ynh run`, which stays alive as the vendor's parent, watches the harness's inbox and the session's [delegate notices](#notices-to-the-owning-session) and, when a task is queued for an idle session or a notice waits, rings the terminal bell, sets the window title (`<harness>: N task(s) from <sender>`, and `<delegate> asks` or `<delegate> finished` for each notice, comma-separated) and posts an OS notification: through `osascript` on macOS and `notify-send` on Linux when it is installed. The bell and title go to the terminal (`/dev/tty`), not the vendor's output, so a pipe never sees them. A session in the middle of a turn is left alone until the turn ends: the inbox hooks record when a turn starts (`before_prompt`) and ends (`on_stop`), an `on_stop` that delivers a task leaves the session busy because the block starts a turn, and a session no hook has reported on yet counts as idle. Each task and notice is announced once, and the title is handed back when no task or notice is left, or when the session ends with the notice still up. Handing it back uses xterm's title stack: `ynh run` saves the title (`CSI 22;0t`) before the first notice and restores it (`CSI 23;0t`) afterwards, so it returns as it was when the notice went up, even if the vendor wrote another since. On a terminal without the title stack the title is cleared instead, and stays blank until something writes one. The typed nudge is separate.
@@ -186,7 +195,7 @@ What is checked: the notice's logic is unit-tested (`cmd/ynh/idle_notice_test.go
 
 ### The typed nudge
 
-A session left idle at its prompt runs no hook, so a task or a delegate's notice waits until a person presses Enter. With the nudge on ([`idle_nudge`](harnesses.md#idle-nudge-optional): on by default for a harness with A2A delegates), `ynh run` runs the vendor in a pty it owns and types the waiting line, plus Enter, into the idle session. Only a session that takes tasks (Claude Code, Codex, Copilot CLI) is nudged, on macOS and Linux. When no nudge is typed because the session takes no tasks, `ynh run` says why to a harness that sets `idle_nudge: true`, and says nothing under the default; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output fall back to the vendor keeping the terminal, silently.
+A session left idle at its prompt runs no hook, so a task or a delegate's notice waits until a person presses Enter. With the nudge on ([`idle_nudge`](harnesses.md#idle-nudge-optional): on by default for a harness with A2A delegates), `ynh run` runs the vendor in a pty it owns and types the waiting line, plus Enter, into the idle session. Only a session on Claude Code, Codex or Copilot CLI that takes tasks is nudged, on macOS and Linux. An OpenCode session is [told by ynh's plugin](#telling-the-session-a-task-is-waiting) and nothing is typed into it: a typed line could land in a dialog ynh cannot see, such as the command palette. A harness that sets `idle_nudge: true` is told so. When no nudge is typed because the session takes no tasks, `ynh run` says why to a harness that sets `idle_nudge: true`, and says nothing under the default; a one-shot run, a run whose stdin or stdout is not a terminal and a run with filtered output fall back to the vendor keeping the terminal, silently.
 
 What makes a nudge safe, from spike [ynh #908](https://github.com/eyelock/ynh/issues/908):
 
@@ -246,7 +255,8 @@ question, and when its run ends in any state (completed, failed, canceled or rej
 the inbox of the session that owns the delegation (`owner_session`), not of any session of the harness. The
 two are separate, so a question nobody answers, or that lapses, cannot hold or lose the notice that the run
 ended. It is delivered as a waiting task is: by the `before_prompt` and `on_stop` hooks, and, for an idle
-session, by the [typed nudge](#the-typed-nudge) or the [idle notice](#the-idle-notice). The line names the
+session, by the [typed nudge](#the-typed-nudge) or the [idle notice](#the-idle-notice); on OpenCode by
+ynh's plugin in place of the hooks and the nudge. The line names the
 delegate and the handle and says whether it asks or has finished, and carries none of the delegate's words:
 
 > ynh delegates: painter (dlg-23363d4a24b51165) asks a question. Finish what the person asked first, then call delegate_status with each task_id; answer a question with delegate_reply.
@@ -268,8 +278,9 @@ process died without recording an end is still reported.
 Notices go to a session that takes tasks ([Delegating to a live session](#delegating-to-a-live-session)), of a
 harness with A2A delegates, on the default route. Limits:
 
-- **OpenCode** takes no inbox tasks or notices, because its generated plugin drops hook output: its session
-  polls `delegate_list` or holds calls with a `wait` ([ynh #1320](https://github.com/eyelock/ynh/issues/1320)).
+- **OpenCode** is told by ynh's plugin, not by the hooks or the typed nudge
+  ([Telling the session a task is waiting](#telling-the-session-a-task-is-waiting)). Before the person's
+  first prompt it cannot be told.
 - **Cursor** has not been run this way, so its session polls.
 - A **headless parent** (`claude -p` and the like) has no one to notify: it waits in its calls or polls.
 - A session that takes no tasks for another reason (a run from a folder, `mcp_manual_approval`, a Codex

@@ -915,6 +915,94 @@ console.log(JSON.stringify(out))
 	}
 }
 
+// TestOpenCodeInboxWatch runs the generated plugin's watch: it polls only once
+// the person has prompted, adds the line to that session and never to a
+// subagent's child session, and keeps a line it could not add.
+func TestOpenCodeInboxWatch(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	if err := exec.Command(node, "--experimental-strip-types", "-e", "").Run(); err != nil {
+		t.Skip("node has no TypeScript type stripping")
+	}
+	dir := t.TempDir()
+	write := func(name, content string) {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("package.json", `{"type":"module"}`)
+	write("node_modules/@opencode/plugin/package.json", `{"name":"@opencode/plugin","type":"module","main":"index.js"}`)
+	write("node_modules/@opencode/plugin/index.js", `export const Plugin = { define: (p) => p }`)
+	files, err := (&OpenCode{}).GenerateHookConfig(map[string][]plugin.HookEntry{"on_stop": {{Command: "exit 0"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("plugins/ynh-hooks.ts", string(files[".opencode/plugins/ynh-hooks.ts"]))
+	write("driver.mjs", `
+import plugin from "./plugins/ynh-hooks.ts"
+let prompt
+const added = []
+let calls = 0
+const ctx = {
+  location: { directory: process.argv[2] },
+  tool: { hook: () => {} },
+  session: {
+    hook: (n, fn) => { prompt = fn },
+    get: async ({ sessionID }) => (sessionID === "child" ? { parentID: "main" } : {}),
+    synthetic: async (x) => { if (calls++ === 0) throw new Error("not yet"); added.push(x) },
+  },
+  event: { subscribe: () => (async function* () {})() },
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const cleanup = plugin.setup(ctx)
+if (!prompt) { console.log(JSON.stringify({ watching: false })); process.exit(0) }
+await sleep(1500)
+const before = calls
+await prompt({ sessionID: "main" })
+await prompt({ sessionID: "child" })
+await sleep(3500)
+cleanup()
+console.log(JSON.stringify({ watching: true, before, added }))
+`)
+	drive := func(command string) (got struct {
+		Watching bool
+		Before   int
+		Added    []struct{ SessionID, Text string }
+	}) {
+		t.Helper()
+		cmd := exec.Command(node, "--experimental-strip-types", "--no-warnings", filepath.Join(dir, "driver.mjs"), dir)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), OpencodeInboxEnv+"="+command)
+		raw, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("driver failed: %v\n%s", err, raw)
+		}
+		if err := json.Unmarshal(raw[bytes.LastIndexByte(bytes.TrimSpace(raw), '\n')+1:], &got); err != nil {
+			t.Fatalf("driver output %q: %v", raw, err)
+		}
+		return got
+	}
+
+	// The command prints its line once, as ynh does.
+	once := filepath.Join(dir, "told")
+	got := drive("[ -e '" + once + "' ] || { touch '" + once + "'; echo 'ynh inbox: waiting'; }")
+	if !got.Watching || got.Before != 0 {
+		t.Fatalf("watching %v, %d calls before any prompt", got.Watching, got.Before)
+	}
+	if len(got.Added) != 1 || got.Added[0].SessionID != "main" || got.Added[0].Text != "ynh inbox: waiting" {
+		t.Errorf("added = %+v, want the line once, in the main session", got.Added)
+	}
+	if got := drive(""); got.Watching {
+		t.Error("with no command there must be no watch")
+	}
+}
+
 // TestOpenCodeHookTimeout: a per-hook timeout rides in the generated plugin's
 // HOOKS table, in seconds, and the plugin hands it to spawnSync in ms; a hook
 // without one carries none and gets the 60 s default.

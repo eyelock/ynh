@@ -90,11 +90,15 @@ question goes on the delegation record at --record.
 ynh run writes the entry that calls this, for a delegate's session; it is not
 meant to be typed.`,
 
-	"inbox-hook": `ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop>
+	"inbox-hook": `ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop|deliver>
 
 Internal. The hook ynh adds to an interactive session that can take delegated
 tasks: it prints a line telling the model a task is waiting in the harness's
-inbox, in the form the vendor passes to the model, and nothing otherwise.`,
+inbox, in the form the vendor passes to the model, and nothing otherwise.
+
+On OpenCode the generated plugin runs --event deliver while the session is open
+and adds what it prints to the session; the before_prompt and on_stop hooks only
+record when a turn starts and ends.`,
 
 	"stop-hook": `ynh stop-hook --vendor <vendor> --event <after_tool|before_prompt>
 

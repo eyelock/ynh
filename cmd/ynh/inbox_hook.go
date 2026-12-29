@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eyelock/ynh/internal/assembler"
 	"github.com/eyelock/ynh/internal/delegation"
 	"github.com/eyelock/ynh/internal/harness"
 	"github.com/eyelock/ynh/internal/plugin"
@@ -29,11 +30,18 @@ import (
 //	                Copilot CLI: {"additionalContext": "..."} (plain stdout is lost).
 //	on_stop         all three: only the block JSON {"decision":"block","reason":...}
 //	                reaches the model, and it then continues into inbox_take.
+//
+// OpenCode's generated plugin drops hook output (spike ynh #1320), so there the
+// two hooks only record when a turn starts and ends. The plugin instead runs
+// `ynh inbox-hook --event deliver` while the session is open and adds what it
+// prints to the session (session.synthetic).
 
 // The hook events the inbox uses, as ynh's canonical names.
 const (
 	inboxEventBeforePrompt = "before_prompt"
 	inboxEventOnStop       = "on_stop"
+	// Not a vendor hook: what OpenCode's plugin polls with.
+	inboxEventDeliver = "deliver"
 )
 
 // inboxHookCommand is the command line of one inbox hook. The session id is
@@ -108,7 +116,7 @@ func joinLines(lines ...string) string {
 
 // inboxHookOutput is what the hook prints for vendorName and event, "" when
 // nothing is to be said. announced is the set of task handles an on_stop hook
-// has already woken the model for in this session: a task is announced once,
+// or a deliver has already woken the model for in this session: a task is announced once,
 // so a model that declines it is not woken again in a loop. stopActive is the
 // vendor's own sign that this stop is the continuation a block caused. ns are
 // the delegate notices not yet told; whenever anything is printed they are in
@@ -132,7 +140,7 @@ func inboxHookOutput(vendorName, event string, es []delegation.InboxEntry, ns []
 			return string(b), nil
 		}
 		return line, nil
-	case inboxEventOnStop:
+	case inboxEventOnStop, inboxEventDeliver:
 		if stopActive {
 			return "", nil
 		}
@@ -148,6 +156,9 @@ func inboxHookOutput(vendorName, event string, es []delegation.InboxEntry, ns []
 		if len(fresh) == 0 {
 			line = notices // the tasks were announced already
 		}
+		if event == inboxEventDeliver {
+			return line, fresh
+		}
 		b, _ := json.Marshal(map[string]string{"decision": "block", "reason": line})
 		return string(b), fresh
 	}
@@ -156,14 +167,14 @@ func inboxHookOutput(vendorName, event string, es []delegation.InboxEntry, ns []
 
 // cmdInboxHook is the hook the inbox adds to an interactive session.
 //
-//	ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop>
+//	ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop|deliver>
 //
 // It never fails the session: a mailbox it cannot read prints nothing.
 func cmdInboxHook(args []string, stdin io.Reader, stdout io.Writer) error {
 	var run, vendorName, event string
 	for i := 0; i < len(args); i += 2 {
 		if i+1 >= len(args) {
-			return fmt.Errorf("%s requires a value\nusage: ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop>", args[i])
+			return fmt.Errorf("%s requires a value\nusage: ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop|deliver>", args[i])
 		}
 		switch args[i] {
 		case "--harness":
@@ -173,13 +184,16 @@ func cmdInboxHook(args []string, stdin io.Reader, stdout io.Writer) error {
 		case "--event":
 			event = args[i+1]
 		default:
-			return fmt.Errorf("unknown flag %s\nusage: ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop>", args[i])
+			return fmt.Errorf("unknown flag %s\nusage: ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop|deliver>", args[i])
 		}
 	}
-	if run == "" || vendorName == "" || (event != inboxEventBeforePrompt && event != inboxEventOnStop) {
-		return fmt.Errorf("usage: ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop>")
+	if run == "" || vendorName == "" || (event != inboxEventBeforePrompt && event != inboxEventOnStop && event != inboxEventDeliver) {
+		return fmt.Errorf("usage: ynh inbox-hook --harness <run name> --vendor <vendor> --event <before_prompt|on_stop|deliver>")
 	}
 	session := os.Getenv(inboxSessionEnv)
+	if event == inboxEventDeliver {
+		return deliverInbox(run, vendorName, session, stdout)
+	}
 	// The vendor's own idle signal, for the typed nudge: a prompt about to be
 	// answered makes the session busy; a stop that is not continued makes it
 	// idle. Kept whether or not a task waits, and whether or not idle_nudge is on.
@@ -190,6 +204,14 @@ func cmdInboxHook(args []string, stdin io.Reader, stdout io.Writer) error {
 		writeActivity(session, activityBusy)
 	} else {
 		writeActivity(session, activityIdle)
+	}
+	// Nothing this prints would reach OpenCode's model, so nothing is told or
+	// dropped here: deliver does that.
+	if vendorName == "opencode" {
+		if event == inboxEventOnStop {
+			presence.SetIdle(session, true)
+		}
+		return nil
 	}
 	es, err := delegation.Inbox(run)
 	if err != nil {
@@ -227,6 +249,47 @@ func cmdInboxHook(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintln(stdout, out)
 	return err
+}
+
+// deliverInbox prints the line for what the session has not been told of yet,
+// nothing when there is none, and records it as told. The plugin may poll twice
+// at once (OpenCode can set a plugin up more than once), so a lock makes each
+// task and notice one delivery.
+func deliverInbox(run, vendorName, session string, stdout io.Writer) error {
+	p := announcedPath(session)
+	if p == "" {
+		return nil
+	}
+	es, err := delegation.Inbox(run)
+	if err != nil {
+		es = nil
+	}
+	// Looked at before the lock too, so a poll with nothing waiting writes nothing.
+	if len(es) == 0 && len(delegation.Notices(session)) == 0 {
+		return nil
+	}
+	unlock, err := assembler.LockRunDir(p + ".lock")
+	if err != nil {
+		return nil
+	}
+	defer unlock()
+	ns := delegation.Notices(session)
+	announced := readAnnounced(session)
+	out, fresh := inboxHookOutput(vendorName, inboxEventDeliver, es, ns, announced, false)
+	if out == "" {
+		return nil
+	}
+	if _, err := fmt.Fprintln(stdout, out); err != nil {
+		return err
+	}
+	if len(fresh) > 0 {
+		writeAnnounced(session, announced, fresh)
+	}
+	delegation.DropNotices(ns)
+	// The line starts a turn no before_prompt marks.
+	presence.SetIdle(session, false)
+	writeActivity(session, activityBusy)
+	return nil
 }
 
 func announcedPath(session string) string {

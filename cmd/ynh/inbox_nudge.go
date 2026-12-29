@@ -126,6 +126,20 @@ func nudgeSource(run, session, parent, folder string, holdOnQuestion bool) vendo
 	}
 }
 
+// nudgeForVendor is whether this run types the nudge at all. An OpenCode session
+// that takes tasks is told by ynh's plugin instead: a typed line could land in a
+// dialog ynh cannot see, such as the command palette (spike ynh #1320). A harness
+// that asked for the nudge is told so.
+func nudgeForVendor(w io.Writer, vendorName string, want, asked, wired bool) bool {
+	if vendorName != "opencode" || !wired {
+		return want
+	}
+	if want && asked {
+		_, _ = fmt.Fprintln(w, "nudge: idle_nudge is set, but no nudge is typed on OpenCode: ynh's plugin tells the session, and a typed line could land in an open dialog")
+	}
+	return false
+}
+
 // startNudge registers the nudge for this run when it is wanted and the
 // session can take it, saying why not when the harness asked for it itself
 // (asked) and saying nothing for the default. It returns the function that

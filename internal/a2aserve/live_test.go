@@ -127,8 +127,8 @@ func TestNoLiveSessionGoesHeadless(t *testing.T) {
 // run) is not a taker.
 func TestASessionThatDoesNotAcceptTasksIsNotLive(t *testing.T) {
 	folder := setup(t)
-	s, err := presence.Start(presence.Record{SessionID: "x", Harness: "local--eno", Vendor: "opencode", Cwd: "/w", Mode: presence.ModeInteractive,
-		NoTasksReason: "opencode's generated plugin drops hook output, so a live session cannot be told a task is waiting"})
+	s, err := presence.Start(presence.Record{SessionID: "x", Harness: "local--eno", Vendor: "cursor", Cwd: "/w", Mode: presence.ModeInteractive,
+		NoTasksReason: "cursor has not been run with the inbox hooks, so its live session takes no tasks"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestASessionThatDoesNotAcceptTasksIsNotLive(t *testing.T) {
 	}
 	// The task went headless although a session of the harness was open, and
 	// the record, the task metadata and the result say why.
-	if !strings.Contains(rec.RouteReason, "drops hook output") || !strings.Contains(fmt.Sprint(RouteMeta(rec)[MetaRouteReason]), "drops hook output") {
+	if !strings.Contains(rec.RouteReason, "has not been run") || !strings.Contains(fmt.Sprint(RouteMeta(rec)[MetaRouteReason]), "has not been run") {
 		t.Errorf("route reason = %q", rec.RouteReason)
 	}
 }
