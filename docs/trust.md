@@ -290,6 +290,15 @@ acceptance is all or nothing: if any delegate cannot be accepted, nothing is rec
 included. `ynh trust ls` shows a delegate accepted this way as `with <parent>`. Native delegates are part
 of the parent's own review.
 
+Installing a delegate never replaces an install from another source. If a harness is already installed
+under the delegate's id from another folder, repository or path, the acceptance is refused, the error
+names both sources and nothing is recorded. The same source at another commit is replaced. An install
+of the same name under another id stays, and so does its launcher: run the delegate by its id. `ynh
+install` run by you replaces an install as before.
+
+A delegate earlier in the tree may already have been installed when a later one is refused. It is
+installed but not accepted.
+
 ## What follows trust
 
 Some approvals let a run act without asking you. ynh gives them only to a harness that passed the gate as **trusted**: installed, and accepted or with nothing to accept. A [content change](#content-digests) withholds the MCP pre-approval until you accept again. A harness run from a folder is never trusted, because the gate does not check its own commands. Every approval below is read from one table in the code (`grantsFor`), which takes the decision of the gate and the vendor the run starts, so no approval is decided anywhere else; a test holds this table to it.

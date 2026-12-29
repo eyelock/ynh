@@ -27,6 +27,13 @@ import (
 )
 
 func cmdInstall(args []string) error {
+	return installHarness(args, false)
+}
+
+// installHarness is `ynh install`. asDelegate marks an install made for a
+// delegates_to entry, which takes nothing from an existing install
+// (delegate_install.go).
+func installHarness(args []string, asDelegate bool) error {
 	if len(args) < 1 {
 		return fmt.Errorf("usage: ynh install <git-url|local-path> [--path <subdir>] [--ref <commit|tag|branch>] [--allow-shadow] [--trust]")
 	}
@@ -304,42 +311,6 @@ func cmdInstall(args []string) error {
 	// content into installDir as before.
 	isLocal := resolved.sourceType == "local" || resolved.sourceType == "source"
 
-	if isLocal {
-		// Pre-schema-3 binaries left a copy dir at installDir for the
-		// same canonical id; remove it so reads land on the source tree.
-		// Skip when the user pointed install at the install dir itself
-		// (rare but possible — e.g. browsing an already-installed copy)
-		// since removing it would delete the source we're about to use.
-		absSrc, srcErr := filepath.Abs(srcDir)
-		absInstall, instErr := filepath.Abs(installDir)
-		if srcErr == nil && instErr == nil && absSrc != absInstall {
-			if err := os.RemoveAll(installDir); err != nil {
-				return fmt.Errorf("cleaning stale install copy: %w", err)
-			}
-		}
-	} else {
-		// If source == install dir, skip the clean+copy (already in place).
-		// Otherwise remove stale artifacts and copy fresh.
-		absSrc, srcErr := filepath.Abs(srcDir)
-		absInstall, instErr := filepath.Abs(installDir)
-		alreadyInstalled := srcErr == nil && instErr == nil && absSrc == absInstall
-		if !alreadyInstalled {
-			if err := os.RemoveAll(installDir); err != nil {
-				return fmt.Errorf("cleaning install dir: %w", err)
-			}
-			if err := os.MkdirAll(installDir, 0o755); err != nil {
-				return fmt.Errorf("creating install directory: %w", err)
-			}
-			if err := assembler.CopyInstall(srcDir, installDir); err != nil {
-				_ = os.RemoveAll(installDir)
-				return fmt.Errorf("copying harness to install directory: %w", err)
-			}
-		}
-		if _, err := migration.FormatChain().Run(installDir); err != nil {
-			return fmt.Errorf("migrating installed harness format: %w", err)
-		}
-	}
-
 	// Write install provenance to .agents/harness/installed.json (separate from plugin.json)
 	// For canonical-id installs (e.g. `ynh install github.com/org/repo/name`),
 	// resolved.gitURL holds the synthesized clone URL — record THAT as the
@@ -461,16 +432,6 @@ func cmdInstall(args []string) error {
 		}
 	}
 	if err := checkIncludeSensors(p); err != nil {
-		// A tree-form install was copied above: take it back, so a refused
-		// install leaves nothing half-installed (no launcher or pointer is
-		// written before this point).
-		if !isLocal {
-			if absSrc, e1 := filepath.Abs(srcDir); e1 == nil {
-				if absInst, e2 := filepath.Abs(installDir); e2 == nil && absSrc != absInst {
-					_ = os.RemoveAll(installDir)
-				}
-			}
-		}
 		return err
 	}
 	for _, del := range p.DelegatesTo {
@@ -501,6 +462,50 @@ func cmdInstall(args []string) error {
 		fmt.Printf("  Fetched nested delegate %s\n", resolver.ShortGitURL(n.Git))
 	}
 
+	if asDelegate {
+		if err := refuseOtherSource(canonID, ins); err != nil {
+			return err
+		}
+	}
+
+	// Everything that can refuse the install has run, so only now is an
+	// existing install touched.
+	if isLocal {
+		// Pre-schema-3 binaries left a copy dir at installDir for the
+		// same canonical id; remove it so reads land on the source tree.
+		// Skip when the user pointed install at the install dir itself
+		// (rare but possible — e.g. browsing an already-installed copy)
+		// since removing it would delete the source we're about to use.
+		absSrc, srcErr := filepath.Abs(srcDir)
+		absInstall, instErr := filepath.Abs(installDir)
+		if srcErr == nil && instErr == nil && absSrc != absInstall {
+			if err := os.RemoveAll(installDir); err != nil {
+				return fmt.Errorf("cleaning stale install copy: %w", err)
+			}
+		}
+	} else {
+		// If source == install dir, skip the clean+copy (already in place).
+		// Otherwise remove stale artifacts and copy fresh.
+		absSrc, srcErr := filepath.Abs(srcDir)
+		absInstall, instErr := filepath.Abs(installDir)
+		alreadyInstalled := srcErr == nil && instErr == nil && absSrc == absInstall
+		if !alreadyInstalled {
+			if err := os.RemoveAll(installDir); err != nil {
+				return fmt.Errorf("cleaning install dir: %w", err)
+			}
+			if err := os.MkdirAll(installDir, 0o755); err != nil {
+				return fmt.Errorf("creating install directory: %w", err)
+			}
+			if err := assembler.CopyInstall(srcDir, installDir); err != nil {
+				_ = os.RemoveAll(installDir)
+				return fmt.Errorf("copying harness to install directory: %w", err)
+			}
+		}
+		if _, err := migration.FormatChain().Run(installDir); err != nil {
+			return fmt.Errorf("migrating installed harness format: %w", err)
+		}
+	}
+
 	if isLocal {
 		// Pointer-form: the install record lives in PointersDir, never in
 		// the user's source tree — the source stays free of ynh metadata.
@@ -524,7 +529,8 @@ func cmdInstall(args []string) error {
 	}
 
 	// Generate launcher script (skip for reserved names that conflict with the binary)
-	if !reservedName {
+	keepLauncher := asDelegate && !reservedName && launcherTaken(p.Name, canonID)
+	if !reservedName && !keepLauncher {
 		if err := generateLauncher(p.Name, canonID); err != nil {
 			return err
 		}
@@ -549,6 +555,8 @@ func cmdInstall(args []string) error {
 	fmt.Printf("  Location: %s\n", locationDir)
 	if reservedName {
 		fmt.Printf("  Launcher: (skipped — conflicts with ynh binary, use \"ynh run %s\")\n", p.Name)
+	} else if keepLauncher {
+		fmt.Printf("  Launcher: (skipped — %s/%s already runs something else, use \"ynh run %s\")\n", config.BinDir(), p.Name, canonID)
 	} else {
 		fmt.Printf("  Launcher: %s/%s\n", config.BinDir(), p.Name)
 	}
