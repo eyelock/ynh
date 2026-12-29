@@ -21,9 +21,9 @@ func TestRunLoop_Context(t *testing.T) {
 		want                []string
 	}{
 		{name: "nothing chosen"},
-		{name: "run", run: "large", want: []string{"--autocompact", "400000"}},
-		{name: "harness default", manifest: `,"default_context":"small"`, want: []string{"--autocompact", "100000"}},
-		{name: "run over default", run: "medium", manifest: `,"default_context":"small"`, want: []string{"--autocompact", "200000"}},
+		{name: "run", run: "large", want: []string{"--autocompact", "700000"}},
+		{name: "harness default", manifest: `,"default_context":"small"`, want: []string{"--autocompact", "300000"}},
+		{name: "run over default", run: "medium", manifest: `,"default_context":"small"`, want: []string{"--autocompact", "500000"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

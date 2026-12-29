@@ -13,10 +13,10 @@ import (
 // vendor's own limit in charge. When nobody chooses one, ynh passes nothing.
 //
 //	level    tokens   claude          codex                                 opencode                          copilot  cursor
-//	small    100000   --autocompact   -c model_auto_compact_token_limit=    the model's limit.input in        cannot   cannot
-//	medium   200000   <tokens>        <tokens>                              OPENCODE_CONFIG_CONTENT
-//	large    400000
-var contextTokens = map[string]int{"small": 100_000, "medium": 200_000, "large": 400_000}
+//	small    300000   --autocompact   -c model_auto_compact_token_limit=    the model's limit.input in        cannot   cannot
+//	medium   500000   <tokens>        <tokens>                              OPENCODE_CONFIG_CONTENT
+//	large    700000
+var contextTokens = map[string]int{"small": 300_000, "medium": 500_000, "large": 700_000}
 
 // ContextLevels are the values --context and default_context take.
 var ContextLevels = []string{"small", "medium", "large"}

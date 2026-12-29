@@ -68,7 +68,7 @@
       "enum": ["small", "medium", "large"]
     },
     "default_context": {
-      "description": "The level at which a session of this harness compacts when the run names none with --context: small (100,000 tokens), medium (200,000) or large (400,000). It does not change the model's context window. A vendor that cannot take a level (Copilot CLI, Cursor, or OpenCode with no known model) starts anyway and ynh says so on stderr; the vendor's own setting given by hand wins. Unset passes nothing. Applies to ynh run and ynh agent run.",
+      "description": "The level at which a session of this harness compacts when the run names none with --context: small (300,000 tokens), medium (500,000) or large (700,000). It does not change the model's context window. A vendor that cannot take a level (Copilot CLI, Cursor, or OpenCode with no known model) starts anyway and ynh says so on stderr; the vendor's own setting given by hand wins. Unset passes nothing. Applies to ynh run and ynh agent run.",
       "type": "string",
       "enum": ["small", "medium", "large"]
     },

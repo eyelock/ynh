@@ -31,17 +31,17 @@ func TestRunContext(t *testing.T) {
 		refused           string
 	}{
 		{name: "nothing chosen", vendor: "claude"},
-		{name: "flag", vendor: "claude", args: []string{"--context", "small"}, want: []string{"--autocompact", "100000"}},
-		{name: "flag with =", vendor: "codex", args: []string{"--context=large"}, want: []string{"-c", "model_auto_compact_token_limit=400000"}},
-		{name: "harness default", vendor: "claude", def: "medium", want: []string{"--autocompact", "200000"}},
+		{name: "flag", vendor: "claude", args: []string{"--context", "small"}, want: []string{"--autocompact", "300000"}},
+		{name: "flag with =", vendor: "codex", args: []string{"--context=large"}, want: []string{"-c", "model_auto_compact_token_limit=700000"}},
+		{name: "harness default", vendor: "claude", def: "medium", want: []string{"--autocompact", "500000"}},
 		{name: "another value is the vendor's", vendor: "copilot", args: []string{"--context=long_context"}, want: []string{"--context=long_context"}},
 		{name: "copilot refuses a chosen level", vendor: "copilot", args: []string{"--context", "small"}, refused: "Copilot CLI"},
 		{name: "cursor refuses a chosen level", vendor: "cursor", args: []string{"--context", "small"}, refused: "cursor has no setting"},
 		{name: "cursor starts on a default", vendor: "cursor", def: "small"},
 		{name: "by hand beside a level", vendor: "claude", args: []string{"--context", "small", "--autocompact=150000"}, refused: "give one of them"},
 		{name: "by hand beats a default", vendor: "claude", def: "small", args: []string{"--autocompact=150000"}, want: []string{"--autocompact=150000"}},
-		{name: "resume takes the flag", vendor: "claude", def: "small", args: []string{"--resume", "--context", "large"}, want: []string{"--autocompact", "400000"}},
-		{name: "resume takes the default", vendor: "claude", def: "medium", args: []string{"--resume"}, want: []string{"--autocompact", "200000"}},
+		{name: "resume takes the flag", vendor: "claude", def: "small", args: []string{"--resume", "--context", "large"}, want: []string{"--autocompact", "700000"}},
+		{name: "resume takes the default", vendor: "claude", def: "medium", args: []string{"--resume"}, want: []string{"--autocompact", "500000"}},
 		{name: "opencode refuses an interactive resume", vendor: "opencode", args: []string{"--context", "small", "--resume=ses_1"}, refused: "resume one-shot with --model"},
 		{name: "opencode refuses it with a model too", vendor: "opencode", args: []string{"--context", "small", "--resume", "--model=p/m"}, refused: "resume one-shot with --model"},
 		{name: "opencode refuses it with a prompt and --interactive", vendor: "opencode", args: []string{"--context", "small", "--resume", "--interactive", "--model=p/m", "--", "go"}, refused: "resume one-shot with --model"},
@@ -105,14 +105,14 @@ func TestApplyContextOpencodeNotInherited(t *testing.T) {
 		if _, err := applyContext(delegation.ContextRequest{Vendor: "opencode", Chosen: "small", Args: []string{"--model=p/m"}}); err != nil {
 			t.Fatal(err)
 		}
-		if got := os.Getenv("OPENCODE_CONFIG_CONTENT"); !strings.Contains(got, `"input":117648`) {
+		if got := os.Getenv("OPENCODE_CONFIG_CONTENT"); !strings.Contains(got, `"input":352942`) {
 			t.Fatalf("config %s has no limit", got)
 		}
 		if err := dropInheritedContext(); err != nil {
 			t.Fatal(err)
 		}
 		got := os.Getenv("OPENCODE_CONFIG_CONTENT")
-		if strings.Contains(got, "117648") || strings.Contains(before, "900000") != strings.Contains(got, "900000") {
+		if strings.Contains(got, "352942") || strings.Contains(before, "900000") != strings.Contains(got, "900000") {
 			t.Errorf("after the drop, config %s; before the run, %s", got, before)
 		}
 	}

@@ -859,7 +859,7 @@ copy of `model_requested`. It is no longer written; read `model_requested`.
 
 ### Context
 
-`--context small|medium|large` sets where the worker compacts: 100,000, 200,000 or 400,000 tokens. Without
+`--context small|medium|large` sets where the worker compacts: 300,000, 500,000 or 700,000 tokens. Without
 it a harness's [`default_context`](harnesses.md#default-context-optional) applies; with neither, ynh passes
 nothing. `cursor`, and `opencode` with no known model, refuse `--context` and start on a `default_context`
 with one line on stderr. Any other value is refused.

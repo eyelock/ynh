@@ -167,8 +167,8 @@ each vendor receives.
 
 ### default_context (optional)
 
-The level at which a session of this harness compacts: `small` (100,000 tokens), `medium` (200,000) or
-`large` (400,000); any other value is refused when the harness is installed or loaded. It does not change the
+The level at which a session of this harness compacts: `small` (300,000 tokens), `medium` (500,000) or
+`large` (700,000); any other value is refused when the harness is installed or loaded. It does not change the
 model's context window.
 
 ```json

@@ -217,7 +217,7 @@ Flags:
                            then default_context; with none, the caller's
                            AGENT_MEMORY_SIZE is left as it is
   --context small|medium|large
-                           Where the session compacts: 100k, 200k or 400k
+                           Where the session compacts: 300k, 500k or 700k
                            tokens. Without it the harness's default_context
                            applies; unset, ynh passes nothing. Copilot CLI,
                            Cursor, and OpenCode with no --model refuse it;
@@ -732,7 +732,7 @@ Flags:
                               AGENT_MEMORY_SIZE for it. Without it a named
                               context level applies, then default_memory,
                               then default_context; with none, ynh sets none.
-  --context small|medium|large Where the worker compacts: 100k, 200k or 400k
+  --context small|medium|large Where the worker compacts: 300k, 500k or 700k
                               tokens. Without it a --resume keeps the
                               session's level, else default_context applies;
                               unset, ynh passes nothing. Refused on cursor,
