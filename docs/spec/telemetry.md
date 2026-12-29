@@ -338,9 +338,11 @@ Each has a file in
 Most are fixture launches with a fake vendor. Three hold no cases, only the reason nothing checks
 their statement: `V-RELAY-2`, `V-RELAY-3` and `V-RELAY-5`, which are the relay's behaviour.
 
-A vector checks what it can see. It does not check the wording of a message (5.3.1), the time
-limits of 6.6, that no connection is opened or the spool is looked for again (6.2), that records
-reach an operator's endpoint (6.1), or the reader's side of the spool format (7.3).
+A vector checks what it can see. It does not check the wording of a message (5.3.1) or that a
+note is printed (6.3), the time limits of 6.6 or that a run's output is unchanged, that no
+connection is opened or the spool is looked for again (6.2), that records reach an operator's
+endpoint (6.1), the value of `ynh.run.session_id` (3.2: only that there is one), a delegate run
+itself (3.1: a nested launch stands for it), or the reader's side of the spool format (7.3).
 
 | Vector | Covers |
 |---|---|
