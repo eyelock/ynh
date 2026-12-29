@@ -94,23 +94,20 @@ func TestCursorOwnRunResumeStopsWithoutAMatch(t *testing.T) {
 	}
 }
 
-// Cursor runs none of the harness's hooks in a person's own session, so a
-// chosen memory size says so rather than going unread in silence (ynh #1348).
-func TestCursorOwnRunMemorySizeWarns(t *testing.T) {
-	for _, chosen := range []bool{true, false} {
-		isolateRun(t)
-		t.Setenv(harness.MemorySizeEnv, "")
-		dir := filepath.Join(t.TempDir(), "withskills")
-		writeSkillHarness(t, dir, "withskills")
-		args := []string{"--trust"}
-		if chosen {
-			args = append(args, "--memory", "small")
-		}
+// A person's own run loads the harness's hooks, so a chosen memory size is
+// read by them and nothing warns (ynh #1295).
+func TestCursorOwnRunMemorySizeDoesNotWarn(t *testing.T) {
+	isolateRun(t)
+	t.Setenv(harness.MemorySizeEnv, "")
+	dir := filepath.Join(t.TempDir(), "withskills")
+	writeSkillHarness(t, dir, "withskills")
 
-		_, _, out := runCursorCapturing(t, dir, t.TempDir(), args...)
+	_, _, out := runCursorCapturing(t, dir, t.TempDir(), "--trust", "--memory", "small")
 
-		if got := strings.Contains(out, "memory size small: Cursor does not run"); got != chosen {
-			t.Errorf("chosen = %v: warned = %v: %s", chosen, got, out)
-		}
+	if strings.Contains(out, "memory size small") {
+		t.Errorf("warned: %s", out)
+	}
+	if got := os.Getenv(harness.MemorySizeEnv); got != "small" {
+		t.Errorf("%s = %q, want small", harness.MemorySizeEnv, got)
 	}
 }

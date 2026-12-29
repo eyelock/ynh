@@ -2,7 +2,9 @@ package vendor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -22,7 +24,7 @@ import (
 // 2026.10.22 run directly, without ynh, from a hand-written hooks.json, with a prompt
 // that called no tool: only sessionStart and sessionEnd fired (preToolUse and
 // postToolUse were not exercised outside ynh), so this is Cursor's limit, not ynh's; interactive CLI and IDE behaviour is
-// UNVERIFIED. configPath is the assembled directory holding .cursor/hooks.json.
+// UNVERIFIED. configPath is the assembled directory holding the hooks file.
 func CursorPrintModeWarnings(configPath string) []warn.Warning {
 	hooks := assembledCursorHooks(configPath)
 	var warnings []warn.Warning
@@ -61,10 +63,14 @@ func CursorWorkerHookWarnings(configPath string) []warn.Warning {
 	return warnings
 }
 
-// assembledCursorHooks reads the events in configPath's .cursor/hooks.json,
-// keyed by Cursor's names; nil when there is no readable file.
+// assembledCursorHooks reads the events in configPath's .cursor/hooks.json, or
+// in the plugin hook file a plugin session has instead, keyed by Cursor's
+// names; nil when there is no readable file.
 func assembledCursorHooks(configPath string) map[string]json.RawMessage {
 	data, err := os.ReadFile(filepath.Join(configPath, ".cursor", "hooks.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		data, err = os.ReadFile(filepath.Join(configPath, ".cursor", pluginHookFile("cursor")))
+	}
 	if err != nil {
 		return nil
 	}
