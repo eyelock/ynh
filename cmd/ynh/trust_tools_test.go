@@ -352,6 +352,45 @@ func TestToolLists_RemoteIncludeOfAFolderRun(t *testing.T) {
 					t.Errorf("refusal lacks %q:\n%v", want, err)
 				}
 			}
+			show := func() string {
+				t.Helper()
+				var out strings.Builder
+				if err := cmdTrustTo([]string{"show", folder}, &out, io.Discard); err != nil {
+					t.Fatal(err)
+				}
+				return out.String()
+			}
+			// The include lists no tool now, so there is only the reason.
+			text := show()
+			for _, want := range []string{"state:    changed", "Changed since you accepted it: it no longer denies", "deny_me (MCP server far)", "all tools (MCP server far)"} {
+				if !strings.Contains(text, want) {
+					t.Errorf("trust show lacks %q:\n%s", want, text)
+				}
+			}
+			// With the include as it was, its lists are shown and nothing changed.
+			if err := writePluginJSONFile(cached.Path, []byte(`{"name":"far","version":"1.0.0"`+tooled+`}`)); err != nil {
+				t.Fatal(err)
+			}
+			text = show()
+			for _, want := range []string{"Tools denied", "MCP server far: deny_me", "Tools allowed", "MCP server far: keep_me"} {
+				if !strings.Contains(text, want) {
+					t.Errorf("trust show lacks %q:\n%s", want, text)
+				}
+			}
+			if strings.Contains(text, "Changed since") || strings.Contains(text, unrecordedListsNote) {
+				t.Errorf("trust show reports a change:\n%s", text)
+			}
+			// A record from before the lists gets the note.
+			for key, rec := range store.Harnesses {
+				rec.ToolsDeny, rec.ToolsAllow = nil, nil
+				store.Harnesses[key] = rec
+			}
+			if err := saveTrustStore(store); err != nil {
+				t.Fatal(err)
+			}
+			if text = show(); !strings.Contains(text, unrecordedListsNote) {
+				t.Errorf("trust show lacks the note:\n%s", text)
+			}
 		})
 	}
 }

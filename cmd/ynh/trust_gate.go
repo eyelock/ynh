@@ -278,7 +278,8 @@ type includeShow struct {
 // showFolderIncludes is `ynh trust show <folder>`: it lists each remote include
 // and native delegate that brings commands from another repository to a run of
 // the folder, with its key, commit SHA (when pinned to one) and trust state, so they can be reviewed before `ynh trust accept
-// <folder>`. It changes nothing.
+// <folder>`. The text form also lists each one's tool lists and why they no
+// longer match what was accepted. It changes nothing.
 func showFolderIncludes(path, format string, structured bool, stdout, stderr io.Writer) error {
 	p, err := harness.LoadIDOrPath(path)
 	if err != nil {
@@ -318,6 +319,18 @@ func showFolderIncludes(path, format string, structured bool, stdout, stderr io.
 			_, _ = fmt.Fprintf(stdout, "  commit:   (not pinned to a full SHA)\n")
 		}
 		_, _ = fmt.Fprint(stdout, listExecutables(r.Set.Sensors, r.Set.Hooks, r.Set.MCPServers))
+		printToolLists(stdout, denyViews(r.Set.Tools), allowViews(r.Set.Tools))
+		rec, ok := store.Harnesses[r.record()]
+		if !ok {
+			continue
+		}
+		removed, widened := toolChanges(rec, r.Set.Tools)
+		for _, reason := range toolReasons(rec.AcceptedAt, removed, widened) {
+			_, _ = fmt.Fprintf(stdout, "\nChanged since you accepted it: %s.\n", reason)
+		}
+		if listsUnrecorded(rec, r.Set.Tools) {
+			_, _ = fmt.Fprintf(stdout, "\n%s\n", unrecordedListsNote)
+		}
 	}
 	_, err = fmt.Fprintf(stdout, "\nAccept them for this folder: ynh trust accept %s\n", p.Dir)
 	return err
