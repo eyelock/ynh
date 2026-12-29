@@ -1,4 +1,4 @@
-<!-- Reference. Each row was produced live on a build of ynh v0.18.0 (develop) in a scratch YNH_HOME, 2026-11-27; the upgrade row with an acceptance made by ynh v0.17.2. -->
+<!-- Reference. The auto_approve row and the CI section's fresh-home row checked 2026-12-29 on a build of develop at b6d1c3a2; the transport row and the two settings rows under 'What does not invalidate trust' on 2026-12-29 at 2d64a52b. Each other row was produced live on a build of ynh v0.18.0 (develop) in a scratch YNH_HOME, 2026-11-27; the upgrade row with an acceptance made by ynh v0.17.2. -->
 
 # What Invalidates Trust
 
@@ -26,6 +26,8 @@ JSON error code `untrusted`. The steps are in
 | A harness that runs no commands first sets `env_passthrough`, `mcp_manual_approval` or `default_vendor` (digest scheme 4) | `unreviewed`, never `no-commands`: these settings count as something to review, so it is refused until accepted once | the `unreviewed` refusal | `ynh trust show <id>`, then `ynh trust accept <id>` |
 | `mcp_manual_approval` changes, at the top level or in a profile (scheme 4) | `changed` | the same | the same |
 | The harness's own `default_vendor` changes (scheme 4) | `changed` | the same | the same |
+| `auto_approve` is declared, changed or removed, on the harness or on a `delegates_to` entry | `changed` | the same | the same |
+| `transport` changes, on the harness or on a `delegates_to` entry, and moves an entry between `a2a` and `native` | `changed` | the same | the same |
 | The harness was accepted under digest scheme 3 (ynh v0.18), and ynh is now at scheme 4 (v0.19.0) | `changed` once, with a note | the `changed` refusal, then a note about `env_passthrough`, `mcp_manual_approval`, `default_vendor` and the full-length digest | the same |
 | A harness that runs no commands but declares `default_vendor` was never accepted, and ynh is upgraded from v0.18 to v0.19.0 | `unreviewed` | the `unreviewed` refusal | the same |
 | An include is missing from ynh's cache | `unavailable` | `refusing to run <id>: <id> cannot be reviewed yet: what it executes could not be read in full.` | `ynh update <id>` |
@@ -36,6 +38,8 @@ JSON error code `untrusted`. The steps are in
 | Event | State |
 |---|---|
 | Instructions, skills, agents, rules or commands change, in the harness, an include or a native delegate | stays `accepted`, and runs [without its approvals](#content-changes) until accepted again |
+| `default_model`, `default_effort`, `default_memory`, `default_context`, `model_tiers`, the `agent` limits, `mcp_isolation`, `on_live`, `delegate_questions`, `idle_nudge` or `tools.deny` changes, or the `model`, `effort` or `context` of a `delegates_to` entry | stays `accepted` ([what the digest leaves out](trust.md#what-the-digest-leaves-out)) |
+| `version`, `description`, `author`, `keywords`, `labels`, `reads`, `sensor_overrides`, or a sensor's `category`, `role` or `tolerance` changes in the manifest | stays `accepted` |
 | A run is given `-v <vendor>` or `YNH_VENDOR` | stays `accepted` |
 | Project code a hook or sensor runs changes, such as `scripts/wake.sh` or a sensor's `./lint.sh` | stays `accepted` |
 | A program found on `PATH` changes, such as `gofmt` or a package `npx` downloads | stays `accepted` |
@@ -68,6 +72,18 @@ includes and native delegates:
 | A remote include is in the cache, or a native delegate brings commands, never accepted | `refusing to run <name>: it brings commands from other repositories that you have not accepted:`, and `Accept them for this folder: ynh trust accept <folder>` | `ynh trust accept <folder>`, or `ynh run ./<folder> --trust` |
 | A one-shot run of the folder (`ynh run ./<folder> -- "<task>"`, or a prompt or focus; or any `ynh agent run --harness ./<folder>`) without `--trust` | `refusing to run <name> one-shot from a folder: it opens at all with nobody to approve, and a folder is not trust-checked.` | `ynh run ./<folder> --trust` or `ynh agent run --harness ./<folder> --trust` (with the run's task or focus), with each remote include and delegate pinned to a full commit SHA; or install the folder, `ynh trust accept local/<name>` and run `local/<name>` |
 | `ynh check ./<folder>` without `--trust`, with a remote include not in the cache | the same refusal | `ynh check ./<folder> --trust`, with each remote include pinned to a full commit SHA; or `ynh run ./<folder> --trust` once, then check again |
+
+## On CI
+
+A CI job accepts in the step that fetches the harness. Set `YNH_HOME` to an empty folder in every job
+([Run a harness on CI](how-to/run-a-harness-on-ci.md)):
+
+| Event | What restores trust |
+|---|---|
+| The job starts in an empty `YNH_HOME`, which holds no acceptance | `ynh install <url> --ref <40-character-sha> --trust` |
+| Any change to a harness from another repository | the same command with the new commit's SHA |
+| ynh is upgraded to a new digest scheme | nothing to do: each job accepts afresh |
+| The harness is in the repository the job builds | `ynh run ./<folder> --trust` or `ynh agent run --harness ./<folder> --trust`, with each remote include and delegate from another repository pinned to a full commit SHA |
 
 ## Images
 
