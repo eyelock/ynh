@@ -1,0 +1,40 @@
+id: V-RES-1
+statements: ["2.2"]
+cases:
+  - name: "ynh's own resource values beat the operator's, and each label is there"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_RESOURCE_ATTRIBUTES: "service.name=other,service.version=other-version,service.instance.id=other-instance,team=a"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--label", "seat:build"]
+    expect:
+      result: accepted
+      telemetry:
+        records:
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0" }, resource_attributes: { service.name: ynh, service.version: "<any>", service.instance.id: "<uuid>", team: a, ynh.label.seat: build } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 }, resource_attributes: { service.name: ynh, service.version: "<any>", service.instance.id: "<uuid>", team: a, ynh.label.seat: build } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 }, resource_attributes: { service.name: ynh, service.version: "<any>", service.instance.id: "<uuid>", team: a, ynh.label.seat: build } }
+        without: [other-version, other-instance]
+  - name: "one instance id for all a process writes, and another for the next process"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+      - { role: launcher, with: { harness: h, vendor: claude } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry:
+        setup: true
+        records:
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0" }, resource_attributes: { service.instance.id: "<var:first>" } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 }, resource_attributes: { service.instance.id: "<var:first>" } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 }, resource_attributes: { service.instance.id: "<var:first>" } }
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0" }, resource_attributes: { service.instance.id: "<var:second>" } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 }, resource_attributes: { service.instance.id: "<var:second>" } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 }, resource_attributes: { service.instance.id: "<var:second>" } }

@@ -1,0 +1,100 @@
+id: V-DEST-5
+statements: ["6.1", "6.2"]
+cases:
+  - name: "an inherited per-launch relay is taken out"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9"
+      YNH_TELEMETRY_RELAY_WIRED: "http://127.0.0.1:9"
+      CLAUDE_CODE_ENABLE_TELEMETRY: "1"
+      YNH_TELEMETRY_RELAY_SETUP: "per-launch:claude"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "<absent>", CLAUDE_CODE_ENABLE_TELEMETRY: "<absent>" }
+  - name: "and with no destination"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9"
+      YNH_TELEMETRY_RELAY_WIRED: "http://127.0.0.1:9"
+      CLAUDE_CODE_ENABLE_TELEMETRY: "1"
+      YNH_TELEMETRY_RELAY_SETUP: "per-launch:claude"
+      YNR_SPOOL: ""
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: none
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "<absent>", CLAUDE_CODE_ENABLE_TELEMETRY: "<absent>" }
+  - name: "an inherited standing relay is left"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9"
+      YNH_TELEMETRY_RELAY_WIRED: "http://127.0.0.1:9"
+      CLAUDE_CODE_ENABLE_TELEMETRY: "1"
+      YNH_TELEMETRY_RELAY_SETUP: "standing:claude"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9", CLAUDE_CODE_ENABLE_TELEMETRY: "1" }
+  - name: "an endpoint the operator set since is kept"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:10"
+      YNH_TELEMETRY_RELAY_WIRED: "http://127.0.0.1:9"
+      CLAUDE_CODE_ENABLE_TELEMETRY: "1"
+      YNH_TELEMETRY_RELAY_SETUP: "per-launch:claude"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: none
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:10" }
+  - name: "with OTEL_SDK_DISABLED the settings are left"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9"
+      YNH_TELEMETRY_RELAY_WIRED: "http://127.0.0.1:9"
+      CLAUDE_CODE_ENABLE_TELEMETRY: "1"
+      YNH_TELEMETRY_RELAY_SETUP: "per-launch:claude"
+      OTEL_SDK_DISABLED: "true"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: none
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9", CLAUDE_CODE_ENABLE_TELEMETRY: "1" }

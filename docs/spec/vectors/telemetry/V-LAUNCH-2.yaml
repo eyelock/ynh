@@ -1,0 +1,33 @@
+id: V-LAUNCH-2
+statements: ["2.4"]
+cases:
+  - name: "the started event is in the spool when the vendor starts"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        spooled: [event ynh.session.started]
+  - name: "under agent run, the run's started event is there too"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0", "sensors": {"s": {"category": "behaviour", "source": {"command": "true"}, "output": {"format": "text"}}}}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    fake_vendor:
+      stdout: |
+        {"type":"system","subtype":"init","session_id":"s","model":"m-1"}
+        {"type":"result","subtype":"success","is_error":false,"session_id":"s","usage":{"input_tokens":100,"output_tokens":20},"total_cost_usd":0.01}
+    role: cli
+    args: ["agent", "run", "--harness", "local/h", "--no-plan", "--task", "work", "--max-turns", "3"]
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        spooled: [event ynh.run.started]

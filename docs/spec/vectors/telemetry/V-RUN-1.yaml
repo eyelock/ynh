@@ -1,0 +1,53 @@
+id: V-RUN-1
+statements: ["2.1", "2.3", "2.5", "3.2"]
+# Each record's attributes are all it may carry, so a duration attribute on any of them
+# fails the case.
+cases:
+  - name: "a run that converges, with no duration attribute"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0", "sensors": {"s": {"category": "behaviour", "source": {"command": "true"}, "output": {"format": "text"}}}}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    fake_vendor:
+      stdout: |
+        {"type":"system","subtype":"init","session_id":"s","model":"m-1"}
+        {"type":"result","subtype":"success","is_error":false,"session_id":"s","usage":{"input_tokens":100,"output_tokens":20},"total_cost_usd":0.01}
+    role: cli
+    args: ["agent", "run", "--harness", "local/h", "--no-plan", "--task", "work", "--max-turns", "3"]
+    expect:
+      result: accepted
+      telemetry:
+        records:
+          - { signal: event, name: ynh.run.started, attributes: { ynh.run.vendor: claude, ynh.harness.name: local/h }, resource_attributes: { service.name: ynh, service.version: "<any>", service.instance.id: "<uuid>" } }
+          - { signal: span, name: ynh.check, attributes: { ynh.run.turn: 1, ynh.call.outcome: pass } }
+          - { signal: event, name: ynh.run.turn.ended, attributes: { ynh.run.turn: 1, gen_ai.usage.input_tokens: 100, gen_ai.usage.output_tokens: 20 } }
+          - { signal: event, name: ynh.sensor.checked, attributes: { ynh.run.turn: 1, ynh.sensor.name: s, ynh.sensor.verdict: pass } }
+          - { signal: span, name: ynh.run, attributes: { ynh.run.outcome: converged, process.exit.code: 0, ynh.run.turns: 1, ynh.run.session_id: "<any>", ynh.run.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", gen_ai.response.model: m-1, gen_ai.usage.cache_read.input_tokens: 0, gen_ai.usage.input_tokens: 100, gen_ai.usage.output_tokens: 20, ynh.run.cost_usd: 0.01 } }
+          - { signal: event, name: ynh.run.finished, attributes: { ynh.run.outcome: converged, process.exit.code: 0, ynh.run.turns: 1, ynh.run.session_id: "<any>", ynh.run.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", gen_ai.response.model: m-1, gen_ai.usage.cache_read.input_tokens: 0, gen_ai.usage.input_tokens: 100, gen_ai.usage.output_tokens: 20, ynh.run.cost_usd: 0.01 } }
+          - { signal: metric, name: ynh.run.turn.count, attributes: {  } }
+          - { signal: metric, name: ynh.sensor.verdict.count, attributes: { ynh.sensor.verdict: pass } }
+  - name: "a run its token budget ends writes the budget event and metric"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0", "sensors": {"s": {"category": "behaviour", "source": {"command": "false"}, "output": {"format": "text"}}}}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    fake_vendor:
+      stdout: |
+        {"type":"system","subtype":"init","session_id":"s","model":"m-1"}
+        {"type":"result","subtype":"success","is_error":false,"session_id":"s","usage":{"input_tokens":100,"output_tokens":20},"total_cost_usd":0.01}
+    role: cli
+    args: ["agent", "run", "--harness", "local/h", "--no-plan", "--task", "work", "--max-turns", "3", "--max-tokens", "50"]
+    expect:
+      result: refused
+      telemetry:
+        records:
+          - { signal: event, name: ynh.run.started, attributes: { ynh.run.vendor: claude, ynh.harness.name: local/h }, resource_attributes: { service.name: ynh, service.version: "<any>", service.instance.id: "<uuid>" } }
+          - { signal: span, name: ynh.check, attributes: { ynh.run.turn: 1, ynh.call.outcome: blocked } }
+          - { signal: event, name: ynh.run.turn.ended, attributes: { ynh.run.turn: 1, gen_ai.usage.input_tokens: 100, gen_ai.usage.output_tokens: 20 } }
+          - { signal: event, name: ynh.sensor.checked, attributes: { ynh.run.turn: 1, ynh.sensor.name: s, ynh.sensor.verdict: fail } }
+          - { signal: span, name: ynh.run, attributes: { ynh.run.outcome: token_budget, process.exit.code: 11, ynh.run.turns: 1, ynh.run.session_id: "<any>", ynh.run.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", gen_ai.response.model: m-1, gen_ai.usage.cache_read.input_tokens: 0, gen_ai.usage.input_tokens: 100, gen_ai.usage.output_tokens: 20, ynh.run.cost_usd: 0.01, ynh.run.bound_by: tokens } }
+          - { signal: event, name: ynh.run.finished, attributes: { ynh.run.outcome: token_budget, process.exit.code: 11, ynh.run.turns: 1, ynh.run.session_id: "<any>", ynh.run.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", gen_ai.response.model: m-1, gen_ai.usage.cache_read.input_tokens: 0, gen_ai.usage.input_tokens: 100, gen_ai.usage.output_tokens: 20, ynh.run.cost_usd: 0.01, ynh.run.bound_by: tokens } }
+          - { signal: metric, name: ynh.run.turn.count, attributes: {  } }
+          - { signal: metric, name: ynh.sensor.verdict.count, attributes: { ynh.sensor.verdict: fail } }
+          - { signal: event, name: ynh.budget.spent, attributes: { ynh.run.turn: 1, ynh.run.bound_by: tokens } }
+          - { signal: metric, name: ynh.budget.spent.count, attributes: { ynh.run.bound_by: tokens } }

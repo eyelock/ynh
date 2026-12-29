@@ -1,0 +1,71 @@
+id: V-BOUND-1
+statements: ["6.6"]
+# The time limits (2 s a flush, 5 s to start the relay, 10 s to stop it) are not checked
+# here.
+cases:
+  - name: "the vendor's exit code with telemetry"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    fake_vendor: { exit: 3 }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      exit: 3
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "and without"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNR_SPOOL: ""
+    fake_vendor: { exit: 3 }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      exit: 3
+      telemetry: none
+  - name: "a spool that cannot be written changes nothing"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+      "file": "not a folder"
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNR_SPOOL: "{work}/file"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+  - name: "an endpoint nothing answers on changes nothing"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9"
+    fake_vendor: { exit: 3 }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      exit: 3
+  - name: "a relay that cannot start changes nothing"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+    fake_vendor: { exit: 3 }
+    fake_ynr: { refuse: "--spool" }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      exit: 3
+      relay: { started: true }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }

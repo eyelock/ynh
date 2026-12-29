@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -25,6 +26,34 @@ const relayProgram = "ynr"
 // vendorRecordEnv names the file the fake vendor appends its record to.
 const vendorRecordEnv = "YND_CONFORMANCE_VENDOR_RECORD"
 
+// fakeScriptEnv names the file that says how the case's fakes behave.
+const fakeScriptEnv = "YND_CONFORMANCE_FAKE_SCRIPT"
+
+// fakeScriptFile is the script's name in the case's folder, beside the folder
+// the fakes are linked in.
+const fakeScriptFile = "fake.json"
+
+type fakeScript struct {
+	// Record is the vendor record, for a fake started with a filtered
+	// environment.
+	Record string           `json:"record"`
+	Vendor FakeVendorScript `json:"vendor"`
+	Ynr    FakeYnrScript    `json:"ynr"`
+}
+
+func readScript() (s fakeScript) {
+	path := os.Getenv(fakeScriptEnv)
+	if path == "" && filepath.IsAbs(os.Args[0]) {
+		// A program may start a vendor with only some of its environment, as
+		// `ynh agent run` does: the script is then found from the fake's own path.
+		path = filepath.Join(filepath.Dir(filepath.Dir(os.Args[0])), fakeScriptFile)
+	}
+	if data, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(data, &s)
+	}
+	return s
+}
+
 // vendorRecord is one invocation of the fake vendor.
 type vendorRecord struct {
 	Program string            `json:"program"`
@@ -32,6 +61,9 @@ type vendorRecord struct {
 	Env     map[string]string `json:"env"`
 	Cwd     string            `json:"cwd"`
 	Stdin   string            `json:"stdin,omitempty"`
+	// Spooled and SpoolFiles are what the spool held when the program started.
+	Spooled    []string `json:"spooled,omitempty"`
+	SpoolFiles []string `json:"spool_files,omitempty"`
 }
 
 // probe reports whether the invocation only asked about the program, so
@@ -47,8 +79,17 @@ func (r vendorRecord) probe() bool {
 func FakeVendor() bool {
 	record := os.Getenv(vendorRecordEnv)
 	program := filepath.Base(os.Args[0])
+	if record == "" && (program == relayProgram || slices.Contains(vendorNames(), program)) {
+		record = readScript().Record
+	}
 	if record != "" && program == relayProgram {
-		fakeRelay(os.Args[1:], os.Stdin, os.Stdout)
+		if len(os.Args) > 1 && os.Args[1] == "relay" {
+			if err := appendRecord(record, vendorRecord{Program: program, Args: os.Args[1:]}); err != nil {
+				fmt.Fprintln(os.Stderr, "fake ynr:", err)
+				os.Exit(1)
+			}
+		}
+		fakeRelay(os.Args[1:], readScript().Ynr, os.Stdin, os.Stdout)
 		return true
 	}
 	if record == "" || !slices.Contains(vendorNames(), program) {
@@ -60,6 +101,21 @@ func FakeVendor() bool {
 		r.Env[k] = v
 	}
 	r.Cwd, _ = os.Getwd()
+	if dir := os.Getenv("YNR_SPOOL"); dir != "" {
+		if held, err := readSpool(dir); err == nil {
+			r.SpoolFiles = held.files
+			for _, rec := range held.records {
+				r.Spooled = append(r.Spooled, rec.String())
+			}
+		}
+	}
+	script := FakeVendorScript{}
+	if !r.probe() {
+		// Printed before the input is read: a program that drives a session
+		// keeps the input open until it has its answer.
+		script = readScript().Vendor
+		fmt.Print(script.Stdout)
+	}
 	if info, err := os.Stdin.Stat(); err == nil && info.Mode()&os.ModeCharDevice == 0 {
 		data, _ := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
 		r.Stdin = string(data)
@@ -71,16 +127,24 @@ func FakeVendor() bool {
 	if r.probe() {
 		fmt.Println(fakeVersion(program))
 	}
+	if script.Exit != 0 {
+		os.Exit(script.Exit)
+	}
 	return true
 }
 
 // fakeRelay answers as ynr would. `ynr relay` prints a loopback endpoint and
 // runs until its stdin closes; nothing listens there, since the fake vendor
-// sends nothing. Any other command, `ynr info` among them, reports nothing.
-func fakeRelay(args []string, in io.Reader, out io.Writer) {
+// sends nothing. Any other command, `ynr info` among them, reports nothing
+// unless the case says what.
+func fakeRelay(args []string, script FakeYnrScript, in io.Reader, out io.Writer) {
 	if len(args) == 0 || args[0] != "relay" {
-		_, _ = fmt.Fprintln(out, "{}")
+		_, _ = fmt.Fprintln(out, cmp.Or(script.Info, "{}"))
 		return
+	}
+	if script.Refuse != "" && slices.Contains(args, script.Refuse) {
+		fmt.Fprintln(os.Stderr, "unknown flag", script.Refuse)
+		os.Exit(2)
 	}
 	// ynh closes stdin and sends SIGTERM together: leave by the former, so
 	// the exit is clean.

@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -59,6 +60,10 @@ func (r runner) runAll(vectors []Vector) ([]VectorResult, error) {
 	}
 	wg.Wait()
 	for i, v := range vectors {
+		if v.Untested != "" {
+			results[i].Status, results[i].Reason = StatusUntested, v.Untested
+			continue
+		}
 		if v.CheckedBy != "" {
 			results[i].Status, results[i].Reason = StatusElsewhere, "checked by "+v.CheckedBy
 			continue
@@ -347,6 +352,14 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 		"HOME": e.home, "TMPDIR": tmp, vendorRecordEnv: record,
 		"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.DevNull,
 	}
+	script, err := json.Marshal(fakeScript{Record: record, Vendor: c.FakeVendor, Ynr: c.FakeYnr})
+	if err != nil {
+		return res, err
+	}
+	vars[fakeScriptEnv] = filepath.Join(root, fakeScriptFile)
+	if err := os.WriteFile(vars[fakeScriptEnv], script, 0o600); err != nil {
+		return res, err
+	}
 	environ := func() []string {
 		out := make([]string, 0, len(vars))
 		for _, k := range sortedKeys(vars) {
@@ -360,7 +373,7 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 	// The spool is named only to a case that expects something of it, so no
 	// other case runs with telemetry on.
 	spoolDir := filepath.Join(root, "spool")
-	if c.Expect.Telemetry != nil {
+	if c.Expect.Telemetry != nil || c.Expect.Vendor != nil && (c.Expect.Vendor.Spooled != nil || c.Expect.Vendor.SpoolFiles != "") {
 		if err := os.Mkdir(spoolDir, 0o755); err != nil {
 			return res, err
 		}
@@ -423,7 +436,7 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 	if err := os.Remove(record); err != nil && !os.IsNotExist(err) {
 		return res, err
 	}
-	if c.Expect.Telemetry != nil {
+	if t := c.Expect.Telemetry; t != nil && !t.Setup {
 		if err := clearSpool(spoolDir); err != nil {
 			return res, err
 		}
@@ -453,6 +466,7 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 func (e env) check(want Expect, got callResult, record, spoolDir string) ([]string, error) {
 	var failures []string
 	said := func() string { return show(got.stderr + got.stdout) }
+	vars := bindings{}
 	switch {
 	case want.Result == "accepted" && got.exit != 0:
 		failures = append(failures, fmt.Sprintf("want accepted, it exited %d: %s", got.exit, said()))
@@ -486,6 +500,7 @@ func (e env) check(want Expect, got callResult, record, spoolDir string) ([]stri
 		if err != nil {
 			return nil, err
 		}
+		_, records = splitRelays(records)
 		v := *want.Vendor
 		for _, field := range []*string{&v.Cwd, &v.PromptContains} {
 			if *field, err = e.expand(*field); err != nil {
@@ -499,19 +514,27 @@ func (e env) check(want Expect, got callResult, record, spoolDir string) ([]stri
 			}
 		}
 		v.Env = filled
-		failures = append(failures, checkVendor(v, records)...)
+		failures = append(failures, checkVendor(v, records, vars)...)
+	}
+	if want.Relay != nil {
+		records, err := readRecords(record)
+		if err != nil {
+			return nil, err
+		}
+		relays, _ := splitRelays(records)
+		failures = append(failures, checkRelay(*want.Relay, relays, vars)...)
 	}
 	if want.Telemetry != nil {
 		filled, err := e.telemetry(*want.Telemetry)
 		if err != nil {
 			return nil, err
 		}
-		written, err := readSpool(spoolDir)
+		written, err := readSpool(cmp.Or(filled.Spool, spoolDir))
 		if err != nil {
 			// What the implementation wrote is wrong, not the run.
 			return append(failures, "telemetry: "+err.Error()), nil
 		}
-		failures = append(failures, checkTelemetry(filled, written)...)
+		failures = append(failures, checkTelemetry(filled, written, vars)...)
 	}
 	return failures, nil
 }
