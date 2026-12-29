@@ -1,0 +1,43 @@
+# 6.9: the other fields each index carries. category, author, keywords and tags
+# reach none, and an empty optional value is left out.
+id: V-BUILD-9
+statements: ["6.9"]
+cases:
+  - name: every field given
+    files:
+      .agents/harness/marketplace.json: &full |
+        {"name": "r", "owner": {"name": "v", "email": "v@example.invalid"}, "metadata": {"description": "registry", "version": "9"},
+         "plugins": [{"name": "p", "source": "./p", "description": "plugin", "version": "1.0.0",
+           "author": {"name": "a"}, "keywords": ["k"], "category": "c", "tags": ["t"]}]}
+    role: builder
+    expect:
+      files:
+        .claude-plugin/marketplace.json: &claude
+          json:
+            name: r
+            owner: { name: v, email: v@example.invalid }
+            description: registry
+            plugins: [{ name: p, description: plugin, version: "1.0.0", source: "./p" }]
+        .github/plugin/marketplace.json: *claude
+        .cursor-plugin/marketplace.json:
+          json:
+            name: r
+            owner: { name: v, email: v@example.invalid }
+            metadata: { description: registry }
+            plugins: [{ name: p, description: plugin, source: "./p" }]
+        .agents/plugins/marketplace.json:
+          json:
+            name: r
+            interface: { displayName: r }
+            plugins: [{ name: p, source: { source: local, path: "./p" }, policy: { installation: AVAILABLE } }]
+  - name: no optional value given
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": "./p"}]}'
+    role: builder
+    expect:
+      files:
+        .claude-plugin/marketplace.json: &bare
+          json: { name: r, owner: { name: v }, plugins: [{ name: p, source: "./p" }] }
+        .github/plugin/marketplace.json: *bare
+        .cursor-plugin/marketplace.json:
+          json: { name: r, owner: { name: v }, metadata: {}, plugins: [{ name: p, source: "./p" }] }

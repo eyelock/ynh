@@ -1,0 +1,35 @@
+# 6.1: an index with no name, no owner.name, an entry with no name, or a name
+# listed twice is refused.
+id: V-BUILD-1
+statements: ["6.1"]
+cases:
+  - name: a good index
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "harnesses": [], "plugins": [{"name": "p", "source": "./p"}]}'
+    role: builder
+    expect: { result: accepted }
+  - name: no name
+    files:
+      .agents/harness/marketplace.json: '{"owner": {"name": "v"}, "plugins": [{"name": "p", "source": "./p"}]}'
+    role: builder
+    expect: &refused { result: refused }
+  - name: no owner.name
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {}, "plugins": [{"name": "p", "source": "./p"}]}'
+    role: builder
+    expect: *refused
+  - name: an entry with no name
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"source": "./p"}]}'
+    role: builder
+    expect: *refused
+  - name: a name in harnesses and in plugins
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "harnesses": [{"name": "p", "source": "./h"}], "plugins": [{"name": "p", "source": "./p"}]}'
+    role: builder
+    expect: *refused
+  - name: a name twice in plugins
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": "./p"}, {"name": "p", "source": "./q"}]}'
+    role: builder
+    expect: *refused

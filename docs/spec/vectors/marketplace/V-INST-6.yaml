@@ -1,0 +1,35 @@
+# 5.7: the allow-list is checked against the repository the harness is fetched
+# from, not the registry's.
+id: V-INST-6
+statements: ["5.7"]
+cases:
+  - name: the harness's repository is allowed, the registry's is not listed
+    repos: &repos
+      other:
+        - files:
+            .agents/harness/plugin.json: '{"name": "vector-harness", "version": "1.0.0"}'
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"},
+               "harnesses": [{"name": "vector-harness", "source": {"type": "url", "url": "{repo:other}"}}]}
+    allow: [other]
+    setup: &add
+      - { role: registrar, with: { url: "{repo:reg}" } }
+    role: name-installer
+    with: &install { name: "vector-harness" }
+    expect: { result: accepted }
+  - name: only the registry's repository is allowed
+    repos: *repos
+    allow: [reg]
+    setup: *add
+    role: name-installer
+    with: *install
+    expect: &refused { result: refused }
+  - name: nothing is allowed
+    repos: *repos
+    allow: []
+    setup: *add
+    role: name-installer
+    with: *install
+    expect: *refused

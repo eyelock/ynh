@@ -25,6 +25,7 @@ var (
 // Each checks the form of the value.
 var placeholders = map[string]func(any) bool{
 	"<any>":     func(any) bool { return true },
+	"<empty>":   func(v any) bool { a, is := v.([]any); return is && len(a) == 0 },
 	"<path>":    stringThat(func(s string) bool { return strings.HasPrefix(s, "/") }),
 	"<time>":    stringThat(utcTime),
 	"<version>": stringThat(semverRe.MatchString),

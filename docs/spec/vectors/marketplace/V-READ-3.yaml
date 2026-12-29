@@ -1,0 +1,33 @@
+# 4.3: the registry's name is name, else owner.name. It is seen in name@label.
+id: V-READ-3
+statements: ["4.3"]
+cases:
+  - name: name is the registry's name
+    repos: &named
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "harnesses": [{"name": "vector-harness", "source": "./h"}]}
+            h/.agents/harness/plugin.json: &manifest '{"name": "vector-harness", "version": "1.0.0"}'
+    setup: &add
+      - { role: registrar, with: { url: "{repo:reg}" } }
+    role: name-installer
+    with: { name: "vector-harness@registry" }
+    expect: { result: accepted }
+  - name: owner.name is not the name when name is given
+    repos: *named
+    setup: *add
+    role: name-installer
+    with: { name: "vector-harness@vector" }
+    expect: { result: refused }
+  - name: owner.name is the name when name is not given
+    repos:
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"owner": {"name": "vector"}, "harnesses": [{"name": "vector-harness", "source": "./h"}]}
+            h/.agents/harness/plugin.json: *manifest
+    setup: *add
+    role: name-installer
+    with: { name: "vector-harness@vector" }
+    expect: { result: accepted }

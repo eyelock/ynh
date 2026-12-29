@@ -1,0 +1,35 @@
+# 7.1: a vendor index with no name, no plugins, or a plugin with no name or no
+# source is refused.
+id: V-VEND-1
+statements: ["7.1"]
+cases:
+  - name: a good vendor index
+    files:
+      .claude-plugin/marketplace.json: '{"name": "v", "plugins": [{"name": "p", "source": "./p"}]}'
+    role: validator
+    with: &index { path: "{work}/.claude-plugin/marketplace.json" }
+    expect: { result: accepted }
+  - name: no name
+    files:
+      .claude-plugin/marketplace.json: '{"plugins": [{"name": "p", "source": "./p"}]}'
+    role: validator
+    with: *index
+    expect: &refused { result: refused }
+  - name: no plugins
+    files:
+      .claude-plugin/marketplace.json: '{"name": "v", "plugins": []}'
+    role: validator
+    with: *index
+    expect: *refused
+  - name: a plugin with no name
+    files:
+      .claude-plugin/marketplace.json: '{"name": "v", "plugins": [{"source": "./p"}]}'
+    role: validator
+    with: *index
+    expect: *refused
+  - name: a plugin with no source
+    files:
+      .claude-plugin/marketplace.json: '{"name": "v", "plugins": [{"name": "p"}]}'
+    role: validator
+    with: *index
+    expect: *refused

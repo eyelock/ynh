@@ -1,0 +1,13 @@
+# 6.5: harnessRoot does not apply to a plugin's path.
+id: V-BUILD-5
+statements: ["6.5"]
+cases:
+  - name: the plugin's path is written as given
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "metadata": {"harnessRoot": "./root"}, "plugins": [{"name": "p", "source": "./p"}]}'
+    role: builder
+    with: { vendor: claude }
+    expect:
+      files:
+        .claude-plugin/marketplace.json:
+          json: { name: r, owner: { name: v }, plugins: [{ name: p, source: "./p" }] }

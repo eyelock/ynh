@@ -1,0 +1,17 @@
+# 4.2: a legacy registry.json with no index is refused, never converted.
+id: V-READ-2
+statements: ["4.2"]
+cases:
+  - name: only registry.json
+    repos:
+      reg:
+        - files:
+            registry.json: |
+              {"name": "registry", "entries": [{"name": "vector-harness", "repo": "{work}/h"}]}
+    files:
+      h/.agents/harness/plugin.json: '{"name": "vector-harness", "version": "1.0.0"}'
+    setup:
+      - { role: registrar, with: { url: "{repo:reg}" } }
+    role: name-installer
+    with: { name: "vector-harness@repos/reg" }
+    expect: { result: refused }

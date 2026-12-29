@@ -16,6 +16,15 @@ type Implementation struct {
 	Name  string                  `yaml:"name"`
 	Env   map[string]string       `yaml:"env"`
 	Roles map[string][]CommandArg `yaml:"roles"`
+	// AllowList says how a case's allow-list of repositories is configured.
+	AllowList *AllowList `yaml:"allow_list"`
+}
+
+// AllowList is the file that configures which repositories an install may
+// fetch from. In Content, {allow} is a JSON array of their directories.
+type AllowList struct {
+	File    string `yaml:"file"`
+	Content string `yaml:"content"`
 }
 
 // CommandArg is one argument of a role's command: a word, or an optional group
@@ -48,8 +57,16 @@ roles:
   validator: [ynd, validate, "{path}"]
   installer: [ynh, install, "{path}", --trust]
   launcher: [ynh, run, "local/{harness}", ["-v", "{vendor}"]]
-  builder: [ynd, marketplace, build]
+  builder: [ynd, marketplace, build, ["-v", "{vendor}"]]
   cli: [ynh]
+  registrar: [ynh, registry, add, "{url}"]
+  searcher: [ynh, search, "{query}", --format, json]
+  source-adder: [ynh, sources, add, "{path}"]
+  name-installer: [ynh, install, "{name}", ["--ref", "{ref}"]]
+  lister: [ynh, ls, --format, json]
+allow_list:
+  file: "{home}/.ynh/config.json"
+  content: '{"allowed_remote_sources": {allow}}'
 `
 
 // Builtin returns ynh's implementation, running the ynd at yndPath and the ynh
@@ -118,7 +135,7 @@ func (impl Implementation) resolve(roles []string) error {
 	return nil
 }
 
-var withRe = regexp.MustCompile(`\{(path|harness|vendor)\}`)
+var withRe = regexp.MustCompile(`\{(path|harness|vendor|url|name|ref|query)\}`)
 
 // argv builds a role's command line for one call. expand fills the case's own
 // placeholders.

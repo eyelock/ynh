@@ -1,0 +1,43 @@
+# 5.2: name@label matches the entry's name without regard to case, and label
+# against the registry's name or the last two segments of its URL. A case's
+# repository named reg has a URL ending repos/reg.
+id: V-INST-1
+statements: ["5.2"]
+cases:
+  - name: the registry's name, the entry name in another case
+    repos: &reg
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "harnesses": [{"name": "vector-harness", "source": "./h"}]}
+            h/.agents/harness/plugin.json: '{"name": "vector-harness", "version": "1.0.0"}'
+    setup: &add
+      - { role: registrar, with: { url: "{repo:reg}" } }
+    role: name-installer
+    with: { name: "VECTOR-Harness@registry" }
+    expect: { result: accepted }
+  - name: the last two segments of the registry's URL
+    repos: *reg
+    setup: *add
+    role: name-installer
+    with: { name: "vector-harness@repos/reg" }
+    expect: { result: accepted }
+  - name: a label that is neither
+    repos: *reg
+    setup: *add
+    role: name-installer
+    with: { name: "vector-harness@elsewhere" }
+    expect: { result: refused }
+  - name: a name listed twice
+    open: "9.11"
+    repos:
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "harnesses": [
+                {"name": "vector-harness", "source": "./h"}, {"name": "vector-harness", "source": "./h"}]}
+            h/.agents/harness/plugin.json: '{"name": "vector-harness", "version": "1.0.0"}'
+    setup: *add
+    role: name-installer
+    with: { name: "vector-harness@registry" }
+    expect: { result: refused }

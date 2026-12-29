@@ -4,11 +4,12 @@ package e2e
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
 // TestYnd_Conformance_BuiltInVectors runs the shipped vectors against the built
-// ynh and ynd: none fails, and the marketplace shape statements pass.
+// ynh and ynd: none fails, and every marketplace statement passes or is open.
 func TestYnd_Conformance_BuiltInVectors(t *testing.T) {
 	stdout, _ := mustRunYnd(t, "conformance", "--format", "json")
 
@@ -35,7 +36,21 @@ func TestYnd_Conformance_BuiltInVectors(t *testing.T) {
 			status[s.Spec+"/"+st.ID] = st.Status
 		}
 	}
-	for _, id := range []string{"marketplace/2.1", "marketplace/2.2", "marketplace/2.3"} {
-		assertEqual(t, id, status[id], "pass")
+	// The two statements with a case on an open point of the spec.
+	open := map[string]bool{"marketplace/4.1": true, "marketplace/5.2": true}
+	checked := 0
+	for id, got := range status {
+		if !strings.HasPrefix(id, "marketplace/") {
+			continue
+		}
+		want := "pass"
+		if open[id] {
+			want = "open"
+		}
+		assertEqual(t, id, got, want)
+		checked++
+	}
+	if checked == 0 {
+		t.Fatal("no marketplace statement in the report")
 	}
 }

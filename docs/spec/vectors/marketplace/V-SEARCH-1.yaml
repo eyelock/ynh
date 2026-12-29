@@ -1,0 +1,37 @@
+# 5.1: the query matches, without regard to case, a substring of the name, the
+# description or a keyword.
+id: V-SEARCH-1
+statements: ["5.1"]
+cases:
+  - name: part of the name, in another case
+    repos: &reg
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "harnesses": [
+                {"name": "vector-harness", "source": "./h", "description": "Reviews Pelicans", "keywords": ["heron", "Egret"]},
+                {"name": "second", "source": "./s"}]}
+    setup: &add
+      - { role: registrar, with: { url: "{repo:reg}" } }
+    role: searcher
+    with: { query: "TOR-HAR" }
+    expect: &found
+      stdout: { contains_json: [{ name: vector-harness }] }
+  - name: part of the description
+    repos: *reg
+    setup: *add
+    role: searcher
+    with: { query: "pelican" }
+    expect: *found
+  - name: part of a keyword
+    repos: *reg
+    setup: *add
+    role: searcher
+    with: { query: "gre" }
+    expect: *found
+  - name: a query nothing holds
+    repos: *reg
+    setup: *add
+    role: searcher
+    with: { query: "albatross" }
+    expect: { result: accepted, stdout: { json: [] } }

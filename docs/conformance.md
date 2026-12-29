@@ -68,8 +68,16 @@ roles:
   validator: [ynd, validate, "{path}"]
   installer: [ynh, install, "{path}", --trust]
   launcher: [ynh, run, "local/{harness}", ["-v", "{vendor}"]]
-  builder: [ynd, marketplace, build]
+  builder: [ynd, marketplace, build, ["-v", "{vendor}"]]
   cli: [ynh]
+  registrar: [ynh, registry, add, "{url}"]
+  searcher: [ynh, search, "{query}", --format, json]
+  source-adder: [ynh, sources, add, "{path}"]
+  name-installer: [ynh, install, "{name}", ["--ref", "{ref}"]]
+  lister: [ynh, ls, --format, json]
+allow_list:
+  file: "{home}/.ynh/config.json"
+  content: '{"allowed_remote_sources": {allow}}'
 ```
 
 | Key | Meaning |
@@ -77,15 +85,29 @@ roles:
 | `name` | required. Names the implementation in the report |
 | `env` | variables added to every case's environment. `{work}` and `{home}` are filled |
 | `roles` | required. Each role's command: the program, then its arguments |
+| `allow_list` | the file that configures which repositories an install may fetch from: `file` and `content`. In `content`, `{allow}` is a JSON array of the allowed repositories' directories |
 
-- `{path}`, `{harness}` and `{vendor}` are filled from the case's `with`. A nested list is an
+| Role | What it does |
+|---|---|
+| `validator` | checks the file or folder `{path}` |
+| `installer` | installs the harness folder `{path}` and accepts it to run |
+| `launcher` | runs the installed harness `{harness}`, on `{vendor}` when given |
+| `builder` | writes the vendor indexes from the registry index of the current folder, for `{vendor}` (a comma list) when given |
+| `cli` | the program itself: the case's `args` say what to do |
+| `registrar` | configures the registry at `{url}` |
+| `searcher` | searches for `{query}` and prints a JSON array of results, each with a `name` |
+| `source-adder` | configures the local source folder `{path}` |
+| `name-installer` | installs `{name}`, plain or `name@label`, at `{ref}` when given |
+| `lister` | prints `{"harnesses": [...]}`, the installed harnesses, each with a `name` and `version_installed` |
+
+- `{path}`, `{harness}`, `{vendor}`, `{url}`, `{name}`, `{ref}` and `{query}` are filled from the case's `with`. A nested list is an
   optional group, left out when the case gives no value for one of its placeholders. A case
   that does not give a value the command needs stops the run.
 - The case's `args` are added after the command.
 - A program written with a `/` is relative to the implementation file's folder. A bare name is
   found on `PATH`. Nothing goes through a shell.
 - A role the file leaves out makes the vectors that call it `untested`, so a partial
-  implementation can still report.
+  implementation can still report. So does leaving out `allow_list`, for a case that has `allow`.
 
 A vector gives `{harness}` as the plain name in the harness's manifest. ynh installs a folder
 as `local/<name>` and runs only what has been accepted, so its built-in roles add `local/` and
@@ -125,9 +147,10 @@ with the id.
 |---|---|
 | `name` | required |
 | `files` | path to text, or to `{base64: ...}`, `{link: <target>}` or `{text: ..., mode: 0o755}`. A path is relative to the work folder, or begins `{home}/`, and cannot leave it |
-| `repos` | Git repositories to build: name to a list of commits, each `{files, tag}`. `{repo:<name>}` is its `file://` URL and `{sha:<name>:<n>}` its nth commit, from 1 |
+| `repos` | Git repositories to build: name to a list of commits, each `{files, tag}`. `{repo:<name>}` is its `file://` URL, which ends `repos/<name>`, and `{sha:<name>:<n>}` its nth commit, from 1 |
 | `env` | variables added to the environment |
-| `setup` | role calls (`role`, `with`, `args`) that run first and must succeed |
+| `setup` | role calls (`role`, `with`, `args`) that run first and must succeed, or with `result: refused` must fail |
+| `allow` | names of the case's `repos` an install may fetch from, written by the implementation's `allow_list`. `[]` allows none; without the key any is allowed |
 | `role`, `with`, `args` | the call under test, run in the work folder |
 | `expect` | required: [what must be true](#expectations) |
 | `open` | an open point of the spec (`D2`, `9.4`). The case runs and is reported `open` |
@@ -156,5 +179,6 @@ A value that changes between runs is written as a typed placeholder, which check
 | `<version>` | a semantic version |
 | `<sha256>` | 64 lower-case hex digits, with or without `sha256:` |
 | `<uuid>` | a lower-case UUID |
+| `<empty>` | an array with no elements, which `contains_json` cannot otherwise require |
 
 `{work}` and `{home}` are the case's own folders, filled in the case's values.

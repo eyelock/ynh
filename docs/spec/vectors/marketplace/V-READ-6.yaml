@@ -1,0 +1,23 @@
+# 4.6: a plugins entry is never searched or installed.
+id: V-READ-6
+statements: ["4.6"]
+cases:
+  - name: a plugins entry is not searched
+    repos: &reg
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "harnesses": [],
+               "plugins": [{"name": "vector-plugin", "source": "./h"}]}
+            h/.agents/harness/plugin.json: '{"name": "vector-plugin", "version": "1.0.0"}'
+    setup: &add
+      - { role: registrar, with: { url: "{repo:reg}" } }
+    role: searcher
+    with: { query: "vector" }
+    expect: { result: accepted, stdout: { json: [] } }
+  - name: a plugins entry is not installed
+    repos: *reg
+    setup: *add
+    role: name-installer
+    with: { name: "vector-plugin" }
+    expect: { result: refused }
