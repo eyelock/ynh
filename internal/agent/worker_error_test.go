@@ -138,7 +138,7 @@ func TestParseCursorOutput_ErrorResultIsWorkerError(t *testing.T) {
 	raw := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"partial"}]}}
 {"type":"result","subtype":"error","is_error":true,"result":"Authentication required"}
 `
-	_, err := parseCursorOutput(strings.NewReader(raw))
+	_, _, err := parseCursorOutput(strings.NewReader(raw))
 	var we *WorkerError
 	if !errors.As(err, &we) || we.Backend != "cursor" || we.Message != "Authentication required" {
 		t.Fatalf("want cursor WorkerError with the result text, got %v", err)

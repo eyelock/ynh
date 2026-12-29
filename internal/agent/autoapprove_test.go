@@ -79,7 +79,7 @@ func backendArgs(backend string, opts StartOptions) []string {
 	case "opencode":
 		return buildOpenCodeArgs(opts, "", "do the task")
 	default:
-		return buildCursorArgs(opts, "chat", true, "do the task")
+		return buildCursorArgs(opts, "", "do the task")
 	}
 }
 
@@ -123,7 +123,7 @@ func TestBackendArgs_AutoApproveMapping(t *testing.T) {
 
 // The user message stays the last argument cursor receives, after --force.
 func TestBuildCursorArgs_MessageStaysLast(t *testing.T) {
-	args := buildCursorArgs(StartOptions{AutoApprove: AutoApproveAll}, "chat", false, "fix it")
+	args := buildCursorArgs(StartOptions{AutoApprove: AutoApproveAll}, "chat", "fix it")
 	if args[len(args)-1] != "fix it" {
 		t.Errorf("last arg = %q, want the message (args %q)", args[len(args)-1], args)
 	}

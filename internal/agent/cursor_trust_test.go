@@ -32,8 +32,8 @@ func TestBuildCursorArgs_NeverPassesTrust(t *testing.T) {
 		{},
 		{AutoApprove: AutoApproveAll, TrustedHarness: true, WorktreeDir: "/w", Workspace: []string{"/x"}},
 	} {
-		for _, first := range []bool{true, false} {
-			if args := buildCursorArgs(opts, "chat", first, "msg"); slices.Contains(args, "--trust") {
+		for _, chatID := range []string{"", "chat"} {
+			if args := buildCursorArgs(opts, chatID, "msg"); slices.Contains(args, "--trust") {
 				t.Errorf("args = %q, want no --trust", args)
 			}
 		}
@@ -83,7 +83,7 @@ func TestCursorBackend_StartAsksAboutTheFolderCursorOpens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := buildCursorArgs(sess.(*cursorSession).opts, "chat", true, "msg")
+	args := buildCursorArgs(sess.(*cursorSession).opts, "", "msg")
 	if i := slices.Index(args, "--workspace"); i < 0 || args[i+1] != want {
 		t.Errorf("args = %q, want --workspace %s", args, want)
 	}

@@ -41,7 +41,7 @@ func buildCursorResult(text string) string {
 
 func TestParseCursorOutput_HappyPath(t *testing.T) {
 	raw := buildCursorResult("hello from cursor")
-	turn, err := parseCursorOutput(strings.NewReader(raw))
+	turn, _, err := parseCursorOutput(strings.NewReader(raw))
 	if err != nil && err != io.EOF {
 		t.Fatalf("parseCursorOutput: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestParseCursorOutput_HappyPath(t *testing.T) {
 }
 
 func TestParseCursorOutput_EmptyStream(t *testing.T) {
-	turn, err := parseCursorOutput(strings.NewReader(""))
+	turn, _, err := parseCursorOutput(strings.NewReader(""))
 	if err != io.EOF {
 		t.Errorf("expected io.EOF, got %v", err)
 	}
@@ -80,7 +80,7 @@ func TestParseCursorOutput_SkipsUnknownEvents(t *testing.T) {
 	})
 	_ = enc.Encode(cursorOutputEvent{Type: "result"})
 
-	turn, err := parseCursorOutput(strings.NewReader(sb.String()))
+	turn, _, err := parseCursorOutput(strings.NewReader(sb.String()))
 	if err != nil && err != io.EOF {
 		t.Fatalf("parseCursorOutput: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestParseCursorOutput_AccumulatesTextBlocks(t *testing.T) {
 	})
 	_ = enc.Encode(cursorOutputEvent{Type: "result"})
 
-	turn, err := parseCursorOutput(strings.NewReader(sb.String()))
+	turn, _, err := parseCursorOutput(strings.NewReader(sb.String()))
 	if err != nil && err != io.EOF {
 		t.Fatalf("parseCursorOutput: %v", err)
 	}
@@ -139,19 +139,19 @@ func TestCursorSession_CloseIsNoop(t *testing.T) {
 	}
 }
 
-func TestCursorSession_FirstTurnOmitsResume(t *testing.T) {
-	// Verify the firstTurn flag is true on a fresh session and flips after Next.
-	// We can't easily test the subprocess args without spawning cursor, so we
-	// check the state transitions directly.
-	sess := &cursorSession{firstTurn: true}
-	if !sess.firstTurn {
-		t.Error("expected firstTurn=true on fresh session")
-	}
-
-	// Simulate what Next() does to firstTurn (set to false before subprocess).
-	sess.firstTurn = false
-	if sess.firstTurn {
-		t.Error("expected firstTurn=false after first turn")
+// The chat ID is the one the events name, from a failed turn and a cut-off one
+// too.
+func TestParseCursorOutput_ChatID(t *testing.T) {
+	const id = "7f441776-b180-4705-a87f-8057df44c9ec"
+	initLine := `{"type":"system","subtype":"init","session_id":"` + id + `"}` + "\n"
+	for name, raw := range map[string]string{
+		"a turn":        initLine + `{"type":"result","subtype":"success","session_id":"` + id + `"}`,
+		"a failed turn": initLine + `{"type":"result","is_error":true,"result":"no"}`,
+		"cut off":       initLine,
+	} {
+		if _, got, _ := parseCursorOutput(strings.NewReader(raw)); got != id {
+			t.Errorf("%s: chat ID = %q, want %q", name, got, id)
+		}
 	}
 }
 
@@ -159,7 +159,7 @@ func TestCursorSession_FirstTurnOmitsResume(t *testing.T) {
 // marshalled from cursorUsage, so a wrong field name fails here.
 func TestParseCursorOutput_LiveUsageFieldNames(t *testing.T) {
 	raw := `{"type":"result","subtype":"success","is_error":false,"result":"OK","usage":{"inputTokens":8727,"outputTokens":25,"cacheReadTokens":5248,"cacheWriteTokens":7,"reasoningTokens":24}}` + "\n"
-	turn, err := parseCursorOutput(strings.NewReader(raw))
+	turn, _, err := parseCursorOutput(strings.NewReader(raw))
 	if err != nil {
 		t.Fatalf("parseCursorOutput: %v", err)
 	}
