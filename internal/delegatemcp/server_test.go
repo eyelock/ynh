@@ -507,6 +507,9 @@ func (s *session) taskGet(id string) map[string]any {
 }
 
 func TestTasksPath(t *testing.T) {
+	// The delegate never reads the stop request below, so it is killed when the
+	// grace ends, and tasks/cancel holds until then only for a grace under MaxWait.
+	t.Setenv(delegation.StopGraceEnv, "1")
 	s := newSession(t, setup(t), "", clientQuestions)
 	s.initialize(true)
 	r := s.rpc("tools/call", map[string]any{"name": "delegate_to_reviewer", "arguments": map[string]any{"task": "ask:which branch?"}})
@@ -545,6 +548,10 @@ func TestTasksPath(t *testing.T) {
 	// Cancel.
 	r = s.rpc("tools/call", map[string]any{"name": "delegate_to_reviewer", "arguments": map[string]any{"task": "sleep 30"}})
 	_ = json.Unmarshal(r.Result, &task)
+	id, _ = task["taskId"].(string)
+	// Cancel a run that has started: one that has not is cancelled at once,
+	// which would leave the graceful path to chance.
+	waitRunning(t, id)
 	c := s.rpc("tasks/cancel", map[string]any{"taskId": task["taskId"]})
 	var cv map[string]any
 	_ = json.Unmarshal(c.Result, &cv)
@@ -554,6 +561,22 @@ func TestTasksPath(t *testing.T) {
 	if e := s.rpc("tasks/get", map[string]any{"taskId": "dlg-0000000000000000"}); e.Error == nil {
 		t.Error("tasks/get of an unknown task should be an error")
 	}
+}
+
+// waitRunning waits until the delegation's run is recorded.
+func waitRunning(t *testing.T, id string) {
+	t.Helper()
+	path, err := delegation.FindHandle(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 200; i++ {
+		if rec, err := delegation.Load(path); err == nil && rec.Pgid > 1 {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("the run of %s did not start", id)
 }
 
 func TestTasksClientCapabilitiesPerRequest(t *testing.T) {
