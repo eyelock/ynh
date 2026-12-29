@@ -79,6 +79,10 @@ Whatever the delegate's transport, accept the **parent**. Its acceptance covers 
    `is already installed from` another source, rename the delegate, or run `ynh uninstall <id>` and
    accept again.
 
+   Nor does a delegate move an install back to an older commit. If the refusal says a commit
+   `does not come after it`, pin the delegate to a newer commit, or run `ynh uninstall <id>` and accept
+   again.
+
 3. Run the parent again. ynh opens the delegate's endpoint and starts the vendor:
 
    ```
