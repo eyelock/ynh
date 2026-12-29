@@ -186,8 +186,21 @@ func TestCmdUpdate_NestedFetchFailureIsAWarning(t *testing.T) {
 	a := t.TempDir()
 	delegateGit(t, a, "a", filepath.Join(t.TempDir(), "gone"))
 	installDelegating(t, "local/rootharn", a)
-	if err := cmdUpdate([]string{"local/rootharn"}); err != nil {
-		t.Fatalf("a nested fetch failure should only warn, got %v", err)
+	stderr := captureStderr(t, func() {
+		if err := cmdUpdate([]string{"local/rootharn"}); err != nil {
+			t.Fatalf("a nested fetch failure should only warn, got %v", err)
+		}
+	})
+	for _, want := range []string{
+		"warning: nested delegates: ",
+		"  Fix: check that the source is reachable, then run 'ynh update local/rootharn' again\n",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, stderr)
+		}
+	}
+	if strings.Contains(stderr, "Warning:") {
+		t.Errorf("a warning bypasses the shared printer:\n%s", stderr)
 	}
 }
 

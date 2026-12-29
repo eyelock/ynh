@@ -8,7 +8,20 @@
   "properties": {
     "image": { "type": "string", "description": "The tag the image was built under." },
     "harness": { "type": "string", "description": "The harness the image carries." },
-    "trust_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "The full trust digest." }
+    "trust_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "The full trust digest." },
+    "warnings": {
+      "type": "array",
+      "description": "Every warning the build printed on stderr, in order, [] when there were none (ynh #807).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string" },
+          "fix": { "type": "string", "description": "What clears the warning, empty when nothing does." }
+        },
+        "required": ["message", "fix"],
+        "additionalProperties": false
+      }
+    }
   },
   "required": ["image", "harness", "trust_digest"],
   "additionalProperties": false

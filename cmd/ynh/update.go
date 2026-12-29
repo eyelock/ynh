@@ -125,7 +125,7 @@ func updateHarness(args []string, quiet bool) error {
 			return fmt.Errorf("updating %q, so the installed copy is unchanged: %w", name, err)
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "  Warning: %v\n", err)
+			warn.Print(os.Stderr, fetchWarning(name, err.Error()))
 		} else {
 			checked++
 			harnessSHA = result.SHA
@@ -224,7 +224,7 @@ func updateHarness(args []string, quiet bool) error {
 		fmt.Printf("Checking %s...\n", inc.Git)
 		result, err := resolver.EnsureRepo(delegateRepoURL(inc.GitSource, p.Dir), inc.Ref)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "  Warning: %v\n", err)
+			warn.Print(os.Stderr, fetchWarning(name, err.Error()))
 			continue
 		}
 		checked++
@@ -251,7 +251,7 @@ func updateHarness(args []string, quiet bool) error {
 		fmt.Printf("Checking delegate %s...\n", del.Git)
 		result, err := resolver.EnsureRepo(delegateRepoURL(del.GitSource, p.Dir), del.Ref)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "  Warning: %v\n", err)
+			warn.Print(os.Stderr, fetchWarning(name, err.Error()))
 			continue
 		}
 		checked++
@@ -274,7 +274,7 @@ func updateHarness(args []string, quiet bool) error {
 	// (ynh #1489).
 	if len(declaredIncludes(p)) > 0 {
 		if err := resolver.FetchEveryProfile(p, cfg); err != nil {
-			fmt.Fprintf(os.Stderr, "  Warning: fetching nested includes: %v\n", err)
+			warn.Print(os.Stderr, fetchWarning(name, fmt.Sprintf("fetching nested includes: %v", err)))
 		}
 	}
 	// Delegates of delegates run too: refresh them with the rest.
@@ -283,10 +283,10 @@ func updateHarness(args []string, quiet bool) error {
 		if isNestedRefusal(nerr) {
 			return fmt.Errorf("nested delegate: %w", nerr)
 		}
-		fmt.Fprintf(os.Stderr, "  Warning: nested delegates: %v\n", nerr)
+		warn.Print(os.Stderr, fetchWarning(name, fmt.Sprintf("nested delegates: %v", nerr)))
 	}
 	if err := fetchDelegateProfileIncludes(p, cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "  Warning: fetching delegates' profile includes: %v\n", err)
+		warn.Print(os.Stderr, fetchWarning(name, fmt.Sprintf("fetching delegates' profile includes: %v", err)))
 	}
 	for _, n := range nested {
 		checked++
@@ -318,6 +318,15 @@ func updateHarness(args []string, quiet bool) error {
 		noteUntrustedAfterChange(name, before, os.Stdout)
 	}
 	return nil
+}
+
+// fetchWarning is a source `ynh update` could not fetch. The update goes on
+// with what it has, so running it again is what clears the warning.
+func fetchWarning(name, message string) warn.Warning {
+	return warn.Warning{
+		Message: message,
+		Fix:     fmt.Sprintf("check that the source is reachable, then run 'ynh update %s' again", name),
+	}
 }
 
 // recordedSHA is the commit resolved holds for an include, or "" for none. ref

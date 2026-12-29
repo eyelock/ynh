@@ -603,7 +603,10 @@ func CopyInstall(src, dst string) error {
 	err = copyTree(src, dst, func(rel, target string) bool {
 		onManifestPath := strings.HasPrefix(manifestDir+string(filepath.Separator), rel+string(filepath.Separator))
 		if !onManifestPath && pathutil.LinkLeaves(src, rel) {
-			fmt.Fprintf(os.Stderr, "  Warning: not copying %s: it links outside the harness folder\n", filepath.ToSlash(rel))
+			warn.Print(os.Stderr, warn.Warning{
+				Message: fmt.Sprintf("not copying %s: it links outside the harness folder", filepath.ToSlash(rel)),
+				Fix:     "put the file itself in the harness folder in place of the link, or remove the link",
+			})
 			return true
 		}
 		// By name whatever its case, for filesystems that ignore it, and by
