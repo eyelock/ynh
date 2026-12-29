@@ -90,7 +90,7 @@ func TestGrantsForEveryVendor(t *testing.T) {
 			if g.MCPApprove != wantMCP {
 				t.Errorf("one-shot MCPApprove = %v, want %v", g.MCPApprove, wantMCP)
 			}
-			if g.CopilotOneShot != (v.name == "copilot") || g.CodexHooks != (v.name == "codex") || g.CursorTrust != (v.name == "cursor") {
+			if g.CopilotOneShot != (v.name == "copilot") || g.CodexHooks != (v.name == "codex") {
 				t.Errorf("vendor-specific grants wrong: %+v", g)
 			}
 			if !g.AutoApprove || !g.Workspace {

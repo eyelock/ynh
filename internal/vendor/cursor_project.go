@@ -186,5 +186,5 @@ func CursorMemoryWarning(size string) warn.Warning {
 
 // CursorProjectLaunchLine is the one line a person's own Cursor run prints.
 func CursorProjectLaunchLine(project string) string {
-	return fmt.Sprintf("ynh: Cursor runs in %s without this harness's instructions, rules, skills, agents or MCP servers; Cursor asks for workspace trust itself. Full harness support for Cursor is not available yet.", project)
+	return fmt.Sprintf("ynh: Cursor runs in %s without this harness's instructions, rules, skills, agents or MCP servers; a one-shot run needs a folder Cursor already trusts. Full harness support for Cursor is not available yet.", project)
 }

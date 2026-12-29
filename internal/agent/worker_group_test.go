@@ -91,6 +91,7 @@ func TestClaudeSession_CloseKillsChildrenOfAnExitedWorker(t *testing.T) {
 // An interrupt stops the turn in flight of the per-turn backends, tree and
 // all, and the turn returns promptly.
 func TestPerTurnBackends_InterruptStopsTheTurnTree(t *testing.T) {
+	stubCursorTrust(t, trustEveryFolder)
 	for _, backend := range []string{"cursor", "codex"} {
 		for _, ignoreTerm := range []bool{false, true} {
 			name := backend + "/terminates"

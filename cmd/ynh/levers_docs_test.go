@@ -211,7 +211,10 @@ func leverAgentRun(t *testing.T) leverProbe {
 	chooseHome(t, "", "")
 	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "log")
 	// ynh asks OpenCode for its version first, and refuses 1.x.
+	// Cursor's worker also asks whether the folder is trusted, with an empty
+	// prompt.
 	script := "#!/bin/sh\n[ \"$*\" = --version ] && { echo 2.5.1; exit 0; }\n" +
+		"[ \"$*\" = '-p ' ] && { echo 'No prompt provided for print mode'; exit 1; }\n" +
 		"printf '%s\\n' \"$" + harness.MemorySizeEnv + "\" \"$@\" > '" + log + "'\nexit 1\n"
 	for _, name := range vendorCLINames(t) {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {

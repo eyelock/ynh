@@ -30,7 +30,7 @@ ynh agent run --resume <session-dir> [flags]
 | `--task "<text>"` | What the agent is being asked to do |
 | `--focus <name>` | Use a declared focus for the task and its profile. `namespace:name` takes a focus of an included harness |
 | `--profile <name>` | Apply a profile overlay, including its [sensor overrides](sensors.md#profiles-change-severity-not-observation); the gate between turns gets the same profile (also via a `--focus` bound to one). Repeatable: one unqualified value for the harness and one `namespace:name` per included harness (see [Profiles of included harnesses](profiles.md#profiles-and-focuses-of-included-harnesses)) |
-| `--vendor <name>`, `-v` | Vendor to drive: `claude`, `codex`, `cursor` or `opencode`. See [Choosing the vendor, model and effort](#choosing-the-vendor-model-and-effort) |
+| `--vendor <name>`, `-v` | Vendor to drive: `claude`, `codex`, `cursor` or `opencode`. A `cursor` worker needs folders [Cursor already trusts](vendors.md#cursor-workspace-trust). See [Choosing the vendor, model and effort](#choosing-the-vendor-model-and-effort) |
 | `--backend <name>` | The older spelling of `--vendor`. Giving both with different values is refused |
 | `--model <name>` | Model override passed to the backend: a backend model, or a model tier word (`fast`, `balanced`, `deep`) resolved to the backend's model, or refused with a reason when the backend has none ([Model tiers](delegates-reference.md#model-tiers)). Default: the harness's `default_model` |
 | `--effort <low\|medium\|high>` | Reasoning effort, mapped to the backend's own setting; overrides the harness's `default_effort` and `agent.effort`. See [Effort](#effort) |

@@ -39,7 +39,7 @@ david -v codex                     # same harness, different vendor
 
 Not every vendor gets every feature of a harness yet: some gaps are ynh's to fix, and some are things a vendor cannot do. [Vendor Feature Parity](docs/vendor-parity.md) has the matrix for `ynh run`, `ynh agent run` and `ynd export`, and says for each gap whose it is and the evidence, with its tracking issue where one exists.
 
-On Cursor, `ynh run` starts Cursor in your project and never passes `--trust`: Cursor asks for Workspace Trust itself, as it does for any project, and ynh prints a line saying the harness does not come with it. [Vendor Support](docs/vendors.md#vendor-notes) says more.
+On Cursor, `ynh run` starts Cursor in your project and never passes `--trust`. In an interactive session Cursor asks for Workspace Trust itself, as it does for any project. A one-shot run passes `--force`, which skips that question, so ynh refuses it unless Cursor already trusts the folder, and each [added folder](docs/vendors.md#cursor-workspace-trust): run `agent` there once and accept its prompt. ynh also prints a line saying the harness does not come with it. [Vendor Support](docs/vendors.md#vendor-notes) says more.
 
 ## The 60-second version
 
