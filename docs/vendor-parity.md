@@ -58,7 +58,7 @@ What a harness delivers when you launch it with `ynh run` (or its launcher), int
 | Vendor telemetry through the relay (`--telemetry-relay`) | Y [L13](#l13-ynh-run-does-not-wire-every-vendor-s-own-telemetry) | Y [L19](#l19-vendor-telemetry-through-the-relay) | Y | X [L19](#l19-vendor-telemetry-through-the-relay) | Y [L19](#l19-vendor-telemetry-through-the-relay) |
 | Permission level `none` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | P [L49](#l49-codex-at-none-has-no-shell-so-it-reads-no-files) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | Permission level `edits` (one-shot runs and delegates) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
-| Tool deny (`tools.deny`, for example `Agent`) | Y | P [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | P [L45](#l45-copilot-cannot-deny-a-subagent-tool) | X [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | U [L46](#l46-opencode-tool-deny-not-shown-live) |
+| Tool deny (`tools.deny`, for example `Agent`) | Y | P [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | P [L45](#l45-copilot-cannot-deny-a-subagent-tool) | X [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | Y [L46](#l46-what-a-tool-deny-covers-on-opencode) |
 | Per-server MCP tool filter (`mcp_servers.<name>.tools`) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) | P [L48](#l48-per-server-mcp-tool-allow-and-deny-are-not-on-every-vendor) |
 | Permission level `all` (one-shot runs and delegates; the default) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 
@@ -77,7 +77,7 @@ Where the backends of `ynh agent run` differ. Its flags and behaviour are in [Th
 | `--auto-approve edits` | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) | X [L17](#l17-auto-approve-edits) | – | X [L17](#l17-auto-approve-edits) | U [L43](#l43-permission-levels-not-yet-shown-live-through-ynh) |
 | `--auto-approve all` | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | Y |
 | `--sandbox srt` | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | P [L18](#l18-sandbox-srt) |
-| Tool deny (`tools.deny`) | Y | P [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | – | X [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | U [L46](#l46-opencode-tool-deny-not-shown-live) |
+| Tool deny (`tools.deny`) | Y | P [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | – | X [L44](#l44-codex-denies-only-the-shell-tool-cursor-denies-none) | Y [L46](#l46-what-a-tool-deny-covers-on-opencode) |
 | Telemetry (ynh's own spans and events) | Y | Y | – | U [L36](#l36-the-cursor-backend-not-shown-live) | Y |
 | Vendor telemetry through the relay (`--telemetry-relay`) | Y | Y | – | X [L19](#l19-vendor-telemetry-through-the-relay) | Y [L19](#l19-vendor-telemetry-through-the-relay) |
 
@@ -523,13 +523,13 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 - **Workaround:** use Claude Code or OpenCode where `Agent` must be denied.
 - **Detail:** [Tool deny](tool-deny.md).
 
-### L46: OpenCode tool deny not shown live
+### L46: what a tool deny covers on OpenCode
 
-- **What:** `tools.deny` on OpenCode is written as `"deny"` entries of the `permission` block in `OPENCODE_CONFIG_CONTENT` (merged with any block already there) and `--standalone` is passed so the block is read. It has been checked against the stand-in CLI only; the permission key names (`task`, `bash`, `edit`, ...) have not been shown live.
-- **Owner:** ynh: the live check is deferred, as for the permission levels ([L43](#l43-permission-levels-not-yet-shown-live-through-ynh)).
-- **Evidence:** the stand-in test `TestRun_ToolsDenyReachesVendor` shows the launch carries the block, and `TestOpenCodeEnv_ToolsDeny` shows an agent run's turn carries it. `opencode debug config` (OpenCode 2.5.1) printed no config sources for the block, so it could not be used to check the keys.
+- **What:** `tools.deny` on OpenCode is written as `"deny"` entries of the `permission` block in `OPENCODE_CONFIG_CONTENT` (merged with any block already there) and `--standalone` is passed so the block is read. A denied tool is not offered to the model and a call to it is refused. OpenCode's `execute` tool (Code Mode) stays, and the same rules apply inside it: with the names denied, `fetch`, a shell automation and a subagent automation were refused. The actions no name in `tools.deny` maps to stay, among them creating a git worktree and moving the session to another directory.
+- **Owner:** the vendor: the rules and the tools they govern are OpenCode's.
+- **Evidence:** live, 2026-12-29, OpenCode 2.5.1, through `ynh run` and `ynh agent run` of folder harnesses on a build of `develop` at 66d5e9c2, see [Tool deny](tool-deny.md#opencode-live-check).
 - **Tracking:** none.
-- **Workaround:** none needed beyond running `ynh run -v opencode` with an `Agent` deny and asking the session to start a subagent.
+- **Workaround:** none needed.
 - **Detail:** [Tool deny](tool-deny.md).
 
 ### L47: The stop hooks are shown live on Claude Code only
