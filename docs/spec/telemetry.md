@@ -102,7 +102,7 @@ about the vendor.
 | Cursor | Nothing. |
 
 `[untestable: the vendor CLIs are not in the fixture; a live check per vendor by the verifier]`
-The stub vendor answers as `claude`, so the Claude Code row is covered by `[V-VENDOR-1]`
+The fake vendor answers as `claude`, so the Claude Code row is covered by `[V-VENDOR-1]`
 for the environment ynh builds, not for what the real CLI then does with it.
 
 ## 3. Identity
