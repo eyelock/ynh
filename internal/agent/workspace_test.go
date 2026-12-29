@@ -38,7 +38,7 @@ func TestWorkerArgsRenderWorkspace(t *testing.T) {
 		}
 	})
 	t.Run("cursor", func(t *testing.T) {
-		args := buildCursorArgs(StartOptions{Workspace: dirs}, "chat", true, "msg")
+		args := buildCursorArgs(StartOptions{Workspace: dirs}, "", "msg")
 		if !containsRun(args, want) {
 			t.Errorf("args %v lack %v", args, want)
 		}

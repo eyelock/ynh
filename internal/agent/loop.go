@@ -1096,6 +1096,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		cp.LastCompletedTurn = resumeCP.LastCompletedTurn
 		cp.PendingMessage = resumeCP.PendingMessage
 		cp.PendingApproval = resumeCP.PendingApproval
+		cp.ResumeToken = resumeCP.ResumeToken
 	}
 	saveCheckpoint := func() {
 		if sessionDir == "" {
@@ -1107,6 +1108,14 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		cp.Model = result.Model
 		if err := writeCheckpoint(sessionDir, cp); err != nil {
 			_, _ = fmt.Fprintf(opts.Stderr, "checkpoint write failed: %v\n", err)
+		}
+	}
+	// A backend may only name its conversation on the first turn's events, and
+	// that turn can be the run's last: converged, failed or interrupted. Saved
+	// as soon as it is known, so a resume of any of those goes back to it.
+	saveNewResumeToken := func() {
+		if sess.ResumeToken() != cp.ResumeToken {
+			saveCheckpoint()
 		}
 	}
 	// noteModel takes the model a turn reports into the result, and records
@@ -1205,6 +1214,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 				return result, workerTurnExit(err, fmt.Sprintf("sending plan request: %v", err))
 			}
 			planTurn, err := sess.Next()
+			saveNewResumeToken()
 			if ctx.Err() != nil {
 				return result, interruptExit(0)
 			}
@@ -1402,6 +1412,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 
 		// ── Wait for assistant turn ───────────────────────────────────────────
 		turn, err := sess.Next()
+		saveNewResumeToken()
 		// A cancelled context means an interrupt/SIGTERM killed the worker
 		// mid-turn; the partial turn is discarded and resume redoes it.
 		if ctx.Err() != nil {

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -104,7 +105,9 @@ func TestBackendStartNamesTheMissingCLI(t *testing.T) {
 func TestCursorSession_InvokesTheAgentCLI(t *testing.T) {
 	stubCursorTrust(t, trustEveryFolder)
 	records := t.TempDir()
-	result := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}` + "\n" +
+	const chatID = "7f441776-b180-4705-a87f-8057df44c9ec"
+	result := `{"type":"system","subtype":"init","session_id":"` + chatID + `"}` + "\n" +
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}` + "\n" +
 		`{"type":"result","subtype":"success"}`
 	onlyStubOnPath(t, "agent",
 		"n=0; while [ -e "+records+"/args$n ]; do n=$((n+1)); done\n"+
@@ -137,8 +140,49 @@ func TestCursorSession_InvokesTheAgentCLI(t *testing.T) {
 	if got, want := readLines(t, filepath.Join(records, "args0")), append(slices.Clone(base), "first task"); !slices.Equal(got, want) {
 		t.Errorf("first turn args = %q, want %q", got, want)
 	}
-	want := append(slices.Clone(base), "--resume", sess.ResumeToken(), "second task")
+	if got := sess.ResumeToken(); got != chatID {
+		t.Errorf("ResumeToken = %q, want the chat ID Cursor reported", got)
+	}
+	want := append(slices.Clone(base), "--resume", chatID, "second task")
 	if got := readLines(t, filepath.Join(records, "args1")); !slices.Equal(got, want) {
 		t.Errorf("second turn args = %q, want %q", got, want)
+	}
+
+	// A relaunch resumes the same chat from its first turn.
+	again, err := (&CursorBackend{}).Start(context.Background(), StartOptions{
+		WorktreeDir: work, Model: "m1", AutoApprove: AutoApproveAll, ResumeToken: sess.ResumeToken(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := again.Send("third task"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := again.Next(); err != nil {
+		t.Fatalf("Next: %v", err)
+	}
+	want = append(slices.Clone(base), "--resume", chatID, "third task")
+	if got := readLines(t, filepath.Join(records, "args2")); !slices.Equal(got, want) {
+		t.Errorf("relaunched turn args = %q, want %q", got, want)
+	}
+}
+
+// An earlier ynh saved a chat ID of its own, which Cursor refuses: the run
+// says so and starts a new chat.
+func TestCursorBackend_StartDropsAChatIDCursorCannotResume(t *testing.T) {
+	stubCursorTrust(t, trustEveryFolder)
+	onlyStubOnPath(t, "agent", "exit 0\n")
+	var stderr bytes.Buffer
+	sess, err := (&CursorBackend{}).Start(context.Background(), StartOptions{
+		ResumeToken: "0123456789abcdef", Stderr: &stderr,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sess.ResumeToken(); got != "" {
+		t.Errorf("ResumeToken = %q, want none", got)
+	}
+	if !strings.Contains(stderr.String(), "starts a new chat") {
+		t.Errorf("stderr = %q, want the warning", stderr.String())
 	}
 }
