@@ -1,4 +1,4 @@
-<!-- Reference. The auto_approve row, the settings row under 'What does not invalidate trust' and the CI section's fresh-home row checked 2026-12-29 on a build of develop at b6d1c3a2. Each other row was produced live on a build of ynh v0.18.0 (develop) in a scratch YNH_HOME, 2026-11-27; the upgrade row with an acceptance made by ynh v0.17.2. -->
+<!-- Reference. The auto_approve row and the CI section's fresh-home row checked 2026-12-29 on a build of develop at b6d1c3a2; the transport row and the two settings rows under 'What does not invalidate trust' on 2026-12-29 at 2d64a52b. Each other row was produced live on a build of ynh v0.18.0 (develop) in a scratch YNH_HOME, 2026-11-27; the upgrade row with an acceptance made by ynh v0.17.2. -->
 
 # What Invalidates Trust
 
@@ -27,6 +27,7 @@ JSON error code `untrusted`. The steps are in
 | `mcp_manual_approval` changes, at the top level or in a profile (scheme 4) | `changed` | the same | the same |
 | The harness's own `default_vendor` changes (scheme 4) | `changed` | the same | the same |
 | `auto_approve` is declared, changed or removed, on the harness or on a `delegates_to` entry | `changed` | the same | the same |
+| `transport` changes, on the harness or on a `delegates_to` entry, and moves an entry between `a2a` and `native` | `changed` | the same | the same |
 | The harness was accepted under digest scheme 3 (ynh v0.18), and ynh is now at scheme 4 (v0.19.0) | `changed` once, with a note | the `changed` refusal, then a note about `env_passthrough`, `mcp_manual_approval`, `default_vendor` and the full-length digest | the same |
 | A harness that runs no commands but declares `default_vendor` was never accepted, and ynh is upgraded from v0.18 to v0.19.0 | `unreviewed` | the `unreviewed` refusal | the same |
 | An include is missing from ynh's cache | `unavailable` | `refusing to run <id>: <id> cannot be reviewed yet: what it executes could not be read in full.` | `ynh update <id>` |
@@ -37,7 +38,8 @@ JSON error code `untrusted`. The steps are in
 | Event | State |
 |---|---|
 | Instructions, skills, agents, rules or commands change, in the harness, an include or a native delegate | stays `accepted`, and runs [without its approvals](#content-changes) until accepted again |
-| `default_model`, `default_effort`, `default_memory`, `default_context`, the `agent` limits, `transport`, `mcp_isolation`, `on_live`, `delegate_questions`, `labels` or `tools.deny` changes | stays `accepted` ([what the digest leaves out](trust.md#what-the-digest-leaves-out)) |
+| `default_model`, `default_effort`, `default_memory`, `default_context`, `model_tiers`, the `agent` limits, `mcp_isolation`, `on_live`, `delegate_questions`, `idle_nudge` or `tools.deny` changes, or the `model`, `effort` or `context` of a `delegates_to` entry | stays `accepted` ([what the digest leaves out](trust.md#what-the-digest-leaves-out)) |
+| `version`, `description`, `author`, `keywords`, `labels`, `reads`, `sensor_overrides`, or a sensor's `category`, `role` or `tolerance` changes in the manifest | stays `accepted` |
 | A run is given `-v <vendor>` or `YNH_VENDOR` | stays `accepted` |
 | Project code a hook or sensor runs changes, such as `scripts/wake.sh` or a sensor's `./lint.sh` | stays `accepted` |
 | A program found on `PATH` changes, such as `gofmt` or a package `npx` downloads | stays `accepted` |
