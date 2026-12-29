@@ -463,7 +463,7 @@ func installHarness(args []string, asDelegate bool) error {
 	}
 
 	if asDelegate {
-		if err := refuseOtherSource(canonID, ins); err != nil {
+		if err := refuseReplacement(canonID, ins); err != nil {
 			return err
 		}
 	}

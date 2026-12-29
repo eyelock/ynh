@@ -12,6 +12,7 @@ import (
 
 	"github.com/eyelock/ynh/internal/config"
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/namespace"
 	"github.com/eyelock/ynh/internal/plugin"
 )
 
@@ -146,18 +147,18 @@ func TestDelegateInstallLeavesAnotherInstallsLauncher(t *testing.T) {
 	}
 }
 
-func TestRefuseOtherSource(t *testing.T) {
+func TestRefuseReplacement(t *testing.T) {
 	remote := func(source, path, ref string) *plugin.InstalledJSON {
-		return &plugin.InstalledJSON{SourceType: "git", Source: source, Path: path, Ref: ref}
+		return &plugin.InstalledJSON{SourceType: "git", Source: source, Path: path, Ref: ref, SHA: ref}
 	}
 	t.Setenv("YNH_HOME", t.TempDir())
 	id := installGitHarness(t, "https://github.com/o/a", "one", sha1, "helper", "")
 
 	for name, next := range map[string]*plugin.InstalledJSON{
-		"same source, another commit and spelling": remote("git@github.com:o/a.git", "one", sha2),
-		"same source from a registry":              {SourceType: "registry", Source: "https://github.com/o/a", Path: "one"},
+		"same source and commit, another spelling": remote("git@github.com:o/a.git", "one", sha1),
+		"same source from a registry":              {SourceType: "registry", Source: "https://github.com/o/a", Path: "one", SHA: sha1},
 	} {
-		if err := refuseOtherSource(id, next); err != nil {
+		if err := refuseReplacement(id, next); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -166,18 +167,168 @@ func TestRefuseOtherSource(t *testing.T) {
 		"another repository": remote("https://github.com/o/b", "one", sha1),
 		"a folder":           {SourceType: "local", Source: t.TempDir()},
 	} {
-		if err := refuseOtherSource(id, next); err == nil {
+		if err := refuseReplacement(id, next); err == nil {
 			t.Errorf("%s: want a refusal", name)
 		}
 	}
 
-	if err := refuseOtherSource("local/absent", remote("https://github.com/o/a", "", sha1)); err != nil {
+	unrecorded := installGitHarness(t, "https://github.com/o/c", "", "main", "helper", "")
+	if err := refuseReplacement(unrecorded, remote("https://github.com/o/c", "", sha1)); err == nil || !strings.Contains(err.Error(), "no recorded commit") {
+		t.Errorf("an install with no recorded commit must be kept, got %v", err)
+	}
+	// History that cannot be fetched is not taken to be newer.
+	gone := "file://" + filepath.Join(t.TempDir(), "gone")
+	lost := installGitHarness(t, gone, "", sha1, "helper", "")
+	if err := refuseReplacement(lost, remote(gone, "", sha2)); err == nil || !strings.Contains(err.Error(), "cannot be told") {
+		t.Errorf("unknown history must keep the install, got %v", err)
+	}
+
+	if err := refuseReplacement("local/absent", remote("https://github.com/o/a", "", sha1)); err != nil {
 		t.Errorf("nothing installed: %v", err)
 	}
 	if err := os.MkdirAll(harness.InstalledDirByID("local/norecord"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := refuseOtherSource("local/norecord", remote("https://github.com/o/a", "", sha1)); err == nil || !strings.Contains(err.Error(), "cannot be read") {
+	if err := refuseReplacement("local/norecord", remote("https://github.com/o/a", "", sha1)); err == nil || !strings.Contains(err.Error(), "cannot be read") {
 		t.Errorf("an install with no record must be kept, got %v", err)
+	}
+}
+
+// helperRepo is a repository holding the harness "helper". commit changes what
+// it runs, commits and returns the commit.
+func helperRepo(t *testing.T) (src string, commit func(command string) string) {
+	t.Helper()
+	manifest := func(command string) string {
+		return `{"name":"helper","version":"0.1.0","mcp_servers":{"x":{"command":"` + command + `"}}}`
+	}
+	src = gitRepoWith(t, map[string]string{".agents/harness/plugin.json": manifest("true")})
+	return src, func(command string) string {
+		writeTestFile(t, filepath.Join(src, ".agents", "harness", "plugin.json"), manifest(command))
+		gitIn(t, src, "add", ".")
+		gitIn(t, src, "commit", "-qm", command)
+		return gitRevParse(t, src)
+	}
+}
+
+// folderPinning is a new folder harness whose a2a delegate is src at sha.
+func folderPinning(t *testing.T, src, sha string) string {
+	t.Helper()
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q")
+	return harnessDir(t, dir, "team", "true",
+		`,"delegates_to":[{"git":"file://`+src+`","ref":"`+sha+`","transport":"a2a"}]`)
+}
+
+// gitInstallState is what a git install of id, its launcher and the trust
+// records amount to.
+func gitInstallState(t *testing.T, id string) []any {
+	t.Helper()
+	dir := harness.InstalledDirByID(id)
+	ins, err := plugin.LoadInstalledJSON(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	for _, p := range []string{filepath.Join(dir, plugin.PluginDir, plugin.PluginFile), filepath.Join(config.BinDir(), "helper")} {
+		body, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, string(body))
+	}
+	store, err := loadTrustStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []any{ins, files, store.Harnesses[id]}
+}
+
+func TestTrustRoutesNeverRollADelegateInstallBack(t *testing.T) {
+	routes := map[string]func(t *testing.T, dir string) error{
+		"folder run": func(_ *testing.T, dir string) error { return acceptFolderRunFor(dir, io.Discard) },
+		"check": func(_ *testing.T, dir string) error {
+			var out, errOut bytes.Buffer
+			if err := cmdCheck([]string{dir, "--trust"}, &out, &errOut); err != nil {
+				return &checkFailure{errOut.String() + err.Error()}
+			}
+			return nil
+		},
+		"install": func(t *testing.T, dir string) error {
+			_, err := installOut(t, dir, "--trust")
+			return err
+		},
+		"trust accept": func(t *testing.T, dir string) error {
+			if out, err := installOut(t, dir); err != nil {
+				t.Fatalf("installing the folder: %v\n%s", err, out)
+			}
+			return cmdTrustTo([]string{"accept", "local/team"}, io.Discard, io.Discard)
+		},
+	}
+	for name, run := range routes {
+		t.Run(name, func(t *testing.T) {
+			fakeHome(t)
+			src, commit := helperRepo(t)
+			old := gitRevParse(t, src)
+			current := commit("echo current")
+			if out, err := installOut(t, "file://"+src, "--ref", current, "--trust"); err != nil {
+				t.Fatalf("install: %v\n%s", err, out)
+			}
+			id := namespace.CanonicalID("file://"+src, "helper")
+			before := gitInstallState(t, id)
+
+			err := run(t, folderPinning(t, src, old))
+			if err == nil {
+				t.Fatal("want the rollback refused")
+			}
+			for _, want := range []string{"nothing was accepted", id + " is installed at commit " + shortSHA(current), "commit " + shortSHA(old) + " does not come after it"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error lacks %q:\n%v", want, err)
+				}
+			}
+			if after := gitInstallState(t, id); !reflect.DeepEqual(before, after) {
+				t.Errorf("the install, its launcher or its trust record changed:\n%v\n%v", before, after)
+			}
+		})
+	}
+}
+
+// An install that tracks a branch, the plain `ynh install`, moves forward with
+// a delegate's pin, but neither back nor onto another line of history.
+func TestDelegateInstallMovesATrackedInstallOnlyForward(t *testing.T) {
+	fakeHome(t)
+	src, commit := helperRepo(t)
+	old := gitRevParse(t, src)
+	gitIn(t, src, "checkout", "-qb", "side")
+	side := commit("echo side")
+	gitIn(t, src, "checkout", "-q", "main")
+	current := commit("echo current")
+	if out, err := installOut(t, "file://"+src); err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	newer := commit("echo newer")
+	id := namespace.CanonicalID("file://"+src, "helper")
+	installedAt := func() string {
+		ins, err := plugin.LoadInstalledJSON(harness.InstalledDirByID(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ins.SHA
+	}
+
+	for name, sha := range map[string]string{"older": old, "another branch": side} {
+		err := acceptFolderRunFor(folderPinning(t, src, sha), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "does not come after it") {
+			t.Errorf("%s: want a refusal, got %v", name, err)
+		}
+		if got := installedAt(); got != current {
+			t.Errorf("%s: installed at %s, want %s", name, got, current)
+		}
+	}
+
+	if err := acceptFolderRunFor(folderPinning(t, src, newer), io.Discard); err != nil {
+		t.Fatalf("a newer commit: %v", err)
+	}
+	if got := installedAt(); got != newer {
+		t.Errorf("installed at %s, want %s", got, newer)
 	}
 }
