@@ -54,24 +54,21 @@ check. An extended vendor's **U** cell is an allowed state, not a defect.
 ## The core vendors under this rule
 
 The core vendors have cells marked **U** (not shown live) and **N** (does not work, and is ynh's to
-fix) on [Vendor Feature Parity](vendor-parity.md). The counts are the same in
-[v0.19.3](https://github.com/eyelock/ynh/releases/tag/v0.19.3) and on `develop` at
-[c3ee7d20](https://github.com/eyelock/ynh/commit/c3ee7d20):
+fix) on [Vendor Feature Parity](vendor-parity.md). The counts are those of that page on `develop`:
 
 | Surface | Claude Code | Codex | Copilot CLI | OpenCode |
 |---|---|---|---|---|
-| [`ynh run`](vendor-parity.md#ynh-run) | 3 U | 1 U | 3 U, 1 N | 4 U, 1 N |
-| [`ynh agent run`](vendor-parity.md#ynh-agent-run) | 2 U | 1 U | 1 N | 3 U |
+| [`ynh run`](vendor-parity.md#ynh-run) | 3 U | 1 U | 3 U, 1 N | 3 U, 1 N |
+| [`ynh agent run`](vendor-parity.md#ynh-agent-run) | 2 U | 1 U | 1 N | 2 U |
 | [`ynd export`](vendor-parity.md#ynd-export) | none | none | none | none |
 
 | Limit | Cells | Issue |
 |---|---|---|
 | [L43](vendor-parity.md#l43-permission-levels-not-yet-shown-live-through-ynh), permission levels | 15 U, on all four | [ynh #1333](https://github.com/eyelock/ynh/issues/1333), v0.20.0 |
-| [L46](vendor-parity.md#l46-opencode-tool-deny-not-shown-live), OpenCode tool deny | 2 U | [ynh #1421](https://github.com/eyelock/ynh/issues/1421), v0.20.0 |
 | [L42](vendor-parity.md#l42-a-delegate-s-model-and-effort), a native delegate's model and effort | 2 N, on Copilot CLI and OpenCode | none open |
 | [L14](vendor-parity.md#l14-copilot-is-not-a-backend), Copilot CLI as an `ynh agent run` backend | 1 N | [ynh #425](https://github.com/eyelock/ynh/issues/425), post-1.0 |
 
-By [rule 2](#the-release-rule), the 17 **U** cells (L43 and L46) block
+By [rule 2](#the-release-rule), the 15 **U** cells (L43) block
 [v0.20.0](https://github.com/eyelock/ynh/milestone/8) until each is shown live. The 3 **N** cells (L42
 and L14) do not block a release that does not claim those features.
 

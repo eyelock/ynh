@@ -20,8 +20,9 @@ const (
 	// have no deny there.
 	copilotToolDenyFlag = "--deny-tool"
 	// OpenCode takes a permission block in OPENCODE_CONFIG_CONTENT, set to
-	// "deny" per action (opencode.ai/docs/permissions). Not yet shown live
-	// (ynh #1058, as the permission levels).
+	// "deny" per action (opencode.ai/docs/permissions). Shown live on
+	// OpenCode 2.5.1 (ynh #1421): it reads "bash" as its shell action and
+	// "task" as subagent, offers no denied tool and refuses a call to one.
 	opencodeToolDenyKey = "permission"
 
 	// Codex has --disable <FEATURE> (`codex exec --help`, codex-cli 0.177.1).
