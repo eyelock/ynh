@@ -174,7 +174,7 @@ docker run --rm -v $(pwd):/workspace -e ANTHROPIC_API_KEY \
   harness-david:latest -- "fix this bug"
 
 # Switch vendor at runtime
-docker run --rm -v $(pwd):/workspace -e OPENAI_API_KEY \
+docker run --rm -v $(pwd):/workspace -e CODEX_API_KEY \
   -e YNH_VENDOR=codex harness-david:latest -- "refactor auth"
 ```
 
@@ -196,7 +196,7 @@ docker run --rm -v $(pwd):/workspace -e ANTHROPIC_API_KEY \
   harness-david:latest --dangerously-skip-permissions -- "fix this"
 
 # Multiple flags + vendor switch
-docker run --rm -v $(pwd):/workspace -e OPENAI_API_KEY \
+docker run --rm -v $(pwd):/workspace -e CODEX_API_KEY \
   harness-david:latest -v codex --model gpt-4.1 --full-auto -- "refactor auth"
 ```
 
@@ -222,15 +222,21 @@ Set vendor API keys as environment variables before running. Create a `.env` fil
 ```bash
 # .env (git-ignored)
 ANTHROPIC_API_KEY=sk-ant-...
-OPENAI_API_KEY=sk-...
+CODEX_API_KEY=sk-...
 CURSOR_API_KEY=...
 ```
 
 | Variable | Vendor |
 |----------|--------|
 | `ANTHROPIC_API_KEY` | Claude Code |
-| `OPENAI_API_KEY` | Codex |
+| `CODEX_API_KEY` | Codex |
 | `CURSOR_API_KEY` | Cursor |
+
+> **Watch out**: Codex in the image does not read `OPENAI_API_KEY`. With only that variable set, a
+> one-shot run ends in `401 Unauthorized: Missing bearer or basic authentication in header`. Pass the
+> same key as `CODEX_API_KEY`.
+>
+> <!-- Checked 2026-12-29 in ghcr.io/eyelock/ynh:latest (ynh 0.19.4, codex-cli 0.114.0) with dummy keys and codex exec: CODEX_API_KEY reached the API as the key, OPENAI_API_KEY was not sent. -->
 
 ## Volumes
 
@@ -279,7 +285,7 @@ docker run --rm \
 | `YNH_YES` | _(none)_ | Skip confirmation prompts in `ynd compress`/`inspect` |
 | `CI` | _(none)_ | Also skips confirmation prompts (lowest priority) |
 | `ANTHROPIC_API_KEY` | _(none)_ | API key for Claude Code |
-| `OPENAI_API_KEY` | _(none)_ | API key for Codex |
+| `CODEX_API_KEY` | _(none)_ | API key for Codex |
 | `CURSOR_API_KEY` | _(none)_ | API key for Cursor |
 
 ## Vendor Override
