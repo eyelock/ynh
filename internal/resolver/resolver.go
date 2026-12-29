@@ -190,6 +190,9 @@ func resolveGitSourceWith(gs harness.GitSource, harnessDir string, fetch repoFun
 	if err := CheckFetchedSource(gs, harnessDir); err != nil {
 		return "", nil, err
 	}
+	if dir, ok := InstalledFolder(gs, harnessDir); ok {
+		return resolveInstalledFolder(gs, harnessDir, dir)
+	}
 	url, sub := GitSourceRoot(gs, harnessDir)
 	result, err := fetch(url, gs.Ref)
 	if err != nil {
@@ -213,6 +216,20 @@ func resolveGitSourceWith(gs harness.GitSource, harnessDir string, fetch repoFun
 	}
 
 	return basePath, &result, nil
+}
+
+// resolveInstalledFolder is resolveGitSourceWith for a source InstalledFolder
+// answers: nothing is fetched, and no commit is known.
+func resolveInstalledFolder(gs harness.GitSource, harnessDir, dir string) (string, *RepoResult, error) {
+	if err := checkInstalledLinks(harnessDir); err != nil {
+		return "", nil, fmt.Errorf("resolving %s: %w", gs.Git, err)
+	}
+	if gs.Path != "" {
+		if err := pathutil.CheckSubpath(gs.Path); err != nil {
+			return "", nil, fmt.Errorf("include path: %w", err)
+		}
+	}
+	return filepath.Join(dir, gs.Path), &RepoResult{Path: dir}, nil
 }
 
 // resolveLocalSource resolves a local filesystem include against the harness

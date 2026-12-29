@@ -79,7 +79,8 @@ func fetchNestedDelegates(p *harness.Harness, cfg *config.Config) ([]plugin.Reso
 		}
 		url := resolver.GitSourceURL(gs.Git, dir)
 		base, res, err := resolver.ResolveGitSource(gs, dir)
-		if err == nil && res != nil {
+		_, installed := resolver.InstalledFolder(gs, dir)
+		if err == nil && res != nil && !installed {
 			// The walk skips the root, but still resolves it, so it is
 			// fetched (the cache-only trust walk needs it); it is not
 			// recorded, since the root is no resolved source of itself.
