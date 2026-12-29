@@ -214,6 +214,10 @@ func updateHarness(args []string, quiet bool) error {
 		if inc.IsLocal() {
 			continue
 		}
+		// Nor does a folder of the installed copy, updated with the harness.
+		if _, ok := resolver.InstalledFolder(inc.GitSource, p.Dir); ok {
+			continue
+		}
 		if err := cfg.CheckSource(inc.Git, p.Dir); err != nil {
 			return fmt.Errorf("include %q: %w", inc.Git, err)
 		}
@@ -238,6 +242,9 @@ func updateHarness(args []string, quiet bool) error {
 		}
 	}
 	for _, del := range p.DelegatesTo {
+		if _, ok := resolver.InstalledFolder(del.GitSource, p.Dir); ok {
+			continue
+		}
 		if err := cfg.CheckSource(del.Git, p.Dir); err != nil {
 			return fmt.Errorf("delegate %q: %w", del.Git, err)
 		}

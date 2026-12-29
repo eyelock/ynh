@@ -147,7 +147,8 @@ func profileOnlyIncludes(p *harness.Harness) ([]harness.Include, error) {
 // is computed from there. A remote URL is the same in both places. A relative
 // source that resolves to a folder of the harness's git repository ("./sub", or
 // "." from a harness in a subfolder) refuses the build when the image holds the
-// harness as a plain folder, without that repository.
+// harness as a plain folder, without that repository. A folder of an installed
+// copy (resolver.InstalledFolder) has no clone: it is baked with the harness.
 //
 // Every git include is baked, including one with "sensors": false. Its
 // artifacts are already assembled, but a run still resolves every include
@@ -182,6 +183,14 @@ type includeBaker struct {
 // where that harness lives in the image), and returns the source's directory
 // here and in the image.
 func (b *includeBaker) place(gs harness.GitSource, buildDir, runtimeDir string) (string, string, error) {
+	// A folder of an installed copy is baked with the harness that holds it.
+	if dir, ok := resolver.InstalledFolder(gs, buildDir); ok {
+		rel, err := filepath.Rel(buildDir, filepath.Join(dir, gs.Path))
+		if err != nil {
+			return "", "", err
+		}
+		return filepath.Join(buildDir, rel), path.Join(runtimeDir, filepath.ToSlash(rel)), nil
+	}
 	url, sub := resolver.GitSourceRoot(gs, buildDir)
 	runtimeURL, runtimeSub := resolver.GitSourceRootIn(gs, runtimeDir, bakedCloneRoot(runtimeDir))
 	if sub != runtimeSub {
