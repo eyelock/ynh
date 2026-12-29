@@ -1,4 +1,4 @@
-<!-- Reference. 'One decision' and the invalidation table's rows checked 2026-12-28 on a build of develop at af4655c0: every command in the 'One decision' table but the A2A delegate's, run on an unaccepted harness, exited 1 with that refusal and ran no hook or sensor; the admission's fields are read from cmd/ynh (admission.go). 'Further checks' and the delegate's row checked 2026-12-28 on a build of 69bbe18d (the same cmd/ynh code) with a stub vendor: an unaccepted no-commands harness ran interactively and was refused one-shot, as a delegate session and as an image, installed and --from; ynh run and ynh image <id> refused a parent over an unaccepted delegate, and ynh image <id> over a no-commands one that ynh run let through. Read from the code, not run: a delegate that is changed, nested or not installed. Checked against a build of ynh v0.18.0 (develop), 2026-11-27. The sensor-overlay item checked 2026-12-12 on a build of develop at d6b5a3b4: ynh check --sensor-overlay on an accepted harness ran the overlay's command and left it accepted; the sensors run and agent run routes are read from cmd/ynh/sensors.go (mergeSensorOverlay) and internal/agent/loop.go, not run. -->
+<!-- Reference. 'What the digest covers' and 'What the digest leaves out' checked 2026-12-29 on a build of develop at b6d1c3a2: each manifest field named was changed alone on an accepted harness and the state read with ynh trust ls; auto_approve was also added to a delegates_to entry. 'One decision' and the invalidation table's rows checked 2026-12-28 on a build of develop at af4655c0: every command in the 'One decision' table but the A2A delegate's, run on an unaccepted harness, exited 1 with that refusal and ran no hook or sensor; the admission's fields are read from cmd/ynh (admission.go). 'Further checks' and the delegate's row checked 2026-12-28 on a build of 69bbe18d (the same cmd/ynh code) with a stub vendor: an unaccepted no-commands harness ran interactively and was refused one-shot, as a delegate session and as an image, installed and --from; ynh run and ynh image <id> refused a parent over an unaccepted delegate, and ynh image <id> over a no-commands one that ynh run let through. Read from the code, not run: a delegate that is changed, nested or not installed. Checked against a build of ynh v0.18.0 (develop), 2026-11-27. The sensor-overlay item checked 2026-12-12 on a build of develop at d6b5a3b4: ynh check --sensor-overlay on an accepted harness ran the overlay's command and left it accepted; the sensors run and agent run routes are read from cmd/ynh/sensors.go (mergeSensorOverlay) and internal/agent/loop.go, not run. -->
 
 # Trust Reference
 
@@ -21,15 +21,17 @@ The trust pages, in reading order:
 
 ## What the digest covers
 
-The digest covers everything `ynh trust show` prints (the settings and the default vendor included, in their own section), as resolved for a run, for the harness and each of its profiles:
+The digest covers what ynh itself runs, grants or sends for a harness, as resolved for a run, for the harness and each of its profiles:
 
 - sensor `command` and `version_command` strings, including sensors an include contributes;
 - hook commands with their event and matcher, including hooks of an included harness that consented with `"hooks": true`;
 - MCP servers: command, arguments, URL, `cwd` and the values of `env` entries and headers (hashed, never printed), including those a native delegate carries on its own and those of every harness the includes reach;
-- the `workspace` folders, the `launch_focus` prompt, the `delegates_to` entries and the focus prompts they select;
+- the `workspace` folders, which ynh grants;
+- the `launch_focus` prompt, the `delegates_to` entries (each one's own `auto_approve` included) and the focus prompts they select, which ynh sends as the user's message;
+- the harness's own `auto_approve`, when it declares one: the [permission level](permission-levels.md) it opens at when it runs unattended. Declaring it is a change, even at the default, `all`;
 - **the settings that widen what runs, or what runs without asking** (since scheme 4): `env_passthrough` (the names, sorted, so their order is not a change, and for a harness with includes the names a run composes: its own and every included harness's) and `mcp_manual_approval`, each at the top level and in every profile that changes it (a profile that turns `mcp_manual_approval` off under a harness that turns it on is a change), and the harness's own `default_vendor`.
 
-The rule behind that last item is the rule for what belongs in the digest: every manifest field that widens what runs, or what runs without asking. A field the manifest gains later that meets the rule goes in with the next scheme.
+The rule for a manifest setting is: every field that widens what runs, or what runs without asking, belongs in the digest. A field the manifest gains later that meets the rule goes in with the next scheme.
 
 It also covers **the scripts those commands run**, so changing a script's body, with its command text untouched, is noticed.
 
@@ -74,6 +76,7 @@ Only regular files inside the harness are read:
 
 - **The vendor a run is given.** `default_vendor` is the harness's own content and is covered. The `-v <vendor>` of one run, or `YNH_VENDOR`, is your choice for that run and is not.
 - **Instructions, skills, agents, rules and commands.** They are context the vendor reads, not something ynh runs or grants, so changing one does not change the digest or make an accepted harness read `changed`. They are tracked separately, and a change takes away what the run may do without asking: see [Content digests](#content-digests). A harness's `launch_focus` and the focus a `delegates_to` entry selects are covered, because ynh itself sends those prompts as the user's message.
+- **Settings that choose or limit a run.** `default_model`, `default_effort`, `default_memory`, `default_context`, the `agent` limits, `transport`, `mcp_isolation`, `on_live`, `delegate_questions`, `labels` and `tools.deny` are not covered. Nor is a focus that neither `launch_focus` nor a `delegates_to` entry selects.
 - **Project code.** A script in the project (`bash scripts/wake.sh`, a sensor's `./lint.sh`) is the project's, like `make check`. `ynh trust show` says it is not covered.
 - **A file on this host.** A script at an absolute path outside the harness (`/usr/local/bin/format-check.sh`), or one named from the home directory (`~/bin/check.sh`, `$HOME/bin/check.sh` or `${HOME}/bin/check.sh`), is whatever is installed on the machine, not part of the project. `ynh trust show` says it is not covered, and labels it differently from project code.
 - **Anything a covered script reaches outside its own folder.** A script that sources `../lib/common.sh`, or runs another script elsewhere, is covered for its own folder only.
@@ -83,6 +86,8 @@ Only regular files inside the harness are read:
 - **A sensor overlay given on the command line.** `ynh check --sensor-overlay <json>`, `ynh sensors run --sensor-overlay-json <json>` and `ynh agent run --sensor-overlay <json>` may replace a sensor's `source.command` for one run, after the gate has passed. The overlay's command runs unchecked, and the harness stays `accepted`: it is the caller's own command line, not the harness's content, and whoever can pass it could run the same command in a shell. The gate is there to keep a harness's unreviewed commands from running, not yours ([ynh #1007](https://github.com/eyelock/ynh/issues/1007)).
 
 > **Watch out**: never pass an overlay built from content you have not reviewed (a harness field, a lane file): its command runs with no trust check.
+
+> **Watch out**: `tools.deny` only narrows a run, so removing an entry widens it, and an accepted harness still reads `accepted`. Look for it in the manifest when you review an update.
 
 The digest is a review aid, not a sandbox: it tells you when what you reviewed has moved, and the list above is what it cannot tell you.
 
@@ -381,6 +386,10 @@ Install it and accept what it executes (ynh install <folder>, ynh trust accept l
 ```
 
 ## What invalidates trust, and how to accept again
+
+[What invalidates trust](what-invalidates-trust.md) is the full table: each change to a harness, a
+delegate, a folder run or an image, the state it leaves and what restores it. This one adds how the
+gate's own cases are accepted on [CI](how-to/run-a-harness-on-ci.md) and in an image:
 
 | What happens | Run refused? | How to accept again | CI | Image |
 |---|---|---|---|---|
