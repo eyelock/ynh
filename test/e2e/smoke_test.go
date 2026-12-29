@@ -16,7 +16,7 @@ import (
 // subtle that breaks real harnesses but happens to still pass against
 // the synthetic fixtures."
 var productionSmokeHarnesses = []string{
-	"ynh/ynh-dev",
+	"ynh/david",
 }
 
 // liveEnv opts in to the tests that need the network. They are skipped
