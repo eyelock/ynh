@@ -47,7 +47,7 @@ The top-level `hooks` and `mcp_servers` are the defaults — used when no profil
 
 Profiles declare only what they change. Absent fields inherit from the top-level defaults.
 
-**MCP servers** use deep merge: profile keys win on collision, absent keys are inherited. Server `env` maps are also deep-merged. Within a server that exists in both, `type`, `command`, `args`, `cwd`, `url` and `headers` are replaced when the profile sets them, and only `env` is merged key by key. Set a server to `null` to remove an inherited entry, including one inherited from an [included harness](mcp.md#servers-from-included-harnesses).
+**MCP servers** use deep merge: profile keys win on collision, absent keys are inherited. Server `env` maps are also deep-merged. Within a server that exists in both, `type`, `command`, `args`, `cwd`, `url`, `headers` and `tools` are replaced when the profile sets them, and only `env` is merged key by key. A profile's [`tools`](tool-deny.md#narrowing-one-mcp-server) block replaces the server's whole block, its `allow` and `deny` lists both: a tool the server denies by default is denied under the profile only if the profile's block denies it too. A profile with no `tools` block keeps the server's. Set a server to `null` to remove an inherited entry, including one inherited from an [included harness](mcp.md#servers-from-included-harnesses).
 
 **Hooks** use per-event replace — if a profile declares `before_tool`, it replaces the default `before_tool`. Other events (like `after_tool`) are inherited.
 

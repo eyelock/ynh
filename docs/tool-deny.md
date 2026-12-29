@@ -79,6 +79,7 @@ ynh: tools.deny "Bash(git push:*)" is widened on codex: the whole shell tool is 
 - `allow` keeps only the named tools. Only Copilot CLI has a field for it (the server's `tools` in its MCP document); on every other vendor `ynh run` prints one stderr line per server saying it is not enforced. To keep a server's read tools elsewhere, list the tools to remove under `deny`.
 - `ynd validate` and `ynh install` refuse a tool named in both lists, and an empty name in either list or in the top-level `tools.deny`. They check the harness's own manifest, profiles included, not the servers an included harness declares. A harness installed by an earlier ynh keeps running.
 - Adding a `deny` entry, or narrowing `allow`, needs no `ynh trust accept`. Removing a `deny` entry, or widening or removing `allow`, needs a new accept ([Tool lists](trust.md#tool-lists)).
+- A [profile](profiles.md#merge-semantics)'s `tools` block on a server the harness declares replaces that server's whole block, so it also drops the base `deny` and `allow` entries it does not repeat.
 - Neither is applied by `ynh agent run` yet: it names each denied tool, and each server with an `allow`, on stderr as not enforced.
 - The filter on a server an included harness declares counts the same as one on the root's own: both `ynh run` and `ynh agent run` read the composed servers.
 

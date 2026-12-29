@@ -1052,6 +1052,11 @@ func ResolveProfile(h *Harness, profileName string) (*Harness, error) {
 				}
 				maps.Copy(existing.Env, v.Env)
 			}
+			// The whole tools block is replaced, so a profile's block also
+			// drops the lists it leaves out.
+			if v.Tools != nil {
+				existing.Tools = copyMCPServer(*v).Tools
+			}
 			merged[k] = existing
 		}
 		resolved.MCPServers = merged
