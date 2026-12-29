@@ -56,13 +56,13 @@ harness.
 "includes": [ { "local": ".claude" } ]
 ```
 
-Verified: a project with `.claude/skills/deploy/SKILL.md` and
+Verified: a project with `.claude/skills/<name>/SKILL.md` and
 `.claude/agents/reviewer.md` and this manifest produces
 
 ```
 .claude-plugin/plugin.json
 .claude/agents/reviewer.md
-.claude/skills/deploy/SKILL.md
+.claude/skills/<name>/SKILL.md
 ```
 
 Nothing is copied, nothing is moved, history is untouched.
