@@ -239,6 +239,17 @@ include cache, honouring `"sensors": false`, and never touching the network.
 An include that cannot be read is listed under `checked:` as `not checked:`
 and does not fail validation; run `ynh update` to cache it and validate again.
 
+#### Includes that load nothing
+
+`validate` warns about each include that
+[loads nothing](harnesses.md#an-include-that-loads-nothing): the harness's own,
+a profile's too, and those of the harnesses it includes. It reads local includes
+and git includes already in the include cache, never touching the network, and
+lists one it cannot read under `checked:` as `not checked:`. Neither fails
+validation. It does not follow `delegates_to`, so a delegate's includes are not
+checked; `ynd preview` of a harness with a
+[native delegate](delegate-sessions.md#native-subagents) checks them.
+
 ### fmt
 
 Format markdown files — normalise headings, whitespace, and list markers.

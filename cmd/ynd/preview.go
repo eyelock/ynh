@@ -103,7 +103,7 @@ func cmdPreview(args []string) error {
 	}
 
 	// Assemble into temp dir
-	tmpDir, report, err := assembleForVendorSources(srcDir, vendorName, sel)
+	tmpDir, report, err := assembleForVendorSources(srcDir, vendorName, sel, false)
 	if err != nil {
 		return err
 	}
@@ -265,15 +265,16 @@ type previewReport struct {
 }
 
 // assembleForVendor is assembleForVendorSources without the report.
-func assembleForVendor(srcDir string, vendorName string, sel harness.Selection) (string, error) {
-	dir, _, err := assembleForVendorSources(srcDir, vendorName, sel)
+func assembleForVendor(srcDir string, vendorName string, sel harness.Selection, skipIncludeWarnings bool) (string, error) {
+	dir, _, err := assembleForVendorSources(srcDir, vendorName, sel, skipIncludeWarnings)
 	return dir, err
 }
 
 // assembleForVendorSources loads a harness from srcDir and assembles vendor-native
 // output into a temp directory. Returns the temp dir path (caller must clean up).
 // It also returns where each MCP server came from and the included harnesses.
-func assembleForVendorSources(srcDir string, vendorName string, sel harness.Selection) (string, previewReport, error) {
+// skipIncludeWarnings is assembler.BuildOptions.SkipIncludeWarnings.
+func assembleForVendorSources(srcDir string, vendorName string, sel harness.Selection, skipIncludeWarnings bool) (string, previewReport, error) {
 	adapter, err := vendor.Get(vendorName)
 	if err != nil {
 		return "", previewReport{}, err
@@ -347,6 +348,7 @@ func assembleForVendorSources(srcDir string, vendorName string, sel harness.Sele
 		SkipCodexEnvPassthrough: true,
 		SkipSessionPlugin:       true,
 		SkipPrepareLaunch:       true,
+		SkipIncludeWarnings:     skipIncludeWarnings,
 	})
 	if err != nil {
 		return "", previewReport{}, err

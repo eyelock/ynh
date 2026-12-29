@@ -114,8 +114,9 @@ func cmdDiff(args []string) error {
 		}
 	}()
 
-	for _, v := range vendors {
-		tmpDir, err := assembleForVendor(srcDir, v, sel)
+	for i, v := range vendors {
+		// Empty-include warnings are the same for every vendor.
+		tmpDir, err := assembleForVendor(srcDir, v, sel, i > 0)
 		if err != nil {
 			return fmt.Errorf("assembling for %s: %w", v, err)
 		}

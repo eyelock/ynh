@@ -298,7 +298,13 @@ Expected:
 cat /tmp/ynh-tutorial/cursor-output/.cursor/mcp.json
 ```
 
-Expected: same JSON structure as Claude, different file location.
+Expected: same JSON structure as Claude, different file location. The `sqlite` server also has an `env` that names `YNR_RESOURCE_ATTRIBUTES`, ynh's [session resource variable](../telemetry.md#the-session-resource-variable):
+
+```json
+"env": {
+  "YNR_RESOURCE_ATTRIBUTES": "${env:YNR_RESOURCE_ATTRIBUTES}"
+}
+```
 
 Preview Codex to see its MCP format:
 

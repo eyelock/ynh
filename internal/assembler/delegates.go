@@ -115,6 +115,9 @@ func DelegateServerNames(declared []DelegateMCP) []string {
 
 // DelegateOptions are what AssembleDelegates needs besides the delegates.
 type DelegateOptions struct {
+	// SkipIncludeWarnings is BuildOptions.SkipIncludeWarnings, for the
+	// delegates' includes.
+	SkipIncludeWarnings bool
 	// Config is the allow-list the delegate's own includes are checked
 	// against. Nil checks nothing.
 	Config *config.Config
@@ -372,6 +375,9 @@ func AssembleDelegates(workDir string, adapter LayoutProvider, delegates []harne
 		included, _, err := resolver.ResolveSelectedFromCache(delHarness, opts.Config, harness.Selection{})
 		if err != nil {
 			return nil, fmt.Errorf("resolving includes of delegate %s: %w", delHarness.Name, err)
+		}
+		if !opts.SkipIncludeWarnings {
+			warn.Print(warnW, EmptyIncludeWarnings(included)...)
 		}
 		composed, err := ComposeDelegateMCP(delHarness, included, opts.Lookup)
 		if err != nil {

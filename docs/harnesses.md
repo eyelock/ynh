@@ -287,6 +287,26 @@ A harness fetched from elsewhere may not name a directory on your machine: see
 
 If the resolved directory holds a harness manifest, the include is a harness: its `mcp_servers` come with it, and, unless `pick` is set, so do its own `includes`. Its sensors come with it too unless the include says `"sensors": false` (see [Sensors from an include](sensors.md#sensors-from-an-include)), and its hooks only when the include says `"hooks": true` (see [Hooks from Included Harnesses](hooks.md#hooks-from-included-harnesses)). Its focuses and profiles are not applied unless you select them by namespace (`--profile github:ci`, `--focus github:triage`). See [Servers from Included Harnesses](mcp.md#servers-from-included-harnesses) and [Profiles and focuses of included harnesses](profiles.md#profiles-and-focuses-of-included-harnesses).
 
+#### An include that loads nothing
+
+A `path` names the folder that holds `skills/`, `agents/`, `rules/` or
+`commands/`; `pick` chooses among them. A `path` that names one skill folder,
+such as `skills/dev/skills/security`, holds none of those, so nothing loads.
+The form that loads it is:
+
+```json
+{"local": "vendor", "path": "skills/dev", "pick": ["skills/security"]}
+```
+
+ynh warns, naming the include and the form to write, about an include that has
+no `pick`, holds no harness manifest and brings no skill, agent, rule, command
+or instructions, and about one that points at a skill folder. The warning comes
+from `ynh run`, `ynh agent run`, `ynh image`, `ynd preview`, `ynd diff`,
+`ynd export` and `ynd validate`. It does not fail them. `ynh image` and
+`ynd diff` build for several vendors and give it once. A [native delegate](delegate-sessions.md#native-subagents)'s
+own includes are checked when its subagent file is built, as by a run or
+`ynd preview`, and not by `ynd validate` or `ynd export`.
+
 #### Skills at the top level of a repository
 
 Many community skill repositories keep each skill as a folder at the top level,

@@ -147,3 +147,37 @@ func TestExport_IncludedHooksExplicitFalseNoWarning(t *testing.T) {
 		t.Errorf("an include with hooks false had its script exported, stat err = %v", err)
 	}
 }
+
+// An include pointed at a skill folder itself loads nothing, and the export
+// says so once (ynh #1435).
+func TestExport_EmptyIncludeWarns(t *testing.T) {
+	src := t.TempDir()
+	for name, body := range map[string]string{
+		".agents/harness/plugin.json": `{"name":"h","version":"0.1.0","includes":[{"local":"pkgs/skills/sec"}]}`,
+		"pkgs/skills/sec/SKILL.md":    "---\nname: sec\ndescription: d\n---\n",
+	} {
+		p := filepath.Join(src, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	results, err := Export(ExportOptions{SourceDir: src, OutputDir: t.TempDir(), Vendors: []string{"claude", "cursor"}, Mode: ModePerVendor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `include "pkgs/skills/sec" loads no skill: it points at a skill folder itself`
+	n := 0
+	for _, r := range results {
+		for _, w := range warn.Messages(r.Warnings) {
+			if w == want {
+				n++
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("warning appeared %d times in %+v, want once", n, results)
+	}
+}

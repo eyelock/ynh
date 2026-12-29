@@ -315,6 +315,9 @@ type includeResolver struct {
 	versions map[string]sourceVersion
 }
 
+// IsLocal reports whether the result came from a "local" include.
+func (r ResolveResult) IsLocal() bool { return r.sourceKey == "" }
+
 // sourceVersion is the version a git source resolved to, and where.
 type sourceVersion struct {
 	id      string
