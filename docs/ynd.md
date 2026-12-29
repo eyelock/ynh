@@ -125,7 +125,7 @@ Given a `marketplace.json` file directly (`ynd validate path/to/marketplace.json
 |---|---|---|
 | Registry index | `.agents/harness/` | `marketplace.schema.json` |
 | Vendor index | `.claude-plugin/`, `.cursor-plugin/`, `.github/plugin/` or `.agents/plugins/` | a `name` and `plugins`, each with a `name` and a `source`; under `.github/plugin/`, a `git-subdir`, `npm`, `archive` or `command` source is refused |
-| Build config | anywhere else, and it lists `harnesses` | the build config's own checks |
+| Build config | anywhere else, and it lists `harnesses` | refused, naming `ynd migrate` |
 
 A file that is none of the three is refused, not linted as one of them. See
 [Marketplace & Distribution](marketplace.md) for the shapes in full.
@@ -433,7 +433,7 @@ dist/my-harness/
 Key differences from runtime layout:
 
 - Export places artifacts at the plugin root (`skills/`), not inside the vendor config dir (`.claude/skills/`)
-- Claude, Copilot and Cursor exports write no instructions: a plugin cannot carry them (OBSERVED live, ynh #722 and #739), so the export warns. The instructions reach Claude Code and Copilot under `ynh run` (on Cursor that is unverified, [L35](vendor-parity.md#l35-cursor-under-ynh-run-not-shown-live)), or from the installing project's own file. Only OpenCode's export carries `AGENTS.md`
+- Claude, Copilot and Cursor exports write no instructions: a plugin cannot carry them (OBSERVED live, ynh #722 and #739), so the export warns. The instructions reach Claude Code and Copilot under `ynh run`, or from the installing project's own file. A person's own `ynh run` on Cursor passes them in through a `sessionStart` hook; that the model follows them there is not yet shown live ([L50](vendor-parity.md#l50-a-person-s-own-cursor-run-most-of-the-harness-not-shown-live)). Only OpenCode's export carries `AGENTS.md`
 - Codex carries skills, hooks and MCP servers only — agents, rules, commands and delegates are excluded with warnings, and so are the harness's instructions, which a Codex plugin cannot carry
 - Copilot carries skills, agents and commands (which it loads as skills); rules are excluded with a warning
 - Copilot reuses Claude's `.claude-plugin/plugin.json` schema (Copilot's plugin loader reads the same format)

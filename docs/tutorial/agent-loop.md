@@ -357,12 +357,17 @@ That folder is the session directory. Here it is `/tmp/loop-demo`, because
 }
 ```
 
-Resume by pointing at the directory that holds it:
+Resume by pointing at the directory that holds it. A resume does not restore
+the level the first run was narrowed to, so pass `--auto-approve edits` again:
 
-*This launches:* `claude --input-format stream-json --output-format stream-json --print --verbose --plugin-dir .../ynh-agent-.../.claude --allowedTools=Read(/.../ynh-agent-.../**) --permission-mode bypassPermissions --resume ...`
+*This launches:* `claude --input-format stream-json --output-format stream-json --print --verbose --plugin-dir .../ynh-agent-.../.claude --allowedTools=Read(/.../ynh-agent-.../**) --permission-mode acceptEdits --disallowedTools Bash(**) --resume ...`
 ```bash
-ynh agent run --resume /tmp/loop-demo
+ynh agent run --resume /tmp/loop-demo --auto-approve edits
 ```
+
+> **Watch out**: without the flag, the resumed worker opens at the harness's own
+> level, which for `demo` is `all`: it may run commands as well as edit files. See
+> [Permissions](../agent.md#permissions-and-auto-approve).
 
 Pass `--emit-jsonl run.jsonl` again to keep the trajectory in one file. Without
 it, the resumed events go to `trajectory.jsonl` in the same folder.
