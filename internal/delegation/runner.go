@@ -173,13 +173,13 @@ type Launcher func(rec *Record) *exec.Cmd
 // graceCheckEvery is how often the supervisor looks for a passed stop deadline.
 var graceCheckEvery = 500 * time.Millisecond
 
-// Supervise is the session process: it runs the delegate's ynh run as its
-// child, moves the record from started to running, and records how the run
-// ended.
 // FolderGoneMsg is the reason a run's record carries when its supervisor ended it
 // because the run's folder was removed.
 const FolderGoneMsg = "canceled: the run's folder was removed"
 
+// Supervise is the session process: it runs the delegate's ynh run as its
+// child, moves the record from started to running, and records how the run
+// ended.
 func Supervise(path string, launch Launcher) error {
 	// A cancel signals the delegate's group, not this process; a stray signal
 	// to this one is a cancel too.
@@ -257,7 +257,6 @@ func Supervise(path string, launch Launcher) error {
 	defer graceTick.Stop()
 	var werr error
 	cancelled := false
-	folderGone := false
 loop:
 	for {
 		select {
@@ -274,7 +273,6 @@ loop:
 						r.Error = FolderGoneMsg
 					}
 				})
-				folderGone = true
 				go stopGroup(pgid)
 			}
 			if r, err := Load(path); err == nil && !r.Status.Final() && graceOver(r) {
@@ -302,13 +300,15 @@ loop:
 	_, err = Update(path, func(r *Record) {
 		r.Result = tail.String()
 		r.ExitCode = code
-		r.Error = sigMsg
 		if r.Status.Final() { // a cancel got there first and stays
-			if folderGone && r.Status == StatusCancelled {
-				r.Error = FolderGoneMsg // the signal text of the group stop would hide why
+			// An error already there says why; the signal text of the group
+			// stop would hide it.
+			if r.Error == "" {
+				r.Error = sigMsg
 			}
 			return
 		}
+		r.Error = sigMsg
 		if r.StopRequestedAt != nil { // it ended itself after the stop message
 			r.StopOutcome = StopFinished
 		}

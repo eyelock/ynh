@@ -247,7 +247,8 @@ type Record struct {
 
 	// ExitCode is the exit code of the delegate's ynh run, which is the vendor
 	// CLI's own, passed through exactly. It is absent until the run ends, and
-	// when the run was ended by a signal, which Error then says.
+	// when the run was ended by a signal. Error then says so, except on a
+	// record already final with an Error of its own, which is kept.
 	ExitCode *int `json:"exit_code,omitempty"`
 	// Result is the delegate's output (its standard output, the last part of
 	// it when long) once the run has ended.
