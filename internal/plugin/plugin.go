@@ -107,8 +107,9 @@ type HarnessJSON struct {
 	Workspace []string `json:"workspace,omitempty"`
 	// Tools limits the tools the vendor session has. Today only Deny: names
 	// the session must not have, in Claude Code's spelling (for example
-	// "Agent"). A deny only narrows, so it needs no trust. A launch concern,
-	// like Workspace; docs/tool-deny.md.
+	// "Agent"). Adding a deny only narrows, so it needs no trust; removing or
+	// replacing one needs a new accept (docs/trust.md). A launch concern, like
+	// Workspace; docs/tool-deny.md.
 	Tools *ToolsConfig `json:"tools,omitempty"`
 	// Labels are run labels (key to value) a run of this harness carries,
 	// when it is the root harness. Labels of included harnesses are ignored.
@@ -685,9 +686,11 @@ type MCPServer struct {
 	URL     string            `json:"url,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
 	// Tools narrows the tools of this one server (docs/tool-deny.md). Nil
-	// leaves the server whole. A launch concern: it only narrows, so it needs
-	// no trust, and it is not written into any vendor's server document except
-	// where the vendor has a field for it (Copilot's "tools").
+	// leaves the server whole. A launch concern: it is not written into any
+	// vendor's server document except where the vendor has a field for it
+	// (Copilot's "tools"). Adding a deny or narrowing allow needs no trust;
+	// removing a deny, or widening or removing allow, needs a new accept
+	// (docs/trust.md).
 	Tools *MCPToolFilter `json:"tools,omitempty"`
 }
 
