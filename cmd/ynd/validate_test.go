@@ -920,6 +920,41 @@ func TestValidateHarness_ProfileNullMCPServerValid(t *testing.T) {
 	}
 }
 
+func TestValidateHarness_ProfileMCPServerOverlay(t *testing.T) {
+	const missing = "must have either command or url"
+	tests := []struct {
+		name  string
+		block string
+		want  string // empty means valid
+	}{
+		{"tools only on a declared server", `"probe":{"tools":{"deny":["write"]}}`, ""},
+		{"env only on a declared server", `"probe":{"env":{"MODE":"ci"}}`, ""},
+		{"undeclared server", `"other":{"env":{"MODE":"ci"}}`, missing},
+		{"server removed at the base", `"gone":{"env":{"MODE":"ci"}}`, missing},
+		{"both command and url", `"probe":{"command":"a","url":"https://example.com/mcp"}`, "command or url, not both"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+
+			hr := filepath.Join(dir, "overlay")
+			mkdirAll(t, hr)
+			writeFile(t, filepath.Join(hr, ".agents/harness", "plugin.json"),
+				[]byte(`{"$schema":"https://eyelock.github.io/ynh/schema/plugin.schema.json","name":"overlay","version":"0.1.0","mcp_servers":{"probe":{"command":"probe-mcp"},"gone":null},"profiles":{"tight":{"mcp_servers":{`+tt.block+`}}}}`))
+
+			var err error
+			out, _ := captureStreams(t, func() { err = validateHarness(hr) })
+			switch {
+			case tt.want == "" && err != nil:
+				t.Errorf("want valid, got %v:\n%s", err, out)
+			case tt.want != "" && (err == nil || !strings.Contains(out, tt.want)):
+				t.Errorf("want an issue containing %q, got %v:\n%s", tt.want, err, out)
+			}
+		})
+	}
+}
+
 func TestValidateHarness_FocusValid(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

@@ -217,7 +217,8 @@ An `mcp_servers` entry is an object with `command` (and `args`, `env`, `cwd`) or
 `headers`), optionally `type` and `tools`, or `null`.
 
 6.3. A validator MUST refuse a server with both or neither of `command` and `url`, or a
-`type` other than `stdio`, `streamable-http` or `sse`. `[V-MCP-1]`
+`type` other than `stdio`, `streamable-http` or `sse`. A profile's entry for a server the
+top-level `mcp_servers` declares MAY have neither, and inherits it (7.1). `[V-MCP-1]`
 
 6.4. With no `type`, a server with a `command` is `stdio` and one with a `url` is
 `streamable-http`. `[V-MCP-2]`
