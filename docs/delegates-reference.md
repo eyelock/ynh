@@ -636,6 +636,6 @@ A baked image's pre-assembled run dir is used as it is. Limit: Codex project sym
 the stable link, so they show the newest snapshot, not the session's. A person's own Codex run starts in the
 project, not a snapshot, so its `--resume` looks for the harness's marker line in sessions that started in that
 folder ([Vendor Notes](vendors.md#vendor-notes)). A person's own Cursor run never starts in a snapshot: from v0.19.0 it starts
-in the project, never gets `--trust` (Cursor asks for Workspace Trust itself), and `--resume` finds the newest
+in the project, never gets `--trust` (interactive, Cursor asks for Workspace Trust itself; one-shot, [the folder, and each added one, must already be trusted](vendors.md#cursor-workspace-trust)), and `--resume` finds the newest
 chat ynh launched there by a launch log ynh keeps. ([Vendors](vendors.md#vendor-notes),
 [Cursor resume and interactive trust, not shown live](vendor-parity.md#l38-cursor-resume-and-interactive-trust-not-shown-live)).

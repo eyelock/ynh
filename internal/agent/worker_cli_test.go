@@ -61,6 +61,7 @@ func onlyStubOnPath(t *testing.T, name, script string) {
 // backend must start. The cursor worker used to look up "cursor", the Cursor
 // editor's launcher, while Cursor's CLI is "agent" (#524).
 func TestBackendsRunTheirVendorAdaptersCLI(t *testing.T) {
+	stubCursorTrust(t, trustEveryFolder)
 	for _, name := range []string{"claude", "codex", "cursor"} {
 		t.Run(name, func(t *testing.T) {
 			adapter, err := vendor.Get(name)
@@ -101,6 +102,7 @@ func TestBackendStartNamesTheMissingCLI(t *testing.T) {
 // launcher's "cursor agent" form, and Cursor's CLI would take it as part of
 // the prompt.
 func TestCursorSession_InvokesTheAgentCLI(t *testing.T) {
+	stubCursorTrust(t, trustEveryFolder)
 	records := t.TempDir()
 	result := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}` + "\n" +
 		`{"type":"result","subtype":"success"}`
@@ -131,7 +133,7 @@ func TestCursorSession_InvokesTheAgentCLI(t *testing.T) {
 		}
 	}
 
-	base := []string{"--print", "--output-format", "stream-json", "--trust", "--workspace", work, "--model", "m1", "--force"}
+	base := []string{"--print", "--output-format", "stream-json", "--workspace", work, "--model", "m1", "--force"}
 	if got, want := readLines(t, filepath.Join(records, "args0")), append(slices.Clone(base), "first task"); !slices.Equal(got, want) {
 		t.Errorf("first turn args = %q, want %q", got, want)
 	}

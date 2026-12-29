@@ -440,8 +440,11 @@ func cmdRun(args []string) (runErr error) {
 		}
 		adapter = &vendor.Codex{WorkDir: folder, Marker: codexMarker}
 	}
-	// A person's own Cursor run starts in the project and never passes --trust:
-	// Cursor asks for workspace trust itself (ynh #1116 C, #1149). The
+	// A person's own Cursor run starts in the project and never passes --trust
+	// (ynh #1116 C, #1149). Interactive, Cursor asks for workspace trust
+	// itself. A one-shot run is passed --force, which skips that question, so
+	// ynh asks Cursor first, about every --add-dir root too, and refuses a
+	// folder it does not trust. The
 	// harness's instructions, rules, skills, agents and MCP servers cannot
 	// reach cursor-agent there without writing into the project, so ynh writes
 	// nothing there and says so. A Cursor delegate is refused before it gets
@@ -451,6 +454,15 @@ func cmdRun(args []string) (runErr error) {
 		folder, err := os.Getwd()
 		if err != nil {
 			return err
+		}
+		// oneShot is what put --force on the command line, a resume with a
+		// focus prompt included.
+		if oneShot {
+			for _, root := range cursorRoots(folder, vendorArgs) {
+				if err := checkCursorTrustFn(root); err != nil {
+					return err
+				}
+			}
 		}
 		cursorInProject = true
 		adapter = &vendor.Cursor{
@@ -809,6 +821,15 @@ func cmdRun(args []string) (runErr error) {
 			return wsErr
 		}
 		vendorArgs = append(wsArgs, vendorArgs...)
+		// A granted folder is one more Cursor root under --force: the grant
+		// is ynh's, not Cursor's trust of the folder.
+		if cursorInProject && oneShot {
+			for _, root := range wsGranted {
+				if err := checkCursorTrustFn(root); err != nil {
+					return err
+				}
+			}
+		}
 
 		// tools.deny: the tools the harness says its session must not have,
 		// in each vendor's own form (docs/tool-deny.md). A tool the vendor
@@ -860,12 +881,6 @@ func cmdRun(args []string) (runErr error) {
 			vendorArgs = append(vendor.CodexInlineArgsWith(runDir, hooksTrusted, codexInstructionsWithMarker(ra.Instructions, codexMarker), codexHookState), vendorArgs...)
 		} else {
 			vendorArgs = append(codexHookTrustLaunchArgs(loaded, adm, adapter.Name(), runDir, os.Stderr), vendorArgs...)
-		}
-		// Cursor's Workspace Trust, on the same terms: a snapshot is a new
-		// folder whenever the harness changes, and cursor-agent asks once per
-		// folder.
-		if !cursorInProject {
-			vendorArgs = append(cursorTrustLaunchArgs(adm, adapter.Name()), vendorArgs...)
 		}
 
 		// The A2A endpoints of the delegates whose transport is a2a, open for

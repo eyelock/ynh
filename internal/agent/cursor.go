@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/eyelock/ynh/internal/vendor"
@@ -23,12 +24,32 @@ type CursorBackend struct{}
 
 func (b *CursorBackend) Name() string { return "cursor" }
 
+// checkCursorTrust is vendor.CheckCursorTrust; a variable so tests that stand
+// in for cursor-agent need not answer its question.
+var checkCursorTrust = vendor.CheckCursorTrust
+
 // Start allocates a new session with a fresh chat ID.
+// It refuses unless Cursor already trusts the work folder and every workspace
+// folder, since the worker runs with nobody to answer Cursor's trust prompt.
 // The first subprocess is not spawned until Send+Next are called.
 func (b *CursorBackend) Start(ctx context.Context, opts StartOptions) (WorkerSession, error) {
 	cursorBin, err := lookWorkerCLI(b.Name())
 	if err != nil {
 		return nil, err
+	}
+	// Absolute, so the folder asked about is the one Cursor opens: a relative
+	// --workspace would be read again from inside it.
+	if opts.WorktreeDir != "" {
+		if opts.WorktreeDir, err = filepath.Abs(opts.WorktreeDir); err != nil {
+			return nil, fmt.Errorf("resolving working directory: %w", err)
+		}
+	}
+	// ynh never passes --trust, and --force (--auto-approve all) is taken by
+	// cursor-agent as trust for the run, so ask first, about every root.
+	for _, root := range append([]string{opts.WorktreeDir}, opts.Workspace...) {
+		if err := checkCursorTrust(root); err != nil {
+			return nil, err
+		}
 	}
 	// The worker runs Cursor in print mode, which skips beforeSubmitPrompt and
 	// stop hooks.
@@ -137,7 +158,6 @@ func buildCursorArgs(opts StartOptions, chatID string, firstTurn bool, msg strin
 	args := []string{
 		"--print",
 		"--output-format", "stream-json",
-		"--trust",
 	}
 	if opts.WorktreeDir != "" {
 		args = append(args, "--workspace", opts.WorktreeDir)

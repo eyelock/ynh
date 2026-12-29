@@ -219,9 +219,6 @@ type grants struct {
 	Workspace bool
 	// CodexHooks: Codex trusts the run directory and the hooks written there.
 	CodexHooks bool
-	// CursorTrust: cursor-agent is passed --trust on an `ynh agent run` worker
-	// (never on a person's own `ynh run`).
-	CursorTrust bool
 }
 
 // grantsFor is the one table of what an acceptance unlocks, for the vendor
@@ -240,7 +237,6 @@ func grantsFor(adm Admission, vendorName string, oneShot, manualApproval bool) g
 		AutoApprove:    true,
 		Workspace:      true,
 		CodexHooks:     vendorName == "codex",
-		CursorTrust:    vendorName == "cursor",
 	}
 }
 
@@ -255,7 +251,6 @@ var grantRows = []struct {
 	{"`ynh agent run --auto-approve`", func(g grants) bool { return g.AutoApprove }},
 	{"Workspace folders", func(g grants) bool { return g.Workspace }},
 	{"Codex hooks and project trust", func(g grants) bool { return g.CodexHooks }},
-	{"Cursor `--trust`, on the workers of `ynh agent run` only (a person's own `ynh run` never passes it)", func(g grants) bool { return g.CursorTrust }},
 }
 
 // agentAdmission is what `ynh agent run` hands the loop: the refusal, or the

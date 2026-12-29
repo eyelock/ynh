@@ -107,6 +107,10 @@ func repo(t *testing.T, dir string, manifest map[string]any, files map[string]st
 func standIn(t *testing.T, bin, name, tmp, capture string) {
 	t.Helper()
 	script := fmt.Sprintf(`#!/bin/sh
+# ynh's Cursor trust question (-p with an empty prompt): the folder is trusted.
+if [ "$#" = 2 ] && [ "$1" = -p ] && [ -z "$2" ]; then
+  echo "Error: No prompt provided for print mode"; exit 1
+fi
 case "$*" in
   *--version*)
     for d in %[1]s/ynh-agent-*; do

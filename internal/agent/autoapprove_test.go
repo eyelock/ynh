@@ -319,6 +319,7 @@ const claudeRootRefusal = "--dangerously-skip-permissions cannot be used with ro
 // A vendor that refuses to start ends the run as a worker error carrying the
 // vendor's own words, whichever of Send or Next notices first.
 func TestBackends_VendorRefusalIsWorkerError(t *testing.T) {
+	stubCursorTrust(t, trustEveryFolder)
 	tests := []struct {
 		backend WorkerBackend
 		stderr  string
@@ -365,6 +366,7 @@ func TestBackends_VendorRefusalIsWorkerError(t *testing.T) {
 
 // A clean exit with no output is still io.EOF, not a worker error.
 func TestBackends_CleanExitIsEOF(t *testing.T) {
+	stubCursorTrust(t, trustEveryFolder)
 	fakeVendor(t, "cursor", "", "", 0)
 	sess, err := (&CursorBackend{}).Start(context.Background(), StartOptions{WorktreeDir: t.TempDir()})
 	if err != nil {

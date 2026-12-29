@@ -121,8 +121,10 @@ type BackendDef struct {
 }
 
 type Config struct {
-	DefaultVendor        string   `json:"default_vendor,omitempty"`
-	AllowedRemoteSources []string `json:"allowed_remote_sources,omitempty"`
+	DefaultVendor string `json:"default_vendor,omitempty"`
+	// AllowedRemoteSources is omitzero, not omitempty: an empty list denies
+	// every source, so a save must not drop it and so allow them all.
+	AllowedRemoteSources []string `json:"allowed_remote_sources,omitzero"`
 	// WorkspaceRoots is the operator allow-list for harness workspace folders
 	// (docs/workspace.md). "~/" expands. YNH_WORKSPACE_ROOTS replaces it for
 	// one run.
