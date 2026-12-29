@@ -281,6 +281,8 @@ func TestMalformedVectors(t *testing.T) {
 		"unknown statement":   {"marketplace/V-A-1.yaml", strings.Replace(good, "2.1", "9.9", 1)},
 		"path leaving work":   {"marketplace/V-A-1.yaml", strings.Replace(good, "role: cli", "role: cli, files: {../x: a}", 1)},
 		"expected path above": {"marketplace/V-A-1.yaml", strings.Replace(good, "result: accepted", "files: {/etc/passwd: absent}", 1)},
+		"unknown schema":      {"marketplace/V-A-1.yaml", strings.Replace(good, "result: accepted", "stdout: {schema: cli/nope}", 1)},
+		"unknown on stderr":   {"marketplace/V-A-1.yaml", strings.Replace(good, "result: accepted", "stderr: {schema: cli/nope}", 1)},
 		"repository name":     {"marketplace/V-A-1.yaml", strings.Replace(good, "role: cli", "role: cli, repos: {../r: [{}]}", 1)},
 	}
 	for name, v := range bad {

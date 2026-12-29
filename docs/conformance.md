@@ -133,7 +133,7 @@ Every key given must hold. The wording of a message is never checked.
 |---|---|
 | `result` | `accepted`: exit 0. `refused`: any other exit |
 | `exit` | the exit code is this one |
-| `stdout`, `stderr` | `empty`; `one_json_value`; `{json: ...}`, equal; `{contains_json: ...}`, every expected field and element is there, with others allowed, in any order; `{schema: cli/<name>}`, valid against a published CLI schema |
+| `stdout`, `stderr` | `empty`; `one_json_value`; `{json: ...}`, equal; `{contains_json: ...}`, every expected field and element is there, with others allowed, in any order; `{schema: cli/<name>}`, valid against a published CLI schema (a name that is not one makes the vector malformed, exit 2) |
 | `files` | path to its exact text, to `{json: ...}`, or to `absent` |
 | `vendor` | `{started: false}`: no session was started. Else `name` (the vendor), `env`, `prompt_contains` (in an argument or the input) and `cwd` of the last session |
 

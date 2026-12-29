@@ -17,6 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/eyelock/ynh/docs/schema"
+	"github.com/eyelock/ynh/internal/clischema"
 )
 
 // Vector is one test vector file.
@@ -200,7 +201,8 @@ func loadVector(dir fs.FS, p string, statements map[string][]Statement) (Vector,
 	return v, nil
 }
 
-// check refuses what the schema cannot: paths that leave the case's folders.
+// check refuses what the schema cannot: paths that leave the case's folders
+// and names of CLI schemas that are not published.
 func (c Case) check() error {
 	trees := []map[string]File{c.Files}
 	for name, commits := range c.Repos {
@@ -221,6 +223,14 @@ func (c Case) check() error {
 	for p := range c.Expect.Files {
 		if !localName(strings.TrimPrefix(p, "{home}/")) {
 			return errors.New("expect.files: a path leaves its folder")
+		}
+	}
+	for stream, want := range map[string]any{"stdout": c.Expect.Stdout, "stderr": c.Expect.Stderr} {
+		m, _ := want.(map[string]any)
+		if name, ok := m["schema"].(string); ok {
+			if _, err := clischema.Get(strings.TrimPrefix(name, "cli/")); err != nil {
+				return fmt.Errorf("expect.%s: %w", stream, err)
+			}
 		}
 	}
 	return nil
