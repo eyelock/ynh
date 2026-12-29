@@ -76,7 +76,7 @@ Only regular files inside the harness are read:
 
 - **The vendor a run is given.** `default_vendor` is the harness's own content and is covered. The `-v <vendor>` of one run, or `YNH_VENDOR`, is your choice for that run and is not.
 - **Instructions, skills, agents, rules and commands.** They are context the vendor reads, not something ynh runs or grants, so changing one does not change the digest or make an accepted harness read `changed`. They are tracked separately, and a change takes away what the run may do without asking: see [Content digests](#content-digests). A harness's `launch_focus` and the focus a `delegates_to` entry selects are covered, because ynh itself sends those prompts as the user's message.
-- **Settings that choose or limit a run.** `default_model`, `default_effort`, `default_memory`, `default_context`, `model_tiers` (the model each [tier word](delegates-reference.md#model-tiers) stands for), the `agent` limits, `mcp_isolation`, `on_live`, `delegate_questions`, `idle_nudge` and `tools.deny` are not covered. Nor are the `model`, `effort` and `context` of a `delegates_to` entry, or a focus that neither `launch_focus` nor a `delegates_to` entry selects.
+- **Settings that choose or limit a run.** `default_model`, `default_effort`, `default_memory`, `default_context`, `model_tiers` (the model each [tier word](delegates-reference.md#model-tiers) stands for), the `agent` limits, `mcp_isolation`, `on_live`, `delegate_questions`, `idle_nudge`, `tools.deny` and a server's `tools.allow` are not covered by the digest (the record keeps the two tool lists apart: see [Tool lists](#tool-lists)). Nor are the `model`, `effort` and `context` of a `delegates_to` entry, or a focus that neither `launch_focus` nor a `delegates_to` entry selects.
 - **The line `idle_nudge` types.** [`idle_nudge`](harnesses.md#idle-nudge-optional) has ynh type a line into an idle session, so ynh does send something, and turning it on or off still leaves the harness `accepted`. The harness supplies only `true` or `false`. ynh writes the line: which parent's task or which delegate's notice is waiting, and which tool to call. It carries none of the task's or the delegate's own words.
 - **The harness's `transport`, on its own.** It is the default for `delegates_to` entries that name none, and each entry is covered with the transport it settles on. So changing it reads `changed` when it moves an entry between `a2a` and `native`, and `accepted` when it moves none.
 - **Descriptive and tuning fields.** `version`, `description`, `author`, `keywords`, `labels`, `reads`, `sensor_overrides`, and a sensor's `category`, `role` and `tolerance`.
@@ -90,9 +90,38 @@ Only regular files inside the harness are read:
 
 > **Watch out**: never pass an overlay built from content you have not reviewed (a harness field, a lane file): its command runs with no trust check.
 
-> **Watch out**: `tools.deny` only narrows a run, so removing an entry widens it, and an accepted harness still reads `accepted`. Look for it in the manifest when you review an update.
-
 The digest is a review aid, not a sandbox: it tells you when what you reviewed has moved, and the list above is what it cannot tell you.
+
+### Tool lists
+
+Adding a [`tools.deny`](tool-deny.md) entry only narrows a run, so it needs no acceptance. Removing one widens the run, and so does widening an MCP server's `tools.allow`. A digest cannot tell the two directions apart, so these lists are not in it. The trust record keeps them as they were at acceptance, and every gate compares them with the harness.
+
+Compared are the top-level `tools.deny` of the harness, and the `tools` block of every MCP server a run composes, included harnesses' servers among them, in the harness itself and under each profile. A run applies neither an included harness's top-level `tools.deny` nor a native delegate's server lists, so those are not compared. An a2a delegate is a harness of its own, with its own lists in its own record.
+
+| Change since the accept | State |
+|---|---|
+| A deny entry is removed, at the top level or on a server the run still has | `changed` |
+| A deny entry is replaced, such as `Bash` becoming `Bash(git push:*)` | `changed`: entries are compared as exact text, so this counts as a removal, even when the new entry is wider |
+| A deny entry is added, or a list is reordered | stays `accepted` |
+| A server's `tools.allow` gains an entry, a replacement included | `changed` |
+| A server's `tools.allow` is removed or emptied, so the server offers all its tools | `changed` |
+| A server's `tools.allow` loses entries but is not empty, or a server with no list gets one | stays `accepted` |
+| The server that carried a list is removed | the digest decides |
+
+The refusal names what moved:
+
+```
+refusing to run local/tooled: it no longer denies tools it denied when you accepted it on <date>: Bash, deny_me (MCP server probe).
+it allows more tools than when you accepted it on <date>: all tools (MCP server probe)
+```
+
+`ynh trust show` lists what the harness denies and allows, and `--format json` carries `tools_deny`, `tools_allow`, `tools_deny_removed` and `tools_allow_widened`. A run applies `tools.allow` on Copilot CLI only ([Tool deny](tool-deny.md#narrowing-one-mcp-server)), but a wider list reads `changed` whichever vendor you run.
+
+Limits:
+
+- **A record from ynh v0.19 or earlier holds no lists.** The harness stays `accepted`, and a removed deny or a wider allow list is not noticed until you accept it again. `ynh trust show` says so.
+- **The trust digest does not change** when a deny is removed or an allow list widens, so [`YNH_EXPECT_TRUST_DIGEST`](how-to/build-an-image-that-passes-the-trust-gate.md) alone does not notice it. The record does, the one baked into an image included.
+- **An older ynh ignores the lists.** If it writes the trust record, it drops them, and the record then reads as one from before them.
 
 ### Content digests
 

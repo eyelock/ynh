@@ -213,8 +213,16 @@ func resolveDelegateEntry(parent *harness.Harness, d harness.Delegate, store tru
 			}
 		case trustChanged:
 			if refusal == nil {
-				refusal = fmt.Errorf("delegate %s of %s is installed as %s but its commands changed since you accepted them\n  Review with 'ynh trust show %s', then run: ynh trust accept %s",
-					src, parent.Name, id, id, id)
+				what := "its commands changed since you accepted them"
+				if reasons := st.toolReasons(); len(reasons) > 0 {
+					if st.executesDiffers() {
+						what += "\n  Also, " + strings.Join(reasons, "\n  Also, ")
+					} else {
+						what = strings.Join(reasons, "\n  and ")
+					}
+				}
+				refusal = fmt.Errorf("delegate %s of %s is installed as %s but %s\n  Review with 'ynh trust show %s', then run: ynh trust accept %s",
+					src, parent.Name, id, what, id, id)
 			}
 		default:
 			if refusal == nil {

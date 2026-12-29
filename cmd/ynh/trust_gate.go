@@ -119,6 +119,12 @@ func installedGate(id string, p *harness.Harness, store trustStore) error {
 		return nil
 	}
 	var b strings.Builder
+	reasons := st.toolReasons()
+	if st.State == trustChanged && len(reasons) > 0 && !st.executesDiffers() {
+		fmt.Fprintf(&b, "refusing to run %s: %s.\n", id, strings.Join(reasons, ".\n"))
+		fmt.Fprintf(&b, "Review it: ynh trust show %s\nThen accept:  ynh trust accept %s", id, id)
+		return &untrustedError{msg: b.String()}
+	}
 	if st.State == trustChanged && st.Moved != "" {
 		fmt.Fprintf(&b, "refusing to run %s: your acceptance on %s does not cover it: %s.\n", id, st.AcceptedAt, st.Moved)
 	} else if st.State == trustChanged {
@@ -132,6 +138,9 @@ func installedGate(id string, p *harness.Harness, store trustStore) error {
 		fmt.Fprintf(&b, "refusing to run %s: you have not accepted what it asks for.\n", id)
 	} else {
 		fmt.Fprintf(&b, "refusing to run %s: you have not accepted what it executes.\n", id)
+	}
+	for _, r := range reasons {
+		fmt.Fprintf(&b, "Also, %s.\n", r)
 	}
 	b.WriteString(listExecutables(st.Executables, st.Hooks, st.MCPServers))
 	if list := listSettings(st.Settings, st.DefaultVendor); list != "" {
@@ -220,6 +229,12 @@ func folderGate(p *harness.Harness, store trustStore, stderr io.Writer) error {
 	fmt.Fprintf(&b, "refusing to run %s: it brings commands from other repositories that you have not accepted:\n", p.Name)
 	for _, r := range unaccepted {
 		fmt.Fprintf(&b, "  %s\n", r.Key)
+		if rec, ok := store.Harnesses[r.record()]; ok {
+			removed, widened := toolChanges(rec, r.Set.Tools)
+			for _, reason := range toolReasons(rec.AcceptedAt, removed, widened) {
+				fmt.Fprintf(&b, "  Changed: %s.\n", reason)
+			}
+		}
 		b.WriteString(listExecutables(r.Set.Sensors, r.Set.Hooks, r.Set.MCPServers))
 		if list := listSettings(r.Set.Settings, ""); list != "" {
 			b.WriteString("  Its settings:\n" + list + "\n")
@@ -240,10 +255,11 @@ func folderGate(p *harness.Harness, store trustStore, stderr io.Writer) error {
 // there is none.
 func includeState(store trustStore, r remoteInclude) string {
 	rec, ok := store.Harnesses[r.record()]
+	removed, widened := toolChanges(rec, r.Set.Tools)
 	switch {
 	case !ok:
 		return trustUnreviewed
-	case rec.Digest != executablesDigest(r.Set) || rec.Scheme != trustScheme:
+	case rec.Digest != executablesDigest(r.Set) || rec.Scheme != trustScheme || len(removed)+len(widened) > 0:
 		return trustChanged
 	}
 	return trustAccepted
@@ -388,6 +404,11 @@ func includeRecords(p *harness.Harness, resolved []resolver.ResolveResult, verb,
 			return nil, untrustedf("refusing to %s %s: %s", verb, p.Name, includesUnreadable(p, own.Problems, fix))
 		}
 		set := trustSet{Sensors: own.Sensors, Hooks: own.Hooks, MCPServers: own.MCPServers, Settings: own.Settings}
+		// A run applies an include's servers' lists, not its top-level deny.
+		for _, v := range own.Tools {
+			v.Session = nil
+			set.Tools = append(set.Tools, v)
+		}
 		if set.count() == 0 {
 			// An include that brings no commands gets no record, so a
 			// skills-only include has no content tier (decided for K1).
@@ -465,7 +486,7 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 		if r.Delegate {
 			delegates++
 		}
-		store.Harnesses[r.record()] = trustRecord{
+		rec := trustRecord{
 			Digest:     executablesDigest(r.Set),
 			Content:    r.Set.Content,
 			Commands:   r.Set.count(),
@@ -475,6 +496,8 @@ func acceptFolderIncludes(path, format string, structured bool, stdout, stderr i
 			SHA:        r.Commit,
 			Floating:   recordedFloating(floating, r),
 		}
+		rec.recordTools(r.Set)
+		store.Harnesses[r.record()] = rec
 		keys = append(keys, r.Key)
 		commands += r.Set.count()
 	}
