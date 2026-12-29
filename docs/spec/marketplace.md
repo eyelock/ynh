@@ -77,7 +77,8 @@ one. `[V-SHAPE-3]`
 | `plugins` | array of entries | What a builder writes into vendor indexes |
 
 An entry: `name` and `source` (required), `description`, `version`, `author` (`name`,
-`email`, `url`), `keywords`, `category`, `tags`.
+`email`, `url`), `keywords`, `category`, `tags`. A `plugins` entry may also have
+`excludeVendors`, an array of `claude`, `codex`, `copilot` and `cursor` ([6.10](#6-building-vendor-indexes)).
 
 ### 3.2 Sources
 
@@ -117,7 +118,7 @@ a remote source as the repository `repo` or `url`, the directory `path` in it, a
 `[V-READ-5]`
 
 4.6. A reader MUST read `harnesses` only. A `plugins` entry is never searched or
-installed. `[V-READ-6]`
+installed, including one that shares a harness's name. `[V-READ-6]`
 
 ## 5. Search and install
 
@@ -148,7 +149,8 @@ repository the harness is fetched from, and refuse one not on it. `[V-INST-6]`
 ## 6. Building vendor indexes
 
 6.1. A builder MUST refuse a registry index with no `name`, no `owner.name`, an entry with
-no name, or a name listed twice in `harnesses` and `plugins` together. `[V-BUILD-1]`
+no name, or a name listed twice in `harnesses` or twice in `plugins`. It MUST accept a name
+listed once in each. `[V-BUILD-1]`
 
 6.2. A builder MUST refuse a plugin whose source is not a path beginning `./`, or one of
 the three remote forms with its required fields. It does not check a harness entry's
@@ -170,13 +172,14 @@ Claude Code, Cursor, Copilot CLI and Codex. OpenCode has none. `[V-BUILD-7]`
 
 6.8. A builder MUST map sources as follows. `[V-BUILD-8]`
 
-| Registry source | Claude Code, Cursor, Copilot CLI | Codex |
-|---|---|---|
-| path `./p` | `"./p"` | `{"source": "local", "path": "./p"}` |
-| `github`, host `github.com`, no `path` | `{"source": "github", "repo": "owner/repo"}` | refused |
-| `github`, another host, no `path` | `{"source": "url", "url": "https://<repo>.git"}` | refused |
-| `url`, no `path` | `{"source": "url", "url": ...}` | refused |
-| `github` or `url` with `path`, or `git-subdir` | `{"source": "git-subdir", "url": ..., "path": ...}`; Copilot CLI refuses it | refused |
+| Registry source | Claude Code, Cursor | Copilot CLI | Codex |
+|---|---|---|---|
+| path `./p` | `"./p"` | `"./p"` | `{"source": "local", "path": "./p"}` |
+| `github`, host `github.com`, no `path` | `{"source": "github", "repo": "owner/repo"}` | the same | refused |
+| `github`, another host, no `path` | `{"source": "url", "url": "https://<repo>.git"}` | the same | refused |
+| `url`, no `path` | `{"source": "url", "url": ...}` | the same | refused |
+| `github`, host `github.com`, with `path` | `{"source": "git-subdir", "url": ..., "path": ...}` | `{"source": "github", "repo": "owner/repo", "path": ...}` | refused |
+| any other source with `path`, or `git-subdir` | `{"source": "git-subdir", "url": ..., "path": ...}` | `{"source": "url", "url": ..., "path": ...}` | refused |
 
 `ref` and `sha` are copied into each object form.
 
@@ -189,6 +192,11 @@ Claude Code, Cursor, Copilot CLI and Codex. OpenCode has none. `[V-BUILD-7]`
 | Codex | `name`, `interface.displayName` (the name), `plugins` | `name`, `source`, `policy.installation` = `AVAILABLE` |
 
 An empty optional value is left out, except Cursor's `metadata` object.
+
+6.10. A builder MUST leave a plugin out of the index of each vendor its `excludeVendors`
+names, and MUST NOT refuse it for a source that vendor cannot carry. It MUST refuse a name
+that is not a vendor with an index, and MUST refuse a build in which a chosen vendor is left
+with no plugin, writing no vendor's index. `[V-BUILD-10]`
 
 ## 7. The vendor index
 
@@ -277,5 +285,5 @@ and warn; or say the first match wins.
 | `V-READ-1` to `V-READ-6` | 4.1 to 4.6 |
 | `V-SEARCH-1` | 5.1 |
 | `V-INST-1` to `V-INST-6` | 5.2 to 5.7 |
-| `V-BUILD-1` to `V-BUILD-9` | 6.1 to 6.9 |
+| `V-BUILD-1` to `V-BUILD-10` | 6.1 to 6.10 |
 | `V-VEND-1`, `V-VEND-2` | 7.1, 7.2 |

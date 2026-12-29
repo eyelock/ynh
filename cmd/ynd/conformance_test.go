@@ -63,9 +63,9 @@ func TestConformanceStubImplementations(t *testing.T) {
 		want               error
 		contains           []string
 	}{
-		{"passes", "validator", stubValidator, nil, []string{"2.3  pass", "3 pass, 0 fail"}},
-		{"breaks a statement", "validator", broken, errConformanceFailed, []string{"2.3  fail", "fail marketplace/V-SHAPE-3", "2 pass, 1 fail"}},
-		{"role left out", "cli", stubValidator, nil, []string{"2.1  untested", "no validator role", "0 pass, 0 fail"}},
+		{"passes", "validator", stubValidator, nil, []string{"2.3   pass", "3 pass, 0 fail"}},
+		{"breaks a statement", "validator", broken, errConformanceFailed, []string{"2.3   fail", "fail marketplace/V-SHAPE-3", "2 pass, 1 fail"}},
+		{"role left out", "cli", stubValidator, nil, []string{"2.1   untested", "no validator role", "0 pass, 0 fail"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

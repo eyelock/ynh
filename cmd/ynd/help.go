@@ -206,7 +206,8 @@ repository root (.claude-plugin/, .cursor-plugin/, .github/plugin/,
 search and ynh install and reach no vendor index; an index with no plugins is
 refused, so a hand-kept vendor index is never overwritten). It builds no
 content: each entry's source is written in the form that vendor takes. A
-source a vendor cannot carry (Copilot CLI: git-subdir; Codex: anything not
+plugin may share a harness's name, and its "excludeVendors" list leaves it out
+of those vendors' indexes. A source a vendor cannot carry (Codex: anything not
 local) is refused, naming the entry and the vendor, and nothing is written;
 pass -v for the vendors that can.
 

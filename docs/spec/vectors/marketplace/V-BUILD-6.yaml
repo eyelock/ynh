@@ -14,9 +14,9 @@ cases:
         .cursor-plugin/marketplace.json: absent
         .github/plugin/marketplace.json: absent
         .agents/plugins/marketplace.json: absent
-  - name: Copilot CLI cannot carry a git-subdir source
+  - name: Codex cannot carry a source with a path, so Copilot CLI gets no index either
     files:
       .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": {"type": "git-subdir", "url": "https://example.invalid/r.git", "path": "p"}}]}'
     role: builder
-    with: { vendor: "claude,copilot" }
+    with: { vendor: "copilot,codex" }
     expect: { result: refused, files: *none }

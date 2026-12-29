@@ -49,7 +49,7 @@ Only the index's `plugins` entries reach a vendor index. Its `harnesses` entries
 stay in the registry index for `ynh search` and `ynh install`: a harness is not a
 vendor plugin, so it has no place in a Claude, Cursor, Copilot or Codex index,
 and a harness whose source is a github repository with a path never makes the
-Copilot or Codex build refuse. An index with no plugins is refused by the build,
+Codex build refuse. An index with no plugins is refused by the build,
 which writes nothing, so a hand-kept vendor index is never overwritten with an empty one.
 
 ynh's own four indexes are still committed and hand-maintained, and
@@ -68,7 +68,7 @@ The vendors do not share one file, and two of them do not share a shape:
 | description | top-level `description` | `metadata.description` | — |
 | display | `owner` | `owner` | `interface.displayName` |
 | plugin source | `"./"` (relative) | `"./"` (relative) | `{"source":"local","path":"./"}` |
-| remote source (from the registry index build) | `github`, `url`, `git-subdir` objects; Copilot refuses `git-subdir` | the same objects as Claude | refused: local only |
+| remote source (from the registry index build) | `github`, `url`, `git-subdir` objects; for a folder, Copilot gets `github` or `url` with a `path` instead of `git-subdir` | the same objects as Claude Code | refused: local only |
 | per-plugin version | yes | no | no |
 | install policy | — | — | `policy.installation` |
 
