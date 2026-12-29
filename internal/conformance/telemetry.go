@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,6 +24,12 @@ type ExpectedTelemetry struct {
 	Records []ExpectedRecord `yaml:"records"`
 	// Without are strings no record may hold.
 	Without []string `yaml:"without"`
+	// Spool is the folder to read, when it is not the case's own spool.
+	Spool string `yaml:"spool"`
+	// Setup keeps the records the setup calls wrote.
+	Setup bool `yaml:"setup"`
+	// FileNames is a pattern every record file's name must match.
+	FileNames string `yaml:"file_names"`
 }
 
 // ExpectedRecord is one span, event or metric.
@@ -58,6 +65,7 @@ func (r record) String() string { return r.signal + " " + r.name }
 type spool struct {
 	records []record
 	batches []any
+	files   []string
 }
 
 // readSpool reads every .jsonl file under dir, one OTLP/JSON batch per line.
@@ -65,6 +73,7 @@ func readSpool(dir string) (spool, error) {
 	var out spool
 	seen := map[string]bool{}
 	err := walkSpool(dir, func(path, name string) error {
+		out.files = append(out.files, name)
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err
@@ -270,7 +279,7 @@ func (v otlpValue) plain() any {
 
 // checkTelemetry compares what was written to the spool with what a case
 // expects. The case's placeholders must already be filled.
-func checkTelemetry(want ExpectedTelemetry, got spool) []string {
+func checkTelemetry(want ExpectedTelemetry, got spool, b bindings) []string {
 	var failures []string
 	if want.None && len(got.records) > 0 {
 		names := make([]string, len(got.records))
@@ -279,13 +288,28 @@ func checkTelemetry(want ExpectedTelemetry, got spool) []string {
 		}
 		failures = append(failures, fmt.Sprintf("telemetry: want no record, got %s", strings.Join(names, ", ")))
 	}
+	if want.FileNames != "" {
+		failures = append(failures, checkFileNames("telemetry", want.FileNames, got.files)...)
+	}
+	if want.Records != nil {
+		loose, _ := loosen(want.Records)
+		records := checkRecords(loose, got.records)
+		if len(records) == 0 {
+			if err := consistent(want.Records, got.records, b); err != nil {
+				records = []string{"telemetry " + err.Error()}
+			}
+		}
+		failures = append(failures, records...)
+	}
 	for _, s := range want.Without {
+		s = b.fill(s)
+		if captured(s) {
+			failures = append(failures, fmt.Sprintf("telemetry: without %q names a capture nothing bound", s))
+			continue
+		}
 		if slices.ContainsFunc(got.batches, func(b any) bool { return holds(b, s) }) {
 			failures = append(failures, fmt.Sprintf("telemetry: a record holds %q", s))
 		}
-	}
-	if want.Records != nil {
-		failures = append(failures, checkRecords(want.Records, got.records)...)
 	}
 	return failures
 }
@@ -369,9 +393,31 @@ func holds(v any, s string) bool {
 	return false
 }
 
+// checkFileNames reports each name the pattern does not cover, and that there
+// was none to check.
+func checkFileNames(what, pattern string, names []string) []string {
+	if len(names) == 0 {
+		return []string{what + ": no record file to check the name of"}
+	}
+	re := regexp.MustCompile("^(?:" + pattern + ")$")
+	var failures []string
+	for _, name := range names {
+		if !re.MatchString(name) {
+			failures = append(failures, fmt.Sprintf("%s: record file %q does not match %s", what, name, pattern))
+		}
+	}
+	return failures
+}
+
 // telemetry fills the case's placeholders in what it expects of its spool.
 func (e env) telemetry(want ExpectedTelemetry) (ExpectedTelemetry, error) {
-	out := ExpectedTelemetry{None: want.None}
+	out := want
+	out.Without, out.Records = nil, nil
+	spool, err := e.expand(want.Spool)
+	if err != nil {
+		return out, err
+	}
+	out.Spool = spool
 	for _, s := range want.Without {
 		filled, err := e.expand(s)
 		if err != nil {

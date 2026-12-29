@@ -1,0 +1,31 @@
+id: V-HARNESS-1
+statements: ["2.3"]
+cases:
+  - name: "a harness given by path has no name on any record"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    role: cli
+    args: ["run", "{work}/h", "-v", "claude"]
+    expect:
+      result: accepted
+      vendor: { started: true, name: claude }
+      telemetry:
+        records:
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.version: "1.0.0" } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 } }
+        without: ["{work}"]
+  - name: "an installed harness is named by its id"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry:
+        records:
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0" } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<any>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 } }

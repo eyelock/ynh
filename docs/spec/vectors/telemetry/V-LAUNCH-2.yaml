@@ -1,0 +1,16 @@
+id: V-LAUNCH-2
+statements: ["2.4"]
+cases:
+  - name: "the started event is in the spool when the vendor starts"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        spooled: [event ynh.session.started]

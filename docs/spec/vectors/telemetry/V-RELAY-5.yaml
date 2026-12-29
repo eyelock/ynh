@@ -1,0 +1,3 @@
+id: V-RELAY-5
+statements: ["7.5"]
+untested: "ynr conformance starts no standing relay, so nothing checks that it refuses --resource-attr"

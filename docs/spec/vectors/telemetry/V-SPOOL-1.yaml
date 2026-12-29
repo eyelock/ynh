@@ -1,0 +1,20 @@
+id: V-SPOOL-1
+statements: ["7.2"]
+cases:
+  - name: "a relative XDG_STATE_HOME is ignored"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+      "state/ynr/spool/local/.keep": ""
+      "{home}/.local/state/ynr/spool/local/.keep": ""
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      XDG_STATE_HOME: "state"
+      YNR_SPOOL: ""
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry:
+        spool: "{home}/.local/state/ynr/spool/local"
+        file_names: "ynh-.+\\.jsonl"

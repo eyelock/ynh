@@ -1,0 +1,24 @@
+id: V-LABEL-4
+statements: ["5.3.2"]
+cases:
+  - name: "the operator's ynh.label.* is taken out"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_RESOURCE_ATTRIBUTES: "ynh.label.seat=unvalidated,team=a"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_RESOURCE_ATTRIBUTES: "team=a,ynh.session.id=<var:own>" }
+      telemetry:
+        records:
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<var:own>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0" } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<var:own>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<var:own>", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 } }
+        without: [unvalidated]

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -29,6 +30,9 @@ type Vector struct {
 	// CheckedBy names the checker that checks these statements, for a vector
 	// with no cases: it is reported elsewhere and never as a pass.
 	CheckedBy string `yaml:"checked_by"`
+	// Untested says why these statements have neither cases nor a checker:
+	// they are reported untested, with the reason.
+	Untested string `yaml:"untested"`
 }
 
 // Name is the vector's full name, <spec>/<ID>: ids repeat between specs.
@@ -57,6 +61,10 @@ type Case struct {
 	Allow []string `yaml:"allow"`
 	// Expect is what must be true after the call.
 	Expect Expect `yaml:"expect"`
+	// FakeVendor scripts what the fake vendor does, and FakeYnr what the
+	// fake ynr does.
+	FakeVendor FakeVendorScript `yaml:"fake_vendor"`
+	FakeYnr    FakeYnrScript    `yaml:"fake_ynr"`
 	// Open names an open point of the spec: the case runs and is reported, and
 	// never fails the run.
 	Open string `yaml:"open"`
@@ -101,6 +109,30 @@ type Expect struct {
 	Vendor *ExpectedVendor `yaml:"vendor"`
 
 	Telemetry *ExpectedTelemetry `yaml:"telemetry"`
+	Relay     *ExpectedRelay     `yaml:"relay"`
+}
+
+// FakeVendorScript is what the fake vendor does when a session starts it.
+type FakeVendorScript struct {
+	// Stdout is printed, and Exit is the status it leaves with.
+	Stdout string `yaml:"stdout" json:"stdout,omitempty"`
+	Exit   int    `yaml:"exit" json:"exit,omitempty"`
+}
+
+// FakeYnrScript is how the fake ynr answers.
+type FakeYnrScript struct {
+	// Info is what any command but relay prints.
+	Info string `yaml:"info" json:"info,omitempty"`
+	// Refuse is an argument `relay` will not take: it exits at once.
+	Refuse string `yaml:"refuse" json:"refuse,omitempty"`
+}
+
+// ExpectedRelay is what a case requires of the ynr relay the call started.
+type ExpectedRelay struct {
+	Started *bool `yaml:"started"`
+	// Args are arguments the last relay must have been started with, in this
+	// order and next to each other.
+	Args []string `yaml:"args"`
 }
 
 // ExpectedVendor is what a case requires of the vendor CLI.
@@ -110,6 +142,11 @@ type ExpectedVendor struct {
 	Env            map[string]string `yaml:"env"`
 	PromptContains string            `yaml:"prompt_contains"`
 	Cwd            string            `yaml:"cwd"`
+	// Spooled are records the spool already held when the vendor started,
+	// each as "<signal> <name>".
+	Spooled []string `yaml:"spooled"`
+	// SpoolFiles is a pattern every record file's name matched then.
+	SpoolFiles string `yaml:"spool_files"`
 }
 
 // compileSchema compiles one of the root schemas of docs/schema.
@@ -215,6 +252,27 @@ func loadVector(dir fs.FS, p string, statements map[string][]Statement) (Vector,
 // check refuses what the schema cannot: paths that leave the case's folders
 // and names of CLI schemas that are not published.
 func (c Case) check() error {
+	patterns := []string{}
+	if v := c.Expect.Vendor; v != nil {
+		patterns = append(patterns, v.SpoolFiles)
+	}
+	if t := c.Expect.Telemetry; t != nil {
+		patterns = append(patterns, t.FileNames)
+		if t.Spool != "" {
+			rest, ok := strings.CutPrefix(t.Spool, "{work}/")
+			if !ok {
+				rest, ok = strings.CutPrefix(t.Spool, "{home}/")
+			}
+			if !ok || !localName(rest) {
+				return errors.New("expect.telemetry.spool: not a folder under {work} or {home}")
+			}
+		}
+	}
+	for _, p := range patterns {
+		if _, err := regexp.Compile(p); err != nil {
+			return fmt.Errorf("file name pattern: %w", err)
+		}
+	}
 	trees := []map[string]File{c.Files}
 	for name, commits := range c.Repos {
 		if !localName(name) {

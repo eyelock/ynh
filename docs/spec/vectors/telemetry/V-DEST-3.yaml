@@ -1,0 +1,42 @@
+id: V-DEST-3
+statements: ["6.3"]
+cases:
+  - name: "grpc goes to the spool"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "a custom certificate: nothing is written"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9"
+      OTEL_EXPORTER_OTLP_CERTIFICATE: "{work}/ca.pem"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: none
+  - name: "compression: nothing is written"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9"
+      OTEL_EXPORTER_OTLP_COMPRESSION: "gzip"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: none

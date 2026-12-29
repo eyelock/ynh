@@ -1,0 +1,118 @@
+id: V-RELAY-4
+statements: ["6.4"]
+cases:
+  - name: "no relay without the second opt-in"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      relay: { started: false }
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "<absent>" }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "the flag starts one"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--telemetry-relay"]
+    expect:
+      result: accepted
+      relay: { started: true }
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9" }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "the variable starts one"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY: "true"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      relay: { started: true }
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9" }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "config.json starts one"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+      "{home}/.ynh/config.json": "{\"telemetry_relay\": true}"
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      relay: { started: true }
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9" }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "a standing relay on loopback is used"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY_ENDPOINT: "http://127.0.0.1:4318"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      relay: { started: false }
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:4318" }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "one off the host is not"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY_ENDPOINT: "http://192.0.2.1:4318"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      relay: { started: false }
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "<absent>" }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "nor one that is not plain http"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_TELEMETRY_RELAY_ENDPOINT: "https://127.0.0.1:4318"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      relay: { started: false }
+      vendor:
+        started: true
+        name: claude
+        env: { OTEL_EXPORTER_OTLP_ENDPOINT: "<absent>" }
+      telemetry: { file_names: "ynh-.+\\.jsonl" }

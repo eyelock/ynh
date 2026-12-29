@@ -39,10 +39,9 @@ check this spec, and they check different things:
 | [`ynr conformance`](https://github.com/eyelock/ynr/blob/develop/docs/how-to/add-conformance-to-ci.md) | the instrumentation contract ynh shares with ynr (ynr [ADR-008](https://github.com/eyelock/ynr/blob/develop/docs/adr/008-conformance-in-ci.md)), over the `ynh agent run` scenarios of [`.ynr/conformance.yaml`](https://github.com/eyelock/ynh/blob/develop/.ynr/conformance.yaml) against ynr's stub vendor: among other things that records match the registry, outcomes are from its vocabulary and planted canaries reach no record. It does not report this spec's statements |
 
 A vector whose statement another checker checks holds `checked_by` and no cases, and is
-reported `elsewhere`, never as a pass. `ynd conformance` reports every statement here. The
-remaining vectors are written under H2 (the second piece of ynh #1207); the ids below are the
-names they take, and a statement whose vector does not exist yet is reported `untested`.
-Go tests cover behaviour too. Section 12 lists every vector id and what it covers.
+reported `elsewhere`, never as a pass, and one that nothing checks holds `untested` and the reason.
+`ynd conformance` reports every statement here. Go tests cover behaviour too.
+[Section 12](#12-vector-index) lists every vector id and what it covers.
 
 ## 2. What ynh emits
 
@@ -334,7 +333,14 @@ of the vendor CLIs.
 
 ## 12. Vector index
 
-Each is a fixture launch with a fake vendor; section 1.2 says which exist.
+Each has a file in
+[`docs/spec/vectors/telemetry/`](https://github.com/eyelock/ynh/tree/develop/docs/spec/vectors/telemetry).
+Most are fixture launches with a fake vendor. Three hold no cases, only the reason nothing checks
+their statement: `V-RELAY-2`, `V-RELAY-3` and `V-RELAY-5`, which are the relay's behaviour.
+
+A vector checks what it can see. It does not check the wording of a message (5.3.1), the time
+limits of 6.6, that no connection is opened or the spool is looked for again (6.2), that records
+reach an operator's endpoint (6.1), or the reader's side of the spool format (7.3).
 
 | Vector | Covers |
 |---|---|

@@ -1,0 +1,90 @@
+id: V-LABEL-3
+statements: ["5.3.1"]
+# That the message names the key and never the value is left to ynh's own tests: a vector
+# never checks wording.
+cases:
+  - name: "a key out of form"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--label", "Seat:a"]
+    expect:
+      result: refused
+      telemetry: none
+      vendor: { started: false }
+  - name: "a value out of form"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--label", "seat:a b"]
+    expect:
+      result: refused
+      telemetry: none
+      vendor: { started: false }
+  - name: "a value of 65 characters"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--label", "seat:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+    expect:
+      result: refused
+      telemetry: none
+      vendor: { started: false }
+  - name: "a value that starts with /"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--label", "seat:/srv"]
+    expect:
+      result: refused
+      telemetry: none
+      vendor: { started: false }
+  - name: "a value that starts with ~"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--label", "seat:~work"]
+    expect:
+      result: refused
+      telemetry: none
+      vendor: { started: false }
+  - name: "a value that holds the home folder"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--label", "seat:x{home}"]
+    expect:
+      result: refused
+      telemetry: none
+      vendor: { started: false }
+  - name: "seventeen labels"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      YNH_LABELS: "k0:v,k1:v,k2:v,k3:v,k4:v,k5:v,k6:v,k7:v,k8:v,k9:v,k10:v,k11:v,k12:v,k13:v,k14:v,k15:v,k16:v"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: refused
+      telemetry: none
+      vendor: { started: false }

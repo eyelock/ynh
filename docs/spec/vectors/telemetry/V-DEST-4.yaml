@@ -1,0 +1,18 @@
+id: V-DEST-4
+statements: ["6.1"]
+cases:
+  - name: "an endpoint an enclosing ynh set is not the operator's"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9"
+      YNH_TELEMETRY_RELAY_WIRED: "http://127.0.0.1:9"
+      CLAUDE_CODE_ENABLE_TELEMETRY: "1"
+      YNH_TELEMETRY_RELAY_SETUP: "per-launch:claude"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: { file_names: "ynh-.+\\.jsonl" }

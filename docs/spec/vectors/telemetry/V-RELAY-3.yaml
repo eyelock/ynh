@@ -1,0 +1,3 @@
+id: V-RELAY-3
+statements: ["5.1.3"]
+untested: "ynr conformance's scrub check sees that no raw account id reaches the spool through a relay with a key, but not that it is HMAC-hashed, nor what a relay without a key does"

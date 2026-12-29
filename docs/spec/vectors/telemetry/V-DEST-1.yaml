@@ -1,0 +1,46 @@
+id: V-DEST-1
+statements: ["6.1"]
+# That records reach the operator's endpoint needs a receiver; here only that none goes to
+# the spool.
+cases:
+  - name: "the operator's OTLP endpoint beats a spool"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: none
+  - name: "YNR_SPOOL beats the default folder"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+      "state/ynr/spool/local/.keep": ""
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      XDG_STATE_HOME: "{work}/state"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: { file_names: "ynh-.+\\.jsonl" }
+  - name: "else the default folder, when it exists"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+      "state/ynr/spool/local/.keep": ""
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      XDG_STATE_HOME: "{work}/state"
+      YNR_SPOOL: ""
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry:
+        spool: "{work}/state/ynr/spool/local"
+        file_names: "ynh-.+\\.jsonl"
