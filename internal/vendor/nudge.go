@@ -37,8 +37,9 @@ const (
 // NudgeSource is what `ynh run` gives the wrapper. Pending returns the one line
 // to type, or "" when none is due (no task waits, or the vendor has not said it
 // is idle); the wrapper adds the person-at-the-keyboard checks. Sent is called
-// once the line and its Enter have been typed; the run waits for it (up to 5s)
-// before returning, even when the vendor exits at once.
+// once the line and its Enter have been typed, and not when the vendor exited
+// before the Enter; the run waits for it (up to 5s) before returning, even when
+// the vendor exits at once.
 type NudgeSource struct {
 	Pending func() string
 	Sent    func(text string)
