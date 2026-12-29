@@ -71,6 +71,9 @@ so the gate takes its verdict from the SARIF: any finding the baseline does not
 suppress fails, and a scan that did not complete fails too. A full scan warns
 about baseline rules that no longer suppress anything; delete those.
 
+CI sends code scanning only the findings the baseline does not suppress, so an
+accepted finding opens no alert there.
+
 `make vulncheck` is also outside `make check`, for a different reason: it
 queries a live vulnerability database, so an unchanged tree can pass today and
 fail tomorrow, and a non-deterministic step does not belong in the check people
