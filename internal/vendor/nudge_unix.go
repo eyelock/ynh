@@ -29,8 +29,10 @@ func nudgeTerminal() bool {
 // afterwards, neither submitted with the line nor lost. A second gap follows
 // the Enter, so held keys do not arrive with it as one paste. sent, when set,
 // is called with line as soon as the Enter is in. Nothing is typed when the
-// person has typed since the caller last looked.
-func typeNudge(w io.Writer, g *inputGuard, input sync.Locker, line string, sent func(string)) error {
+// person has typed since the caller last looked. gone is closed once the vendor
+// has exited: then no Enter is written and sent is not called, which the write's
+// own error cannot be relied on for (Linux accepts it with nobody to read it).
+func typeNudge(w io.Writer, g *inputGuard, input sync.Locker, gone <-chan struct{}, line string, sent func(string)) error {
 	input.Lock()
 	defer input.Unlock()
 	if !g.clear(time.Now()) {
@@ -40,6 +42,11 @@ func typeNudge(w io.Writer, g *inputGuard, input sync.Locker, line string, sent 
 		return err
 	}
 	time.Sleep(NudgeEnterDelay)
+	select {
+	case <-gone:
+		return nil
+	default:
+	}
 	if _, err := w.Write([]byte("\r")); err != nil {
 		return err
 	}
@@ -108,7 +115,8 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 	}
 
 	done := make(chan struct{})
-	defer close(done)
+	stop := sync.OnceFunc(func() { close(done) })
+	defer stop()
 	go func() {
 		for {
 			select {
@@ -162,7 +170,9 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 			}
 		}
 	}()
+	nudgeDone := make(chan struct{})
 	go func() { // the nudge
+		defer close(nudgeDone)
 		t := time.NewTicker(nudgePoll)
 		defer t.Stop()
 		for {
@@ -177,7 +187,7 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 				if text == "" {
 					continue
 				}
-				if err := typeNudge(ptmx, g, &input, oneLine(text), src.Sent); err != nil {
+				if err := typeNudge(ptmx, g, &input, done, oneLine(text), src.Sent); err != nil {
 					return
 				}
 			}
@@ -185,6 +195,14 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 	}()
 
 	werr := cmd.Wait()
+	// A vendor can exit the moment the Enter reaches it: let a nudge in hand
+	// finish, so Sent has recorded it before ynh goes on. Bounded, because a
+	// write to a pty nobody reads can block.
+	stop()
+	select {
+	case <-nudgeDone:
+	case <-time.After(5 * time.Second):
+	}
 	// The vendor has gone; take what it last wrote before the terminal returns.
 	select {
 	case <-outDone:

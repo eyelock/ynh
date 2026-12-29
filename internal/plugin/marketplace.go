@@ -48,6 +48,9 @@ type HarnessEntry struct {
 	Keywords    []string        `json:"keywords,omitempty"`
 	Category    string          `json:"category,omitempty"`
 	Tags        []string        `json:"tags,omitempty"`
+	// ExcludeVendors names the vendors whose index `ynd marketplace build`
+	// leaves this plugin out of (ynh #1456). A plugins entry only.
+	ExcludeVendors []string `json:"excludeVendors,omitempty"`
 }
 
 // SourcePath returns the relative path string if source is a plain string.

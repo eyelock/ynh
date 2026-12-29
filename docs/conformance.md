@@ -38,7 +38,7 @@ vector cannot be left out of the report.
 | `pass` | every case of every vector held. The only status that counts as a pass |
 | `fail` | a case did not hold, or passed its time limit |
 | `open` | the case tests an [open point](#the-vector-format): it ran, and never fails the run |
-| `untested` | no vector yet, or the implementation has no such role |
+| `untested` | no vector yet, a vector that says why [nothing checks it](#the-vector-format), or the implementation has no such role |
 | `untestable` | the spec says why the statement has no vector |
 | `elsewhere` | the vector names another checker in [`checked_by`](#the-vector-format). Never a pass |
 
@@ -51,18 +51,22 @@ parallel. The environment is built from nothing: `HOME`, `TMPDIR`, the implement
 `env`, the case's `env`, and Git settings that ignore the machine's configuration. Only
 `PATH` is the caller's.
 
-A case that [expects telemetry](#telemetry) also gets `YNR_SPOOL`, an empty spool folder of
-its own, which its `env` may override. No other case is told of a spool.
+A case that [expects telemetry](#telemetry), or what the [vendor](#expectations) found in the
+spool, also gets `YNR_SPOOL`, an empty spool folder of its own, which its `env` may override. No
+other case is told of a spool.
 
 A fake vendor stands first on that `PATH` as `claude`, `codex`, `agent` (Cursor), `copilot`
-and `opencode`. It records its arguments, input, environment and folder, and exits 0: a
-vector needs no model and no secret. It answers `--version` with `9999.0.0` (`2.9999.0` as `opencode`, since ynh supports OpenCode
+and `opencode`. It records its arguments, input, environment, folder and what the spool held
+when it started, and exits 0: a vector needs no model and no secret. A case's `fake_vendor` can
+give it text to print and another exit status. A vendor started with only some of the
+environment is recorded all the same. It answers `--version` with `9999.0.0` (`2.9999.0` as `opencode`, since ynh supports OpenCode
 2.x only), and a call with
 only `--version` or `--help` does not count as a started session.
 
 A fake `ynr` stands beside it, so a case runs the same whether or not ynr is installed. Its
-`ynr relay` prints a loopback endpoint and runs until its input closes, with nothing listening;
-any other command prints `{}`. A relay started when a case forbids one therefore shows in the
+`ynr relay` prints a loopback endpoint and runs until its input closes, with nothing listening,
+and its arguments are recorded; any other command prints `{}`. A case's `fake_ynr` can say what
+those print, or name an argument `relay` refuses. A relay started when a case forbids one therefore shows in the
 vendor's environment.
 
 ## The implementation file
@@ -150,8 +154,9 @@ cases:
 `id` is the file's name. Each entry of `statements` must be a statement of that spec tagged
 with the id.
 
-A vector holds either `cases` or `checked_by`, the name of the checker that checks its
-statements instead. A `checked_by` vector runs nothing and is reported `elsewhere`:
+A vector holds one of `cases`; `checked_by`, the name of the checker that checks its
+statements instead; or `untested`, why nothing checks them yet. The last two run nothing. A
+`checked_by` vector is reported `elsewhere`, and an `untested` one `untested`, with its reason:
 
 ```yaml
 id: V-RELAY-1
@@ -172,6 +177,8 @@ checked_by: ynr conformance
 | `role`, `with`, `args` | the call under test, run in the work folder |
 | `expect` | required: [what must be true](#expectations) |
 | `open` | an open point of the spec (`D2`, `9.4`). The case runs and is reported `open` |
+| `fake_vendor` | how the fake vendor behaves when started: `stdout`, printed before it reads its input, and `exit`, its status |
+| `fake_ynr` | how the fake ynr answers: `info`, what a command other than `relay` prints, and `refuse`, an argument `relay` exits 2 on |
 
 ### Expectations
 
@@ -183,7 +190,8 @@ Every key given must hold. The wording of a message is never checked.
 | `exit` | the exit code is this one |
 | `stdout`, `stderr` | `empty`; `one_json_value`; `{json: ...}`, equal; `{contains_json: ...}`, every expected field and element is there, with others allowed, in any order; `{schema: cli/<name>}`, valid against a published CLI schema (a name that is not one makes the vector malformed, exit 2) |
 | `files` | path to its exact text, to `{json: ...}`, or to `absent` |
-| `vendor` | `{started: false}`: no session was started. Else `name` (the vendor), `env` (`<absent>` requires a variable not to be set), `prompt_contains` (in an argument or the input) and `cwd` of the last session |
+| `vendor` | `{started: false}`: no session was started. Else `name` (the vendor), `env` (`<absent>` requires a variable not to be set), `prompt_contains` (in an argument or the input), `cwd`, `spooled` (records the spool already held, each as `<signal> <name>`) and `spool_files` (a pattern every record file's name matched then) of the last session |
+| `relay` | `{started: false}`: no relay was started. Else `args`: arguments the last relay was given, next to each other and in this order |
 | `telemetry` | [the records written to the spool](#telemetry): `none`, or `{records: [...], without: [...]}` |
 
 Prefer `contains_json`: a response may carry fields a consumer does not know.
@@ -200,12 +208,19 @@ A value that changes between runs is written as a typed placeholder, which check
 | `<uuid>` | a lower-case UUID |
 | `<empty>` | an array with no elements, which `contains_json` cannot otherwise require |
 
+`<var:NAME>` stands for a value that changes between runs but must be the same wherever the
+case writes that name, and two names must stand for different values. It may be part of a
+string (`"ynh.session.id=<var:own>"`), and takes no comma, space or `=`. It works in a
+vendor's `env`, a relay's `args`, a record's attributes and, once bound by one of those,
+`without`.
+
 `{work}` and `{home}` are the case's own folders, filled in the case's values.
 
 ### Telemetry
 
 `telemetry` reads what the call under test wrote to the case's spool: every `.jsonl` file
-under it, one OTLP/JSON batch per line. Records that `setup` calls wrote are removed first.
+under it, one OTLP/JSON batch per line. Records that `setup` calls wrote are removed first,
+unless `setup: true` keeps them.
 A line that is not a batch fails the case.
 
 ```yaml
@@ -227,6 +242,9 @@ telemetry:
 | `none` (in place of the mapping) | no record was written |
 | `records` | these are all the records written, in any order: none missing and none more |
 | `without` | no record holds any of these strings, in a key or a value |
+| `file_names` | a pattern every record file's name matches, and there is at least one file |
+| `spool` | not a test: the folder to read, under `{work}` or `{home}`, when it is not the case's own spool |
+| `setup` | not a test: `true` keeps the records the `setup` calls wrote |
 
 | Key of a record | Meaning |
 |---|---|

@@ -45,7 +45,7 @@ func TestCursorLaunchStartsInWorkDir(t *testing.T) {
 }
 
 func TestCursorProjectLaunchLine(t *testing.T) {
-	want := "ynh: Cursor runs in /work/p with this harness loaded as a plugin from outside it; Cursor asks for workspace trust itself."
+	want := "ynh: Cursor runs in /work/p with this harness loaded as a plugin from outside it; a one-shot run needs a folder Cursor already trusts."
 	if got := CursorProjectLaunchLine("/work/p"); got != want {
 		t.Errorf("line = %q, want %q", got, want)
 	}

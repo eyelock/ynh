@@ -175,6 +175,7 @@ func TestParseCursorOutput_LiveUsageFieldNames(t *testing.T) {
 // The worker runs none of the harness's hooks, so starting it says so before
 // any turn (ynh #1379).
 func TestCursorBackend_StartSaysWhichHooksWillNotRun(t *testing.T) {
+	stubCursorTrust(t, trustEveryFolder)
 	onlyStubOnPath(t, "agent", "exit 0\n")
 	config := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(config, ".cursor"), 0o755); err != nil {

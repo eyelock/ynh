@@ -182,7 +182,7 @@ func checkInstallTrust(p *harness.Harness, cfg *config.Config, isLocal bool, ref
 	if err := refuseUnpinnedDelegates("this install", "--trust", p); err != nil {
 		return err
 	}
-	if err := fetchIncludesForTrust(p, cfg); err != nil {
+	if err := fetchIncludesForTrust("this install", p, cfg); err != nil {
 		return err
 	}
 	if err := fetchDelegatesForTrust("this install", p, cfg); err != nil {

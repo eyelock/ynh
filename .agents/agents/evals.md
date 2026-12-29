@@ -87,7 +87,11 @@ So the sandbox also shadows every program ynh or ynd can launch that an eval mus
 never reach. Each name in `STUBS` gets a stub in `$SANDBOX/stubs/`, which comes
 first on `PATH`, ahead of `~/.local/bin`, Homebrew and every other real install.
 A stub runs nothing: it appends its name and arguments to
-`$SANDBOX/stub-calls.log`, says so on stderr and exits 1.
+`$SANDBOX/stub-calls.log`, says so on stderr and exits 1. One call also gets an
+answer: to `agent -p ""`, the question ynh asks before it starts Cursor where
+nobody can answer a trust prompt, the stub replies as Cursor does for a folder
+it trusts. The question is a stub call like any other, so it needs its own
+launch line.
 
 | Stub | Launched by |
 |------|-------------|
@@ -136,7 +140,7 @@ as the block's expected call. In `first-harness.md` it reads:
 
 The command is the program name, then its arguments joined by single spaces,
 without shell quoting, which is how the stub logs a call (a newline inside an
-argument is logged as `\n`). `~/` is the home directory, the sandbox `HOME`
+argument is logged as `\n`, and an empty argument as `""`). `~/` is the home directory, the sandbox `HOME`
 in an eval; `/tmp` paths are rewritten like the block's; and `...` stands for
 text that varies between runs or is too long to show (an instruction file, a
 session id, a temporary directory). The eval turns `...` into a shell `*` and
@@ -195,12 +199,13 @@ mkdir -p "$SANDBOX/home/.ynh/bin" "$SANDBOX/work" "$SANDBOX/tmp" "$SANDBOX/block
 cp "$YNH_REPO/bin/ynh" "$YNH_REPO/bin/ynd" "$SANDBOX/home/.ynh/bin/"   # what make install would put there
 cat > "$SANDBOX/stubs/.stub" << 'EOF'
 #!/bin/sh
-# Eval stub: logs its name and arguments as one line, newlines shown as \n, and runs nothing.
+# Eval stub: logs its name and arguments as one line, newlines shown as \n and an empty argument as "", and runs nothing.
 # It finds the log from its own path, because ynh agent run gives a worker no environment.
 name=${0##*/}
-{ printf '%s' "$name"; for a in "$@"; do printf ' %s' "$a"; done; } \
+{ printf '%s' "$name"; for a in "$@"; do printf ' %s' "${a:-\"\"}"; done; } \
   | awk 'NR > 1 { printf "\\n" } { printf "%s", $0 } END { print "" }' >> "${0%/stubs/*}/stub-calls.log"
 echo "eval stub: $name called; no vendor CLI may run in an eval" >&2
+[ "$name" = agent ] && [ $# = 2 ] && [ "$1" = -p ] && [ -z "$2" ] && echo "No prompt provided for print mode" >&2
 exit 1
 EOF
 for b in $STUBS; do cp "$SANDBOX/stubs/.stub" "$SANDBOX/stubs/$b"; chmod +x "$SANDBOX/stubs/$b"; done

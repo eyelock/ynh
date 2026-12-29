@@ -38,7 +38,7 @@ cases:
       files:
         .cursor-plugin/marketplace.json:
           json: { name: r, owner: { name: v }, metadata: {}, plugins: *mapped }
-  - name: Copilot CLI maps every form but a source with a path
+  - name: Copilot CLI maps a source without a path
     files:
       .agents/harness/marketplace.json: |
         {"name": "r", "owner": {"name": "v"}, "plugins": [
@@ -57,12 +57,27 @@ cases:
               - { name: a, source: "./a" }
               - { name: b, source: { source: github, repo: o/b } }
               - { name: c, source: { source: url, url: "https://example.invalid/c.git" } }
-  - name: Copilot CLI refuses a source with a path
+  - name: Copilot CLI maps a source with a path
     files:
-      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": {"type": "url", "url": "https://example.invalid/r.git", "path": "sub"}}]}'
+      .agents/harness/marketplace.json: |
+        {"name": "r", "owner": {"name": "v"}, "plugins": [
+          {"name": "a", "source": {"type": "github", "repo": "github.com/o/a", "path": "sub", "ref": "v1", "sha": "0123456789012345678901234567890123456789"}},
+          {"name": "b", "source": {"type": "github", "repo": "git.example.invalid/o/b", "path": "sub"}},
+          {"name": "c", "source": {"type": "url", "url": "https://example.invalid/c.git", "path": "sub"}},
+          {"name": "d", "source": {"type": "git-subdir", "url": "https://example.invalid/d.git", "path": "sub"}}]}
     role: builder
     with: { vendor: copilot }
-    expect: { result: refused }
+    expect:
+      files:
+        .github/plugin/marketplace.json:
+          json:
+            name: r
+            owner: { name: v }
+            plugins:
+              - { name: a, source: { source: github, repo: o/a, path: sub, ref: v1, sha: "0123456789012345678901234567890123456789" } }
+              - { name: b, source: { source: url, url: "https://git.example.invalid/o/b.git", path: sub } }
+              - { name: c, source: { source: url, url: "https://example.invalid/c.git", path: sub } }
+              - { name: d, source: { source: url, url: "https://example.invalid/d.git", path: sub } }
   - name: Codex maps a path source
     files:
       .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "a", "source": "./a"}]}'

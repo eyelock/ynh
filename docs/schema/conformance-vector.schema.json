@@ -247,6 +247,17 @@
                           "type": "string",
                           "minLength": 1
                         }
+                      },
+                      "spool": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "setup": {
+                        "type": "boolean"
+                      },
+                      "file_names": {
+                        "type": "string",
+                        "minLength": 1
                       }
                     },
                     "additionalProperties": false,
@@ -296,12 +307,41 @@
                       "cwd": {
                         "type": "string",
                         "minLength": 1
+                      },
+                      "spooled": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "spool_files": {
+                        "type": "string",
+                        "minLength": 1
                       }
                     },
                     "additionalProperties": false,
                     "minProperties": 1
                   }
                 ]
+              },
+              "relay": {
+                "type": "object",
+                "properties": {
+                  "started": {
+                    "type": "boolean"
+                  },
+                  "args": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "minProperties": 1
               }
             },
             "additionalProperties": false,
@@ -354,6 +394,34 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          "fake_vendor": {
+            "type": "object",
+            "properties": {
+              "stdout": {
+                "type": "string"
+              },
+              "exit": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
+          },
+          "fake_ynr": {
+            "type": "object",
+            "properties": {
+              "info": {
+                "type": "string"
+              },
+              "refuse": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
           }
         },
         "additionalProperties": false,
@@ -363,6 +431,10 @@
           "expect"
         ]
       }
+    },
+    "untested": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "additionalProperties": false,
@@ -379,6 +451,11 @@
     {
       "required": [
         "checked_by"
+      ]
+    },
+    {
+      "required": [
+        "untested"
       ]
     }
   ],

@@ -852,3 +852,66 @@ func TestSupervisorEndsWhenItsFolderIsGone(t *testing.T) {
 		t.Errorf("error = %q, want %q", r.Error, FolderGoneMsg)
 	}
 }
+
+// A folder removed after a cancel, while the run is still being stopped, does
+// not replace the cancel's error with the removed folder's (ynh #1438).
+func TestCancelKeepsItsErrorWhenTheFolderGoes(t *testing.T) {
+	const note = "cancelled, but the run was not signalled"
+	for _, tc := range []struct {
+		name   string
+		cancel func(path string)
+		want   func(errText string) bool
+	}{
+		{"a cancel with an error", func(path string) {
+			_, _ = Update(path, func(r *Record) { r.Status, r.Error = StatusCancelled, note })
+		}, func(e string) bool { return e == note }},
+		{"a plain cancel", func(path string) {
+			_, _ = Cancel(path)
+		}, func(e string) bool { return strings.HasPrefix(e, "ynh run ended by a signal") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := setup(t)
+			work := t.TempDir()
+			old := graceCheckEvery
+			graceCheckEvery = 50 * time.Millisecond
+			t.Cleanup(func() { graceCheckEvery = old })
+			path := RecordPath("local/parent", work, "dlg-cancel-gone")
+			// It ignores SIGTERM, so it is still there when the folder goes.
+			rec := &Record{Handle: "dlg-cancel-gone", Parent: "local/parent", Delegate: "local/delegate", Folder: work,
+				Task: "trap '' TERM; echo ready; while :; do sleep 1; done", Log: logs + "/cancel-gone.log"}
+			if err := create(path, rec); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				done <- Supervise(path, func(r *Record) *exec.Cmd { return exec.Command("sh", "-c", r.Task) })
+			}()
+			waitFor(t, path, func(r *Record) bool {
+				out, _ := os.ReadFile(r.Log)
+				return r.Status == StatusRunning && strings.Contains(string(out), "ready")
+			})
+			cancelled := make(chan struct{})
+			go func() { tc.cancel(path); close(cancelled) }()
+			waitFor(t, path, func(r *Record) bool { return r.Status == StatusCancelled })
+			if err := os.RemoveAll(work); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatal("the supervisor outlived its folder")
+			}
+			<-cancelled
+			r, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Status != StatusCancelled || !tc.want(r.Error) {
+				t.Errorf("status = %s, error = %q", r.Status, r.Error)
+			}
+		})
+	}
+}

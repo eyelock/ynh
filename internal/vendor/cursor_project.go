@@ -194,11 +194,11 @@ func CursorWorkerMemoryWarning(size string) warn.Warning {
 
 // CursorProjectLaunchLine is the one line a person's own Cursor run prints.
 func CursorProjectLaunchLine(project string) string {
-	return fmt.Sprintf("ynh: Cursor runs in %s with this harness loaded as a plugin from outside it; Cursor asks for workspace trust itself.", project)
+	return fmt.Sprintf("ynh: Cursor runs in %s with this harness loaded as a plugin from outside it; a one-shot run needs a folder Cursor already trusts.", project)
 }
 
 // CursorImageLaunchLine is that line for a baked image's run, whose tree is in
 // Cursor's project layout and is not loaded.
 func CursorImageLaunchLine(project string) string {
-	return fmt.Sprintf("ynh: Cursor runs in %s without this image's harness: ynh does not load a baked harness into Cursor yet; Cursor asks for workspace trust itself.", project)
+	return fmt.Sprintf("ynh: Cursor runs in %s without this image's harness: ynh does not load a baked harness into Cursor yet; a one-shot run needs a folder Cursor already trusts.", project)
 }

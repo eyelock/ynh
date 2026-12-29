@@ -16,6 +16,7 @@ import (
 func runCursorCapturing(t *testing.T, dir, project string, flags ...string) (vendor.Adapter, []string, string) {
 	t.Helper()
 	t.Chdir(project)
+	stubCursorTrust(t, nil)
 	var ad vendor.Adapter
 	var args []string
 	old := launchSessionFn

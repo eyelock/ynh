@@ -25,7 +25,8 @@ func TestCmdRun_AdapterLaunchWarningsAreNumberedWithTheSetupOnes(t *testing.T) {
 	t.Setenv(permission.SourceEnv, "")
 	t.Chdir(t.TempDir())
 	shims := t.TempDir()
-	if err := os.WriteFile(filepath.Join(shims, "agent"), []byte("#!/bin/sh\necho '<<vendor starts>>' >&2\n"), 0o755); err != nil {
+	// ynh's trust question (-p with an empty prompt) gets the trusted answer.
+	if err := os.WriteFile(filepath.Join(shims, "agent"), []byte("#!/bin/sh\nif [ \"$1\" = -p ] && [ -z \"$2\" ]; then echo 'No prompt provided for print mode'; exit 1; fi\necho '<<vendor starts>>' >&2\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", shims+string(os.PathListSeparator)+os.Getenv("PATH"))

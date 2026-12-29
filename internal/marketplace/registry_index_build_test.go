@@ -94,23 +94,19 @@ func TestBuildFromRegistryIndex_RefusesASourceAVendorCannotCarry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Copilot CLI cannot install from git-subdir.
+	// Codex lists local plugins only.
 	out := t.TempDir()
-	_, err = BuildFromRegistryIndex(idx, RegistryBuildOptions{OutputDir: out, Vendors: []string{"claude", "copilot"}})
+	_, err = BuildFromRegistryIndex(idx, RegistryBuildOptions{OutputDir: out, Vendors: []string{"claude", "codex"}})
 	var us *vendor.UnsupportedSourceError
-	if !errors.As(err, &us) || us.Entry != "deep" || us.Vendor != "Copilot CLI" || !strings.Contains(err.Error(), `"deep"`) || !strings.Contains(err.Error(), "copilot") {
+	if !errors.As(err, &us) || us.Entry != "deep" || us.Vendor != "Codex" || !strings.Contains(err.Error(), `"deep"`) || !strings.Contains(err.Error(), "excludeVendors") {
 		t.Fatalf("err = %v, want a refusal naming the entry and the vendor", err)
 	}
 	if entries, _ := os.ReadDir(out); len(entries) != 0 {
 		t.Errorf("a refused build wrote %d entries, claude's among them", len(entries))
 	}
-	// Claude Code carries it.
-	if _, err := BuildFromRegistryIndex(idx, RegistryBuildOptions{OutputDir: out, Vendors: []string{"claude"}}); err != nil {
-		t.Errorf("claude: %v", err)
-	}
-	// Codex lists local plugins only.
-	if _, err := BuildFromRegistryIndex(idx, RegistryBuildOptions{OutputDir: t.TempDir(), Vendors: []string{"codex"}}); !errors.As(err, &us) || us.Vendor != "Codex" {
-		t.Errorf("codex: %v", err)
+	// Claude Code and Copilot CLI carry it.
+	if _, err := BuildFromRegistryIndex(idx, RegistryBuildOptions{OutputDir: out, Vendors: []string{"claude", "copilot"}}); err != nil {
+		t.Errorf("claude, copilot: %v", err)
 	}
 }
 
@@ -126,7 +122,8 @@ func TestLoadRegistryIndex_Checks(t *testing.T) {
 		"no name":     {`{"owner":{"name":"x"},"harnesses":[{"name":"h","source":"./h"}]}`, "name is required"},
 		"no owner":    {`{"name":"a","harnesses":[{"name":"h","source":"./h"}]}`, "owner.name"},
 		"empty":       {`{"name":"a","owner":{"name":"x"},"harnesses":[]}`, "at least one"},
-		"twice":       {`{"name":"a","owner":{"name":"x"},"harnesses":[{"name":"h","source":"./h"}],"plugins":[{"name":"h","source":"./p"}]}`, "listed twice"},
+		"twice":       {`{"name":"a","owner":{"name":"x"},"plugins":[{"name":"h","source":"./h"},{"name":"h","source":"./p"}]}`, "listed twice in plugins"},
+		"bad vendor":  {`{"name":"a","owner":{"name":"x"},"plugins":[{"name":"h","source":"./h","excludeVendors":["opencode"]}]}`, "not a vendor with a marketplace index"},
 		"no dotslash": {`{"name":"a","owner":{"name":"x"},"plugins":[{"name":"h","source":"h"}]}`, "must start with ./"},
 		"bad type":    {`{"name":"a","owner":{"name":"x"},"plugins":[{"name":"h","source":{"type":"npm"}}]}`, "not github"},
 	} {

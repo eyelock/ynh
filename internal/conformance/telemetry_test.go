@@ -122,3 +122,15 @@ func TestCheckedByIsElsewhere(t *testing.T) {
 		t.Errorf("got %+v, %+v", s, report.Summary)
 	}
 }
+
+func TestUntestedVector(t *testing.T) {
+	vectors := fstest.MapFS{"telemetry/V-RELAY-2.yaml": {Data: []byte("id: V-RELAY-2\nstatements: ['5.1.2']\nuntested: nothing checks it\n")}}
+	report, err := Run(Options{Docs: spec.FS, Vectors: vectors, ID: "telemetry/V-RELAY-2", Implementation: shell(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := report.Specs[0].Statements[0]
+	if s.Status != StatusUntested || s.Reason != "nothing checks it" {
+		t.Errorf("got %+v", s)
+	}
+}

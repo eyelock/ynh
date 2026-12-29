@@ -65,6 +65,7 @@ func stubArgv(t *testing.T, out string) []string {
 // and each harness hook runs in the project (ynh #1295).
 func TestCursorOwnRunCarriesTheHarnessAsAPlugin(t *testing.T) {
 	isolateRun(t)
+	stubCursorTrust(t, nil)
 	out := stubCursorAgent(t)
 	dir := filepath.Join(t.TempDir(), "plug")
 	writePluginHarness(t, dir)
@@ -134,6 +135,7 @@ func TestCursorOwnRunCarriesTheHarnessAsAPlugin(t *testing.T) {
 // (ynh #1295, #1149).
 func TestCursorSessionInAFolderNeverTrustsOrApproves(t *testing.T) {
 	isolateRun(t)
+	stubCursorTrust(t, nil)
 	out := stubCursorAgent(t)
 	dir := filepath.Join(t.TempDir(), "plug")
 	writePluginHarness(t, dir)

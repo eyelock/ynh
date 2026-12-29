@@ -1,0 +1,15 @@
+id: V-ITEM-1
+statements: ["8.1"]
+cases:
+  - name: "the registry declares the item events and their key"
+    role: cli
+    args: ["telemetry", "registry", "--format", "json"]
+    expect:
+      result: accepted
+      stdout:
+        contains_json:
+          attributes: [{ id: ynh.item.key }]
+          events:
+            - { name: ynh.item.claimed }
+            - { name: ynh.item.released }
+            - { name: ynh.item.closed }

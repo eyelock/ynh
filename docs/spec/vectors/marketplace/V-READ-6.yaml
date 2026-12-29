@@ -21,3 +21,33 @@ cases:
     role: name-installer
     with: { name: "vector-plugin" }
     expect: { result: refused }
+  - name: a plugin sharing a harness's name leaves the harness installable
+    repos:
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"},
+               "harnesses": [{"name": "vector-both", "source": "./h"}],
+               "plugins": [{"name": "vector-both", "source": "./p"}]}
+            h/.agents/harness/plugin.json: '{"name": "vector-both", "version": "1.0.0"}'
+            p/.agents/harness/plugin.json: '{"name": "vector-both", "version": "9.0.0"}'
+    setup:
+      - { role: registrar, with: { url: "{repo:reg}" } }
+      - { role: name-installer, with: { name: "vector-both" } }
+    role: lister
+    expect:
+      stdout: { contains_json: { harnesses: [{ name: vector-both, version_installed: "1.0.0" }] } }
+  - name: a plugin sharing a harness's name is searched once
+    repos:
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"},
+               "harnesses": [{"name": "vector-both", "source": "./h", "description": "the harness"}],
+               "plugins": [{"name": "vector-both", "source": "./p", "description": "the plugin"}]}
+            h/.agents/harness/plugin.json: '{"name": "vector-both", "version": "1.0.0"}'
+    setup:
+      - { role: registrar, with: { url: "{repo:reg}" } }
+    role: searcher
+    with: { query: "vector-both" }
+    expect: { result: accepted, stdout: { contains_json: [{ name: vector-both, description: the harness }] } }

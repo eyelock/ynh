@@ -179,8 +179,13 @@ cd /tmp/ynh-tutorial/ws/project
 YNH_WORKSPACE_ROOTS=/tmp/ynh-tutorial/ws ynh run local/seat -v codex -- "hello"
 ```
 
-Cursor takes `--add-dir` as well:
+Cursor takes `--add-dir` as well. A one-shot Cursor run passes `--force`, so Cursor must already trust the run folder
+and each granted folder: run `agent` once in `/tmp/ynh-tutorial/ws/project` and once in `/tmp/ynh-tutorial/ws/ynh`, and
+accept its trust prompt. ynh asks Cursor about each folder first (`agent -p ""`, no model call) and refuses to start
+when it does not get a yes. See [Cursor Workspace Trust](../vendors.md#cursor-workspace-trust).
 
+*This launches:* `agent -p ""`
+*This launches:* `agent -p ""`
 *This launches:* `agent --plugin-dir ~/.ynh/run/.snapshots/local--seat/.../.cursor -p hello --add-dir .../ynh-tutorial/ws/ynh --force`
 
 ```bash

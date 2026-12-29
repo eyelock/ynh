@@ -1,0 +1,3 @@
+id: V-RELAY-2
+statements: ["5.1.2"]
+untested: "ynr conformance's scrub check drops the listed keys, but sends no whole email address or home path as the value of another key"

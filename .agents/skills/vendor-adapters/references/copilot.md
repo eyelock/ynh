@@ -442,6 +442,13 @@ model of authoritative harness-authored instructions.
 `copilot-plugins`, `awesome-copilot`. Install via `copilot plugin install`,
 `/plugin install`, or declarative `enabledPlugins` in `settings.json`.
 
+**CONFIRMED (v1.0.129, 2026-12-29):** from a local marketplace into a scratch
+`COPILOT_HOME`, a plugin folder installs from `{"source":"github","repo":"owner/repo","path":"dir"}`
+and from `{"source":"url","url":"https://.../repo.git","path":"dir"}`, with `ref`
+and `sha` honoured; a path that does not exist is refused. `git-subdir` also
+installed, but is not in GitHub's plugin reference, so ynh does not write it, and
+`ynd validate` still refuses it under `.github/plugin/`.
+
 ## Auto-Update Drops Launch Args
 
 **CONFIRMED (v1.0.80 -> v1.0.83, 2026-09-14):** Copilot checks for an update on

@@ -24,13 +24,23 @@ Names are Claude Code's spelling: `Agent` (and its older name `Task`), `Bash`, `
 |---|---|---|
 | Claude Code | `--disallowedTools=<names>` | all |
 | Copilot CLI | `--deny-tool <rule>` | `Bash`, `Write`/`Edit`/`MultiEdit`/`NotebookEdit`, `Read`, MCP tools; not `Agent` ([L45](vendor-parity.md#l45-copilot-cannot-deny-a-subagent-tool)) |
-| OpenCode | `permission` block in `OPENCODE_CONFIG_CONTENT`, with `--standalone` | the names with a permission key, including `Agent`; not shown live ([L46](vendor-parity.md#l46-opencode-tool-deny-not-shown-live)) |
+| OpenCode | `permission` block in `OPENCODE_CONFIG_CONTENT`, with `--standalone` | the names with a permission key, including `Agent` ([L46](vendor-parity.md#l46-what-a-tool-deny-covers-on-opencode)) |
 | Codex | `--disable shell_tool` | `Bash` only; not `Agent` ([L44](vendor-parity.md#l44-codex-denies-only-the-shell-tool-cursor-denies-none)) |
 | Cursor | none | none ([L44](vendor-parity.md#l44-codex-denies-only-the-shell-tool-cursor-denies-none)) |
 
 A tool a vendor cannot deny is never dropped silently: it stays available and `ynh run` prints one line on stderr naming the tool and the vendor.
 
 `ynh agent run` passes the same deny through the same function (`vendor.ToolDenyArgs`), for each worker backend (Claude Code, Codex, Cursor and OpenCode; there is no Copilot backend), and names a tool the vendor cannot deny on stderr in the same line as `ynh run`. A worker started with a deny is passed the vendor's flag on every turn, and on OpenCode the deny is merged after the `--auto-approve` level, so the level never widens it. A tool the vendor cannot deny stays available to the worker: on Codex every tool but `Bash`, and on Cursor every tool, as the table above shows. A per-server `tools` block of a composed server is not applied by `ynh agent run` yet: it prints one stderr line per denied tool, and per server `allow`, saying so.
+
+## OpenCode: live check
+
+Shown live on 2026-12-29 with OpenCode 2.5.1 and a build of `develop` at 66d5e9c2, in a scratch home with autoupdate off and a local Ollama model (`qwen3`). The evidence is the tool list each model request carried and what was left on disk, not the model's reply. To force a call the model had not been offered, a stand-in gave the model's replies; the OpenCode session was real.
+
+- With `tools.deny` of `Agent`, `Bash`, `Edit`, `Read`, `Glob`, `Grep`, `WebFetch`, `WebSearch` and `Skill`, the session was offered `question` and `execute` only. Calls to `shell`, `write`, `subagent` and `read` were each refused (`No tool named ... is currently available`), and no file was written. Inside `execute`, `fetch` was refused (`Permission denied: webfetch`), as were an automation running a shell command (`Permission denied: shell`) and one starting a subagent (`Permission denied: subagent`). The results were the same under `ynh run` and `ynh agent run`.
+- Without a deny, the same calls wrote both files, started a subagent, read the file, fetched the URL and created both automations.
+- With `tools.deny: ["Agent"]` alone, the model was offered no `subagent` tool and kept the others.
+
+OpenCode reads the keys ynh writes as its own rules: `bash` as `shell` and `task` as `subagent` (`opencode debug agents` lists them).
 
 ## Scoped entries
 

@@ -1,0 +1,57 @@
+id: V-REFUSED-1
+statements: ["2.7"]
+cases:
+  - name: "a launch refused after the vendor is known"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: codex }
+    args: ["--context", "small", "--config=model_auto_compact_token_limit=1000"]
+    expect:
+      result: refused
+      vendor: { started: false }
+      telemetry:
+        records:
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<any>", ynh.session.vendor: codex, ynh.harness.name: local/h, ynh.harness.version: "1.0.0" } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<any>", ynh.session.vendor: codex, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: refused, process.exit.code: 1 } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<any>", ynh.session.vendor: codex, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: refused, process.exit.code: 1 } }
+  - name: "a run refused after the backend is known"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: cli
+    args: ["agent", "run", "--harness", "local/h", "--no-plan", "--task", "work", "--backend", "cursor", "--effort", "high"]
+    expect:
+      result: refused
+      vendor: { started: false }
+      telemetry:
+        records:
+          - { signal: event, name: ynh.run.started, attributes: { ynh.run.vendor: cursor, ynh.harness.name: local/h, ynh.run.effort.requested: high } }
+          - { signal: span, name: ynh.run, attributes: { ynh.run.outcome: refused, process.exit.code: 1, ynh.run.turns: 0, ynh.run.vendor: cursor, ynh.harness.name: local/h, ynh.run.effort.requested: high } }
+          - { signal: event, name: ynh.run.finished, attributes: { ynh.run.outcome: refused, process.exit.code: 1, ynh.run.turns: 0, ynh.run.vendor: cursor, ynh.harness.name: local/h, ynh.run.effort.requested: high } }
+  - name: "a launch with an argument error"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--memory="]
+    expect:
+      result: refused
+      telemetry: none
+      vendor: { started: false }
+  - name: "a run with an argument error"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: cli
+    args: ["agent", "run", "--harness", "local/h", "--no-plan", "--task", "work", "--max-turns", "many"]
+    expect:
+      result: refused
+      telemetry: none
+      vendor: { started: false }

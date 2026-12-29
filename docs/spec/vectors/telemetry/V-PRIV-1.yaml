@@ -1,0 +1,46 @@
+id: V-PRIV-1
+statements: ["5.1.1"]
+# file_names holds only when something was written, so without cannot pass on an empty
+# spool.
+cases:
+  - name: "a launch writes neither the prompt, the credential nor a path"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      ANTHROPIC_API_KEY: "canary-credential-5f1d"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    args: ["--", "canary-prompt-9a2c"]
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        prompt_contains: canary-prompt-9a2c
+      telemetry:
+        file_names: "ynh-.+\\.jsonl"
+        without: [canary-prompt-9a2c, canary-credential-5f1d, "{work}", "{home}"]
+  - name: "a run writes neither the task, the credential nor a path"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0", "sensors": {"s": {"category": "behaviour", "source": {"command": "true"}, "output": {"format": "text"}}}}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      ANTHROPIC_API_KEY: "canary-credential-5f1d"
+    fake_vendor:
+      stdout: |
+        {"type":"system","subtype":"init","session_id":"s","model":"m-1"}
+        {"type":"result","subtype":"success","is_error":false,"session_id":"s","usage":{"input_tokens":100,"output_tokens":20},"total_cost_usd":0.01}
+    role: cli
+    args: ["agent", "run", "--harness", "local/h", "--no-plan", "--task", "canary-prompt-9a2c"]
+    expect:
+      result: accepted
+      vendor:
+        started: true
+        name: claude
+        prompt_contains: canary-prompt-9a2c
+      telemetry:
+        file_names: "ynh-.+\\.jsonl"
+        without: [canary-prompt-9a2c, canary-credential-5f1d, "{work}", "{home}"]

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"reflect"
 	"regexp"
@@ -246,8 +247,58 @@ func checkFile(name, path string, want any) []string {
 	return nil
 }
 
+// splitRelays separates the relays the fake ynr started from the vendor's
+// invocations.
+func splitRelays(records []vendorRecord) (relays, vendors []vendorRecord) {
+	for _, r := range records {
+		if r.Program == relayProgram {
+			relays = append(relays, r)
+		} else {
+			vendors = append(vendors, r)
+		}
+	}
+	return relays, vendors
+}
+
+// checkRelay checks the relays the call under test started.
+func checkRelay(want ExpectedRelay, relays []vendorRecord, b bindings) []string {
+	if want.Started != nil && !*want.Started {
+		if len(relays) > 0 {
+			return []string{"relay: want none started, one was"}
+		}
+		return nil
+	}
+	if len(relays) == 0 {
+		return []string{"relay: want one started, none was"}
+	}
+	got := relays[len(relays)-1].Args
+	if len(want.Args) == 0 {
+		return nil
+	}
+	var why error
+	for i := 0; i+len(want.Args) <= len(got); i++ {
+		next := maps.Clone(b)
+		why = nil
+		for j, w := range want.Args {
+			if captured(w) {
+				why = next.bind(w, got[i+j])
+			} else if w != got[i+j] {
+				why = fmt.Errorf("differs")
+			}
+			if why != nil {
+				break
+			}
+		}
+		if why == nil {
+			maps.Copy(b, next)
+			return nil
+		}
+	}
+	return []string{fmt.Sprintf("relay: its arguments %s do not hold %s", show(got), show(want.Args))}
+}
+
 // checkVendor checks what the fake vendor recorded.
-func checkVendor(want ExpectedVendor, records []vendorRecord) []string {
+func checkVendor(want ExpectedVendor, records []vendorRecord, b bindings) []string {
 	sessions := slices.DeleteFunc(slices.Clone(records), vendorRecord.probe)
 	if want.Started != nil && !*want.Started {
 		if len(sessions) > 0 {
@@ -275,6 +326,12 @@ func checkVendor(want ExpectedVendor, records []vendorRecord) []string {
 			}
 			continue
 		}
+		if set && captured(want.Env[k]) {
+			if err := b.bind(want.Env[k], v); err != nil {
+				failures = append(failures, fmt.Sprintf("vendor env %s: %v", k, err))
+			}
+			continue
+		}
 		check, typed := placeholders[want.Env[k]]
 		if !set || (typed && !check(v)) || (!typed && v != want.Env[k]) {
 			failures = append(failures, fmt.Sprintf("vendor env %s: want %q, got %q (set: %t)", k, want.Env[k], v, set))
@@ -284,6 +341,14 @@ func checkVendor(want ExpectedVendor, records []vendorRecord) []string {
 		if !strings.Contains(got.Stdin, p) && !slices.ContainsFunc(got.Args, func(a string) bool { return strings.Contains(a, p) }) {
 			failures = append(failures, fmt.Sprintf("vendor: no argument or input holds %q", p))
 		}
+	}
+	for _, s := range want.Spooled {
+		if !slices.Contains(got.Spooled, s) {
+			failures = append(failures, fmt.Sprintf("vendor: the spool did not yet hold %q when it started", s))
+		}
+	}
+	if want.SpoolFiles != "" {
+		failures = append(failures, checkFileNames("vendor", want.SpoolFiles, got.SpoolFiles)...)
 	}
 	if want.Cwd != "" && got.Cwd != want.Cwd {
 		failures = append(failures, fmt.Sprintf("vendor cwd: want %q, got %q", want.Cwd, got.Cwd))

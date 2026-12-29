@@ -79,6 +79,7 @@ func TestRunSetsItsOwnSessionID(t *testing.T) {
 
 			var env string
 			var during []presence.Entry
+			stubCursorTrust(t, nil)
 			stubLaunch(t, func(string, runArgs) error {
 				env = os.Getenv(inboxSessionEnv)
 				var err error
