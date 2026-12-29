@@ -18,6 +18,25 @@ type errNestedRefused struct{ err error }
 func (e *errNestedRefused) Error() string { return e.err.Error() }
 func (e *errNestedRefused) Unwrap() error { return e.err }
 
+// fetchDelegateProfileIncludes fetches, for every delegate p reaches, the
+// includes of every profile of the delegate and of the harnesses it includes,
+// which `ynh trust` reads from the cache (ynh #1489). The delegates must be
+// fetched already. One that cannot be completed is reported and the rest are
+// still fetched.
+func fetchDelegateProfileIncludes(p *harness.Harness, cfg *config.Config) error {
+	flat, err := resolver.FlattenDelegates(p.DelegatesTo, p.Dir, p.Name, resolver.ResolveDelegateLocal)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, d := range flat {
+		if err := resolver.FetchEveryProfile(d.Harness, cfg); err != nil {
+			errs = append(errs, fmt.Errorf("delegate %s: %w", d.Harness.Name, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // isNestedRefusal reports whether err is an allow-list refusal from
 // fetchNestedDelegates.
 func isNestedRefusal(err error) bool {
