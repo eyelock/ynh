@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -133,6 +134,28 @@ func (e env) path(p string) string {
 		return filepath.Join(e.home, rest)
 	}
 	return filepath.Join(e.work, p)
+}
+
+// allow writes the implementation's allow-list naming the directories of the
+// case's repositories in names.
+func (e env) allow(list AllowList, names []string) error {
+	dirs := make([]string, 0, len(names))
+	for _, name := range names {
+		dirs = append(dirs, filepath.Join(e.repos, name))
+	}
+	data, err := json.Marshal(dirs)
+	if err != nil {
+		return err
+	}
+	file, err := e.expand(list.File)
+	if err != nil {
+		return err
+	}
+	content := strings.ReplaceAll(list.Content, "{allow}", string(data))
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(file, []byte(content), 0o600)
 }
 
 // write writes a fixture tree. Links go last, so no file is written through one.
@@ -280,6 +303,11 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 		}
 	}
 
+	if c.Allow != nil && r.impl.AllowList == nil {
+		res.Status, res.Reason = StatusUntested, "the implementation has no allow_list"
+		return res, nil
+	}
+
 	root, err := os.MkdirTemp("", "conformance-")
 	if err != nil {
 		return res, err
@@ -336,6 +364,12 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 		return res, err
 	}
 
+	if c.Allow != nil {
+		if err := e.allow(*r.impl.AllowList, c.Allow); err != nil {
+			return res, err
+		}
+	}
+
 	call := func(call Call) (callResult, error) {
 		with := make(map[string]string, len(call.With))
 		for k, v := range call.With {
@@ -368,7 +402,7 @@ func (r runner) runCase(c Case) (CaseResult, error) {
 		if err != nil {
 			return res, err
 		}
-		if got.exit != 0 {
+		if (got.exit != 0) != (s.Result == "refused") {
 			return fail(fmt.Sprintf("setup %d (%s) exited %d: %s", i+1, s.Role, got.exit, show(got.stderr+got.stdout)))
 		}
 	}

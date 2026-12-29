@@ -1,0 +1,60 @@
+# 4.5: a path source is a directory of the registry's repository; a remote
+# source is the repository url, the directory path in it, and ref.
+id: V-READ-5
+statements: ["4.5"]
+cases:
+  - name: a path source
+    repos:
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "harnesses": [{"name": "vector-harness", "source": "./deep/h"}]}
+            deep/h/.agents/harness/plugin.json: &one '{"name": "vector-harness", "version": "1.0.0"}'
+    setup: &install
+      - { role: registrar, with: { url: "{repo:reg}" } }
+      - { role: name-installer, with: { name: "vector-harness" } }
+    role: lister
+    expect: &first
+      stdout: { contains_json: { harnesses: [{ name: vector-harness, version_installed: "1.0.0" }] } }
+  - name: a url source with no path or ref
+    repos:
+      other:
+        - files:
+            .agents/harness/plugin.json: *one
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"},
+               "harnesses": [{"name": "vector-harness", "source": {"type": "url", "url": "{repo:other}"}}]}
+    setup: *install
+    role: lister
+    expect: *first
+  - name: a url source with path and ref
+    repos:
+      other:
+        - tag: v1
+          files:
+            sub/.agents/harness/plugin.json: *one
+        - files:
+            sub/.agents/harness/plugin.json: '{"name": "vector-harness", "version": "2.0.0"}'
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"},
+               "harnesses": [{"name": "vector-harness", "source": {"type": "url", "url": "{repo:other}", "path": "sub", "ref": "v1"}}]}
+    setup: *install
+    role: lister
+    expect: *first
+  - name: a git-subdir source
+    repos:
+      other:
+        - files:
+            sub/.agents/harness/plugin.json: *one
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"},
+               "harnesses": [{"name": "vector-harness", "source": {"type": "git-subdir", "url": "{repo:other}", "path": "sub"}}]}
+    setup: *install
+    role: lister
+    expect: *first

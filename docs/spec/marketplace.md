@@ -42,8 +42,8 @@ Every numbered statement carries a tag: a vector id such as `[V-SHAPE-1]`, or
 exact result: accepted, refused with a non-zero exit, or the files written. The wording
 of a message is not normative. The vectors are in
 [`docs/spec/vectors/marketplace/`](https://github.com/eyelock/ynh/tree/develop/docs/spec/vectors/marketplace)
-and [`ynd conformance`](../conformance.md) runs them; section 10 lists the ids, and a
-statement whose vector is not written yet is reported `untested`.
+and [`ynd conformance`](../conformance.md) runs them; section 10 lists the ids. Every
+numbered statement here has a vector.
 
 ## 2. The three shapes
 

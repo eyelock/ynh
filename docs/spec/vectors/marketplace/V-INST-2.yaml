@@ -1,0 +1,58 @@
+# 5.3: a plain name is looked for in the local sources first, then in the
+# registries, where exactly one entry must have it.
+id: V-INST-2
+statements: ["5.3"]
+cases:
+  - name: a local source wins, and no registry is read
+    files:
+      local/h/.agents/harness/plugin.json: '{"name": "vector-harness", "version": "2.0.0"}'
+    repos:
+      broken:
+        - files:
+            .agents/harness/marketplace.json: "not json"
+    setup:
+      - { role: source-adder, with: { path: "{work}/local" } }
+      - { role: registrar, with: { url: "{repo:broken}" } }
+      - { role: name-installer, with: { name: "vector-harness" } }
+    role: lister
+    expect:
+      stdout: { contains_json: { harnesses: [{ name: vector-harness, version_installed: "2.0.0" }] } }
+  - name: a name no local source holds is read from the registries
+    files:
+      local/h/.agents/harness/plugin.json: '{"name": "another", "version": "1.0.0"}'
+    repos: &reg
+      reg:
+        - files:
+            .agents/harness/marketplace.json: &index |
+              {"name": "registry", "owner": {"name": "vector"}, "harnesses": [{"name": "vector-harness", "source": "./h"}]}
+            h/.agents/harness/plugin.json: &one '{"name": "vector-harness", "version": "1.0.0"}'
+    setup:
+      - { role: source-adder, with: { path: "{work}/local" } }
+      - { role: registrar, with: { url: "{repo:reg}" } }
+    role: name-installer
+    with: { name: "vector-harness" }
+    expect: { result: accepted }
+  - name: a name no entry has
+    repos: *reg
+    setup:
+      - { role: registrar, with: { url: "{repo:reg}" } }
+    role: name-installer
+    with: { name: "missing-harness" }
+    expect: { result: refused }
+  - name: a name two entries have
+    repos:
+      reg:
+        - files:
+            .agents/harness/marketplace.json: *index
+            h/.agents/harness/plugin.json: *one
+      reg2:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "second", "owner": {"name": "vector"}, "harnesses": [{"name": "vector-harness", "source": "./h"}]}
+            h/.agents/harness/plugin.json: *one
+    setup:
+      - { role: registrar, with: { url: "{repo:reg}" } }
+      - { role: registrar, with: { url: "{repo:reg2}" } }
+    role: name-installer
+    with: { name: "vector-harness" }
+    expect: { result: refused }

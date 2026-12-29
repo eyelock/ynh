@@ -1,0 +1,40 @@
+# 6.2: a plugin's source is a ./ path or a whole remote form; a harness's source
+# is not checked.
+id: V-BUILD-2
+statements: ["6.2"]
+cases:
+  - name: a harness entry's source is not checked
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "harnesses": [{"name": "h", "source": "anything"}], "plugins": [{"name": "p", "source": "./p"}]}'
+    role: builder
+    expect: { result: accepted }
+  - name: a path that does not begin ./
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": "p"}]}'
+    role: builder
+    with: &claude { vendor: claude }
+    expect: &refused { result: refused }
+  - name: github with no repo
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": {"type": "github"}}]}'
+    role: builder
+    with: *claude
+    expect: *refused
+  - name: url with no url
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": {"type": "url"}}]}'
+    role: builder
+    with: *claude
+    expect: *refused
+  - name: git-subdir with no path
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": {"type": "git-subdir", "url": "https://example.invalid/r.git"}}]}'
+    role: builder
+    with: *claude
+    expect: *refused
+  - name: a source of another type
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": {"type": "npm", "url": "x"}}]}'
+    role: builder
+    with: *claude
+    expect: *refused

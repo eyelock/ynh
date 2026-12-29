@@ -20,6 +20,26 @@ case "$p" in
 esac
 `
 
+// shapeVectors copies Spec 9's section 2 vectors, the ones the stub satisfies,
+// into a folder of their own.
+func shapeVectors(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "marketplace"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"V-SHAPE-1.yaml", "V-SHAPE-2.yaml", "V-SHAPE-3.yaml"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "docs", "spec", "vectors", "marketplace", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "marketplace", name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
 // stubImplementation writes a validator script and its implementation file.
 func stubImplementation(t *testing.T, role, script string) string {
 	t.Helper()
@@ -51,7 +71,7 @@ func TestConformanceStubImplementations(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			impl := stubImplementation(t, tt.role, tt.script)
-			err := cmdConformanceTo([]string{"marketplace", "--implementation", impl}, &stdout, &stderr)
+			err := cmdConformanceTo([]string{"marketplace", "--vectors", shapeVectors(t), "--implementation", impl}, &stdout, &stderr)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v\n%s%s", err, tt.want, &stdout, &stderr)
 			}

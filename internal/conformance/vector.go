@@ -36,6 +36,9 @@ type Call struct {
 	Role string            `yaml:"role"`
 	With map[string]string `yaml:"with"`
 	Args []string          `yaml:"args"`
+	// Result is what a setup call must do: accepted (the default) or refused.
+	// The call under test says it in expect.
+	Result string `yaml:"result"`
 }
 
 // Case is one fixture and what must be true of one call against it.
@@ -46,6 +49,9 @@ type Case struct {
 	Env   map[string]string       `yaml:"env"`
 	Setup []Call                  `yaml:"setup"`
 	Call  `yaml:",inline"`
+	// Allow, when given, names the case's repositories an install may fetch
+	// from. An empty list allows none; no list allows any.
+	Allow []string `yaml:"allow"`
 	// Expect is what must be true after the call.
 	Expect Expect `yaml:"expect"`
 	// Open names an open point of the spec: the case runs and is reported, and
@@ -218,6 +224,11 @@ func (c Case) check() error {
 			if !localName(strings.TrimPrefix(p, "{home}/")) {
 				return fmt.Errorf("file %q leaves its folder", p)
 			}
+		}
+	}
+	for _, name := range c.Allow {
+		if _, ok := c.Repos[name]; !ok {
+			return fmt.Errorf("allow: %q is not a repository of the case", name)
 		}
 	}
 	for p := range c.Expect.Files {

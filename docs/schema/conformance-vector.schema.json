@@ -82,6 +82,18 @@
                     },
                     "vendor": {
                       "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "ref": {
+                      "type": "string"
+                    },
+                    "query": {
+                      "type": "string"
                     }
                   },
                   "additionalProperties": false
@@ -91,6 +103,12 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "result": {
+                  "enum": [
+                    "accepted",
+                    "refused"
+                  ]
                 }
               },
               "additionalProperties": false,
@@ -251,6 +269,18 @@
               },
               "vendor": {
                 "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              },
+              "query": {
+                "type": "string"
               }
             },
             "additionalProperties": false
@@ -259,6 +289,13 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "allow": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
             }
           }
         },

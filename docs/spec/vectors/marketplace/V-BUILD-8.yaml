@@ -1,0 +1,83 @@
+# 6.8: how each source is mapped, vendor by vendor.
+id: V-BUILD-8
+statements: ["6.8"]
+cases:
+  - name: Claude Code maps every source
+    files:
+      .agents/harness/marketplace.json: &all |
+        {"name": "r", "owner": {"name": "v"}, "plugins": [
+          {"name": "a", "source": "./a"},
+          {"name": "b", "source": {"type": "github", "repo": "github.com/o/b", "ref": "v1", "sha": "0123456789012345678901234567890123456789"}},
+          {"name": "c", "source": {"type": "github", "repo": "git.example.invalid/o/c"}},
+          {"name": "d", "source": {"type": "url", "url": "https://example.invalid/d.git", "ref": "v1"}},
+          {"name": "e", "source": {"type": "github", "repo": "github.com/o/e", "path": "sub"}},
+          {"name": "f", "source": {"type": "url", "url": "https://example.invalid/f.git", "path": "sub"}},
+          {"name": "g", "source": {"type": "git-subdir", "url": "https://example.invalid/g.git", "path": "sub"}}]}
+    role: builder
+    with: { vendor: claude }
+    expect:
+      files:
+        .claude-plugin/marketplace.json:
+          json:
+            name: r
+            owner: { name: v }
+            plugins: &mapped
+              - { name: a, source: "./a" }
+              - { name: b, source: { source: github, repo: o/b, ref: v1, sha: "0123456789012345678901234567890123456789" } }
+              - { name: c, source: { source: url, url: "https://git.example.invalid/o/c.git" } }
+              - { name: d, source: { source: url, url: "https://example.invalid/d.git", ref: v1 } }
+              - { name: e, source: { source: git-subdir, url: "https://github.com/o/e.git", path: sub } }
+              - { name: f, source: { source: git-subdir, url: "https://example.invalid/f.git", path: sub } }
+              - { name: g, source: { source: git-subdir, url: "https://example.invalid/g.git", path: sub } }
+  - name: Cursor maps them the same way
+    files:
+      .agents/harness/marketplace.json: *all
+    role: builder
+    with: { vendor: cursor }
+    expect:
+      files:
+        .cursor-plugin/marketplace.json:
+          json: { name: r, owner: { name: v }, metadata: {}, plugins: *mapped }
+  - name: Copilot CLI maps every form but a source with a path
+    files:
+      .agents/harness/marketplace.json: |
+        {"name": "r", "owner": {"name": "v"}, "plugins": [
+          {"name": "a", "source": "./a"},
+          {"name": "b", "source": {"type": "github", "repo": "github.com/o/b"}},
+          {"name": "c", "source": {"type": "url", "url": "https://example.invalid/c.git"}}]}
+    role: builder
+    with: { vendor: copilot }
+    expect:
+      files:
+        .github/plugin/marketplace.json:
+          json:
+            name: r
+            owner: { name: v }
+            plugins:
+              - { name: a, source: "./a" }
+              - { name: b, source: { source: github, repo: o/b } }
+              - { name: c, source: { source: url, url: "https://example.invalid/c.git" } }
+  - name: Copilot CLI refuses a source with a path
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": {"type": "url", "url": "https://example.invalid/r.git", "path": "sub"}}]}'
+    role: builder
+    with: { vendor: copilot }
+    expect: { result: refused }
+  - name: Codex maps a path source
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "a", "source": "./a"}]}'
+    role: builder
+    with: { vendor: codex }
+    expect:
+      files:
+        .agents/plugins/marketplace.json:
+          json:
+            name: r
+            interface: { displayName: r }
+            plugins: [{ name: a, source: { source: local, path: "./a" }, policy: { installation: AVAILABLE } }]
+  - name: Codex refuses a github source
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": {"type": "github", "repo": "github.com/o/r"}}]}'
+    role: builder
+    with: { vendor: codex }
+    expect: { result: refused }

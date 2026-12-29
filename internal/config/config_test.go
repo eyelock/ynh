@@ -247,3 +247,23 @@ func TestFeatures(t *testing.T) {
 		t.Error("Features must return a copy")
 	}
 }
+
+// An empty allow-list denies every source, so a save must keep it; no list
+// allows every source, so a save must not add one.
+func TestSaveKeepsAnEmptyAllowList(t *testing.T) {
+	for name, list := range map[string][]string{"empty": {}, "none": nil} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("YNH_HOME", t.TempDir())
+			if err := (&Config{AllowedRemoteSources: list}).Save(); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (got.AllowedRemoteSources == nil) != (list == nil) {
+				t.Errorf("AllowedRemoteSources = %#v, saved %#v", got.AllowedRemoteSources, list)
+			}
+		})
+	}
+}

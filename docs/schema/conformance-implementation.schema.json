@@ -45,6 +45,24 @@
           ]
         }
       }
+    },
+    "allow_list": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "content"
+      ]
     }
   },
   "additionalProperties": false,

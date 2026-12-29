@@ -1,0 +1,22 @@
+# 6.6: a source one chosen vendor cannot carry is refused, and no vendor's index
+# is written.
+id: V-BUILD-6
+statements: ["6.6"]
+cases:
+  - name: Codex cannot carry a url source, so no vendor gets an index
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": {"type": "url", "url": "https://example.invalid/r.git"}}]}'
+    role: builder
+    expect:
+      result: refused
+      files: &none
+        .claude-plugin/marketplace.json: absent
+        .cursor-plugin/marketplace.json: absent
+        .github/plugin/marketplace.json: absent
+        .agents/plugins/marketplace.json: absent
+  - name: Copilot CLI cannot carry a git-subdir source
+    files:
+      .agents/harness/marketplace.json: '{"name": "r", "owner": {"name": "v"}, "plugins": [{"name": "p", "source": {"type": "git-subdir", "url": "https://example.invalid/r.git", "path": "p"}}]}'
+    role: builder
+    with: { vendor: "claude,copilot" }
+    expect: { result: refused, files: *none }

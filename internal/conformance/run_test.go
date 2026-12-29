@@ -24,7 +24,7 @@ func TestMain(m *testing.M) {
 
 // completeSpecs are the specs whose vectors are all written: an untested
 // statement of one fails. Each bead that completes a spec's vectors adds it.
-var completeSpecs = []string{}
+var completeSpecs = []string{"marketplace"}
 
 func embeddedVectors(t *testing.T) fs.FS {
 	t.Helper()
@@ -134,6 +134,9 @@ func TestExpectations(t *testing.T) {
 		{"version ok", m("json", "<version>"), `"1.2.3-rc.1"`, false},
 		{"version wrong", m("json", "<version>"), `"1.2"`, true},
 		{"sha256 ok", m("json", "<sha256>"), `"` + strings.Repeat("a", 64) + `"`, false},
+		{"empty array ok", m("contains_json", m("a", "<empty>")), `{"a":[],"b":1}`, false},
+		{"empty array not", m("contains_json", m("a", "<empty>")), `{"a":[1]}`, true},
+		{"empty array not an array", m("contains_json", m("a", "<empty>")), `{"a":null}`, true},
 		{"sha256 short", m("json", "<sha256>"), `"abc"`, true},
 		{"uuid ok", m("json", "<uuid>"), `"01234567-89ab-cdef-0123-456789abcdef"`, false},
 		{"uuid wrong", m("json", "<uuid>"), `"0123"`, true},
@@ -221,6 +224,9 @@ func TestRunCase(t *testing.T) {
 		{"vendor wrong cwd", cli("claude", "{vendor: {cwd: /}}"), StatusFail},
 		{"setup fails", "  setup: [{role: cli, args: ['false']}]\n" + cli("true", "{result: accepted}"), StatusFail},
 		{"setup's vendor is not the call's", "  setup: [{role: cli, args: [claude]}]\n" + cli("true", "{vendor: {started: false}}"), StatusPass},
+		{"setup refused", "  setup: [{role: cli, args: ['false'], result: refused}]\n" + cli("true", "{result: accepted}"), StatusPass},
+		{"setup not refused", "  setup: [{role: cli, args: ['true'], result: refused}]\n" + cli("true", "{result: accepted}"), StatusFail},
+		{"no allow_list", "  repos: {r: [{}]}\n  allow: [r]\n" + cli("true", "{result: accepted}"), StatusUntested},
 		{"missing role", "  role: validator\n  expect: {result: accepted}\n", StatusUntested},
 		{"fixtures", "  files:\n    a: {base64: aGk=}\n    d/x: {text: '#!/bin/sh', mode: 0755}\n    l: {link: a}\n  env: {E: '{work}'}\n" +
 			cli(`[ "$(cat l)" = hi ] && [ -x d/x ] && [ "$E" = "$PWD" ]`, "{result: accepted}"), StatusPass},
@@ -284,6 +290,7 @@ func TestMalformedVectors(t *testing.T) {
 		"expected path above": {"marketplace/V-A-1.yaml", strings.Replace(good, "result: accepted", "files: {/etc/passwd: absent}", 1)},
 		"unknown schema":      {"marketplace/V-A-1.yaml", strings.Replace(good, "result: accepted", "stdout: {schema: cli/nope}", 1)},
 		"unknown on stderr":   {"marketplace/V-A-1.yaml", strings.Replace(good, "result: accepted", "stderr: {schema: cli/nope}", 1)},
+		"allow of no repo":    {"marketplace/V-A-1.yaml", strings.Replace(good, "role: cli", "role: cli, allow: [r]", 1)},
 		"repository name":     {"marketplace/V-A-1.yaml", strings.Replace(good, "role: cli", "role: cli, repos: {../r: [{}]}", 1)},
 	}
 	for name, v := range bad {
@@ -407,6 +414,37 @@ func TestBuiltinRolesRunOnEveryVendor(t *testing.T) {
 			}
 			if got.Status != StatusPass {
 				t.Errorf("status %s: %v", got.Status, got.Failures)
+			}
+		})
+	}
+}
+
+// allow writes the repositories' directories, and an empty list as [] rather
+// than null, which would configure no list at all.
+func TestAllowList(t *testing.T) {
+	impl := shell(t)
+	impl.AllowList = &AllowList{File: "{home}/a/list", Content: "allow={allow}"}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tt := range map[string]struct{ allow, script string }{
+		"named": {"[r]", `grep -q "allow=\\[\".*/repos/r\"\\]" "$HOME/a/list"`},
+		"none":  {"[]", `[ "$(cat "$HOME/a/list")" = "allow=[]" ]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var v Vector
+			doc := "id: V-T-1\nstatements: ['1.1']\ncases:\n- name: c\n  repos: {r: [{}]}\n  allow: " + tt.allow +
+				"\n  role: cli\n  args: ['" + tt.script + "']\n  expect: {result: accepted}\n"
+			if err := decodeYAML([]byte(doc), "conformance-vector", &v); err != nil {
+				t.Fatal(err)
+			}
+			res, err := runner{impl: impl, self: self, timeout: CaseTimeout}.runCase(v.Cases[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Status != StatusPass {
+				t.Errorf("got %+v", res)
 			}
 		})
 	}

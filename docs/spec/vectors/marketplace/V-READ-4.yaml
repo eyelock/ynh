@@ -1,0 +1,46 @@
+# 4.4: harnessRoot prefixes a path source that does not already begin with it,
+# and never a remote source. The version installed says which folder was read.
+id: V-READ-4
+statements: ["4.4"]
+cases:
+  - name: a path source is prefixed
+    repos:
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "metadata": {"harnessRoot": "./root"},
+               "harnesses": [{"name": "vector-harness", "source": "./h"}]}
+            root/h/.agents/harness/plugin.json: &two '{"name": "vector-harness", "version": "2.0.0"}'
+            h/.agents/harness/plugin.json: &one '{"name": "vector-harness", "version": "1.0.0"}'
+    setup: &install
+      - { role: registrar, with: { url: "{repo:reg}" } }
+      - { role: name-installer, with: { name: "vector-harness" } }
+    role: lister
+    expect: &second
+      stdout: { contains_json: { harnesses: [{ name: vector-harness, version_installed: "2.0.0" }] } }
+  - name: a path source that begins with it is not prefixed again
+    repos:
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "metadata": {"harnessRoot": "./root"},
+               "harnesses": [{"name": "vector-harness", "source": "./root/h"}]}
+            root/h/.agents/harness/plugin.json: *two
+            root/root/h/.agents/harness/plugin.json: *one
+    setup: *install
+    role: lister
+    expect: *second
+  - name: a remote source is not prefixed
+    repos:
+      other:
+        - files:
+            h/.agents/harness/plugin.json: *two
+            root/h/.agents/harness/plugin.json: *one
+      reg:
+        - files:
+            .agents/harness/marketplace.json: |
+              {"name": "registry", "owner": {"name": "vector"}, "metadata": {"harnessRoot": "./root"},
+               "harnesses": [{"name": "vector-harness", "source": {"type": "git-subdir", "url": "{repo:other}", "path": "h"}}]}
+    setup: *install
+    role: lister
+    expect: *second

@@ -1,0 +1,96 @@
+# 3.1: a registry index that does not match its schema is refused. Each case
+# breaks the good index of the first in one way.
+id: V-REG-1
+statements: ["3.1"]
+cases:
+  - name: an index using every field and every source form
+    files:
+      .agents/harness/marketplace.json: |
+        {
+          "$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json",
+          "name": "registry",
+          "owner": {"name": "vector", "email": "vector@example.invalid"},
+          "metadata": {"description": "d", "version": "1", "harnessRoot": "./h"},
+          "harnesses": [
+            {"name": "a", "source": "./a", "description": "d", "version": "1.0.0",
+             "author": {"name": "n", "email": "e@example.invalid", "url": "https://example.invalid"},
+             "keywords": ["k"], "category": "c", "tags": ["t"]},
+            {"name": "b", "source": {"type": "github", "repo": "github.com/o/r", "path": "p", "ref": "v1",
+             "sha": "0123456789012345678901234567890123456789"}},
+            {"name": "c", "source": {"type": "url", "url": "https://example.invalid/r.git"}},
+            {"name": "d", "source": {"type": "git-subdir", "url": "https://example.invalid/r.git", "path": "p"}}
+          ]
+        }
+    role: validator
+    with: &index { path: "{work}/.agents/harness/marketplace.json" }
+    expect: { result: accepted }
+  - name: an unknown field
+    files:
+      .agents/harness/marketplace.json: |
+        {"$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json", "name": "r", "owner": {"name": "v"}, "harnesses": [], "extra": 1}
+    role: validator
+    with: *index
+    expect: &refused { result: refused }
+  - name: no $schema
+    files:
+      .agents/harness/marketplace.json: |
+        {"name": "r", "owner": {"name": "v"}, "harnesses": []}
+    role: validator
+    with: *index
+    expect: *refused
+  - name: no name
+    files:
+      .agents/harness/marketplace.json: |
+        {"$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json", "owner": {"name": "v"}, "harnesses": []}
+    role: validator
+    with: *index
+    expect: *refused
+  - name: no owner
+    files:
+      .agents/harness/marketplace.json: |
+        {"$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json", "name": "r", "harnesses": []}
+    role: validator
+    with: *index
+    expect: *refused
+  - name: no harnesses
+    files:
+      .agents/harness/marketplace.json: |
+        {"$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json", "name": "r", "owner": {"name": "v"}}
+    role: validator
+    with: *index
+    expect: *refused
+  - name: a name outside the pattern
+    files:
+      .agents/harness/marketplace.json: |
+        {"$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json", "name": "-r", "owner": {"name": "v"}, "harnesses": []}
+    role: validator
+    with: *index
+    expect: *refused
+  - name: an entry name outside the pattern
+    files:
+      .agents/harness/marketplace.json: |
+        {"$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json", "name": "r", "owner": {"name": "v"}, "harnesses": [{"name": "a b", "source": "./a"}]}
+    role: validator
+    with: *index
+    expect: *refused
+  - name: a source in none of the forms
+    files:
+      .agents/harness/marketplace.json: |
+        {"$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json", "name": "r", "owner": {"name": "v"}, "harnesses": [{"name": "a", "source": "a"}]}
+    role: validator
+    with: *index
+    expect: *refused
+  - name: a source object of an unknown type
+    files:
+      .agents/harness/marketplace.json: |
+        {"$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json", "name": "r", "owner": {"name": "v"}, "harnesses": [{"name": "a", "source": {"type": "npm", "url": "x"}}]}
+    role: validator
+    with: *index
+    expect: *refused
+  - name: a sha that is not 40 lower-case hex digits
+    files:
+      .agents/harness/marketplace.json: |
+        {"$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json", "name": "r", "owner": {"name": "v"}, "harnesses": [{"name": "a", "source": {"type": "url", "url": "x", "sha": "abc123"}}]}
+    role: validator
+    with: *index
+    expect: *refused

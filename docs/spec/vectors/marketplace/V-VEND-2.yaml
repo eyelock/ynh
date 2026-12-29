@@ -1,0 +1,35 @@
+# 7.2: under .github/plugin/, a source object of a type Copilot CLI cannot
+# install from is refused.
+id: V-VEND-2
+statements: ["7.2"]
+cases:
+  - name: a url source is accepted
+    files:
+      .github/plugin/marketplace.json: '{"name": "v", "plugins": [{"name": "p", "source": {"source": "url", "url": "https://example.invalid/r.git"}}]}'
+    role: validator
+    with: &index { path: "{work}/.github/plugin/marketplace.json" }
+    expect: { result: accepted }
+  - name: git-subdir
+    files:
+      .github/plugin/marketplace.json: '{"name": "v", "plugins": [{"name": "p", "source": {"source": "git-subdir", "url": "https://example.invalid/r.git", "path": "p"}}]}'
+    role: validator
+    with: *index
+    expect: &refused { result: refused }
+  - name: npm
+    files:
+      .github/plugin/marketplace.json: '{"name": "v", "plugins": [{"name": "p", "source": {"source": "npm", "package": "p"}}]}'
+    role: validator
+    with: *index
+    expect: *refused
+  - name: archive
+    files:
+      .github/plugin/marketplace.json: '{"name": "v", "plugins": [{"name": "p", "source": {"source": "archive", "url": "https://example.invalid/r.zip"}}]}'
+    role: validator
+    with: *index
+    expect: *refused
+  - name: command
+    files:
+      .github/plugin/marketplace.json: '{"name": "v", "plugins": [{"name": "p", "source": {"source": "command", "command": "x"}}]}'
+    role: validator
+    with: *index
+    expect: *refused
