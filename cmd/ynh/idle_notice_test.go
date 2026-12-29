@@ -23,8 +23,11 @@ func queueNoticeTask(t *testing.T, delegate, parent, task string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(s.End)
 		liveQueueSessions[t.Name()] = true
+		t.Cleanup(func() {
+			s.End()
+			delete(liveQueueSessions, t.Name()) // -count above 1 reruns under the same name
+		})
 	}
 	_, _, err := delegation.Queue(delegation.QueueOptions{
 		Parent: parent, Delegate: delegate, Task: task, Folder: t.TempDir(),
