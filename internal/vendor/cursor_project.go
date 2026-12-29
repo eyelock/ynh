@@ -183,6 +183,15 @@ func CursorMemoryWarning(size string) warn.Warning {
 	}
 }
 
+// CursorWorkerMemoryWarning is the same for the `ynh agent run` worker, which
+// runs no harness's hooks and has no image.
+func CursorWorkerMemoryWarning(size string) warn.Warning {
+	return warn.Warning{
+		Message: fmt.Sprintf("memory size %s: the Cursor worker does not run a harness's hooks, so none of them reads AGENT_MEMORY_SIZE", size),
+		Fix:     "read it from a sessionStart hook in the project's .cursor/hooks.json, or use another backend",
+	}
+}
+
 // CursorProjectLaunchLine is the one line a person's own Cursor run prints.
 func CursorProjectLaunchLine(project string) string {
 	return fmt.Sprintf("ynh: Cursor runs in %s with this harness loaded as a plugin from outside it; Cursor asks for workspace trust itself.", project)

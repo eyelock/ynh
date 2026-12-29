@@ -107,7 +107,9 @@ func TestRunLoop_MemorySizeCursorWarns(t *testing.T) {
 		opts.WorktreeDir = t.TempDir()
 		opts.YNHBinary = filepath.Join(t.TempDir(), "no-such-ynh")
 		_, _ = RunLoop(opts)
-		if got := strings.Contains(stderr.String(), "memory size small: Cursor does not run"); got != tc.want {
+		const warning = "warning: memory size small: the Cursor worker does not run a harness's hooks, so none of them reads AGENT_MEMORY_SIZE\n" +
+			"  Fix: read it from a sessionStart hook in the project's .cursor/hooks.json, or use another backend\n"
+		if got := strings.Contains(stderr.String(), warning); got != tc.want {
 			t.Errorf("%s %q: warned = %v, want %v:\n%s", tc.backend, tc.size, got, tc.want, stderr.String())
 		}
 	}

@@ -994,7 +994,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 	}
 	if size := harness.ResolveMemorySize(opts.Memory, chosenContext, loadedHarness); size != "" && wb.Name() == vendorCursor {
-		warn.Print(opts.Stderr, vendor.CursorMemoryWarning(size))
+		warn.Print(opts.Stderr, vendor.CursorWorkerMemoryWarning(size))
 	}
 	trustedHooks := opts.HookTrust != nil && loadedHarness != nil && opts.HookTrust(loadedHarness, loadedID, wb.Name(), configPath)
 	var srtDenyRead []string
