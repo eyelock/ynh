@@ -40,7 +40,8 @@ Every numbered statement carries a tag: a vector id such as `[V-DOC-1]`, or
 `[untestable: <reason>]`. A vector is a fixture harness directory, the command or role that
 reads it, and the exact result: accepted, or refused with a non-zero exit, and for a merge
 the composed output. The wording of an error message is not normative. The vectors are not
-written yet; the ids are the names they take, and section 10 lists them.
+written yet; the ids are the names they take, and section 10 lists them. [`ynd conformance`](../conformance.md)
+runs them and reports a statement whose vector is not written yet as `untested`.
 
 ## 2. The document
 

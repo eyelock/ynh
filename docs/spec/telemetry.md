@@ -37,6 +37,8 @@ configured in [`.ynr/conformance.yaml`](https://github.com/eyelock/ynh/blob/deve
 and through Go tests. The vectors themselves are written under H2 (the second piece of
 ynh #1207); the ids below are the names they take, and a statement whose vector does not
 exist yet is a gap H2 closes. Section 12 lists every vector id and what it covers.
+[`ynd conformance`](../conformance.md) reports every statement here; it does not yet read
+telemetry records, so it reports each vector as `untested`.
 
 ## 2. What ynh emits
 

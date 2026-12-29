@@ -1,0 +1,336 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eyelock.github.io/ynh/schema/conformance-vector.schema.json",
+  "title": "YNH conformance vector",
+  "description": "One test vector of a ynh specification, a YAML file that `ynd conformance` runs. See the conformance reference (conformance.md).",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^V-[A-Z0-9-]+$"
+    },
+    "statements": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/file"
+            }
+          },
+          "repos": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/$defs/file"
+                    }
+                  },
+                  "tag": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "setup": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "with": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "harness": {
+                      "type": "string"
+                    },
+                    "vendor": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "args": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "role"
+              ]
+            }
+          },
+          "expect": {
+            "type": "object",
+            "properties": {
+              "result": {
+                "enum": [
+                  "accepted",
+                  "refused"
+                ]
+              },
+              "exit": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "stdout": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "empty",
+                      "one_json_value"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "json": true,
+                      "contains_json": true,
+                      "schema": {
+                        "type": "string",
+                        "pattern": "^cli/[a-z-]+$"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "stderr": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "empty",
+                      "one_json_value"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "json": true,
+                      "contains_json": true,
+                      "schema": {
+                        "type": "string",
+                        "pattern": "^cli/[a-z-]+$"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "files": {
+                "type": "object",
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "json": true
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "json"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "vendor": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "started": {
+                        "const": false
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "started"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "started": {
+                        "const": true
+                      },
+                      "name": {
+                        "enum": [
+                          "claude",
+                          "codex",
+                          "cursor",
+                          "copilot",
+                          "opencode"
+                        ]
+                      },
+                      "env": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      },
+                      "prompt_contains": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "cwd": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
+          },
+          "open": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "with": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "harness": {
+                "type": "string"
+              },
+              "vendor": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "role",
+          "expect"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "statements",
+    "cases"
+  ],
+  "$defs": {
+    "file": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "base64": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 511
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "base64"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "link": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "link"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 511
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ]
+        }
+      ]
+    }
+  }
+}

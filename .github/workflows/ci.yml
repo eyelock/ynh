@@ -446,6 +446,21 @@ jobs:
       - name: ynr conformance
         run: make conformance CONFORMANCE_FORMAT=text
 
+  spec-vectors:
+    # The specs' test vectors (docs/spec/vectors/), run against the built ynh with a fake
+    # vendor: no model, no secret, no network. Among All Clear's needs.
+    name: Spec Vectors
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7
+        with:
+          go-version-file: go.mod
+      - run: make spec-vectors
+
   e2e:
     # The full E2E suite (make e2e) on every pull request, among All Clear's needs so a PR that
     # breaks it is red before merge. It runs in about 40 seconds, so no subset is needed. It
@@ -466,7 +481,7 @@ jobs:
   all-clear:
     name: All Clear
     runs-on: ubuntu-latest
-    needs: [changes, build, test, srt, lint, format, artifacts, skill-security, packaging, registry, conformance, e2e]
+    needs: [changes, build, test, srt, lint, format, artifacts, skill-security, packaging, registry, conformance, spec-vectors, e2e]
     if: always()
     steps:
       - name: Check results
@@ -483,6 +498,7 @@ jobs:
           echo "  packaging: ${{ needs.packaging.result }}"
           echo "  registry: ${{ needs.registry.result }}"
           echo "  conformance: ${{ needs.conformance.result }}"
+          echo "  spec-vectors: ${{ needs['spec-vectors'].result }}"
           echo "  e2e: ${{ needs.e2e.result }}"
 
           if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then

@@ -1,0 +1,22 @@
+# 2.3: given a directory, a validator checks the registry index in it.
+id: V-SHAPE-3
+statements: ["2.3"]
+cases:
+  - name: a good registry index
+    files:
+      r/.agents/harness/marketplace.json: |
+        {
+          "$schema": "https://eyelock.github.io/ynh/schema/marketplace.schema.json",
+          "name": "registry",
+          "owner": {"name": "vector"},
+          "harnesses": []
+        }
+    role: validator
+    with: { path: "{work}/r" }
+    expect: { result: accepted }
+  - name: a registry index that does not match its schema
+    files:
+      r/.agents/harness/marketplace.json: "{}"
+    role: validator
+    with: { path: "{work}/r" }
+    expect: { result: refused }

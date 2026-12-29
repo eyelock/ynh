@@ -1,4 +1,4 @@
-.PHONY: clean deps install build test test-coverage e2e format lint check check-tidy check-go-pin check-spoolexporter-pin check-artifacts check-vendor-parity check-marketplace check-eval-stand-ins conformance scan-artifacts run docs help docker-build docker-push vulncheck evals
+.PHONY: clean deps install build test test-coverage e2e format lint check check-tidy check-go-pin check-spoolexporter-pin check-artifacts check-vendor-parity check-marketplace spec-vectors check-eval-stand-ins conformance scan-artifacts run docs help docker-build docker-push vulncheck evals
 
 BINARY_NAME := ynh
 BINARY_NAME_DEV := ynd
@@ -142,6 +142,9 @@ scan-artifacts: ## Security-scan the harness artifacts with SkillSpector (needs 
 check-marketplace: ## Assert the committed marketplace indexes match the plugin manifests
 	@./scripts/marketplace-consistency.sh
 
+spec-vectors: build ## Run the specs' test vectors against the built ynh (ynd conformance)
+	@$(BUILD_DIR)/$(BINARY_NAME_DEV) conformance
+
 CONFORMANCE_FORMAT ?= text
 
 conformance: build ## Check ynh's telemetry with ynr conformance (needs ynr and ynr-stub-vendor on PATH)
@@ -205,4 +208,4 @@ docker-push: ## Push base Docker image to GHCR
 #   e2e                             ci.yml E2E Suite job, e2e.yml (release gate)
 # `format` rewrites files where CI's Format Check only reports them, so commit
 # what it changes.
-check: deps format lint check-tidy check-go-pin check-spoolexporter-pin test build check-artifacts check-vendor-parity check-marketplace ## Run every CI check that needs neither Docker nor the network
+check: deps format lint check-tidy check-go-pin check-spoolexporter-pin test build check-artifacts check-vendor-parity check-marketplace spec-vectors ## Run every CI check that needs neither Docker nor the network

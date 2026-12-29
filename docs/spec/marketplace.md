@@ -40,8 +40,10 @@ A statement binds the role it names.
 Every numbered statement carries a tag: a vector id such as `[V-SHAPE-1]`, or
 `[untestable: <reason>]`. A vector is a fixture tree, the command that reads it, and the
 exact result: accepted, refused with a non-zero exit, or the files written. The wording
-of a message is not normative. The vectors are not written yet; the ids are the names
-they take, and section 10 lists them.
+of a message is not normative. The vectors are in
+[`docs/spec/vectors/marketplace/`](https://github.com/eyelock/ynh/tree/develop/docs/spec/vectors/marketplace)
+and [`ynd conformance`](../conformance.md) runs them; section 10 lists the ids, and a
+statement whose vector is not written yet is reported `untested`.
 
 ## 2. The three shapes
 
