@@ -90,7 +90,7 @@ Leave everything where it is; point a manifest at it.
 ```
 
 Nothing moves, nothing is copied, `git blame` survives. Verified: a `local`
-include pulls `.claude/skills/` and `.claude/agents/` into the assembled output.
+include brings `.claude/skills/` and `.claude/agents/` into the assembled output.
 
 Best when the config is genuinely project-specific and only this repo needs it.
 The immediate payoff is vendor portability — the same artifacts now assemble for

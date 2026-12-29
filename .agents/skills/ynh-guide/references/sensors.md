@@ -88,7 +88,7 @@ The working directory is unchanged, so the script still measures the tree under
 test. Only the path to the script is pinned. Use this whenever the sensor must
 outlive the tree it inspects, which is what makes historical replay work.
 
-**Do not reach for `$(git rev-parse --show-toplevel)` instead.** It resolves in
+**Do not reach for `git rev-parse --show-toplevel` instead.** It resolves in
 the working directory, so it runs whichever copy the measured tree holds, and
 exits 127 on any commit predating the script. It also resolves differently under
 `--calibrate`, which runs from the fixture: a sensor can calibrate green against

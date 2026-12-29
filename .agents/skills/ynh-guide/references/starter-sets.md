@@ -90,22 +90,22 @@ actual boundary.
   "format": {
     "category": "maintainability",
     "tolerance": "blocking",
-    "version_command": "npx prettier --version",
-    "source": { "command": "npx prettier --check ." },
+    "version_command": "npx --no-install prettier --version",
+    "source": { "command": "npx --no-install prettier --check ." },
     "output": { "format": "text", "match": "^\\[warn\\] " }
   },
   "lint": {
     "category": "maintainability",
     "tolerance": "advisory",
-    "version_command": "npx eslint --version",
+    "version_command": "npx --no-install eslint --version",
     "source": { "command": "npm run lint --silent" },
     "output": { "format": "text" }
   },
   "typecheck": {
     "category": "maintainability",
     "tolerance": "blocking",
-    "version_command": "npx tsc --version",
-    "source": { "command": "npx tsc --noEmit" },
+    "version_command": "npx --no-install tsc --version",
+    "source": { "command": "npx --no-install tsc --noEmit" },
     "output": { "format": "text", "match": "^[^ ]+\\([0-9]+,[0-9]+\\): error " }
   },
   "tests": {
