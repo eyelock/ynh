@@ -3,6 +3,7 @@ package vendor
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -121,13 +122,14 @@ func ToolDenyArgs(vendorName string, deny []string) (ToolDenial, error) {
 			}
 		}
 		if len(keys) > 0 {
+			opencodeDenyBeyond(keys)
 			b, err := json.Marshal(map[string]any{opencodeToolDenyKey: keys})
 			if err != nil {
 				return d, err
 			}
 			// --standalone: without it `opencode run` ignores the block (ynh #1059).
 			d.Args = []string{"--standalone"}
-			d.Env = []string{"OPENCODE_CONFIG_CONTENT=" + string(b)}
+			d.Env = append([]string{"OPENCODE_CONFIG_CONTENT=" + string(b)}, OpenCodeProjectOff...)
 		}
 	case "codex":
 		shellDenied := false
@@ -154,6 +156,23 @@ func ToolDenyArgs(vendorName string, deny []string) (ToolDenial, error) {
 		return d, fmt.Errorf("%w %q: no tool deny declaration", ErrUnknownVendor, vendorName)
 	}
 	return d, nil
+}
+
+// opencodeDenyBeyond adds to a deny what would otherwise get round it: the
+// ways out from under the session's rules; with bash or edit denied, the tools
+// that write outside them; and with bash denied, fetch, which reaches
+// OpenCode's own server API and so its shell.
+func opencodeDenyBeyond(keys map[string]string) {
+	actions := OpenCodeEscapeActions
+	if keys["bash"] != "" || keys["edit"] != "" {
+		actions = slices.Concat(actions, OpenCodeReachActions)
+	}
+	if keys["bash"] != "" {
+		actions = slices.Concat(actions, []string{"webfetch"})
+	}
+	for _, a := range actions {
+		keys[a] = "deny"
+	}
 }
 
 // copilotMCPRule maps "mcp__server__tool" to Copilot's "server(tool)", and

@@ -528,7 +528,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 
 ### L46: what a tool deny covers on OpenCode
 
-- **What:** `tools.deny` on OpenCode is written as `"deny"` entries of the `permission` block in `OPENCODE_CONFIG_CONTENT` (merged with any block already there) and `--standalone` is passed so the block is read. A denied tool is not offered to the model and a call to it is refused. OpenCode's `execute` tool (Code Mode) stays, and the same rules apply inside it: with the names denied, `fetch`, a shell automation and a subagent automation were refused. The actions no name in `tools.deny` maps to stay, among them creating a git worktree and moving the session to another directory.
+- **What:** `tools.deny` on OpenCode is written as `"deny"` entries of the `permission` block in `OPENCODE_CONFIG_CONTENT` (merged with any block already there) and `--standalone` is passed so the block is read. A denied tool is not offered to the model and a call to it is refused. OpenCode's `execute` tool (Code Mode) stays, and the same rules apply inside it: any deny also takes away automations and moving the session, and the session reads no project config ([Tool deny](tool-deny.md#what-each-vendor-is-passed)). Other actions no name in `tools.deny` maps to stay.
 - **Owner:** the vendor: the rules and the tools they govern are OpenCode's.
 - **Evidence:** live, 2026-12-29, OpenCode 2.5.1, through `ynh run` and `ynh agent run` of folder harnesses on a build of `develop` at 66d5e9c2, see [Tool deny](tool-deny.md#opencode-live-check).
 - **Tracking:** none.

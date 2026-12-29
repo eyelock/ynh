@@ -890,6 +890,15 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	if e := labels.EnvEntry(opts.Labels); e != "" {
 		workerEnv = append(workerEnv, e)
 	}
+	// A restricted OpenCode worker reads no project config, from before ynh
+	// runs its first OpenCode command for it.
+	if opts.Backend == permission.OpenCode && (len(toolDeny.Env) > 0 || (opts.AutoApprove != "" && opts.AutoApprove != AutoApproveAll)) {
+		off, err := permission.OpenCodeProjectOffEnv(workerEnvFor(workerEnv), opts.WorktreeDir)
+		if err != nil {
+			return result, &ExitError{Code: ExitWorkerError, Message: err.Error()}
+		}
+		workerEnv = append(workerEnv, off...)
+	}
 	contextReq.OpencodeConfig = envEntry(workerEnvFor(workerEnv), permission.ConfigContentEnv)
 	contextReq.ModelLimit = func(model string) int {
 		limit, err := opencodeModelLimit(workerEnvFor(workerEnv), opts.WorktreeDir, model)

@@ -405,3 +405,24 @@ func TestWarnMCPToolsNotApplied(t *testing.T) {
 		t.Errorf("no filter must print nothing, got %q", buf.String())
 	}
 }
+
+// A granted folder takes edits at edits; with edit denied it takes none.
+func TestOpenCodeEnv_GrantsWorkspaceEdits(t *testing.T) {
+	denial, err := vendor.ToolDenyArgs("opencode", []string{"Edit"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		deny []string
+		want bool
+	}{{nil, true}, {denial.Env, false}} {
+		env, err := openCodeEnv(StartOptions{AutoApprove: "edits", Workspace: []string{"/work/notes"}, ToolDenyEnv: c.deny}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		content := envEntry(env, "OPENCODE_CONFIG_CONTENT")
+		if got := strings.Contains(content, `"/work/notes/*":"allow"`); got != c.want {
+			t.Errorf("grant = %v, want %v: %s", got, c.want, content)
+		}
+	}
+}
