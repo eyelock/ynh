@@ -521,7 +521,7 @@ The folder must already exist. While the run goes, it holds:
 | File | Contents |
 |---|---|
 | the `--emit-jsonl` file | The trajectory |
-| `checkpoint.json` | Where the run got to, rewritten after every completed turn and at each phase boundary |
+| `checkpoint.json` | Where the run got to, rewritten after every completed turn, at each phase boundary, and when the backend first names its conversation |
 | `gate-write-attempts.jsonl` | Only if the agent tried `ynh check --update-baseline` |
 
 The run result reports this folder as `session_dir`. At most one turn of work

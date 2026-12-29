@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eyelock/ynh/internal/gate"
 	"github.com/eyelock/ynh/internal/harness"
@@ -455,5 +456,66 @@ func TestRunLoop_AdmitSeesResolvedBackend(t *testing.T) {
 	}
 	if len(seen) != 2 || seen[0] != "codex" || seen[1] != "codex" {
 		t.Errorf("Admit saw backends %v, want [codex codex]: a resume with no --backend takes the checkpoint's", seen)
+	}
+}
+
+// Cursor names its chat on the first turn's events, and that turn can be the
+// run's last. However it ends, the checkpoint holds the ID a resume needs.
+func TestRunLoop_CheckpointsTheChatIDOfARunEndingOnItsFirstTurn(t *testing.T) {
+	const chatID = "7f441776-b180-4705-a87f-8057df44c9ec"
+	initLine := `echo '{"type":"system","subtype":"init","session_id":"` + chatID + `"}'` + "\n"
+	for name, tt := range map[string]struct {
+		rest      string // what the stub does after naming its chat
+		plan      bool
+		interrupt bool
+		wantCode  int
+	}{
+		"converged": {rest: `echo '{"type":"assistant","message":{"content":[{"type":"text","text":"done"}]}}'` + "\n" +
+			`echo '{"type":"result","subtype":"success"}'`, wantCode: ExitConverged},
+		"failed turn":         {rest: `echo '{"type":"result","is_error":true,"result":"no"}'`, wantCode: ExitWorkerError},
+		"failed plan turn":    {rest: `echo '{"type":"result","is_error":true,"result":"no"}'`, plan: true, wantCode: ExitWorkerError},
+		"interrupted in turn": {rest: "exec /bin/sleep 60", interrupt: true, wantCode: ExitInterrupted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stubCursorTrust(t, trustEveryFolder)
+			passSensor(t)
+			dir := t.TempDir()
+			named := filepath.Join(t.TempDir(), "named")
+			onlyStubOnPath(t, "agent", initLine+": > "+named+"\n"+tt.rest+"\n")
+
+			opts := resumeOpts(&CursorBackend{}, dir)
+			opts.WorktreeDir = t.TempDir()
+			opts.NoPlan = !tt.plan
+			if tt.interrupt {
+				stdin, control := io.Pipe()
+				t.Cleanup(func() { _ = control.Close() })
+				opts.Stdin = stdin
+				go func() {
+					for range 1000 {
+						if _, err := os.Stat(named); err == nil {
+							break
+						}
+						time.Sleep(10 * time.Millisecond)
+					}
+					_, _ = io.WriteString(control, `{"action":"interrupt"}`+"\n")
+				}()
+			}
+			_, err := RunLoop(opts)
+			var ee *ExitError
+			switch {
+			case tt.wantCode == ExitConverged && err != nil:
+				t.Fatalf("RunLoop: %v", err)
+			case tt.wantCode != ExitConverged && (!asExitError(err, &ee) || ee.Code != tt.wantCode):
+				t.Fatalf("RunLoop = %v, want exit %d", err, tt.wantCode)
+			}
+
+			cp, err := readCheckpoint(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cp.ResumeToken != chatID {
+				t.Errorf("resume_token = %q, want %q", cp.ResumeToken, chatID)
+			}
+		})
 	}
 }
