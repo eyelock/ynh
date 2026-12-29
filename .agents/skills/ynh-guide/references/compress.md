@@ -40,7 +40,7 @@ Files that should NOT be compressed:
 Start with interactive mode so they can review the compression:
 
 ```bash
-ynd compress skills/code-review/SKILL.md
+ynd compress "skills/<name>/SKILL.md"
 ```
 
 This shows the original and compressed versions side by side with the reduction percentage. They can accept or skip.
@@ -83,14 +83,14 @@ Every compression creates an automatic backup in `~/.ynd/backups/`. Show the use
 
 ```bash
 # See what backups exist for a file
-ynd compress --list-backups skills/code-review/SKILL.md
+ynd compress --list-backups "skills/<name>/SKILL.md"
 
 # Restore the most recent backup
-ynd compress --restore skills/code-review/SKILL.md
+ynd compress --restore "skills/<name>/SKILL.md"
 
 # Restore a specific older version
-ynd compress --list-backups skills/code-review/SKILL.md  # note the number
-ynd compress --restore --pick 3 skills/code-review/SKILL.md
+ynd compress --list-backups "skills/<name>/SKILL.md"  # note the number
+ynd compress --restore --pick 3 "skills/<name>/SKILL.md"
 ```
 
 ## Tips

@@ -40,7 +40,7 @@ example-api/
 
 `name` becomes the launcher command on PATH, so keep it short and lowercase.
 
-## A skill — `skills/db-migration/SKILL.md`
+## A skill — `skills/<name>/SKILL.md`
 
 ```markdown
 ---
