@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/warn"
 )
 
 func TestParseImageArgs(t *testing.T) {
@@ -530,12 +531,32 @@ func TestWriteImageJSON(t *testing.T) {
 	if err := writeImageJSON(&b, "demo:latest", "demo", digest); err != nil {
 		t.Fatal(err)
 	}
-	var got map[string]string
+	var got imageJSON
 	if err := json.Unmarshal(b.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got["image"] != "demo:latest" || got["harness"] != "demo" || got["trust_digest"] != digest {
-		t.Errorf("got %v", got)
+	if got.Image != "demo:latest" || got.Harness != "demo" || got.TrustDigest != digest {
+		t.Errorf("got %+v", got)
+	}
+	if !strings.Contains(b.String(), `"warnings": []`) {
+		t.Errorf("no warnings must be an empty list: %s", b.String())
+	}
+}
+
+func TestWriteImageJSON_ListsRecordedWarnings(t *testing.T) {
+	defer warn.Record()()
+	want := warn.Warning{Message: "not copying a: it links outside the harness folder", Fix: "remove the link"}
+	warn.Print(io.Discard, want)
+	var b bytes.Buffer
+	if err := writeImageJSON(&b, "demo:latest", "demo", "sha256:"+strings.Repeat("b", 64)); err != nil {
+		t.Fatal(err)
+	}
+	var got imageJSON
+	if err := json.Unmarshal(b.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Warnings) != 1 || got.Warnings[0] != want {
+		t.Errorf("warnings = %+v", got.Warnings)
 	}
 }
 

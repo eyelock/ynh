@@ -471,6 +471,11 @@ func cmdImageTo(args []string, stdout, stderr io.Writer) error {
 		// An argument error under --format json is the error envelope.
 		return cliError(stderr, detectJSONFormat(args), errCodeInvalidInput, err.Error())
 	}
+	// With --format json the result repeats every warning the build printed,
+	// so a consumer reading stdout does not have to scrape stderr for them.
+	if ia.format == "json" {
+		defer warn.Record()()
+	}
 	err = buildImage(ia, stdout, stderr)
 	if err == nil || ia.format != "json" {
 		return err
@@ -927,10 +932,12 @@ type imageJSON struct {
 	Image       string `json:"image"`
 	Harness     string `json:"harness"`
 	TrustDigest string `json:"trust_digest"`
+	// Warnings are those printed while building, [] when there were none.
+	Warnings []warn.Warning `json:"warnings"`
 }
 
 func writeImageJSON(w io.Writer, tag, name, digest string) error {
-	data, err := json.MarshalIndent(imageJSON{Image: tag, Harness: name, TrustDigest: digest}, "", "  ")
+	data, err := json.MarshalIndent(imageJSON{Image: tag, Harness: name, TrustDigest: digest, Warnings: warn.Recorded()}, "", "  ")
 	if err != nil {
 		return err
 	}
