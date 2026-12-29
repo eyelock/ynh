@@ -21,7 +21,7 @@ Plus `internal/config/` for global config and `internal/symlink/` for symlink tr
 ## Two binaries
 
 - `ynh` (`cmd/ynh/`) - Harness manager: install, run, update, uninstall harnesses
-- `ynd` (`cmd/ynd/`) - Developer tools: create, lint, validate, fmt, compress, inspect, compose, export, preview, diff, marketplace, migrate, validate-output. Run `ynd help` for the current list.
+- `ynd` (`cmd/ynd/`) - Developer tools: create, lint, validate, fmt, compress, inspect, compose, export, preview, diff, marketplace, migrate, validate-output, conformance. Run `ynd help` for the current list.
 
 Both share `internal/config` for version injection. `ynd` is self-contained in `cmd/ynd/` with its own command routing and file discovery.
 
