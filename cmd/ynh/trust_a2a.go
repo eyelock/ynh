@@ -108,7 +108,8 @@ func installArgsFor(parent *harness.Harness, d harness.Delegate, src delegateSou
 // installDelegate installs the harness a delegates_to entry points at, the
 // way `ynh install` would, so it has an id and a record of its own. Its
 // output goes to stderr, so a command that writes one JSON document to stdout
-// stays one document. A variable so tests stand it aside, set in init because
+// stays one document. It replaces no install from another source
+// (delegate_install.go). A variable so tests stand it aside, set in init because
 // cmdInstall reaches this file through install --trust.
 var installDelegate func(parent *harness.Harness, d harness.Delegate, src delegateSource) error
 
@@ -117,7 +118,7 @@ func init() {
 		out := os.Stdout
 		os.Stdout = os.Stderr
 		defer func() { os.Stdout = out }()
-		return cmdInstall(installArgsFor(parent, d, src))
+		return installHarness(installArgsFor(parent, d, src), true)
 	}
 }
 
