@@ -26,6 +26,15 @@ func localSource(gs harness.GitSource, dir string) (string, *RepoResult, error) 
 	return resolveGitSourceWith(gs, dir, fetch)
 }
 
+// FetchEveryProfile fetches the includes of p, and of every harness they
+// reach, under every profile. `ynh update` uses it: the trust gate reads all
+// of them from the cache, so a profile include of an included harness that
+// Resolve would leave out has to be fetched here (ynh #1489).
+func FetchEveryProfile(p *harness.Harness, cfg *config.Config) error {
+	_, err := resolveEveryProfile(p, cfg, ResolveGitSource)
+	return err
+}
+
 // resolveEveryProfile walks the includes of p, and of every harness they
 // reach, once with no profile and once with each profile. Each harness's
 // profiles are walked on their own, not in combination: a profile changes

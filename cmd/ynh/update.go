@@ -270,9 +270,10 @@ func updateHarness(args []string, quiet bool) error {
 	}
 	// An include's own remote includes are read from the cache by the trust
 	// gate at any depth, so fetch the whole include graph, not only the top
-	// level fetched above (ynh #1214).
-	if len(p.Includes) > 0 {
-		if _, err := resolver.Resolve(p, cfg); err != nil {
+	// level fetched above (ynh #1214), those a profile adds at any depth too
+	// (ynh #1489).
+	if len(declaredIncludes(p)) > 0 {
+		if err := resolver.FetchEveryProfile(p, cfg); err != nil {
 			fmt.Fprintf(os.Stderr, "  Warning: fetching nested includes: %v\n", err)
 		}
 	}
@@ -283,6 +284,9 @@ func updateHarness(args []string, quiet bool) error {
 			return fmt.Errorf("nested delegate: %w", nerr)
 		}
 		fmt.Fprintf(os.Stderr, "  Warning: nested delegates: %v\n", nerr)
+	}
+	if err := fetchDelegateProfileIncludes(p, cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "  Warning: fetching delegates' profile includes: %v\n", err)
 	}
 	for _, n := range nested {
 		checked++
