@@ -781,7 +781,8 @@ func buildImage(ia imageArgs, stdout, stderr io.Writer) error {
 
 	// The image runs the base's ynh, not this one. Read from a local image's
 	// labels only, so this neither pulls nor runs anything, in a dry run too.
-	if w, ok := baseVersionWarning(ia.base, config.Version); ok {
+	baseVer := baseYnhVersion(ia.base)
+	if w, ok := baseVersionWarning(ia.base, baseVer, config.Version); ok {
 		warn.Print(stderr, w)
 	}
 
@@ -789,7 +790,7 @@ func buildImage(ia imageArgs, stdout, stderr io.Writer) error {
 	// real build asks the built image and fails; a dry run builds none, so it
 	// warns from the label.
 	if bakedTrust != nil && ia.dryRun {
-		if w, ok := baseTrustGateWarning(ia.base); ok {
+		if w, ok := baseTrustGateWarning(ia.base, baseVer); ok {
 			warn.Print(stderr, w)
 		}
 	}

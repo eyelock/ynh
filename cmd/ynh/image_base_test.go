@@ -48,7 +48,7 @@ func TestBaseVersionWarning(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			stubBaseLabels(t, tt.labels)
-			w, ok := baseVersionWarning("ghcr.io/eyelock/ynh:latest", tt.builder)
+			w, ok := baseVersionWarning("ghcr.io/eyelock/ynh:latest", baseYnhVersion("ghcr.io/eyelock/ynh:latest"), tt.builder)
 			if ok != tt.warn {
 				t.Fatalf("warning = %+v, want warn=%v", w, tt.warn)
 			}
@@ -167,7 +167,7 @@ func TestBaseTrustGateWarning(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			stubBaseLabels(t, tt.labels)
-			w, ok := baseTrustGateWarning("ghcr.io/eyelock/ynh:old")
+			w, ok := baseTrustGateWarning("ghcr.io/eyelock/ynh:old", baseYnhVersion("ghcr.io/eyelock/ynh:old"))
 			if ok != tt.warn {
 				t.Fatalf("warning = %+v, want warn=%v", w, tt.warn)
 			}
