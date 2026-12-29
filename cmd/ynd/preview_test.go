@@ -499,7 +499,7 @@ func TestPreviewCarriesMCPServersOfIncludedHarness(t *testing.T) {
 		}
 	}
 
-	tmp, report, err := assembleForVendorSources(root, "claude", harness.Selection{})
+	tmp, report, err := assembleForVendorSources(root, "claude", harness.Selection{}, false)
 	if err != nil {
 		t.Fatalf("assembleForVendorSources: %v", err)
 	}
@@ -604,7 +604,7 @@ func TestPreviewNamespacedSelectionErrors(t *testing.T) {
 
 func TestPreviewListsFocusesAndProfilesOfIncludedHarnesses(t *testing.T) {
 	root := namespaceFixture(t)
-	tmp, report, err := assembleForVendorSources(root, "claude", harness.Selection{})
+	tmp, report, err := assembleForVendorSources(root, "claude", harness.Selection{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -643,7 +643,7 @@ func TestPreviewListsHooksOfIncludedHarnesses(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		tmp, report, err := assembleForVendorSources(root, "claude", harness.Selection{})
+		tmp, report, err := assembleForVendorSources(root, "claude", harness.Selection{}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -710,7 +710,7 @@ func TestPreviewNotesAnIncludeCycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tmp, report, err := assembleForVendorSources(root, "claude", harness.Selection{})
+	tmp, report, err := assembleForVendorSources(root, "claude", harness.Selection{}, false)
 	if err != nil {
 		t.Fatalf("a cycle must assemble, got %v", err)
 	}

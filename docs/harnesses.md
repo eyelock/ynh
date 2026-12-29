@@ -301,8 +301,9 @@ The form that loads it is:
 ynh warns, naming the include and the form to write, about an include that has
 no `pick`, holds no harness manifest and brings no skill, agent, rule, command
 or instructions, and about one that points at a skill folder. The warning comes
-from `ynh run`, `ynh agent run`, `ynh image`, `ynd preview`, `ynd export` and
-`ynd validate`. It does not fail them. A [native delegate](delegate-sessions.md#native-subagents)'s
+from `ynh run`, `ynh agent run`, `ynh image`, `ynd preview`, `ynd diff`,
+`ynd export` and `ynd validate`. It does not fail them. `ynh image` and
+`ynd diff` build for several vendors and give it once. A [native delegate](delegate-sessions.md#native-subagents)'s
 own includes are checked when its subagent file is built, as by a run or
 `ynd preview`, and not by `ynd validate` or `ynd export`.
 
