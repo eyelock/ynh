@@ -26,6 +26,9 @@ type Vector struct {
 	ID         string   `yaml:"id"`
 	Statements []string `yaml:"statements"`
 	Cases      []Case   `yaml:"cases"`
+	// CheckedBy names the checker that checks these statements, for a vector
+	// with no cases: it is reported elsewhere and never as a pass.
+	CheckedBy string `yaml:"checked_by"`
 }
 
 // Name is the vector's full name, <spec>/<ID>: ids repeat between specs.
@@ -96,6 +99,8 @@ type Expect struct {
 	Stderr any             `yaml:"stderr"`
 	Files  map[string]any  `yaml:"files"`
 	Vendor *ExpectedVendor `yaml:"vendor"`
+
+	Telemetry *ExpectedTelemetry `yaml:"telemetry"`
 }
 
 // ExpectedVendor is what a case requires of the vendor CLI.

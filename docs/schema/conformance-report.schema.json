@@ -37,7 +37,8 @@
                     "fail",
                     "open",
                     "untested",
-                    "untestable"
+                    "untestable",
+                    "elsewhere"
                   ]
                 },
                 "reason": {
@@ -58,7 +59,8 @@
                           "fail",
                           "open",
                           "untested",
-                          "untestable"
+                          "untestable",
+                          "elsewhere"
                         ]
                       },
                       "reason": {
@@ -79,7 +81,8 @@
                                 "fail",
                                 "open",
                                 "untested",
-                                "untestable"
+                                "untestable",
+                                "elsewhere"
                               ]
                             },
                             "reason": {
@@ -147,6 +150,10 @@
         "untestable": {
           "type": "integer",
           "minimum": 0
+        },
+        "elsewhere": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "additionalProperties": true,
@@ -155,7 +162,8 @@
         "fail",
         "open",
         "untested",
-        "untestable"
+        "untestable",
+        "elsewhere"
       ]
     }
   },

@@ -1,0 +1,43 @@
+id: V-OFF-1
+statements: ["6.5"]
+cases:
+  - name: the switch wins over a spool, and the vendor's environment is left alone
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_SDK_DISABLED: "true"
+      OTEL_RESOURCE_ATTRIBUTES: "team=a"
+      YNR_RESOURCE_ATTRIBUTES: "ynh.session.id=0123456789abcdef0123456789abcdef"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: none
+      vendor:
+        started: true
+        name: claude
+        env:
+          OTEL_RESOURCE_ATTRIBUTES: "team=a"
+          YNR_RESOURCE_ATTRIBUTES: "<absent>"
+          TRACEPARENT: "<absent>"
+  - name: no relay is started
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_SDK_DISABLED: "true"
+      YNH_TELEMETRY_RELAY: "true"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry: none
+      vendor:
+        started: true
+        name: claude
+        env:
+          OTEL_EXPORTER_OTLP_ENDPOINT: "<absent>"
+          CLAUDE_CODE_ENABLE_TELEMETRY: "<absent>"

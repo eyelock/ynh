@@ -29,7 +29,8 @@ var commandHelp = map[string]string{
 	"conformance": `ynd conformance [<spec>...] [flags]
 
 Run the test vectors of ynh's specifications against an implementation, and
-report every tagged statement: pass, fail, open, untested or untestable.
+report every tagged statement: pass, fail, open, untested, untestable or
+elsewhere.
 
 Specs: harness-manifest, structured-output, marketplace, telemetry
 (default: all four).

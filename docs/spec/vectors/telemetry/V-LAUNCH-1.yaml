@@ -1,0 +1,42 @@
+id: V-LAUNCH-1
+statements: ["2.3", "2.6"]
+cases:
+  - name: a launch writes its span and two events, with no tokens or cost
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      vendor: { started: true, name: claude }
+      # Each record's attributes are all it may carry, so a token count or a
+      # cost on any of them fails the case.
+      telemetry:
+        records:
+          - signal: event
+            name: ynh.session.started
+            attributes:
+              ynh.session.id: "<any>"
+              ynh.session.vendor: claude
+              ynh.harness.name: local/h
+              ynh.harness.version: "1.0.0"
+            resource_attributes: &resource
+              service.name: ynh
+              service.version: "<any>"
+              service.instance.id: "<uuid>"
+          - signal: span
+            name: ynh.session
+            attributes: &ended
+              ynh.session.id: "<any>"
+              ynh.session.vendor: claude
+              ynh.harness.name: local/h
+              ynh.harness.version: "1.0.0"
+              ynh.session.outcome: exited
+              process.exit.code: 0
+            resource_attributes: *resource
+          - signal: event
+            name: ynh.session.finished
+            attributes: *ended
+            resource_attributes: *resource

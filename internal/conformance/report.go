@@ -16,6 +16,7 @@ const (
 	StatusOpen       = "open"
 	StatusUntested   = "untested"
 	StatusUntestable = "untestable"
+	StatusElsewhere  = "elsewhere"
 )
 
 // CaseResult is how one case went.
@@ -35,7 +36,7 @@ type VectorResult struct {
 }
 
 // worst is the order in which one status outranks another.
-var worst = []string{StatusFail, StatusUntested, StatusOpen, StatusPass, StatusUntestable}
+var worst = []string{StatusFail, StatusUntested, StatusOpen, StatusElsewhere, StatusPass, StatusUntestable}
 
 func (v *VectorResult) settle() {
 	v.Status, v.Reason = StatusPass, ""
@@ -67,6 +68,7 @@ type Summary struct {
 	Open       int `json:"open"`
 	Untested   int `json:"untested"`
 	Untestable int `json:"untestable"`
+	Elsewhere  int `json:"elsewhere"`
 }
 
 // Report is what a run found.
@@ -212,5 +214,7 @@ func (s *Summary) count(status string) {
 		s.Untested++
 	case StatusUntestable:
 		s.Untestable++
+	case StatusElsewhere:
+		s.Elsewhere++
 	}
 }

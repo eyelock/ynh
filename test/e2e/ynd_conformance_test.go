@@ -53,4 +53,7 @@ func TestYnd_Conformance_BuiltInVectors(t *testing.T) {
 	if checked == 0 {
 		t.Fatal("no marketplace statement in the report")
 	}
+	// Spec 8's vectors so far: a launch's records, and the off switch.
+	assertEqual(t, "telemetry/2.6", status["telemetry/2.6"], "pass")
+	assertEqual(t, "telemetry/6.5", status["telemetry/6.5"], "pass")
 }
