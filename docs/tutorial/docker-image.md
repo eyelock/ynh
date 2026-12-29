@@ -140,7 +140,7 @@ The image defaults to the harness's `default_vendor` (claude). Override with `YN
 ```bash
 docker run --rm \
   -v $(pwd):/workspace \
-  -e OPENAI_API_KEY \
+  -e CODEX_API_KEY \
   -e YNH_VENDOR=codex \
   docker-demo:latest -- "greet me and describe your setup"
 ```
@@ -150,7 +150,7 @@ Or use the `-v` flag directly:
 ```bash
 docker run --rm \
   -v $(pwd):/workspace \
-  -e OPENAI_API_KEY \
+  -e CODEX_API_KEY \
   docker-demo:latest -v codex -- "greet me and describe your setup"
 ```
 
@@ -161,7 +161,7 @@ Both do the same thing. `YNH_VENDOR` is more CI-friendly (see [CI/CD matrix exam
 ```bash
 docker run --rm \
   -v $(pwd):/workspace \
-  -e OPENAI_API_KEY \
+  -e CODEX_API_KEY \
   docker-demo:latest -v codex --skip-git-repo-check -- "greet me and describe your setup"
 ```
 
@@ -179,7 +179,7 @@ docker run --rm -v $(pwd):/workspace -e ANTHROPIC_API_KEY \
   docker-demo:latest --dangerously-skip-permissions -- "greet me and tell me about your environment"
 
 # Multiple flags + vendor switch
-docker run --rm -v $(pwd):/workspace -e OPENAI_API_KEY \
+docker run --rm -v $(pwd):/workspace -e CODEX_API_KEY \
   docker-demo:latest -v codex --model gpt-4.1 --full-auto -- "greet me and describe your setup"
 ```
 
@@ -287,7 +287,7 @@ strategy:
       - vendor: claude
         api_key_secret: ANTHROPIC_API_KEY
       - vendor: codex
-        api_key_secret: OPENAI_API_KEY
+        api_key_secret: CODEX_API_KEY
       - vendor: cursor
         api_key_secret: CURSOR_API_KEY
 

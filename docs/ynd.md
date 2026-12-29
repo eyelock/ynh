@@ -125,7 +125,7 @@ Given a `marketplace.json` file directly (`ynd validate path/to/marketplace.json
 |---|---|---|
 | Registry index | `.agents/harness/` | `marketplace.schema.json` |
 | Vendor index | `.claude-plugin/`, `.cursor-plugin/`, `.github/plugin/` or `.agents/plugins/` | a `name` and `plugins`, each with a `name` and a `source`; under `.github/plugin/`, a `git-subdir`, `npm`, `archive` or `command` source is refused |
-| Build config | anywhere else, and it lists `harnesses` | the build config's own checks |
+| Build config | anywhere else, and it lists `harnesses` | refused, naming `ynd migrate` |
 
 A file that is none of the three is refused, not linted as one of them. See
 [Marketplace & Distribution](marketplace.md) for the shapes in full.
