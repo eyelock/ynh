@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [main]
 
+# The job reads the pull request's branch name and nothing else.
+permissions: {}
+
 jobs:
   check-source-branch:
     name: Verify PR source branch
