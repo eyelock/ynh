@@ -36,6 +36,9 @@ func gitToplevel(dir string) string {
 // not, and must not be fetched on every run. Apart from the git toplevel
 // lookup it is pure.
 func IsOwnRepoSource(gs harness.GitSource, harnessDir string) bool {
+	if _, ok := InstalledFolder(gs, harnessDir); ok {
+		return true
+	}
 	if gs.Git == "" || !strings.HasPrefix(gs.Git, ".") || harnessDir == "" {
 		return false
 	}
@@ -44,6 +47,31 @@ func IsOwnRepoSource(gs harness.GitSource, harnessDir string) bool {
 		return false
 	}
 	return gitToplevel(GitSourceURL(gs.Git, harnessDir)) == own
+}
+
+// InstalledFolder is the folder of an installed copy that a relative source
+// ("./sub", or "." with a path) of the harness in it names. The copy holds the
+// harness's folder without the repository around it, so there is nothing to
+// clone: the folder is read as it was installed. It is the source's folder
+// without its path. It is false for a source with a ref, which names a commit
+// rather than what was installed, for one that is not strictly inside
+// harnessDir, and for a copy that is a repository itself (IsOwnRepoSource).
+func InstalledFolder(gs harness.GitSource, harnessDir string) (string, bool) {
+	if !strings.HasPrefix(gs.Git, ".") || gs.Ref != "" || harnessDir == "" || !within(config.HarnessesDir(), harnessDir) {
+		return "", false
+	}
+	dir := GitSourceURL(gs.Git, harnessDir)
+	target := filepath.Join(dir, gs.Path)
+	if !within(harnessDir, target) {
+		return "", false
+	}
+	if info, err := os.Stat(target); err != nil || !info.IsDir() {
+		return "", false
+	}
+	if top := gitToplevel(harnessDir); top != "" && within(config.HarnessesDir(), top) {
+		return "", false
+	}
+	return dir, true
 }
 
 // missingPathError is returned when a source's path is missing from a clone.

@@ -445,6 +445,12 @@ relative to the harness's own folder. `ynh doctor` reports the delegate case
 the cache until `ynh update`; if a delegate or include `path` is missing from
 it, the error says the cached copy may be out of date and suggests `ynh update`.
 
+A harness installed from a Git URL or a registry is a copy without its repository.
+A relative `git` source with no `ref` that names a folder inside that copy
+(`"./sub"`, or `"."` with a `path`) is read from the copy, so it is the content
+that was installed and `ynh update` of the harness refreshes it. A source with a
+`ref`, or one that leads out of the copy, is not read this way.
+
 The resolved path is what `ynh install` prints:
 
 ```
