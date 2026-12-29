@@ -231,3 +231,45 @@ func TestDelegateNotices_SettleOwned(t *testing.T) {
 		t.Errorf("notices = %+v", ns)
 	}
 }
+
+// OpenCode drops hook output, so its hooks tell nothing and drop nothing; the
+// plugin's poll (deliver) tells each task and notice once, as plain text.
+func TestDelegateNotices_OpenCodeIsToldByDeliver(t *testing.T) {
+	noticeHome(t)
+	path := ownedDelegation(t, "dlg-1")
+	finish(t, path)
+	if _, _, err := delegation.Queue(delegation.QueueOptions{Parent: "local/ynw", Delegate: "local/eno", Task: "SECRET task"}); err != nil {
+		t.Fatal(err)
+	}
+	hook := func(event string) string {
+		t.Helper()
+		var out strings.Builder
+		if err := cmdInboxHook([]string{"--harness", "local--eno", "--vendor", "opencode", "--event", event}, strings.NewReader("{}"), &out); err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(out.String())
+	}
+	for _, event := range []string{inboxEventBeforePrompt, inboxEventOnStop} {
+		if out := hook(event); out != "" {
+			t.Errorf("%s printed %q", event, out)
+		}
+	}
+	if !presence.IsIdle(noticeSession) || readActivity(noticeSession) != activityIdle {
+		t.Error("the hooks still record when a turn ends")
+	}
+	out := hook(inboxEventDeliver)
+	for _, want := range []string{"ynh inbox: 1 task waiting", "call inbox_take", "painter (dlg-1) has finished (completed)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("deliver = %q, lacks %q", out, want)
+		}
+	}
+	if strings.HasPrefix(out, "{") || strings.Contains(out, "SECRET") {
+		t.Errorf("deliver = %q, want the plain line", out)
+	}
+	if presence.IsIdle(noticeSession) || readActivity(noticeSession) != activityBusy {
+		t.Error("the delivered line starts a turn, so the session is busy")
+	}
+	if again := hook(inboxEventDeliver); again != "" {
+		t.Errorf("told twice: %q", again)
+	}
+}

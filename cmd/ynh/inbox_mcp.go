@@ -54,9 +54,9 @@ const inboxSessionEnv = "YNH_SESSION_ID"
 
 // inboxVendors are the vendors whose interactive session can take a task:
 // the launch-time allow rule for the ynh-inbox server is honoured with no
-// prompt on each (spike ynh #907). OpenCode needs none but cannot be told a
-// task is waiting, and Cursor has not been run, so both are routed headless.
-var inboxVendors = map[string]bool{"claude": true, "codex": true, "copilot": true}
+// prompt on each (spike ynh #907), and OpenCode needs none (spike ynh #1320).
+// Cursor has not been run, so it is routed headless.
+var inboxVendors = map[string]bool{"claude": true, "codex": true, "copilot": true, "opencode": true}
 
 // inboxRefusal is why an interactive session of this vendor and harness takes
 // no task, "" when it can: the harness is installed (a delegation names an
@@ -71,8 +71,6 @@ func inboxRefusal(vendorName string, installed, manualApproval, hooksTrusted boo
 	switch {
 	case !installed:
 		return "this session runs from a folder, not an installed harness, so nothing can address its inbox"
-	case vendorName == "opencode":
-		return "opencode's generated plugin drops hook output, so a live session cannot be told a task is waiting"
 	case vendorName == "cursor":
 		return "cursor has not been run with the inbox hooks, so its live session takes no tasks"
 	case !inboxVendors[vendorName]:

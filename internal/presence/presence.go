@@ -115,7 +115,7 @@ func endedPath(id string) string { return filepath.Join(endedDir(), id+".json") 
 // SideFileSuffixes are the small files other ynh processes keep beside a
 // session's record (the inbox hooks' announced tasks, its turn activity). They
 // go when the session ends or its record is removed, so none is kept for ever.
-var SideFileSuffixes = []string{".announced", ".activity", ".idle"}
+var SideFileSuffixes = []string{".announced", ".announced.lock", ".activity", ".idle"}
 
 // removeSideFiles deletes the files kept beside session id's record.
 func removeSideFiles(id string) {

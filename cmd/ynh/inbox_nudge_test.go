@@ -30,3 +30,26 @@ func TestNudgeNotice(t *testing.T) {
 		}
 	}
 }
+
+// OpenCode is told by the plugin, so no line is typed into it; a harness that
+// asked for the nudge is told why.
+func TestNudgeForVendor(t *testing.T) {
+	for _, c := range []struct {
+		vendor             string
+		want, asked, wired bool
+		nudge, says        bool
+	}{
+		{"claude", true, true, true, true, false},
+		{"opencode", true, true, true, false, true},
+		{"opencode", true, false, true, false, false},
+		{"opencode", false, true, true, false, false},
+		// Not wired: nudgeNotice says why, as on any vendor.
+		{"opencode", true, true, false, true, false},
+	} {
+		var w strings.Builder
+		got := nudgeForVendor(&w, c.vendor, c.want, c.asked, c.wired)
+		if got != c.nudge || (w.Len() > 0) != c.says {
+			t.Errorf("%+v: nudge %v, said %q", c, got, w.String())
+		}
+	}
+}

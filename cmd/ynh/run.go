@@ -563,6 +563,9 @@ func cmdRun(args []string) (runErr error) {
 	if sessionID != "" {
 		_ = os.Setenv(inboxSessionEnv, sessionID)
 	}
+	// Never an outer run's: only a session that takes tasks has a delivery
+	// command (set below, on OpenCode).
+	_ = os.Unsetenv(vendor.OpencodeInboxEnv)
 	inboxWired := false
 	// Whether this session can take a task, and if not why (shown on the
 	// result of a task that went headless instead).
@@ -645,6 +648,9 @@ func cmdRun(args []string) (runErr error) {
 				return fmt.Errorf("finding the ynh binary: %w", exeErr)
 			}
 			hookRoot = withInboxHooks(p, exe, runDirName, adapter.Name())
+			if adapter.Name() == "opencode" {
+				_ = os.Setenv(vendor.OpencodeInboxEnv, inboxHookCommand(exe, runDirName, adapter.Name(), inboxEventDeliver))
+			}
 		}
 		if os.Getenv(delegationRecordEnv) != "" {
 			exe, exeErr := os.Executable()
@@ -1029,6 +1035,7 @@ func cmdRun(args []string) (runErr error) {
 		}
 		nudgeFolder, _ := os.Getwd()
 		nudge, nudgeAsked := p.Nudge()
+		nudge = nudgeForVendor(os.Stderr, adapter.Name(), nudge, nudgeAsked, inboxWired)
 		defer startNudge(os.Stderr, nudge && interactiveSession, nudgeAsked, inboxWired, inboxWhy, runDirName, sessionID, parentIDOf(p, harnessID), nudgeFolder,
 			delegateQuestionsFor(p.DelegateQuestions) == delegatemcp.QuestionsClient)()
 		if cu, ok := adapter.(*vendor.Cursor); ok && cu.LaunchLog != "" && !ra.Resume {

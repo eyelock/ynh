@@ -22,7 +22,7 @@ func TestInboxSessionOnlyWhereTheAllowRuleIsHonoured(t *testing.T) {
 		want                                    bool
 	}{
 		{"claude", true, true, false, true, true}, {"codex", true, true, false, true, true}, {"copilot", true, true, false, true, true},
-		{"opencode", true, true, false, true, false}, {"cursor", true, true, false, true, false},
+		{"opencode", true, true, false, true, true}, {"cursor", true, true, false, true, false},
 		{"claude", false, true, false, true, false}, {"claude", true, true, true, true, false},
 		// A folder or inline run has no installed id, so no delegation can reach it.
 		{"claude", true, false, false, true, false}, {"codex", true, false, false, true, false},
@@ -44,7 +44,7 @@ func TestInboxRefusalSaysWhy(t *testing.T) {
 		want                       string
 	}{
 		{"claude", true, false, true, ""}, {"codex", true, false, true, ""}, {"copilot", true, false, true, ""},
-		{"opencode", true, false, true, "drops hook output"},
+		{"opencode", true, false, true, ""},
 		{"cursor", true, false, true, "has not been run"},
 		{"claude", true, true, true, "mcp_manual_approval"},
 		{"claude", false, false, true, "not an installed harness"},
@@ -133,8 +133,8 @@ func TestRunInteractiveSessionAcceptsTasks(t *testing.T) {
 
 // An interactive session of a vendor that takes tasks gets the inbox's
 // before_prompt and on_stop hooks in its assembled config, beside the
-// harness's own; OpenCode, which cannot be told, gets none and its presence
-// says why.
+// harness's own. On OpenCode they are in the plugin, which is also given the
+// delivery command; no other run has one.
 func TestRunInteractiveSessionGetsTheInboxHooks(t *testing.T) {
 	isolateRun(t)
 	t.Chdir(t.TempDir())
@@ -157,21 +157,38 @@ func TestRunInteractiveSessionGetsTheInboxHooks(t *testing.T) {
 		}
 	}
 
-	// OpenCode takes no task: no hooks, and the presence record says why.
-	oc := installTrustedTestHarness(t, home, "ibo", `{"name":"ibo","version":"0.1.0","default_vendor":"opencode"}`)
-	var why string
+	if v := os.Getenv(vendor.OpencodeInboxEnv); v != "" {
+		t.Errorf("claude: %s = %q, want none", vendor.OpencodeInboxEnv, v)
+	}
+
+	oc := installTrustedTestHarness(t, home, "ibo", `{"name":"ibo","version":"0.1.0","default_vendor":"opencode","idle_nudge":true}`)
+	var command string
+	var takes bool
 	launchSessionFn = func(_ vendor.Adapter, runDir, _ string, _ runArgs, _, _ string, _ []string, _ io.Writer) error {
 		for _, e := range liveSessionsOf("local--ibo") {
-			why = e.NoTasksReason
+			takes = e.AcceptsTasks
 		}
-		data, _ := os.ReadFile(filepath.Join(runDir, ".opencode", "hooks", "hooks.json"))
-		hooks = string(data)
+		data, _ := os.ReadFile(filepath.Join(runDir, ".opencode", "plugins", "ynh-hooks.ts"))
+		hooks, command = string(data), os.Getenv(vendor.OpencodeInboxEnv)
 		return nil
 	}
 	if err := cmdRun([]string{oc, "--interactive"}); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(hooks, "inbox-hook") || !strings.Contains(why, "drops hook output") {
-		t.Errorf("opencode: hooks %q, reason %q", hooks, why)
+	if !takes || !strings.Contains(hooks, "inbox-hook") || !strings.Contains(hooks, vendor.OpencodeInboxEnv) {
+		t.Errorf("opencode: accepts tasks %v, plugin %s", takes, hooks)
+	}
+	if !strings.Contains(command, "inbox-hook --harness local--ibo --vendor opencode --event deliver") {
+		t.Errorf("%s = %q", vendor.OpencodeInboxEnv, command)
+	}
+
+	// A one-shot run clears what an outer session set.
+	t.Setenv(vendor.OpencodeInboxEnv, "outer")
+	acceptForTest(t, oc)
+	if err := cmdRun([]string{oc, "--", "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	if command != "" {
+		t.Errorf("one-shot: %s = %q, want none", vendor.OpencodeInboxEnv, command)
 	}
 }
