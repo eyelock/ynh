@@ -108,7 +108,8 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 	}
 
 	done := make(chan struct{})
-	defer close(done)
+	stop := sync.OnceFunc(func() { close(done) })
+	defer stop()
 	go func() {
 		for {
 			select {
@@ -162,7 +163,9 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 			}
 		}
 	}()
+	nudgeDone := make(chan struct{})
 	go func() { // the nudge
+		defer close(nudgeDone)
 		t := time.NewTicker(nudgePoll)
 		defer t.Stop()
 		for {
@@ -185,6 +188,14 @@ func runChildPTY(cmd *exec.Cmd, src *NudgeSource) error {
 	}()
 
 	werr := cmd.Wait()
+	// A vendor can exit the moment the Enter reaches it: let a nudge in hand
+	// finish, so Sent has recorded it before ynh goes on. Bounded, because a
+	// write to a pty nobody reads can block.
+	stop()
+	select {
+	case <-nudgeDone:
+	case <-time.After(5 * time.Second):
+	}
 	// The vendor has gone; take what it last wrote before the terminal returns.
 	select {
 	case <-outDone:
