@@ -45,10 +45,28 @@ func cursorRoots(cwd string, vendorArgs []string) []string {
 	return roots
 }
 
+// checkCursorWorkspaceNames refuses a --workspace passed through to
+// cursor-agent that names a saved workspace: cursorRoots reads it as a path.
+func checkCursorWorkspaceNames(vendorArgs []string) error {
+	for i, a := range vendorArgs {
+		value, ok := strings.CutPrefix(a, "--workspace=")
+		if a == "--workspace" && i+1 < len(vendorArgs) {
+			value, ok = vendorArgs[i+1], true
+		}
+		if !ok {
+			continue
+		}
+		if err := vendor.CheckCursorWorkspaceName(value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // cursorWorkFolder is the folder cursor-agent will work in: the last
-// --workspace passed through to it, else cwd, the folder ynh starts it in. A
-// saved workspace's name is read as a path too, so it is refused unless such a
-// folder exists and is trusted.
+// --workspace passed through to it, else cwd, the folder ynh starts it in. It
+// reads the value as a path; checkCursorWorkspaceNames has refused a saved
+// workspace's name.
 func cursorWorkFolder(cwd string, vendorArgs []string) string {
 	folder := cwd
 	for i, a := range vendorArgs {
