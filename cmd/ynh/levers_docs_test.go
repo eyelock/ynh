@@ -250,9 +250,6 @@ func leverDelegateSession(t *testing.T) leverProbe {
 
 func delegateSessionLever(t *testing.T, vendorName, kind, value string) string {
 	h := &harness.Harness{Name: "d"}
-	if delegateRefusal(h, vendorName) != "" {
-		return leverRefused
-	}
 	rec := &delegation.Record{Delegate: "local/d", Task: "t", Vendor: vendorName}
 	if kind == "model" {
 		m, err := resolveDelegateModel(vendorName, value, h)
