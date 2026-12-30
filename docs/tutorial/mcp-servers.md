@@ -95,7 +95,12 @@ ynd preview /tmp/ynh-tutorial/mcp-harness -v cursor -o /tmp/ynh-tutorial/mcp-har
 find /tmp/ynh-tutorial/mcp-harness-cursor -name mcp.json
 ```
 
-Expected: exactly one line, ending in `.cursor/mcp.json`.
+Expected: a `Preview written to` line from `ynd preview`, then exactly one line from `find`, ending in `.cursor/mcp.json`:
+
+```
+Preview written to /tmp/ynh-tutorial/mcp-harness-cursor
+/tmp/ynh-tutorial/mcp-harness-cursor/.cursor/mcp.json
+```
 
 ## Preview for Codex
 
