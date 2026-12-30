@@ -289,7 +289,7 @@ On OpenCode, ynh copies nothing of your servers into the launch: each one it tur
 
 The warning is one line on stderr, prefixed `warning:`, and never fails the run. `ynh agent run` applies isolation on the Claude, Codex and OpenCode backends, the same way, and warns on Cursor (see [L6](vendor-parity.md#l6-mcp-isolation)).
 
-**Tool names change on Claude Code.** Without isolation a harness's servers are named `plugin:<harness>:<server>` (`ynh run` and `ynh agent run` write a plugin manifest carrying the harness's name into the plugin directory, because Claude Code names a plugin without one after its directory); with it they are named `<server>`. A permission rule or hook matcher that names a tool by its server prefix must use the name for the mode the harness runs in. A harness's own `tools.deny` entries are the exception: an isolated run also writes each one under the isolated name ([Tool deny](tool-deny.md)).
+**Tool names change on Claude Code.** Without isolation a harness's servers are named `plugin:<harness>:<server>` (`ynh run` and `ynh agent run` write a plugin manifest carrying the harness's name into the plugin directory, because Claude Code names a plugin without one after its directory); with it they are named `<server>`. A permission rule or hook matcher that names a tool by its server prefix must use the name for the mode the harness runs in. A harness's `tools.deny` is the exception: an isolated run also writes under the isolated name each entry in the plugin form that names one of the harness's servers or one ynh adds (`ynh-delegates`, `ynh-inbox`, `ynh-parent`) ([Tool deny](tool-deny.md)).
 
 ## Servers from Included Harnesses
 
