@@ -199,10 +199,10 @@ Keeping identity and delegation fixed keeps a harness's surface stable across pr
 
 ## Validation
 
-`ynd validate` checks each profile's contents using the same rules as top-level fields:
+`ynd validate` checks each profile's contents:
 
 - Hook entries must have a `command` field.
-- MCP server entries must have either `command` or `url`, not both. An entry for a server the harness's own `mcp_servers` declares may have neither, and inherits it ([Merge Semantics](#merge-semantics)).
+- MCP server entries must have either `command` or `url`, not both, and a `type` that agrees with them. An entry for a server the harness's own `mcp_servers` declares may set neither, and inherits them; the rules then apply to the server the two resolve to, so `{"type": "sse"}` over a `command` server is refused ([Merge Semantics](#merge-semantics)). The `type` rule is checked for profile entries only, not for top-level servers.
 - Include entries must have exactly one of `git` or `local`.
 - Profile names must be non-empty strings.
 - Unknown fields inside a profile block are rejected.
