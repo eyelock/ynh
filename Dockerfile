@@ -6,9 +6,10 @@
 # with ynr changes. 0.6.0 is the first release whose relay scrubs tool_input
 # and hashes account ids (ynr #136, #137), as well as cwd, host.name and
 # user.email. 0.7.1 matches go.mod's spoolexporter, whose writers keep their
-# files in local/ and factory/ within a limit. Stages that use it redeclare
+# files in local/ and factory/ within a limit. 0.8.0's conformance checks that ynh
+# merges YNR_RESOURCE_ATTRIBUTES (rule 2). Stages that use it redeclare
 # `ARG YNR_VERSION` to inherit it.
-ARG YNR_VERSION=0.7.1
+ARG YNR_VERSION=0.8.0
 
 # The Go the image's binaries are built with. It is go.mod's `toolchain` line,
 # and `make check-go-pin` (part of `make check`) fails when the two differ, so

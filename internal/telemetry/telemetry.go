@@ -149,8 +149,8 @@ type Options struct {
 	// NotLaunch marks a caller that is not a ynh run launch (ynh agent run).
 	// Only a launch puts its own ynh.session.id on the resource; a caller
 	// that is not one leaves the resource with whatever it inherited in
-	// OTEL_RESOURCE_ATTRIBUTES (or none), so its records still join to the
-	// launch they ran under.
+	// OTEL_RESOURCE_ATTRIBUTES or YNR_RESOURCE_ATTRIBUTES (or none), so its
+	// records still join to the launch they ran under.
 	NotLaunch bool
 }
 
@@ -168,6 +168,9 @@ type Telemetry struct {
 	// parent stays only the parent link.
 	sessionID string
 	parentID  string
+	// inherited is what YNR_RESOURCE_ATTRIBUTES held when Setup started
+	// (sessionAttributes), before a launch replaces it with its own.
+	inherited []attribute.KeyValue
 	// abandoned is set once a flush has run out of time: the destination is
 	// stuck, so later flushes give up at once rather than wait again, and the
 	// process exits within one FlushTimeout in all.
@@ -230,6 +233,7 @@ func Setup(version string, opts Options, stderr io.Writer) *Telemetry {
 	t := &Telemetry{
 		sessionID:    NewSessionID(),
 		parentID:     parentSessionID(os.Getenv),
+		inherited:    sessionAttributes(os.Getenv(SessionResourceEnv)),
 		stderr:       stderr,
 		version:      version,
 		opts:         opts,
@@ -287,6 +291,29 @@ const resourceEnv = "OTEL_RESOURCE_ATTRIBUTES"
 // SessionResourceEnv is the session resource variable of ynr ADR-006: the
 // session's id and labels under a name vendors that drop OTEL_* leave alone.
 const SessionResourceEnv = "YNR_RESOURCE_ATTRIBUTES"
+
+// sessionAttributes are the attributes of a session resource variable's value,
+// in the format of OTEL_RESOURCE_ATTRIBUTES. A pair that cannot be parsed is
+// skipped and the rest are kept. service.* is left out, being the tool's own,
+// and so is ynh.label.*: only the labels this run resolved and validated go
+// out (Options.Labels).
+func sessionAttributes(raw string) []attribute.KeyValue {
+	var attrs []attribute.KeyValue
+	for _, pair := range strings.Split(raw, ",") {
+		key, val, ok := strings.Cut(pair, "=")
+		if !ok {
+			continue
+		}
+		key, keyErr := url.PathUnescape(strings.TrimSpace(key))
+		val, valErr := url.PathUnescape(strings.TrimSpace(val))
+		if keyErr != nil || valErr != nil || key == "" ||
+			strings.HasPrefix(key, "service.") || strings.HasPrefix(key, string(AttrLabel)+".") {
+			continue
+		}
+		attrs = append(attrs, attribute.String(key, val))
+	}
+	return attrs
+}
 
 // stripLabelAttrs removes every ynh.label.* pair from an
 // OTEL_RESOURCE_ATTRIBUTES value, and returns the rest and the dropped keys,
@@ -377,8 +404,9 @@ func (t *Telemetry) recheck(interval time.Duration) {
 func (t *Telemetry) activate(dir string, sender *spool.HTTPSender) {
 	stripOperatorLabels(t.stderr)
 	instanceID := newInstanceID()
-	// The operator's OTEL_RESOURCE_ATTRIBUTES are honoured, but ynh's own
-	// identity wins: service.name and service.version say which registry
+	// The session's YNR_RESOURCE_ATTRIBUTES and the operator's
+	// OTEL_RESOURCE_ATTRIBUTES are both honoured, the operator's winning for a
+	// key both carry (ynr ADR-006), but ynh's own identity wins over either: service.name and service.version say which registry
 	// describes these records.
 	attrs := []attribute.KeyValue{
 		semconv.ServiceName("ynh"),
@@ -399,7 +427,9 @@ func (t *Telemetry) activate(dir string, sender *spool.HTTPSender) {
 	// telemetry starts, which is also when ynh puts the trace context into
 	// the environment, so it never changes under a process already started.
 	attrs = append(attrs, LabelAttributes(t.opts.Labels)...)
+	// Later options win: the session variable is first, so it loses to all.
 	res, err := resource.New(context.Background(),
+		resource.WithAttributes(t.inherited...),
 		resource.WithTelemetrySDK(),
 		resource.WithFromEnv(),
 		resource.WithAttributes(attrs...),

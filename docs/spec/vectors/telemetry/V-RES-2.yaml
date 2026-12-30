@@ -1,0 +1,21 @@
+id: V-RES-2
+statements: ["2.2.1"]
+cases:
+  - name: "the session variable is merged, the operator's standard variable winning a shared key"
+    files:
+      h/.agents/harness/plugin.json: '{"name": "h", "version": "1.0.0"}'
+    setup:
+      - { role: installer, with: { path: "{work}/h" } }
+    env:
+      OTEL_RESOURCE_ATTRIBUTES: "team=a,shared=otel"
+      YNR_RESOURCE_ATTRIBUTES: "site=b%2Cc,shared=ynr,not-a-pair,service.name=other,ynh.label.stale=old,ynh.session.id=0123456789abcdef0123456789abcdef"
+    role: launcher
+    with: { harness: h, vendor: claude }
+    expect:
+      result: accepted
+      telemetry:
+        records:
+          - { signal: event, name: ynh.session.started, attributes: { ynh.session.id: "<any>", ynh.session.parent_id: "0123456789abcdef0123456789abcdef", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0" }, resource_attributes: { service.name: ynh, service.version: "<any>", service.instance.id: "<uuid>", team: a, shared: otel, site: "b,c" } }
+          - { signal: span, name: ynh.session, attributes: { ynh.session.id: "<any>", ynh.session.parent_id: "0123456789abcdef0123456789abcdef", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 }, resource_attributes: { service.name: ynh, service.version: "<any>", service.instance.id: "<uuid>", team: a, shared: otel, site: "b,c" } }
+          - { signal: event, name: ynh.session.finished, attributes: { ynh.session.id: "<any>", ynh.session.parent_id: "0123456789abcdef0123456789abcdef", ynh.session.vendor: claude, ynh.harness.name: local/h, ynh.harness.version: "1.0.0", ynh.session.outcome: exited, process.exit.code: 0 }, resource_attributes: { service.name: ynh, service.version: "<any>", service.instance.id: "<uuid>", team: a, shared: otel, site: "b,c" } }
+        without: ["ynh.label.stale", "not-a-pair"]

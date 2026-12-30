@@ -232,7 +232,8 @@ A run refused before any worker starts still emits `ynh.run.started`, the
 Every record carries the resource `service.name=ynh`, `service.version`, and
 `service.instance.id`, a random id per process. `OTEL_RESOURCE_ATTRIBUTES` adds
 to the resource, for example `deployment.environment.name`, but cannot replace
-those three: they say which registry describes the records.
+those three: they say which registry describes the records. An inherited
+[`YNR_RESOURCE_ATTRIBUTES`](#the-session-resource-variable) adds to it too.
 
 Each [run label](#run-labels) is a resource attribute too, `ynh.label.<key>`,
 on every record.
@@ -376,6 +377,12 @@ from this variable. `ynh agent run` passes it on unchanged.
 Claude Code and Copilot CLI pass it on by themselves. For the MCP servers of a
 session, ynh names it in Codex's `env_vars` and in the `env` of the Cursor
 project's `mcp.json`; an exported plugin's files are left alone.
+
+ynh's own records carry what the variable held when ynh started, for `ynh run`
+and `ynh agent run` alike. `OTEL_RESOURCE_ATTRIBUTES` wins for a key both
+carry, and ynh's own values (`service.*`, and a launch's `ynh.session.id`) win
+over both. A pair ynh cannot parse is skipped. `ynh.label.*` is not taken from
+it: the records carry the [labels](#run-labels) this run resolved.
 
 ## Run labels
 
