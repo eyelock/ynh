@@ -34,14 +34,24 @@ func ClaudePluginMCPTool(harness, server, tool string) string {
 	return "mcp__plugin_" + claudeMCPName(harness) + "_" + claudeMCPName(server) + "__" + tool
 }
 
+// claudeYnhMCPServers are the servers ynh itself adds to a session's MCP config.
+var claudeYnhMCPServers = []string{"ynh-delegates", "ynh-inbox", "ynh-parent"}
+
 // ClaudeIsolatedDenies returns deny plus, for each rule in it that names one of
-// servers in the plugin form (mcp__plugin_<harness>_<server>, with or without a
-// tool), the same rule as mcp__<server>: the name Claude Code gives the
+// servers, or one of the servers ynh adds, in the plugin form
+// (mcp__plugin_<harness>_<server>, with or without a tool), the same rule as
+// mcp__<server>: the name Claude Code gives the
 // server's tools when MCP isolation passes them by --mcp-config. The plugin
 // form is kept, so a deny holds under either name. Use it only for an isolated
 // session: in any other, mcp__<server> is the user's own server of that name.
 func ClaudeIsolatedDenies(harness string, servers, deny []string) []string {
 	out := slices.Clone(deny)
+	servers = slices.Clone(servers)
+	for _, s := range claudeYnhMCPServers {
+		if !slices.Contains(servers, s) {
+			servers = append(servers, s)
+		}
+	}
 	for _, rule := range deny {
 		for _, s := range servers {
 			rest, ok := strings.CutPrefix(rule, "mcp__plugin_"+claudeMCPName(harness)+"_"+claudeMCPName(s))

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -153,5 +154,44 @@ func TestRun_ToolsDenyHoldsUnderMCPIsolation(t *testing.T) {
 				t.Errorf("%s denied = %v, want %v: %q", plain, got, tt.isolated, *args)
 			}
 		})
+	}
+}
+
+// The servers ynh adds itself are in the same isolated config, so a plugin-form
+// deny of one of their tools needs the isolated name too.
+func TestRun_ToolsDenyOfYnhServersHoldsUnderMCPIsolation(t *testing.T) {
+	for server, tool := range map[string]string{
+		"ynh-delegates": "delegate_cancel",
+		"ynh-inbox":     "inbox_take",
+		"ynh-parent":    "ask_parent",
+	} {
+		for _, isolated := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s isolated=%v", server, isolated), func(t *testing.T) {
+				isolateRun(t)
+				dir := filepath.Join(t.TempDir(), "h")
+				if err := os.MkdirAll(filepath.Join(dir, ".agents/harness"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				pluginForm := "mcp__plugin_h_" + server + "__" + tool
+				manifest := `{"name":"h","version":"0.1.0","tools":{"deny":["` + pluginForm + `"]}}`
+				if err := os.WriteFile(filepath.Join(dir, ".agents/harness/plugin.json"), []byte(manifest), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				t.Chdir(t.TempDir())
+				args := captureLaunch(t)
+				run := []string{dir, "-v", "claude"}
+				want := "--disallowedTools=" + pluginForm
+				if isolated {
+					run = append(run, "--isolated-mcp")
+					want += ",mcp__" + server + "__" + tool
+				}
+				if err := cmdRun(run); err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Contains(*args, want) {
+					t.Errorf("want %s in %q", want, *args)
+				}
+			})
+		}
 	}
 }
