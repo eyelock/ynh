@@ -19,6 +19,7 @@ const parityPage = `# Vendor Feature Parity
 
 | Feature | Claude Code | OpenCode |
 |---|---|---|
+| Support tier | core | extended |
 | Hooks | Y | P [L9](#l9-opencode-has-no-session-end-event) |
 | Workspace folders | Y | Y |
 | Telemetry | N [L13](#l13-ynh-run-emits-no-telemetry) | X [L27](#l27-opencode-reads-no-packages) |
@@ -43,6 +44,15 @@ const parityPage = `# Vendor Feature Parity
 - **Owner:** the vendor.
 - **Evidence:** the export page.
 - **Tracking:** none.
+`
+
+// parityTiers names one core vendor, so the other is extended by default.
+const parityTiers = `# Vendor Support Tiers
+
+| Tier | Vendors | Guarantee |
+|---|---|---|
+| **Core** | Claude Code (` + "`claude`" + `) | Shown live. |
+| **Extended** | any other | Best effort. |
 `
 
 const parityClaudeGo = `package vendor
@@ -93,6 +103,7 @@ func parityPageFixture(t *testing.T) (root, script string) {
 	for rel, body := range map[string]string{
 		"vendors.json":                parityVendorsJSON,
 		"docs/vendor-parity.md":       parityPage,
+		"docs/vendor-tiers.md":        parityTiers,
 		"internal/vendor/claude.go":   parityClaudeGo,
 		"internal/vendor/opencode.go": parityOpenCodeGo,
 	} {
@@ -179,6 +190,20 @@ func TestParityPageScript(t *testing.T) {
 		{"a workspace cell the adapter contradicts", func(r string) {
 			replaceFixture(t, r, page, "| Workspace folders | Y | Y |", "| Workspace folders | X [L27](#l27-opencode-reads-no-packages) | Y |")
 		}, "Workspace folders / claude: X, but internal/vendor/claude.go declares it supported"},
+		{"a tier the definition contradicts", func(r string) {
+			replaceFixture(t, r, page, "| Support tier | core | extended |", "| Support tier | core | core |")
+		}, `Support tier / opencode: "core", but docs/vendor-tiers.md makes it extended`},
+		{"a table with no tier row", func(r string) {
+			replaceFixture(t, r, page, "| Support tier | core | extended |\n", "")
+		}, "0 Support tier rows for 1 tables"},
+		{"a definition with no core row", func(r string) {
+			replaceFixture(t, r, "docs/vendor-tiers.md", "| **Core** |", "| Core |")
+		}, "docs/vendor-tiers.md: no | **Core** | row naming a vendor"},
+		{"no definition", func(r string) {
+			if err := os.Remove(filepath.Join(r, "docs/vendor-tiers.md")); err != nil {
+				t.Fatal(err)
+			}
+		}, "MISSING  docs/vendor-tiers.md"},
 		{"a second parity table", func(r string) {
 			writeFixture(t, r, "docs/other.md", "# Other\n\n| Feature | Claude Code | OpenCode |\n|---|---|---|\n| Hooks | Y | Y |\n")
 		}, "COPY     docs/other.md"},
