@@ -2,10 +2,12 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -89,5 +91,28 @@ func TestCursorBackend_StartAsksAboutTheFolderCursorOpens(t *testing.T) {
 	}
 	if !slices.Equal(*asked, []string{want}) {
 		t.Errorf("asked about %q, want %q", *asked, want)
+	}
+}
+
+// A saved Cursor workspace keyed by the work folder's path would open its
+// folders instead of the one asked about.
+func TestCursorBackend_StartRefusesASavedWorkspaceName(t *testing.T) {
+	home, work := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.Mkdir(filepath.Join(home, ".cursor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := json.Marshal(map[string]any{work: map[string]any{"directories": []string{t.TempDir()}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".cursor", "cli-workspaces.json"), saved, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	onlyStubOnPath(t, "agent", "exit 0\n")
+	stubCursorTrust(t, trustEveryFolder)
+	sess, err := (&CursorBackend{}).Start(context.Background(), StartOptions{WorktreeDir: work})
+	if err == nil || !strings.Contains(err.Error(), "saved Cursor workspace") || sess != nil {
+		t.Errorf("Start = %v, %v, want the refusal and no session", sess, err)
 	}
 }
