@@ -17,7 +17,10 @@
 #      unsupported hook event, an unsupported session-start context, a reason
 #      it has no workspace flag) is not Y there, and a vendor that declares
 #      support is not X there;
-#   5. no other .md file holds a `| Feature | Claude Code |` table.
+#   5. no other .md file holds a `| Feature | Claude Code |` table;
+#   6. every table has a "Support tier" row, whose cells are "core" or
+#      "extended" and agree with the Core row of docs/vendor-tiers.md, the
+#      definition (#884). A vendor that row does not name is extended.
 #
 # scripts/stale-claim-refs.sh then catches a limit left behind after its
 # issue closes.
@@ -25,9 +28,9 @@
 # Usage: scripts/parity-page.sh <repo-root> <vendors.json>
 #   <vendors.json> is the output of `ynh vendors --format json`.
 #
-# Reads, under <repo-root>: docs/vendor-parity.md, every other *.md, and
-# internal/vendor/<vendor>.go for the declarations scripts/hook-event-parity.sh
-# and scripts/workspace-parity.sh check.
+# Reads, under <repo-root>: docs/vendor-parity.md, docs/vendor-tiers.md, every
+# other *.md, and internal/vendor/<vendor>.go for the declarations
+# scripts/hook-event-parity.sh and scripts/workspace-parity.sh check.
 
 set -euo pipefail
 
@@ -36,6 +39,8 @@ VENDORS_JSON="${2:?usage: parity-page.sh <repo-root> <vendors.json>}"
 PAGE="$ROOT/docs/vendor-parity.md"
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 [ -f "$PAGE" ] || { echo "  MISSING  docs/vendor-parity.md"; exit 1; }
+TIERS="$ROOT/docs/vendor-tiers.md"
+[ -f "$TIERS" ] || { echo "  MISSING  docs/vendor-tiers.md"; exit 1; }
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -55,9 +60,14 @@ keys() {
 }
 decl() { sed -nE "s/^(const |var )?[a-z]+$2 = \"([^\"]*)\".*/\\2/p" "$1"; }
 
+# The Core row of the tiers table names each core vendor by its `ynh vendors`
+# name in backticks: | **Core** | Claude Code (`claude`), ... |
+core=$(awk -F'|' '/^\| \*\*Core\*\* \|/ { print $3 }' "$TIERS" | grep -oE '`[a-z]+`' | tr -d '`' || true)
+[ -n "$core" ] || { echo "  BAD      docs/vendor-tiers.md: no | **Core** | row naming a vendor"; exit 1; }
+
 # What each adapter declares, one line per vendor:
-#   name  display  hooks  session  workspace
-# where each of the last three is gap, ok or none (nothing declared; the
+#   name  display  hooks  session  workspace  tier
+# where hooks, session and workspace are each gap, ok or none (nothing declared; the
 # scripts behind assertions F and G report that, so it is not judged here).
 while IFS=$'\t' read -r name display; do
 	src="$ROOT/internal/vendor/$name.go"
@@ -70,19 +80,21 @@ while IFS=$'\t' read -r name display; do
 		if [ -n "$(decl "$src" WorkspaceUnsupported)" ]; then ws=gap
 		elif [ -n "$(decl "$src" WorkspaceFlag)$(decl "$src" WorkspaceDefault)" ]; then ws=ok; fi
 	fi
-	printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$display" "$hooks" "$session" "$ws"
+	tier=extended
+	if grep -qx "$name" <<< "$core"; then tier=core; fi
+	printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$display" "$hooks" "$session" "$ws" "$tier"
 done < "$TMP/vendors.tsv" > "$TMP/declared.tsv"
 
 fail=0
 
-# Rules 1 to 4, in one pass over the page.
+# Rules 1 to 4 and 6, in one pass over the page.
 if ! awk -F'\t' -v page="docs/vendor-parity.md" '
 	function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
 	function bad(msg) { printf "  BAD      %s:%d: %s\n", page, FNR, msg; nbad++ }
 	# A column header names vendor i when it is its display name, or the
 	# display name less its leading words.
 	function names(h, i,   d) { d = disp[i]; return h == d || (length(d) > length(h) && substr(d, length(d) - length(h)) == " " h) }
-	FNR == NR { nv++; vname[nv] = $1; disp[nv] = $2; dhooks[nv] = $3; dsess[nv] = $4; dws[nv] = $5; next }
+	FNR == NR { nv++; vname[nv] = $1; disp[nv] = $2; dhooks[nv] = $3; dsess[nv] = $4; dws[nv] = $5; dtier[nv] = $6; next }
 	FNR == 1 { FS = "|" }
 	/^## / { section = substr($0, 4); intable = 0 }
 	/^### L[0-9]+:/ {
@@ -114,6 +126,14 @@ if ! awk -F'\t' -v page="docs/vendor-parity.md" '
 	intable && /^\|/ {
 		feature = trim($2); nrows++
 		if (NF - 3 != ncol) bad(section " / " feature ": " (NF - 3) " cells, the header has " ncol)
+		if (feature == "Support tier") {
+			ntier++
+			for (c = 1; c <= ncol && c <= nv; c++) {
+				cell = trim($(c + 2))
+				if (cell != dtier[c]) bad(section " / " feature " / " vname[c] ": \"" cell "\", but docs/vendor-tiers.md makes it " dtier[c])
+			}
+			next
+		}
 		for (c = 1; c <= ncol && c <= nv; c++) {
 			cell = trim($(c + 2)); mark = cell; rest = ""
 			if (match(cell, / /)) { mark = substr(cell, 1, RSTART - 1); rest = substr(cell, RSTART + 1) }
@@ -144,6 +164,7 @@ if ! awk -F'\t' -v page="docs/vendor-parity.md" '
 	intable { intable = 0 }
 	END {
 		if (ntables == 0) bad("no | Feature | table found")
+		if (ntier != ntables) bad(ntier + 0 " Support tier rows for " ntables " tables")
 		if (!seenhooks) bad("no Hooks row, so the hook cells cannot be checked against the adapters")
 		if (!seenws) bad("no Workspace folders row, so it cannot be checked against the adapters")
 		for (r = 1; r <= nref; r++) {

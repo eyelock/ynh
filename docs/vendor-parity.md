@@ -9,7 +9,7 @@ What each vendor receives from a harness, on each surface ynh has: `ynh run`, `y
   - **Cursor**, `ynd export` column: a package loaded live into cursor-agent 2026.11.05-86047df, at `develop` [c29ebd6](https://github.com/eyelock/ynh/commit/c29ebd6), whose export code is the same as at f2822a1. The record is on [ynh #735](https://github.com/eyelock/ynh/issues/735). [ynh #742](https://github.com/eyelock/ynh/pull/742), merged at `develop` [fbe9e14](https://github.com/eyelock/ynh/commit/fbe9e14), then stopped the export writing `.cursorrules` and `AGENTS.md`. A live load of the package it writes is deferred to a later release.
   - **Cursor**, `ynh run` and `ynh agent run` columns: not run live in this verification. Their live check is deferred to a later release. Run live since, on 2026-12-23 with cursor-agent 2026.11.22-e9042b2, for three `ynh agent run` cells: Backend (a worker ran a turn), Hooks and Session context (a harness's hooks did not run; [L36](#l36-the-cursor-backend-not-shown-live)). Four `ynh run` cells were shown live before it, through `ynh run -v cursor`, and were not re-checked: Hooks ([ynh #621](https://github.com/eyelock/ynh/pull/621), cursor-agent 2026.10.01-e373342, and [L8](#l8-cursor-print-mode-skips-two-hooks)), Session context ([ynh #627](https://github.com/eyelock/ynh/pull/627)), Resume ([ynh #714](https://github.com/eyelock/ynh/pull/714), cursor-agent 2026.10.22) and focuses ([Focus](focus.md), cursor-agent 2026.10.22). Those `ynh run` runs were made when Cursor started in the run directory; from v0.19.0 a person's own run starts in the project and delivers no hooks or session context ([L50](#l50-a-person-s-own-cursor-run-most-of-the-harness-not-shown-live)). Every other Cursor cell on these two surfaces is U ([L35](#l35-cursor-under-ynh-run-not-shown-live), [L36](#l36-the-cursor-backend-not-shown-live)), or N or X with its own limit.
 
-This page is the only copy of this table. Other pages link here rather than repeat it. `make check-vendor-parity` checks the page against ynh (`scripts/parity-page.sh`, [ynh #718](https://github.com/eyelock/ynh/issues/718)): it fails when a vendor that `ynh vendors` reports has no column, when a cell is not a legend mark or a non-Y cell names no limit, when a limit has no Owner or Evidence, when an N limit links no issue, when a Hooks, Session context or Workspace folders cell contradicts what the vendor's adapter declares, and when another page holds a copy of the table. How each vendor is launched, and where its files go, is in [Vendor Support](vendors.md). The exact model, effort and memory setting each vendor receives is in [Model, effort, context and memory](levers.md).
+This page is the only copy of this table. Other pages link here rather than repeat it. `make check-vendor-parity` checks the page against ynh (`scripts/parity-page.sh`, [ynh #718](https://github.com/eyelock/ynh/issues/718)): it fails when a vendor that `ynh vendors` reports has no column, when a cell is not a legend mark or a non-Y cell names no limit, when a limit has no Owner or Evidence, when an N limit links no issue, when a Hooks, Session context or Workspace folders cell contradicts what the vendor's adapter declares, when a vendor's support tier is not the one [Vendor Support Tiers](vendor-tiers.md) gives it, and when another page holds a copy of the table. How each vendor is launched, and where its files go, is in [Vendor Support](vendors.md). The exact model, effort and memory setting each vendor receives is in [Model, effort, context and memory](levers.md).
 
 ## Legend
 
@@ -28,12 +28,33 @@ In the [ynd export](#ynd-export) matrix, a cell says what `ynd export` writes in
 
 Columns are in the order `ynh vendors` lists the vendors.
 
+The first row of each matrix is the vendor's **support tier**, as [Vendor Support Tiers](vendor-tiers.md) defines it:
+
+| Tier | What a cell not marked Y means for a release |
+|---|---|
+| **core** | A **U** cell blocks the release until it is shown live. An **N** cell blocks it when the release claims the feature. |
+| **extended** | No cell blocks a release. **U** is an allowed state, not a defect. |
+
+## Evidence by release
+
+What the release's own record says was shown live, at the levels [Vendor Support Tiers](vendor-tiers.md#the-release-rule) defines (live, deferred, unverified). Checked on 2026-12-30 against each release's pull request. The mark on a single cell, and its limit, say more than this table.
+
+| Release | Claude Code, Codex, Copilot CLI, OpenCode (core) | Cursor (extended) | Record |
+|---|---|---|---|
+| v0.17.0 | live | live for `ynd export`, except its U cells, and for hooks, session context, resume and focuses under `ynh run`; the rest deferred ([ynh #751](https://github.com/eyelock/ynh/issues/751)) | [ynh #753](https://github.com/eyelock/ynh/pull/753) |
+| v0.18.0 | live for `delegates_to` (**Checked on**, above); the rest as for v0.17.0 | deferred, and waived for the release ([the decision](https://github.com/eyelock/ynh/issues/729#issuecomment-6875830532)) | [ynh #1050](https://github.com/eyelock/ynh/pull/1050) |
+| v0.19.0 | live for delegate permission levels; Codex and Claude Code also for ynh's MCP tools in a parent | live for a one-shot run and the `--install` skill link; the rest deferred | [ynh #1323](https://github.com/eyelock/ynh/pull/1323) |
+| v0.19.2 | stand-in CLIs only, no model call | stand-in CLI only, no model call | [ynh #1383](https://github.com/eyelock/ynh/pull/1383) |
+
+The pull requests of v0.18.2 ([ynh #1106](https://github.com/eyelock/ynh/pull/1106)) and v0.19.1 ([ynh #1344](https://github.com/eyelock/ynh/pull/1344)) name no vendor shown live in their description. v0.17.1, v0.17.2, v0.18.1, v0.19.3 and v0.19.4 were not checked for this table.
+
 ## ynh run
 
 What a harness delivers when you launch it with `ynh run` (or its launcher), interactive or one-shot.
 
 | Feature | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
+| Support tier | core | core | core | extended | core |
 | Instructions | Y | Y | Y | U [L50](#l50-a-person-s-own-cursor-run-most-of-the-harness-not-shown-live) | Y |
 | Project instructions (the project's own `AGENTS.md` or `CLAUDE.md`) | Y | Y | Y | U [L1](#l1-project-instructions-on-cursor) | Y |
 | Skills | Y | Y | Y | U [L50](#l50-a-person-s-own-cursor-run-most-of-the-harness-not-shown-live) | Y |
@@ -69,6 +90,7 @@ Where the backends of `ynh agent run` differ. Its flags and behaviour are in [Th
 
 | Feature | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
+| Support tier | core | core | core | extended | core |
 | Backend (`--backend`) | Y | Y | N [L14](#l14-copilot-is-not-a-backend) | Y | Y |
 | Hooks | Y | Y | – | N [L36](#l36-the-cursor-backend-not-shown-live) | P [L9](#l9-opencode-has-no-session-end-event) |
 | Session context (`on_session_start` output) | Y | Y | – | N [L36](#l36-the-cursor-backend-not-shown-live) | Y |
@@ -88,6 +110,7 @@ What a package from `ynd export` carries, and whether the vendor loads it. The f
 
 | Feature | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
+| Support tier | core | core | core | extended | core |
 | The vendor loads the package | Y | Y | Y | Y | X [L27](#l27-opencode-reads-no-packages) |
 | Skills | Y | Y | Y | Y | – |
 | Agents | Y | X [L22](#l22-a-codex-plugin-carries-only-skills-hooks-and-mcp-servers) | Y | Y | – |
