@@ -77,7 +77,9 @@ else
 endif
 
 e2e: build ## Run the E2E test suite (release gate; not part of `make test` or `make check`)
-	$(GO) test -tags=e2e -count=1 -timeout=10m ./test/e2e/...
+	@# YNH_DELEGATION_RECORD is exported as a delegate's session would have it: the suite must
+	@# clear it (test/e2e/main_test.go), and CI never runs inside a ynh session to show it (ynh #1514).
+	YNH_DELEGATION_RECORD=/nonexistent/delegation.json $(GO) test -tags=e2e -count=1 -timeout=10m ./test/e2e/...
 
 format: ## Format code
 	$(GOIMPORTS) -w .
