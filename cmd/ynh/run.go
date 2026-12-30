@@ -866,6 +866,10 @@ func cmdRun(args []string) (runErr error) {
 				}
 			}
 		}
+		// Under MCP isolation the same servers' tools are mcp__<server>__<tool>.
+		if adapter.Name() == "claude" && (p.MCPIsolation || ra.IsolatedMCP) {
+			toolDeny = vendor.ClaudeIsolatedDenies(p.Name, slices.Sorted(maps.Keys(filtered)), toolDeny)
+		}
 		denial, denyErr := vendor.ToolDenyArgs(adapter.Name(), toolDeny)
 		if denyErr != nil {
 			return denyErr

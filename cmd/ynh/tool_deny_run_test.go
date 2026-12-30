@@ -101,3 +101,57 @@ func TestRun_IncludedServerToolsDenyReachesVendor(t *testing.T) {
 		t.Errorf("the included server's deny is missing from %q", *args)
 	}
 }
+
+// Under MCP isolation Claude Code names the harness's server tools
+// mcp__<server>__<tool>, so a deny must carry that name, or the denied tool
+// stays available (GHSA-ghpx-6wgq-f88h). Without isolation it must not: that
+// name is then the user's own server.
+func TestRun_ToolsDenyHoldsUnderMCPIsolation(t *testing.T) {
+	const server = `"command":"gh-mcp"`
+	const filtered = `"mcp_servers":{"git.hub":{` + server + `,"tools":{"deny":["merge"]}}}`
+	const topLevel = `"mcp_servers":{"git.hub":{` + server + `}},"tools":{"deny":["mcp__plugin_h_git_hub__merge"]}`
+	const plain = "mcp__git_hub__merge"
+	tests := []struct {
+		name, manifest string
+		args           []string
+		isolated       bool
+	}{
+		{"flag", filtered, []string{"--isolated-mcp"}, true},
+		{"mcp_isolation", filtered + `,"mcp_isolation":true`, nil, true},
+		{"profile mcp_isolation", filtered + `,"profiles":{"p":{"mcp_isolation":true}}`, []string{"--profile", "p"}, true},
+		{"top-level deny, flag", topLevel, []string{"--isolated-mcp"}, true},
+		{"top-level deny, mcp_isolation", topLevel + `,"mcp_isolation":true`, nil, true},
+		{"not isolated", filtered, nil, false},
+		{"top-level deny, not isolated", topLevel, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateRun(t)
+			dir := filepath.Join(t.TempDir(), "h")
+			if err := os.MkdirAll(filepath.Join(dir, ".agents/harness"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			manifest := `{"name":"h","version":"0.1.0",` + tt.manifest + `}`
+			if err := os.WriteFile(filepath.Join(dir, ".agents/harness/plugin.json"), []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(t.TempDir())
+			args := captureLaunch(t)
+			if err := cmdRun(append([]string{dir, "-v", "claude"}, tt.args...)); err != nil {
+				t.Fatal(err)
+			}
+			var denied []string
+			for _, a := range *args {
+				if rules, ok := strings.CutPrefix(a, "--disallowedTools="); ok {
+					denied = append(denied, strings.Split(rules, ",")...)
+				}
+			}
+			if !slices.Contains(denied, "mcp__plugin_h_git_hub__merge") {
+				t.Errorf("the plugin-form deny is missing from %q", *args)
+			}
+			if got := slices.Contains(denied, plain); got != tt.isolated {
+				t.Errorf("%s denied = %v, want %v: %q", plain, got, tt.isolated, *args)
+			}
+		})
+	}
+}

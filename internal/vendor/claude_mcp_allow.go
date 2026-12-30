@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -31,6 +32,25 @@ func ClaudeOwnMCPAllowRule(name string, servers []string) string {
 // plain mcp__<server>__<tool> matches nothing there.
 func ClaudePluginMCPTool(harness, server, tool string) string {
 	return "mcp__plugin_" + claudeMCPName(harness) + "_" + claudeMCPName(server) + "__" + tool
+}
+
+// ClaudeIsolatedDenies returns deny plus, for each rule in it that names one of
+// servers in the plugin form (mcp__plugin_<harness>_<server>, with or without a
+// tool), the same rule as mcp__<server>: the name Claude Code gives the
+// server's tools when MCP isolation passes them by --mcp-config. The plugin
+// form is kept, so a deny holds under either name. Use it only for an isolated
+// session: in any other, mcp__<server> is the user's own server of that name.
+func ClaudeIsolatedDenies(harness string, servers, deny []string) []string {
+	out := slices.Clone(deny)
+	for _, rule := range deny {
+		for _, s := range servers {
+			rest, ok := strings.CutPrefix(rule, "mcp__plugin_"+claudeMCPName(harness)+"_"+claudeMCPName(s))
+			if ok && (rest == "" || strings.HasPrefix(rest, "__")) {
+				out = append(out, "mcp__"+claudeMCPName(s)+rest)
+			}
+		}
+	}
+	return out
 }
 
 func claudeMCPName(s string) string {

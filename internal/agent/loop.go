@@ -434,6 +434,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	var workspaceDirs []string
 	// toolDeny is the harness's tools.deny in the backend vendor's form.
 	var toolDeny vendor.ToolDenial
+	var toolsDeny []string // the entries toolDeny was rendered from
 	// loadedHarness and loadedID are what the hook trust decision is made on:
 	// the harness as loaded, before any focus or profile, as for workspaces.
 	var loadedHarness *harness.Harness
@@ -513,7 +514,8 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 
 		var denyErr error
-		toolDeny, denyErr = resolveToolsDeny(opts.Stderr, opts.Backend, harnessObj.ToolsDeny)
+		toolsDeny = harnessObj.ToolsDeny
+		toolDeny, denyErr = resolveToolsDeny(opts.Stderr, opts.Backend, toolsDeny)
 		if denyErr != nil {
 			return result, &ExitError{Code: ExitWorkerError, Message: denyErr.Error()}
 		}
@@ -914,6 +916,15 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		srtDenyRead = SrtReadPolicy(cfg, workerEnvFor(workerEnv))
 		result.Sandbox = "srt"
 		result.SandboxDenyRead = srtDenyRead
+	}
+	// An isolated Claude worker names the harness's server tools
+	// mcp__<server>__<tool>, so a deny written in the plugin form needs that
+	// name too.
+	if isolatedMCP && opts.Backend == "claude" && len(toolDeny.Args) > 0 {
+		deny := vendor.ClaudeIsolatedDenies(harnessObj.Name, vendor.ClaudeOwnMCPServers(configPath), toolsDeny)
+		if toolDeny, err = vendor.ToolDenyArgs(opts.Backend, deny); err != nil {
+			return result, &ExitError{Code: ExitWorkerError, Message: err.Error()}
+		}
 	}
 	sess, err := wb.Start(ctx, StartOptions{
 		TrustedHooks:     trustedHooks,
