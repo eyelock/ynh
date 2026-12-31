@@ -301,15 +301,21 @@ func acceptA2ATree(p *harness.Harness, rootID, via string, extra map[string]trus
 	// Every --trust route needs the whole tree pinned to full SHAs, and says
 	// so before anything is read further, installed or recorded; trust accept,
 	// which a person has reviewed, accepts at the commit it is at now.
+	var unjudged error
 	if via != viaAccept {
-		if bad := unpinnedInTree(p, nodes); len(bad) > 0 {
+		bad, err := unpinnedInTree(p, nodes)
+		if len(bad) > 0 {
 			return nil, refuseUnpinned(rootID, "--trust", bad)
 		}
+		unjudged = err
 	}
 	for _, n := range nodes {
 		if n.Problem != "" {
 			return nil, fmt.Errorf("nothing was accepted: delegate %s of %s cannot be accepted: %s", n.Label, n.Parent, n.Problem)
 		}
+	}
+	if unjudged != nil {
+		return nil, fmt.Errorf("nothing was accepted: %w", unjudged)
 	}
 	for _, n := range nodes {
 		_, _ = fmt.Fprintf(w, "A2A delegate %s of %s, opens at %s when run unattended (%s):\n", n.Label, n.Parent, n.Level, n.From)
@@ -417,9 +423,9 @@ func a2aDelegateReports(p *harness.Harness, store trustStore) []a2aDelegateRepor
 
 // unpinnedInTree lists, one line each, every floating ref anywhere in the tree
 // below p, naming where it sits: each harness's a2a and native delegates_to
-// entries and its remote includes (ynh #1058, N1). Only a full commit SHA pins.
-func unpinnedInTree(p *harness.Harness, nodes []a2aNode) []string {
-	var out []string
+// entries and everything it brings (ynh #1058, N1). Only a full commit SHA
+// pins. err is why a delegate could not be judged; nothing may be accepted then.
+func unpinnedInTree(p *harness.Harness, nodes []a2aNode) (out []string, err error) {
 	seen := map[*harness.Harness]bool{}
 	check := func(h *harness.Harness, where string) {
 		if h == nil || seen[h] {
@@ -429,19 +435,31 @@ func unpinnedInTree(p *harness.Harness, nodes []a2aNode) []string {
 		for _, l := range unpinnedDelegates(h) {
 			out = append(out, l+" (declared by "+where+")")
 		}
-		if h != p {
-			if remote, err := remoteIncludes(h, "accept"); err == nil {
-				for _, l := range unpinnedIncludes(remote) {
-					out = append(out, "include "+l+" (of delegate "+where+")")
-				}
-			}
+		if h == p {
+			return // unpinnedIn judges the root, before the tree is walked
+		}
+		remote, rerr := folderSources(h, "accept", updateFetchFix)
+		if rerr != nil {
+			err = rerr
+			return
+		}
+		for _, l := range unpinnedIncludes(remote) {
+			out = append(out, "include "+l+" (of delegate "+where+")")
+		}
+		nested, rerr := unpinnedNestedDelegates(h)
+		if rerr != nil {
+			err = rerr
+			return
+		}
+		for _, l := range nested {
+			out = append(out, l+" (of delegate "+where+")")
 		}
 	}
 	check(p, p.Name)
 	for _, n := range nodes {
 		check(n.H, n.Label)
 	}
-	return out
+	return out, err
 }
 
 // delegateRepoURL is the repository to fetch for a delegates_to or include entry: its
