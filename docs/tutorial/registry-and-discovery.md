@@ -111,7 +111,7 @@ ynh search "go"
 
 Expected:
 ```
-NAME   DESCRIPTION                                       REPO                                       FROM
+NAME   DESCRIPTION                                       REPO                                             FROM
 david  Full-stack development harness with Go expertise  github.com/eyelock/assistants (harnesses/david)  tutorial-registry (registry)
 ```
 
@@ -121,7 +121,7 @@ ynh search "planning"
 
 Expected:
 ```
-NAME     DESCRIPTION                                REPO                                         FROM
+NAME     DESCRIPTION                                REPO                                               FROM
 planner  Project planning and architecture harness  github.com/eyelock/assistants (harnesses/planner)  tutorial-registry (registry)
 ```
 
