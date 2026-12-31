@@ -25,6 +25,16 @@ a task with the tools, follow them with the tools: their `task_id` is not the
 task id the CLI prints, and the rules below are the CLI's.
 
 {{REACH}}
+## A task outlives your session
+
+A delegate ynh starts for your task runs as its own ynh session, so it goes on
+when yours ends (a restart, a handoff or a crash). Start this harness again in
+the same working folder and `delegate_list`, one of the MCP tools above, lists
+the task, one sent with the CLI included. Its id there is a `dlg-` handle, not
+the task id the CLI printed, so follow it with `delegate_status`,
+`delegate_result` and `delegate_reply`. While it works on, `ynh ps` shows it as
+`orphaned`, and `ynh reap` would stop it.
+
 ## Rules
 
 - Start with `a2a send --async` (or a short blocking `send`) and poll with

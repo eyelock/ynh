@@ -95,7 +95,9 @@ ynh run <harness> --focus ship
 
 ## Step 5 — `delegates_to` — hand work to a specialist
 
-Delegation makes another harness available as a subagent. Use it when the other
+Delegation lets this harness hand work to another one. By default
+(`transport: a2a`) the delegate runs as its own ynh session; only with
+`transport: native` is it the vendor's subagent inside this one. Use it when the other
 harness is genuinely someone else's domain — a team harness delegating to
 personal ones, or a generalist delegating to a security reviewer.
 

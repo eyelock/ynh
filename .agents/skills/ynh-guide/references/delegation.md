@@ -28,7 +28,9 @@ ynh delegate update <harness> github.com/user/harness --ref v1.3.0
 ynh delegate remove <harness> github.com/user/harness
 ```
 
-At runtime, ynh resolves each delegate harness, reads its manifest and artifacts, and generates a vendor-native agent file (e.g., `.claude/agents/<name>.md`) so the AI vendor can invoke it as a subagent.
+By default (`transport: a2a`) a delegate runs as its own ynh session, and no agent file is generated for it. It must be installed and trusted before it runs, and accepting the parent does both: `ynh trust accept <parent-id>` installs each a2a delegate that is not installed and accepts it under its own record.
+
+For a `native` delegate only, ynh resolves the delegate harness, reads its manifest and artifacts, and generates a vendor-native agent file (e.g., `.claude/agents/<name>.md`) so the AI vendor can invoke it as a subagent.
 
 ## Git URL formats
 
@@ -76,6 +78,7 @@ cd team-harness && git init && git add . && git commit -m "Initial"
 
 # Team members install
 ynh install github.com/org/team-harness
+ynh trust accept <team-id>    # accepts the team harness and its a2a delegates
 team-dev                    # interactive session with team config
 team-dev "run deploy checklist"  # non-interactive
 ```

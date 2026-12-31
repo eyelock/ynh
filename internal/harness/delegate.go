@@ -10,9 +10,10 @@ import (
 	"github.com/eyelock/ynh/internal/modeltier"
 )
 
-// DelegateFocus is a focus a delegates_to entry names: its prompt becomes
-// standing instructions in the delegate's agent, under its name. The calling
-// session still gives the delegate its task.
+// DelegateFocus is a focus a delegates_to entry names: its prompt becomes the
+// delegate's standing instructions, under its name. A native delegate carries
+// them in its agent file; an a2a delegate applies them in its own session. The
+// calling session still gives the delegate its task.
 type DelegateFocus struct {
 	Name    string
 	Profile string // the profile the focus binds, "" for none
