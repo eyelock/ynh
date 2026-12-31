@@ -142,25 +142,22 @@ The other marks:
 ## How a vendor moves between tiers
 
 A vendor changes tier only by a recorded decision of ynh's maintainers. Meeting the criteria does not
-move it, and neither does missing one.
+move it, and neither does missing one. The criteria below were decided on 2026-12-31, recorded on
+[ynh #1529](https://github.com/eyelock/ynh/pull/1529).
 
 ### From extended to core
 
-All three are needed:
+Both are needed:
 
 | Criterion | Met when |
 |---|---|
 | **Shown live** | No cell in the vendor's column on [Vendor Feature Parity](vendor-parity.md) is marked **U**, on any of the three surfaces, and the page names the vendor version and date of the live runs. **P** and **X** cells are allowed, each with its limit. An **N** cell is allowed for a feature the release does not claim, as for a core vendor ([rule 2](#the-release-rule)). |
 | **A maintained test path** | The vendor's CLI can complete model turns, through ynh, whenever a release is checked: a working account or licence, and a pinned CLI version. |
-| **An owner** | Someone is named, in the decision, as responsible for running the vendor's live checks for each release and for its gaps. |
 
 ### From core to extended
 
-A core vendor is put to a decision when either of these is true:
-
-- its live checks can no longer be run for a release, for example because its account or licence has
-  ended or its CLI has been withdrawn;
-- it has no owner.
+A core vendor is put to a decision when its live checks can no longer be run for a release, for example
+because its account or licence has ended or its CLI has been withdrawn.
 
 A gap is not a reason on its own. A gap on a core vendor blocks the release
 ([the release rule](#the-release-rule)), and moving the vendor to extended is not a way to ship past it.
@@ -181,7 +178,6 @@ What Cursor lacks to be core, on `develop` at
 |---|---|---|
 | **Shown live** | 23 **U** cells: 17 under `ynh run`, 3 under `ynh agent run`, 3 under `ynd export` ([counted above](#cursor-under-this-rule)) | no |
 | **A maintained test path** | On 2026-12-29 the account's usage limit refused every model turn ([L50](vendor-parity.md#l50-a-person-s-own-cursor-run-most-of-the-harness-not-shown-live)) | no |
-| **An owner** | None is recorded | no |
 
 Its 2 **N** cells ([L36](vendor-parity.md#l36-the-cursor-backend-not-shown-live)) would not stop it for a
 release that does not claim hooks or session context on `ynh agent run`.
