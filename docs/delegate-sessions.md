@@ -272,7 +272,8 @@ answer has gone out, looks to ynh like one that read it: that notice is lost, an
 the state.
 
 A session that ends before reading its notices loses the notices, not the state: it is
-on the delegation records, where `delegate_list` shows it to a later session. They are not pushed to another
+on the delegation records, where `delegate_list` shows it to a later session (for an older finished one, with
+its `offset`). They are not pushed to another
 session. While the session lives, `ynh run` also settles its unfinished delegations, so a run whose own
 process died without recording an end is still reported.
 
