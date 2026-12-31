@@ -932,6 +932,12 @@ func TestValidateHarness_ProfileMCPServerOverlay(t *testing.T) {
 		{"undeclared server", `"other":{"env":{"MODE":"ci"}}`, missing},
 		{"server removed at the base", `"gone":{"env":{"MODE":"ci"}}`, missing},
 		{"both command and url", `"probe":{"command":"a","url":"https://example.com/mcp"}`, "command or url, not both"},
+		{"url over a command server", `"probe":{"url":"https://example.com/mcp"}`, "command or url, not both"},
+		{"url type over a command server", `"probe":{"type":"sse"}`, "type sse requires url"},
+		{"agreeing type over a command server", `"probe":{"type":"stdio"}`, ""},
+		{"replaced command", `"probe":{"command":"other-mcp"}`, ""},
+		{"undeclared server with a disagreeing type", `"other":{"type":"sse","command":"a"}`, "type sse requires url"},
+		{"undeclared complete server", `"other":{"type":"sse","url":"https://example.com/mcp"}`, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

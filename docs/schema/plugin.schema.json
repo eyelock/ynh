@@ -703,7 +703,7 @@
       }
     },
     "profile_mcp_servers": {
-      "description": "MCP servers within a profile. Null removes an inherited server. A block for a server the harness's own mcp_servers declares may set neither command nor url, and inherits them; any other block needs one of the two, which ynd validate checks.",
+      "description": "MCP servers within a profile. Null removes an inherited server. A block for a server the harness's own mcp_servers declares may set neither command nor url, and inherits them; any other block needs one of the two. ynd validate checks that, and that the server a block resolves to has command or url, not both, and a type that agrees with them.",
       "type": "object",
       "additionalProperties": {
         "oneOf": [
