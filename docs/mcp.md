@@ -335,16 +335,16 @@ An include whose directory holds a harness manifest (`.agents/harness/plugin.jso
 ```json
 {
   "includes": [
-    { "git": "github.com/eyelock/assistants", "path": "ynh/github" }
+    { "git": "github.com/eyelock/assistants", "path": "harnesses/github" }
   ]
 }
 ```
 
-If `ynh/github` declares a `github` server, a run of this harness carries it. `ynd preview` lists each such server with where it came from:
+If `harnesses/github` declares a `github` server, a run of this harness carries it. `ynd preview` lists each such server with where it came from:
 
 ```
 MCP servers from included harnesses:
-  github (from eyelock/assistants//ynh/github)
+  github (from eyelock/assistants//harnesses/github)
 ```
 
 `ynh info` lists every server a run with no profile carries in the same form, marking the harness's own. With `--profile` or `--focus` it lists what a run with that selection carries instead, so a profile's `null` removal (see the rules below) shows only with a selection that applies that profile: `--profile`, or a `--focus` whose focus names it (plain or `ns:name`):
@@ -352,7 +352,7 @@ MCP servers from included harnesses:
 ```
 MCP Servers:
   docs: https://docs.example.com/mcp  (own)
-  github: github-mcp-server  (from eyelock/assistants//ynh/github)
+  github: github-mcp-server  (from eyelock/assistants//harnesses/github)
 ```
 
 It reads includes from disk and the cache only, never the network; an include that is not cached yet is named instead, and `ynh update` fills the cache. With `--format json` the same list is the harness's `mcp_servers` (see [reference](reference.md#envelope-and-harness-fields)).
@@ -378,7 +378,7 @@ The rules:
 `ynd export` ships a plugin that does not contain an include's directory. An included server that points into it (a command or `cwd` starting with `./`, or a `${PLUGIN_ROOT}` reference in its command, args, env or cwd) cannot work there, so the export stops:
 
 ```
-Error: included MCP server "db" from eyelock/assistants//ynh/db uses a path inside the include and cannot be exported; declare it in the root harness
+Error: included MCP server "db" from eyelock/assistants//harnesses/db uses a path inside the include and cannot be exported; declare it in the root harness
 ```
 
 Declare that server in the root harness, or set it to `null` in the root. An included server with no such reference, such as `npx` or a remote `url`, exports normally, and its `${VAR}` references stay literal as for any exported server.
@@ -398,7 +398,7 @@ $ ynd preview ./team-lead
 ...
 MCP servers of delegates:
   probe: probe-srv (its own)
-  probe: db (from eyelock/assistants//ynh/db)
+  probe: db (from eyelock/assistants//harnesses/db)
 ```
 
 `ynd compose` shows the same servers under each delegate in `delegates_to`, apart from the session's `mcp_servers`: each with a `source` (`root` for the delegate's own, or the include chain), and in `--format text` as `MCP server <name>: <command>  (its own)` beneath the delegate. Compose reads the delegate from disk and the cache only; a delegate it cannot read is still listed, with `mcp_servers_error` saying why.

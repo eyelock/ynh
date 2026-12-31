@@ -486,10 +486,10 @@ If upstream has changed, you'll see `Updated.` instead.
 
 ## Install from a monorepo
 
-The `eyelock/assistants` repo has pre-built harnesses under `ynh/`:
+The `eyelock/assistants` repo has pre-built harnesses under `harnesses/`:
 
 ```bash
-ynh install github.com/eyelock/assistants --path ynh/david
+ynh install github.com/eyelock/assistants --path harnesses/david
 ```
 
 This installs the `david` harness, which already has includes configured to pull dev skills, Go skills, infrastructure skills, and pause skills.

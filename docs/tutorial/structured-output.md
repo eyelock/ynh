@@ -308,7 +308,7 @@ ynh ls --format json --check-updates | jq '.harnesses[0]'
 `my-harness` is a local install, so that call adds nothing for it: there is no upstream to ask. Install one from a Git URL and the probe has something to compare against:
 
 ```bash
-ynh install github.com/eyelock/assistants --path ynh/tester
+ynh install github.com/eyelock/assistants --path harnesses/tester
 ynh ls --format json --check-updates | jq '.harnesses[] | select(.name == "tester") | {ref_installed, ref_available}'
 ynh uninstall github.com/eyelock/assistants/tester
 ```

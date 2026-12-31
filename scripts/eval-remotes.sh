@@ -130,14 +130,16 @@ inc() { # inc <path> <ref> <pick,...>
 # their own files they have (none of the four has instructions, rules, skills,
 # agents or commands of its own):
 # `make check-eval-stand-ins` compares them, and a difference is fixed here.
-harness $A ynh/david david "David's personal development persona with full skill set" \
+harness $A harnesses/david david "David's personal development persona with full skill set" \
 	"$(inc skills/dev $PIN_DEV dev-project,dev-quality,dev-review,dev-security,dev-backend,dev-ui,dev-debug),$(inc skills/tech $PIN_TECH go-lang),$(inc skills/infra $PIN_INFRA gh-os-repo,terraform-backend-aws),$(inc skills/pause $PIN_PAUSE help-me-answer,take-a-moment)"
-harness $A ynh/planner planner "Architecture and implementation planning persona" \
+harness $A harnesses/planner planner "Architecture and implementation planning persona" \
 	"$(inc skills/dev $PIN_DEV dev-project,dev-review),$(inc skills/infra $PIN_INFRA gh-os-repo)"
-harness $A ynh/tester tester "Testing and quality assurance persona" \
+harness $A harnesses/tester tester "Testing and quality assurance persona" \
 	"$(inc skills/dev $PIN_DEV dev-quality),$(inc skills/tech $PIN_TECH go-lang)"
-harness $A ynh/researcher researcher "Research and analysis persona for investigating codebases, APIs, and technical topics" "$(inc skills/dev $PIN_DEV dev-review)"
-publish $A v1.0.0 "$PIN_DEV" "$PIN_TECH" "$PIN_INFRA" "$PIN_PAUSE"
+harness $A harnesses/researcher researcher "Research and analysis persona for investigating codebases, APIs, and technical topics" "$(inc skills/dev $PIN_DEV dev-review)"
+BRANCH=develop publish $A v1.0.0 "$PIN_DEV" "$PIN_TECH" "$PIN_INFRA" "$PIN_PAUSE"
+# The real repository has a main branch beside its default, and a tutorial pins an include to it.
+git -C "$REMOTES/repos/github.com/$A.git" branch main develop
 
 # --- github.com/anthropics/skills ---------------------------------------------
 for s in frontend-design pdf docx; do skill anthropics/skills skills "$s"; done

@@ -112,8 +112,8 @@ An include that resolves to a harness (see [Servers from Included Harnesses](mcp
 ```json
 {
   "includes": [
-    { "git": "github.com/eyelock/assistants", "path": "ynh/github" },
-    { "git": "github.com/eyelock/assistants", "path": "ynh/github", "ref": "v2", "as": "gh-v2" }
+    { "git": "github.com/eyelock/assistants", "path": "harnesses/github" },
+    { "git": "github.com/eyelock/assistants", "path": "harnesses/github", "ref": "v2", "as": "gh-v2" }
   ]
 }
 ```
@@ -141,7 +141,7 @@ Errors:
 Error: no included harness has namespace "x" (available: github, db)
 Error: profile "nope" not defined in included harness "github" (available: [ci local])
 Error: focus "nope" not defined in included harness "github" (available: [triage])
-Error: namespace "github" is ambiguous: eyelock/a//ynh/github and eyelock/b//github; give one include an "as" alias
+Error: namespace "github" is ambiguous: eyelock/a//harnesses/github and eyelock/b//github; give one include an "as" alias
 ```
 
 Two distinct harnesses may share a namespace; that is an error only when a `namespace:name` value uses it. Give one of the includes an `as` alias to tell them apart.
