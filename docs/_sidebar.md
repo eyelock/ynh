@@ -28,6 +28,7 @@
   * [Vendor Support](/vendors.md)
   * [Vendor Feature Parity](/vendor-parity.md)
   * [Vendor Support Tiers](/vendor-tiers.md)
+  * [What a Support Tier Means for You (why)](/what-support-tiers-mean.md)
 
 * **Trust**
   * [Your First Trusted Harness](/tutorial/first-trusted-harness.md)

@@ -22,7 +22,7 @@ If `~/.ynh/config.json` declares any [local model backends](#local-model-backend
 
 What each vendor receives from a harness under `ynh run`, `ynh agent run` and `ynd export`, and whose each gap is, is in [Vendor Feature Parity](vendor-parity.md). What each receives for a model, an effort and a memory size is in [Model, effort, context and memory](levers.md). This page covers how each vendor is launched and where its files go.
 
-Which vendors are core and which are extended, and what a release guarantees for each, is in [Vendor Support Tiers](vendor-tiers.md).
+Which vendors are core and which are extended, and what a release guarantees for each, is in [Vendor Support Tiers](vendor-tiers.md). What that means when you use one is in [What a Vendor's Support Tier Means for You](what-support-tiers-mean.md).
 
 ## Launch Strategies
 
