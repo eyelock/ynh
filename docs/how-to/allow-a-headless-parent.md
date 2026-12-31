@@ -1,11 +1,16 @@
 # Allow a headless parent to reach its delegates
 
-Your parent runs headless (`claude -p`, `codex exec`, `copilot -p`, `opencode run`), and its model cannot
-call a delegate, or a delegate's MCP tools are never called: the vendor denies a tool until it is allowed.
-After these steps it can.
+Your parent runs headless (`claude -p`, `codex exec`, `copilot -p`, `opencode run`) at a
+[permission level](../permission-levels.md) below `all`, and its model cannot call a delegate, or a delegate's MCP tools
+are never called: the vendor denies a tool until it is allowed. After these steps it can.
 
-Which route the parent uses is its choice; this page covers both. For the tools and the route, see
-[Delegates reference](../delegates-reference.md#the-ynh-delegates-mcp-server).
+> **Note.** `ynh run` opens a one-shot run at `all` unless the harness, `--auto-approve` or the project's
+> own settings say less. At `all`, Claude Code and Copilot CLI call these tools with no rule, and you need
+> none of this page. `ynh run` prints the level before the vendor starts: `auto-approve: all (default)`.
+
+These steps are for the MCP tools, the only route that works below `all`. The other route, the `a2a` CLI, is a shell
+command, and below `all` ynh refuses every shell command, [with an allow rule or without](../delegates-reference.md#the-a2a-cli-route).
+For the tools, see [Delegates reference](../delegates-reference.md#the-ynh-delegates-mcp-server).
 
 ## Before you start
 
@@ -20,10 +25,10 @@ The parent has an `a2a` delegate that is installed and trusted ([Add a delegate]
    ynh doctor
    ```
 
-   It reads the vendor's settings files, so it cannot see a rule you pass on a command line and warns
-   anyway.
+   It reads the vendor's settings files, not the level the parent opens at or a rule you pass on a command line, so
+   it warns in those cases too.
 
-2. Allow the MCP tools (route 1), for the vendor your parent runs on. A flag goes after the harness and ynh
+2. Allow the MCP tools, for the vendor your parent runs on. A flag goes after the harness and ynh
    passes it to the vendor, so for Claude Code `ynh run <parent> --allowedTools=mcp__plugin_<harness>_ynh-delegates "<prompt>"`
    works as an alternative to the settings entry:
 
@@ -35,26 +40,14 @@ The parent has an `a2a` delegate that is installed and trusted ([Add a delegate]
    | OpenCode | nothing |
    | Cursor | not known: the route has not been run on Cursor |
 
-3. Allow the shell route instead (route 2) if the parent uses the `a2a` CLI:
-
-   | Parent | What to do |
-   |---|---|
-   | Claude Code | `Bash(a2a:*)` in `permissions.allow`, or `--allowedTools 'Bash(a2a:*)'` |
-   | Copilot CLI | `--allow-tool 'shell(a2a:*)'` |
-   | Codex | in `~/.codex/config.toml`, `sandbox_mode = "workspace-write"` and, under `[sandbox_workspace_write]`, `network_access = true` |
-   | OpenCode | nothing |
-
-   One rule covers every command, for any number of delegates. For the `a2a` binary itself and the Codex
-   cost, see [Reach delegates with the a2a CLI](reach-delegates-with-the-a2a-cli.md).
-
-4. Run `ynh doctor` again. A rule given on a command line is still warned about; the check is only for
+3. Run `ynh doctor` again. A rule given on a command line is still warned about; the check is only for
    settings files.
 
-   > **Watch out**: for the shell route's `Bash(a2a:*)` rule, `ynh doctor` counts the project's
-   > `.claude/settings.json` or `.claude/settings.local.json` whether or not Claude Code trusts the workspace,
-   > so it can pass while the parent's calls are still denied. Put the rule in `~/.claude/settings.json` or
-   > pass `--allowedTools`. For the `ynh-delegates` rule it warns when the only rule is in a project file of
-   > an untrusted workspace.
+   > **Watch out**: `ynh doctor` still warns when the only `ynh-delegates` rule is in the project's
+   > `.claude/settings.json` or `.claude/settings.local.json` and Claude Code does not trust the workspace. Put the
+   > rule in `~/.claude/settings.json` or pass `--allowedTools`.
+
+   It also warns about a missing `a2a` shell rule. For a headless parent, ignore that one.
 
 > **Known issue.** A headless parent answers a delegate's question with its model, not a person
 > ([known limit](../vendor-parity.md#l39-a-parent-s-model-answers-a-delegate-s-question-not-a-person)).
@@ -68,7 +61,7 @@ The parent has an `a2a` delegate that is installed and trusted ([Add a delegate]
 ## A native delegate on Claude Code
 
 A `native` delegate runs as a subagent inside a Claude Code parent and brings its own MCP servers. A
-headless parent calls their tools only with an allow rule for each server, by the name the delegate's
+headless parent below `all` calls their tools only with an allow rule for each server, by the name the delegate's
 manifest gives it. `ynh doctor` does not check this one.
 
 1. Find the delegate's server names: the keys of `mcp_servers` in its `.agents/harness/plugin.json`.
@@ -87,7 +80,7 @@ manifest gives it. `ynh doctor` does not check this one.
    parent in a fresh folder ([ynh #858](https://github.com/eyelock/ynh/issues/858)). It is not the
    `mcp__plugin_<harness>_<server>` form, and it is not the `ynh-delegates` rule from step 2 above.
 
-Without the rule, the delegate's server starts and none of its tools is called. Codex, Copilot CLI and
+Without the rule, below `all`, the delegate's server starts and none of its tools is called. Codex, Copilot CLI and
 OpenCode carry no MCP servers into a native delegate, so on them there is nothing to allow
 ([delegates carry only part of a harness](../vendor-parity.md#l12-delegates-carry-only-part-of-a-harness)).
 
@@ -102,11 +95,16 @@ and limit L12 on develop `31909df7`, 2026-11-27; the `--allowedTools mcp__<serve
 on Claude Code in the v0.18.0 acceptance, 2026-11-26; the `permissions.allow` form was not run, and the
 rule that Claude Code ignores a project allow rule in an untrusted workspace is from
 [Approval on a delegate's one-shot run](../mcp.md#claude-code-format) ([ynh #858](https://github.com/eyelock/ynh/issues/858)).
-Step 2's Claude Code row and the `ynh doctor` panel in step 4, 2026-12-12, against develop `d6b5a3b4`:
+Step 2's Claude Code row and the `ynh doctor` panel in step 3, 2026-12-12, against develop `d6b5a3b4`:
 the places from the same [ynh #858](https://github.com/eyelock/ynh/issues/858) rule, and what `ynh doctor` reads from
 `a2aAllowSources` in `cmd/ynh/doctor_a2acli.go`. Not run on any vendor.
-Step 4's panel, 2026-12-22: `ynh doctor` run against develop `79325827` with both rules in a project settings
+Step 3's panel, 2026-12-22: `ynh doctor` run against develop `79325827` with the rule in a project settings
 file of an untrusted folder.
+The level, 2026-12-31, live on `develop` [aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c), macOS, with no rule in any
+settings file. A parent on Claude Code and one on Copilot CLI each reached an `a2a` delegate at `all` and were refused at
+`edits`. A Claude Code parent's `native` delegate called its `probe` server's tool at `all`, was refused at `edits`, and
+called it at `edits` with `--allowedTools=mcp__probe`. The `a2a` parent on Claude Code reached its delegate at `edits`
+with `--allowedTools=mcp__plugin_<harness>_ynh-delegates`, and the one on Copilot CLI with `--allow-tool=ynh-delegates`.
 The Codex exception in the known-issue panel, 2026-12-21: from the live runs on codex-cli 0.177.1 recorded in
 [limit L39](../vendor-parity.md#l39-a-parent-s-model-answers-a-delegate-s-question-not-a-person), not
 repeated for this page.

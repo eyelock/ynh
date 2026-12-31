@@ -355,8 +355,9 @@ team-lead \
   "Ask the reviewer to review README.md"
 ```
 
-`--allowedTools=...` lets this one-shot Claude Code run call the team lead's delegate tools without
-stopping to ask you. ynh prints:
+`--allowedTools=...` allows the team lead's delegate tools by name. A one-shot run at `all`, the default, calls
+them without it; with it, the run can also call them at a narrower
+[permission level](../permission-levels.md). ynh prints:
 
 ```
 auto-approve: all (default)
