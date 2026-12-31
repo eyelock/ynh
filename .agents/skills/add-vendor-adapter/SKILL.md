@@ -308,6 +308,9 @@ writing these were:
   backends, and the `--auto-approve` table, which has a column per backend),
   `docs/workspace.md` (the per-vendor workspace flag table) and
   `docs/focus.md` (the per-vendor resume table).
+- [ ] Support tier: `docs/vendor-tiers.md`, a row for the vendor under "Where
+  each vendor is placed". A new vendor starts as **extended**; only a recorded
+  decision makes it core.
 - [ ] Entry points: `README.md`, `AGENTS.md`, `docs/getting-started.md`
   (switching vendors, and symlink installation for a symlink vendor),
   `docs/harness-engineering.md`.
