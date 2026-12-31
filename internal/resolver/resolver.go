@@ -1596,6 +1596,38 @@ func cloneAtSHA(dir, url, sha string) error {
 	return nil
 }
 
+// DescendsFrom reports whether commit on gitURL has ancestor in its history.
+// The cache clones are shallow, so it asks a temporary repository that fetches
+// commit's whole history, commits only where the remote can filter. An error
+// means the history could not be fetched.
+func DescendsFrom(gitURL, commit, ancestor string) (bool, error) {
+	if err := CheckGitURLScheme(gitURL); err != nil {
+		return false, err
+	}
+	// Either one read as an option would not be a commit.
+	if !IsFullSHA(commit) || !IsFullSHA(ancestor) {
+		return false, fmt.Errorf("%q and %q must both be full commit SHAs", commit, ancestor)
+	}
+	dir, err := os.MkdirTemp("", "ynh-history-*")
+	if err != nil {
+		return false, fmt.Errorf("creating a folder for the history: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	url := NormalizeGitURL(gitURL)
+	for _, args := range [][]string{
+		{"init", "--quiet", "--bare"},
+		{"remote", "add", "origin", url},
+		{"fetch", "--quiet", "--filter=tree:0", "origin", commit},
+	} {
+		if err := gitCmd(append([]string{"-C", dir}, args...)...); err != nil {
+			return false, fmt.Errorf("git %s for %s: %w", args[0], url, err)
+		}
+	}
+	// Any failure here, an ancestor the history does not hold included, is
+	// "not an ancestor".
+	return gitCmd("-C", dir, "merge-base", "--is-ancestor", ancestor, commit) == nil, nil
+}
+
 // CheckGitURLScheme is the one scheme check for every command that takes a Git
 // URL: delegate add, delegate update, install and include add (ynh #1175, #1179).
 // It refuses a URL with a scheme other than https://, ssh:// or file://, before
