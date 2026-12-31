@@ -158,8 +158,9 @@ type StartOptions struct {
 	// The claude, codex and opencode backends honour it; cursor cannot (L6).
 	IsolatedMCP bool
 	// MCPManualApproval leaves approval of the harness's MCP tools to the
-	// vendor (mcp_manual_approval). Without it the codex backend approves them,
-	// as a one-shot `ynh run` does. Only the codex backend reads it.
+	// vendor (mcp_manual_approval). Without it the claude and codex backends
+	// approve them for a trusted harness, as a one-shot `ynh run` does. The
+	// other backends do not read it.
 	MCPManualApproval bool
 	// Env holds additional environment variables to pass to the subprocess.
 	Env []string
