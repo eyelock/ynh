@@ -800,15 +800,10 @@ func validateHarnessMCPServers(hj map[string]any) []string {
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s must be an object or null", name))
 			continue
 		}
-		cmd, _ := serverMap["command"].(string)
-		url, _ := serverMap["url"].(string)
-		hasCommand := cmd != ""
-		hasURL := url != ""
-		if !hasCommand && !hasURL {
-			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have either command or url", name))
-		}
-		if hasCommand && hasURL {
-			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have command or url, not both", name))
+		// A value of the wrong shape does not decode, and is the schema's to report.
+		if server, ok := decodeMCPServer(serverMap); ok {
+			server.Tools = nil // checked below, as written
+			issues = append(issues, plugin.ValidateMCPServers(map[string]plugin.MCPServer{name: server})...)
 		}
 		issues = append(issues, mcpToolOverlaps(name, serverMap)...)
 	}

@@ -1768,6 +1768,32 @@ func TestValidateHarnessMCPServers_NullRemovesAnIncludedServer(t *testing.T) {
 	}
 }
 
+func TestValidateHarnessMCPServers_Type(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		server map[string]any
+		want   string
+	}{
+		{"sse on a command server", map[string]any{"type": "sse", "command": "c"}, "type sse requires url"},
+		{"streamable-http on a command server", map[string]any{"type": "streamable-http", "command": "c"}, "type streamable-http requires url"},
+		{"stdio on a url server", map[string]any{"type": "stdio", "url": "https://x"}, "type stdio requires command"},
+		{"unknown type", map[string]any{"type": "http", "url": "https://x"}, `unknown type "http"`},
+		{"stdio on a command server", map[string]any{"type": "stdio", "command": "c"}, ""},
+		{"sse on a url server", map[string]any{"type": "sse", "url": "https://x"}, ""},
+		{"streamable-http on a url server", map[string]any{"type": "streamable-http", "url": "https://x"}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			issues := validateHarnessMCPServers(map[string]any{"mcp_servers": map[string]any{"s": c.server}})
+			switch {
+			case c.want == "" && len(issues) != 0:
+				t.Errorf("unexpected issues: %v", issues)
+			case c.want != "" && (len(issues) != 1 || !strings.Contains(issues[0], c.want)):
+				t.Errorf("issues = %v, want one containing %q", issues, c.want)
+			}
+		})
+	}
+}
+
 func TestValidateHarnessIncludes_Alias(t *testing.T) {
 	for as, wantIssue := range map[string]bool{"gh-work": false, "a:b": true, "-x": true} {
 		issues := validateHarnessIncludes(map[string]any{
