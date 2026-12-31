@@ -207,7 +207,7 @@ var subcommandHelp = map[string]subHelp{
 	},
 	"profile mcp add": {
 		Usage:   "ynh profile mcp add <harness> <profile> <name> [flags]",
-		Summary: "Declare an MCP server in a profile. Give --command, --url, or --null.",
+		Summary: "Declare an MCP server in a profile. Give --command, --url, or --null; a block for a server the harness declares may give only what it changes.",
 		Args:    []argHelp{harnessArg, profileArg, {"<name>", "Name of the MCP server"}},
 		Flags:   append(append([]flagHelp{}, mcpAddFlags...), flagHelp{"--null", "Disable this server while the profile is active"}),
 		Parsers: []string{"cmdProfileMCPAdd"},

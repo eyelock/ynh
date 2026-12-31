@@ -234,6 +234,7 @@ ynh profile hook remove <harness> <profile> <event> <index>
 ynh profile mcp add <harness> <profile> <name> --command <cmd> [--arg <v>...] [--env K=V...]
 ynh profile mcp add <harness> <profile> <name> --url <url> [--header K=V...]
 ynh profile mcp add <harness> <profile> <name> --null         # suppress an inherited server
+ynh profile mcp add <harness> <profile> <name> --env K=V      # change only part of a server the harness declares
 ynh profile mcp update <harness> <profile> <name> [flags] [--clear-args|--clear-env|--clear-headers]
 ynh profile mcp remove <harness> <profile> <name>
 
@@ -244,6 +245,8 @@ ynh profile include add <harness> <profile> <url|path> [--path <subdir>] [--ref 
 ynh profile include remove <harness> <profile> <url|path> [--path <subdir>]
 ynh profile include update <harness> <profile> <url|path> [--from-path <subdir>] [--path <subdir>] [--ref <ref>]
 ```
+
+`profile mcp add` and `update` refuse a block that [`ynd validate`](#validation) would refuse, and leave the manifest as it was.
 
 `<harness>` is a canonical id from `ynh ls` (e.g. `local/my-harness` or `github.com/<org>/<repo>/<name>`). For tree-form (registry/git) installs the edits land in the install copy; for pointer-form (local source) installs they land in your source tree.
 
