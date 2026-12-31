@@ -91,8 +91,8 @@ func Guard(parent, delegate string, chain []string, get func(string) string) ([]
 			path, delegate, len(anc), maxDepth, MaxDepthEnv)
 	}
 	if live := LiveSessions(); live >= maxLive {
-		return nil, fmt.Errorf("delegation refused: %d sessions are already live under this YNH_HOME; the limit is %d.\n  Fix: see them with ynh ps, end some with ynh stop <session> or ynh reap, or raise the limit with %s=<n>",
-			live, maxLive, MaxLiveEnv)
+		return nil, fmt.Errorf("delegation refused: %d sessions are already live under this YNH_HOME, %d of them orphaned; the limit is %d.\n  Fix: see them with ynh ps, stop the orphaned ones with ynh reap or any one with ynh stop <session>, or raise the limit with %s=<n>",
+			live, orphaned(), maxLive, MaxLiveEnv)
 	}
 	return anc, nil
 }
@@ -105,6 +105,21 @@ func LiveSessions() int {
 	n := Live()
 	if es, err := presence.List(false); err == nil && len(es) > n {
 		n = len(es)
+	}
+	return n
+}
+
+// orphaned counts the sessions ynh ps lists as orphaned.
+func orphaned() int {
+	es, err := presence.List(false)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range es {
+		if e.Status == presence.StatusOrphaned {
+			n++
+		}
 	}
 	return n
 }
