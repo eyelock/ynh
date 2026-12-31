@@ -42,9 +42,10 @@ OpenCode declare native subagents.
 ### Allow rules for a native delegate's MCP servers
 
 A `native` delegate on Claude Code carries its MCP servers into the parent's session as the subagent's
-own servers. A headless (one-shot) Claude Code parent calls their tools only with an allow rule for each
-of them, named after the server as the delegate's manifest declares it: `mcp__<server>`. Without one the
-server starts and no tool is called. ynh adds no such rule.
+own servers. A headless (one-shot) Claude Code parent at [level `all`](permission-levels.md), the default, calls
+their tools with no rule. Below `all` it needs an allow rule for each of them, named after the server as the
+delegate's manifest declares it: `mcp__<server>`. Without one the server starts and no tool is called. ynh adds no
+such rule.
 
 | Delegate's server | Allow rule |
 |---|---|
@@ -64,6 +65,8 @@ parent in a fresh folder ([Approval on a delegate's one-shot run](mcp.md#claude-
 
 Shown live with `--allowedTools` on Claude Code, in the v0.18.0 acceptance, 2026-11-26
 ([delegates carry only part of a harness](vendor-parity.md#l12-delegates-carry-only-part-of-a-harness)).
+The level was shown live on 2026-12-31, at `develop` [aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c): with no rule the tool was
+called at `all` and refused at `edits`; with the rule it was called at `edits`.
 Not run for this: the `permissions.allow` form in `~/.claude/settings.json`, and a project settings file in a
 workspace Claude Code trusts.
 
@@ -302,9 +305,8 @@ that executes nothing (no sensors, hooks or MCP servers) is matched without a `y
 but its session is a one-shot run, which is refused until the delegate is accepted: acceptance covers the
 level (`auto_approve`) it opens at. `auto_approve` is for an `a2a` entry only: a `native` delegate is a subagent in the parent's own session and runs at the parent's level, so a native entry that declares one is refused at load, with the fix (narrow the parent, or make the entry `a2a`). When several installs match one entry, the trusted match with the smallest id wins.
 
-> **Intended, not run.** A delegate installed from a remote git URL or from a registry entry, with trust accepted,
-> then started by its parent. It is the designed path; the record does not yet show it run
-> ([A2A delegates, not shown live](vendor-parity.md#l40-a2a-delegates-a-person-answering-a-baked-image-and-nesting-not-shown-live)).
+> **Intended, not run.** A delegate installed from a registry entry, then started by its parent. One installed from a
+> remote git URL was run ([Add a delegate](how-to/add-a-delegate.md#checked-against)).
 
 ## Where a Codex delegate works (v0.18.2)
 
@@ -530,7 +532,9 @@ so ynh writes this server's JSON-RPC itself.
 
 ### Allow rules for the tools
 
-A headless vendor denies MCP tools until they are allowed. These rules are for an `a2a` delegate's
+Below [level `all`](permission-levels.md), a headless vendor denies MCP tools until they are allowed. At `all`, the
+default for a one-shot `ynh run`, Claude Code and Copilot CLI need no rule (live, 2026-12-31, at `develop`
+[aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c): called at `all`, refused at `edits`). These rules are for an `a2a` delegate's
 `ynh-delegates` server; a `native` delegate's own servers need the rules in
 [Allow rules for a native delegate's MCP servers](#allow-rules-for-a-native-delegate-s-mcp-servers).
 
@@ -545,8 +549,8 @@ A headless vendor denies MCP tools until they are allowed. These rules are for a
 The MCP server runs outside Codex's sandbox, so this route needs no sandbox network.
 
 `ynh doctor` checks these for a harness with A2A delegates (none for one with only `native` delegates), as
-warnings that never fail a run. It reads the vendor's settings on disk, so it cannot confirm a rule given on
-a command line (`--allowedTools`, `--allow-tool`, `-c`) and warns anyway. For Claude Code it reads the three
+warnings that never fail a run. It reads the vendor's settings on disk, not the parent's permission level, and cannot confirm a rule given on
+a command line (`--allowedTools`, `--allow-tool`, `-c`), so it warns in both cases. For Claude Code it reads the three
 settings files as JSON, `permissions.allow` and `permissions.deny` apart (a rule only in a project file
 counts only when Claude Code trusts the workspace, read from `~/.claude.json`, with symlinks resolved on both sides),
 and warns when a deny rule names

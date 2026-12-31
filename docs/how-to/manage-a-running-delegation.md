@@ -8,8 +8,8 @@ own session.
 
 ## Before you start
 
-The parent can call its delegate tools. If it runs headless, [allow it first](allow-a-headless-parent.md). If the
-parent has ended since, start it again as [Find a delegation after a restart](find-a-delegation-after-a-restart.md)
+The parent can call its delegate tools. If it runs headless at a [permission level](../permission-levels.md) below `all`,
+[allow it first](allow-a-headless-parent.md). If the parent has ended since, start it again as [Find a delegation after a restart](find-a-delegation-after-a-restart.md)
 says, then come back.
 
 ## List what is running
@@ -30,8 +30,8 @@ ynh ps
 ```
 
 A running delegate has `delegate` under `MODE`, and its parent's address under `PARENT`. `orphaned` under `STATUS`
-means that the session that started it has ended; the delegate itself is still working. To read what it has written
-so far, take its address from the first column:
+means that the session that started it has ended; the delegate itself is still working, and stays `orphaned` when you
+start the parent again. To read what it has written so far, take its address from the first column:
 
 ```bash
 ynh logs ynh:<id>
@@ -79,8 +79,8 @@ without a `grace`, that is five minutes. [Stopping a delegate](../delegate-sessi
 > `finished_on_request`. Read its result to see how much of the work it did.
 
 > **Danger.** `ynh reap` stops **every** orphaned delegate in your ynh home, and gives none of them a grace period. A
-> delegate that is still working while its parent is away is orphaned. Run `ynh reap --dry-run` first: it names what
-> would be stopped.
+> delegate is orphaned from the moment the session that started it ends, and starting the parent again does not change
+> that. Run `ynh reap --dry-run` first: it names what would be stopped.
 
 ## When a delegation fails
 
@@ -105,5 +105,5 @@ The same three tasks are `a2a task get`, `a2a send --task-id` and `a2a task canc
 
 ynh `develop` [aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c), 2026-12-31, macOS, with Claude Code as the
 parent and the delegate, both headless. Run live: listing and answering from a new parent session, a cancel with a
-60-second grace, `ynh ps`, `ynh logs`, `ynh stop --grace 60` and `ynh reap --dry-run`. Not run: a delegate killed at
-the end of its grace period, a usage limit, the notice in an interactive parent, and any other vendor.
+60-second grace, `ynh ps`, `ynh logs`, `ynh stop --grace 60`, and `ynh reap` with and without `--dry-run` while a new
+parent was running. Not run: a delegate killed at the end of its grace period, a usage limit, the notice in an interactive parent, and any other vendor.

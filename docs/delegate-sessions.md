@@ -91,10 +91,9 @@ accepted; accepting the parent accepts it too.
 > [reference](delegates-reference.md#refusals-when-a-delegate-cannot-be-matched); the steps to add one are
 > in [Add a delegate](how-to/add-a-delegate.md).
 
-> **Intended, not run.** That a delegate installed from a remote git URL or from a registry entry, then trusted,
-> works as a delegate is the designed path. It has not been shown live. The live runs on the parity page
-> ([what is not shown live for A2A delegates](vendor-parity.md#l40-a2a-delegates-a-person-answering-a-baked-image-and-nesting-not-shown-live)) used delegates a person installed and trusted by
-> hand, and the record does not say how each was installed. The remote and registry cases have not been run.
+> **Intended, not run.** A delegate installed from a registry entry, then trusted and started by its parent. One
+> installed from a remote git URL was run on Claude Code on 2026-12-31
+> ([Add a delegate](how-to/add-a-delegate.md#checked-against)).
 
 ## Trust
 
