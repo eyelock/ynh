@@ -495,7 +495,7 @@ No `pick` means all recognized artifact directories (`skills/`, `agents/`, `rule
 
 ### delegates_to (optional)
 
-Other harnesses this one can invoke as subagents.
+Other harnesses this one can hand work to. By default each runs as its own ynh session (`a2a`); with `transport: native` it runs as the vendor's subagent. See [Transport](#transport).
 
 ```json
 {
@@ -555,7 +555,7 @@ A delegate is resolved as a harness: its own `includes` are followed, against it
 
 #### Cycles and shared delegates
 
-Delegates form a graph too, and ynh flattens it: starting from the root's `delegates_to`, it follows each delegate's own `delegates_to` and makes every harness it reaches **one top-level agent, exactly once**. An agent does not nest inside another. They all sit beside one another in the session's agents, so any of them can be asked for.
+Delegates form a graph too, and for `native` delegates ynh flattens it: starting from the root's `native` entries, it follows each delegate's own `native` entries and makes every harness it reaches **one top-level agent, exactly once**. An agent does not nest inside another. They all sit beside one another in the session's agents, so any of them can be asked for.
 
 - **A diamond is one agent.** When B and C both name D as a delegate, D is one agent, and both B's and C's prompts list it.
 - **A cycle ends.** When A names B and B names A, each is one agent and each lists the other. This is how the agent list is built for `native` delegates and `ynh doctor`, and **it is not a runtime guard**: an `a2a` delegate is its own session, so a loop in `delegates_to` is stopped at runtime, by [limits on delegation](delegate-sessions.md#limits-on-delegation) (a return to a harness already in the chain, a depth of 4 and 16 live sessions of any kind under the same `YNH_HOME` by default, interactive ones included; a delegation past that is refused, and a plain `ynh run` never is).
