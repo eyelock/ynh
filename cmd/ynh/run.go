@@ -859,8 +859,9 @@ func cmdRun(args []string) (runErr error) {
 		// One-shot runs have no one to approve an MCP tool call: approve the
 		// tools of the harness's own servers on the vendors that refuse them,
 		// unless the harness opts out (mcp_manual_approval). Only for a
-		// trusted harness: a folder run, or one not accepted, gets none and
-		// the vendor asks as it always did.
+		// trusted harness: a folder run, or one not accepted, gets none, and
+		// the run's permission level alone decides. At `all`, the default,
+		// the vendor approves every tool, so this matters only below it.
 		if a, ok := adapter.(vendor.MCPToolApprover); ok && oneShot && !p.MCPManualApproval {
 			if !grant.MCPApprove {
 				// Say so only when there is something to approve.
