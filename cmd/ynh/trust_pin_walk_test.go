@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"strings"
 	"testing"
 
@@ -9,9 +10,10 @@ import (
 	"github.com/eyelock/ynh/internal/resolver"
 )
 
-// An include or delegate ref that can move is refused by install --trust and
-// image --from --trust however deep it sits, with the source already in the
-// cache: no fetch is there to refuse it. The same shapes pinned are accepted.
+// An include or delegate ref that can move is refused by install, image
+// --from, update and include add with --trust however deep it sits, with the
+// source already in the cache: no fetch is
+// there to refuse it. The same shapes pinned are accepted.
 func TestTrustRefusesCachedUnpinnedSourceAtAnyDepth(t *testing.T) {
 	manifest := func(json string) map[string]string {
 		return map[string]string{".agents/harness/plugin.json": json}
@@ -42,6 +44,10 @@ func TestTrustRefusesCachedUnpinnedSourceAtAnyDepth(t *testing.T) {
 		"native delegate include": func(t *testing.T, tools string) string {
 			return delegate(t, "native", `"includes":[`+include(tools, ref)+`]`)
 		},
+		"native delegate under a selected profile": func(t *testing.T, tools string) string {
+			entry := strings.TrimSuffix(pinned(t, ownProfile(t, tools)), "}")
+			return `"delegates_to":[` + entry + `,"transport":"native","profile":"db"}]`
+		},
 		"native delegate of a delegate": func(t *testing.T, tools string) string {
 			entry := strings.TrimSuffix(include(tools, ref), "}")
 			return delegate(t, "native", `"delegates_to":[`+entry+`,"transport":"native"}]`)
@@ -55,7 +61,10 @@ func TestTrustRefusesCachedUnpinnedSourceAtAnyDepth(t *testing.T) {
 	}
 
 	for name, shape := range shapes {
-		for _, route := range []string{"install git", "install folder", "image git", "image folder"} {
+		for _, route := range []string{
+			"install git", "install folder", "image git", "image folder",
+			"update git", "include add git",
+		} {
 			a2a := strings.HasPrefix(name, "a2a ")
 			// image builds an a2a delegate in a home of its own, whose empty
 			// cache refuses the include before its ref is judged.
@@ -75,7 +84,21 @@ func TestTrustRefusesCachedUnpinnedSourceAtAnyDepth(t *testing.T) {
 				dir := gitRepoWith(t, manifest(`{"name":"team","version":"0.1.0","default_vendor":"claude",`+shape(t, tools)+`}`))
 
 				var err error
+				// update and include add act on a harness that is already
+				// installed, here without --trust.
+				installed := func() {
+					if out, ierr := installOut(t, "file://"+dir, "--ref", gitRevParse(t, dir)); ierr != nil {
+						t.Fatalf("install: %v\n%s", ierr, out)
+					}
+				}
 				switch route {
+				case "update git":
+					installed()
+					err = cmdUpdate([]string{"local/team", "--trust"})
+				case "include add git":
+					installed()
+					extra := gitRepoWith(t, manifest(`{"name":"extra","version":"0.1.0","default_vendor":"claude"}`))
+					err = cmdIncludeTo([]string{"add", "local/team", "file://" + extra, "--ref", gitRevParse(t, extra), "--trust"}, io.Discard)
 				case "install git":
 					_, err = installOut(t, "file://"+dir, "--ref", gitRevParse(t, dir), "--trust")
 				case "install folder":
@@ -108,5 +131,28 @@ func TestTrustRefusesCachedUnpinnedSourceAtAnyDepth(t *testing.T) {
 				t.Run(name+"/"+route+"/pinned", func(t *testing.T) { check(t, false) })
 			}
 		}
+	}
+}
+
+// The include that include add --trust brings in is judged the same way: here
+// the floating ref is in a profile of the added harness.
+func TestIncludeAddTrustRefusesCachedUnpinnedProfileOfTheAddedInclude(t *testing.T) {
+	fakeHome(t)
+	manifest := func(json string) map[string]string {
+		return map[string]string{".agents/harness/plugin.json": json}
+	}
+	tools := gitRepoWith(t, manifest(`{"name":"tools","version":"0.1.0","mcp_servers":{"db":{"command":"echo"}}}`))
+	if _, err := resolver.EnsureRepo("file://"+tools, "main"); err != nil {
+		t.Fatal(err)
+	}
+	mid := gitRepoWith(t, manifest(`{"name":"mid","version":"0.1.0","default_vendor":"claude","profiles":{"db":{"includes":[{"git":"file://`+tools+`","ref":"main"}]}}}`))
+	dir := gitRepoWith(t, manifest(`{"name":"team","version":"0.1.0","default_vendor":"claude"}`))
+	if out, err := installOut(t, "file://"+dir, "--ref", gitRevParse(t, dir), "--trust"); err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+
+	err := cmdIncludeTo([]string{"add", "local/team", "file://" + mid, "--ref", gitRevParse(t, mid), "--trust"}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "not pinned to a full commit SHA") || !strings.Contains(err.Error(), "was not made") {
+		t.Fatalf("err = %v, want a refusal that leaves the harness unchanged", err)
 	}
 }
