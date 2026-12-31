@@ -457,7 +457,8 @@ supported way for a parent in an image to be told how to reach an A2A delegate (
 
 | | MCP tools | `a2a` CLI |
 |---|---|---|
-| Needs | the vendor's allow rule for `ynh-delegates` (none on OpenCode; Codex is approved by ynh) | the `a2a` binary (0.4.0 or newer) and a shell allow rule; on Codex, a sandbox that reaches localhost |
+| Needs, one-shot parent at [level `all`](permission-levels.md) | no allow rule (Cursor not run) | the `a2a` binary (0.4.0 or newer); no allow rule |
+| Needs, one-shot parent below `all` | the [allow rule](#allow-rules-for-the-tools) for `ynh-delegates` (none on OpenCode; Codex is approved by ynh) | not available: ynh refuses every shell command, [with a rule or without](#the-a2a-cli-route) |
 | Results | structured, with a declared schema | the CLI's own output |
 | Handle | `task_id`, `dlg-` and 16 hex digits | the A2A task id the CLI prints |
 | Waiting | a bounded `wait` on the call, or poll | `send --async` and `task get` |
@@ -597,9 +598,26 @@ ynh does not install the `a2a` binary. `ynh doctor` warns (never fails) when thi
 | Copilot CLI: no `shell(a2a:*)` allow rule | add it to the allowed tools, or pass `--allow-tool 'shell(a2a:*)'` |
 
 > **Watch out.** With Codex's default sandbox the CLI cannot reach `127.0.0.1` (`connect: operation not permitted`);
-> turning `network_access` on fixes it and means the shell is no longer sandboxed from localhost generally. A
-> headless run denies every `a2a` call without an allow rule; OpenCode needs none. Cursor's shell route has not
-> been run.
+> turning `network_access` on fixes it and means the shell is no longer sandboxed from localhost generally.
+
+The CLI is a shell command, so the parent's [permission level](permission-levels.md#what-each-vendor-is-passed) decides
+whether a one-shot `ynh run` can use it:
+
+| Parent | At `all`, the default | At `edits` or `none` |
+|---|---|---|
+| Claude Code | runs, with no allow rule | refused, also with `--allowedTools='Bash(a2a:*)'`: ynh passes `--disallowedTools 'Bash(**)'` |
+| Copilot CLI | runs, with no allow rule | refused, also with `--allow-tool='shell(a2a:*)'`: ynh passes `--deny-tool shell` |
+| Codex | runs, and reaches `127.0.0.1` with no `config.toml` change: ynh passes `--dangerously-bypass-approvals-and-sandbox` | `none`: no shell tool; `edits`: ynh refuses to start |
+| OpenCode | runs, with no allow rule | refused: ynh sets `bash` to `ask`, which a one-shot run rejects |
+| Cursor | not run | ynh refuses to start |
+
+The allow rules and the Codex sandbox setting are for an interactive parent, where the vendor otherwise asks a person or
+uses its own sandbox. `ynh doctor` reads settings files, not the level, so it warns about them at `all` too.
+
+The Claude Code, Copilot CLI and Codex cells at `all`, Claude Code at `edits` and `none`, and Copilot CLI at `edits` were
+run live on 2026-12-31 at `develop` [aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c), with a stand-in `a2a`
+command that fetched a page from `127.0.0.1` (Claude Code 2.1.358, Copilot CLI 1.0.129, codex-cli 0.180.0). The other
+cells are from `internal/permission/vendor.go`.
 
 ## Questions from a delegate
 

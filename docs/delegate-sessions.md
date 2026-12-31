@@ -137,7 +137,8 @@ companion that lists each delegate's card address and how to use the CLI. A comm
 and no credential: Claude Code refuses a command with a variable under the rule `Bash(a2a:*)`
 ([ynh #849](https://github.com/eyelock/ynh/issues/849)), so the address is written into the skill and the
 token comes from a small credential helper that ynh writes for the run. ynh does not install the `a2a`
-binary. Which route the parent uses is its choice: ynh states no preference. The commands, the doctor's
+binary. Which route the parent uses is its choice: ynh states no preference. A one-shot parent has that choice only at
+[level `all`](permission-levels.md): below it ynh refuses every shell command, this CLI included. The commands, the doctor's
 checks and the Codex sandbox cost are in the [reference](delegates-reference.md#the-a2a-cli-route).
 
 ## Delegating to a live session
