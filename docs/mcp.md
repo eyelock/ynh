@@ -290,6 +290,9 @@ commit and vendor versions, an accepted harness each time:
 "Not called" is what the server's log shows: it listed its tool and got no call. The worker's output does not print the
 vendor's reason.
 
+With the setting on, a worker is started at `all` with the vendor's approve-everything setting only with
+`--auto-approve all`. Without the flag it is passed no permission flag ([Permissions](agent.md#permissions-and-auto-approve)).
+
 ## Running with only the harness's servers
 
 By default a harness's MCP servers load alongside the servers you have already configured: your user config and, on Claude Code, your claude.ai connectors. To run with only the servers the harness composes, isolate them: its own and those of the harnesses it includes are kept, as are its delegates' (see [MCP Servers of Delegates](#isolation)), and yours and your connectors are left out.
@@ -316,14 +319,14 @@ Isolation is a launch setting. It changes how `ynh run` and `ynh agent run` star
 | Claude Code | Full. ynh adds `--strict-mcp-config` and, when the harness has servers, `--mcp-config=<run dir>/.claude/.mcp.json`; `--plugin-dir` stays, so hooks still fire. A harness with no servers gets only the servers ynh adds (see [The delegates' server](#the-delegates-server)): `ynh-delegates` for A2A delegates and, on an interactive session, `ynh-inbox`. |
 | Codex | Full. ynh asks `codex mcp list --json` which servers Codex would load and adds `-c mcp_servers.<name>.enabled=false` for each one the harness does not compose. Your Codex config is not written. |
 | Copilot | Full. ynh asks `copilot mcp list --json` which servers Copilot would load (yours, the project's, installed plugins' and the built-ins) and adds `--disable-mcp-server <name>` for each one the harness does not compose, and `--disable-builtin-mcps`. |
-| OpenCode | Full. `ynh run` already leaves your global `~/.config/opencode` config out, because it points `OPENCODE_CONFIG_DIR` at the run directory, which replaces that directory. Isolation also turns off the servers in the project's `opencode.json`: ynh reads their names from `opencode debug config` and sets `OPENCODE_CONFIG_CONTENT` with a disabled placeholder for each. |
+| OpenCode | Full. `ynh run` already leaves your global `~/.config/opencode` config out, because it points `OPENCODE_CONFIG_DIR` at the run directory, which replaces that directory. Isolation also turns off the servers in the project's `opencode.json`: ynh reads their names from `opencode debug config` and sets `OPENCODE_CONFIG_CONTENT` with a disabled placeholder for each. Below `all`, and with a `tools.deny`, the project's config is [not read at all](permission-levels.md#opencode-below-all). |
 | Cursor | Not supported, and not ynh's to fix. `cursor-agent` has no flag, environment variable or per-launch setting that leaves `~/.cursor/mcp.json` or `.cursor/mcp.json` out. ynh warns that your servers will load, and launches normally. |
 
 On OpenCode, ynh copies nothing of your servers into the launch: each one it turns off is replaced by a placeholder (`opencode debug config` shows a `{env:NAME}` in a command or url with the value substituted, so a copy could carry a credential). On Codex, Copilot and OpenCode, ynh can turn off only the servers the vendor's own listing reports, by name. If the listing cannot be read, ynh warns and launches without isolation (on Copilot it still drops the built-ins). A Codex server whose name has a `.` cannot be passed with `-c`, so ynh names it in the warning. A server the harness composes under the same name as one of yours is left on.
 
 The warning is one line on stderr, prefixed `warning:`, and never fails the run. `ynh agent run` applies isolation on the Claude, Codex and OpenCode backends, the same way, and warns on Cursor (see [L6](vendor-parity.md#l6-mcp-isolation)).
 
-**Tool names change on Claude Code.** Without isolation a harness's servers are named `plugin:<harness>:<server>` (`ynh run` and `ynh agent run` write a plugin manifest carrying the harness's name into the plugin directory, because Claude Code names a plugin without one after its directory); with it they are named `<server>`. A permission rule or hook matcher that names a tool by its server prefix must use the name for the mode the harness runs in.
+**Tool names change on Claude Code.** Without isolation a harness's servers are named `plugin:<harness>:<server>` (`ynh run` and `ynh agent run` write a plugin manifest carrying the harness's name into the plugin directory, because Claude Code names a plugin without one after its directory); with it they are named `<server>`. A permission rule or hook matcher that names a tool by its server prefix must use the name for the mode the harness runs in. A harness's `tools.deny` is the exception: an isolated run also writes under the isolated name each entry in the plugin form that names one of the harness's servers or one ynh adds (`ynh-delegates`, `ynh-inbox`, `ynh-parent`) ([Tool deny](tool-deny.md)).
 
 ## Servers from Included Harnesses
 
@@ -515,11 +518,11 @@ ynh profile mcp update <harness> <profile> <name> [flags] [--clear-args|--clear-
 ynh profile mcp remove <harness> <profile> <name>
 ```
 
-`--command` and `--url` are mutually exclusive; at least one is required at add time. `--arg` builds the args array in declaration order; `--env K=V` and `--header K=V` are repeatable. `--type` sets the transport and is refused when it disagrees with the fields; `--cwd` sets the subprocess working directory, and `--cwd ""` on update clears it.
+`--command` and `--url` are mutually exclusive; `mcp add` requires one of them, and so does `profile mcp add` unless it passes `--null` or names a server the harness declares. `--arg` builds the args array in declaration order; `--env K=V` and `--header K=V` are repeatable. `--type` sets the transport and is refused when it disagrees with the fields; `--cwd` sets the subprocess working directory, and `--cwd ""` on update clears it.
 
 **`--null` is profile-only.** A profile MCP entry can be a JSON null to suppress an inherited server when the profile is active. A harness can also null a server inherited from an [included harness](#servers-from-included-harnesses), but that is written in the manifest by hand: passing `--null` to `ynh mcp add` is rejected.
 
-`mcp update` requires at least one flag. `profile mcp update` also edits a [partial block](profiles.md#merge-semantics), one that sets neither `command` nor `url` for a server the harness declares: the block need not be complete, but a `--type` it sets must agree with the declared server's `command` or `url`. The `--clear-*` flags zero out a collection (args, env, headers) without supplying replacement content — useful for "remove all args" without writing the empty list out manually.
+`mcp update` requires at least one flag. `profile mcp add` and `profile mcp update` accept and refuse the same blocks as [`ynd validate`](profiles.md#validation), and a refused call leaves the manifest as it was. Both work with a [partial block](profiles.md#merge-semantics), one that sets neither `command` nor `url` for a server the harness declares; `add` with only `--env K=V`, say, writes one. The server the block resolves to must have `command` or `url`, not both, and a `type` that agrees, so `--url` over a server the harness declares with `command` is refused. The `--clear-*` flags zero out a collection (args, env, headers) without supplying replacement content — useful for "remove all args" without writing the empty list out manually.
 
 See [reference.md](reference.md) for the complete flag matrix and [profiles.md](profiles.md#cli-editing) for the surrounding profile-editor surface.
 

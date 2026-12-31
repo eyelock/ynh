@@ -320,7 +320,7 @@ func TestMergeEnv_KeepsIsolationAndTheCallersContent(t *testing.T) {
 		t.Errorf("a server isolation turned off came back: %s", content)
 	}
 	perm := doc["permission"].(map[string]any)
-	if perm["edit"] != "allow" || perm["bash"] != "ask" || doc["theme"] != "dark" {
+	if perm["edit"].(map[string]any)["*"] != "allow" || perm["bash"] != "ask" || doc["theme"] != "dark" {
 		t.Errorf("permission or content lost: %s", content)
 	}
 	if !slices.Contains(out, "A=1") {

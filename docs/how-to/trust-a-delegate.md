@@ -75,6 +75,14 @@ Whatever the delegate's transport, accept the **parent**. Its acceptance covers 
    nothing is recorded, the parent included, and the error names the delegate. `ynh trust` lists a
    delegate accepted this way as `with <parent>`.
 
+   A delegate never replaces a harness you installed from somewhere else. If the refusal says the id
+   `is already installed from` another source, rename the delegate, or run `ynh uninstall <id>` and
+   accept again.
+
+   Nor does a delegate move an install back to an older commit. If the refusal says a commit
+   `does not come after it`, pin the delegate to a newer commit, or run `ynh uninstall <id>` and accept
+   again.
+
 3. Run the parent again. ynh opens the delegate's endpoint and starts the vendor:
 
    ```

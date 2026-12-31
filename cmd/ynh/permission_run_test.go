@@ -117,7 +117,7 @@ func TestResolveRunPermission_ProjectModeAndRoot(t *testing.T) {
 
 // OpenCode's permission block is merged into the caller's own
 // OPENCODE_CONFIG_CONTENT, nested keys included: a narrower rule of the
-// caller's own stays.
+// caller's own stays, and ynh's wins on its own keys.
 func TestApplyEnv_KeepsTheCallersNestedPermissionKeys(t *testing.T) {
 	t.Setenv("OPENCODE_CONFIG_CONTENT", `{"theme":"dark","permission":{"webfetch":"deny","bash":{"rm *":"deny"}}}`)
 	t.Setenv(permission.CapEnv, "")
@@ -129,7 +129,7 @@ func TestApplyEnv_KeepsTheCallersNestedPermissionKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := os.Getenv("OPENCODE_CONFIG_CONTENT")
-	for _, want := range []string{`"theme":"dark"`, `"webfetch":"deny"`, `"edit":"allow"`} {
+	for _, want := range []string{`"theme":"dark"`, `"webfetch":"ask"`, `"*":"allow"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%s lost from %s", want, got)
 		}

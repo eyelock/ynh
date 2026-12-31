@@ -334,6 +334,34 @@ func TestNestedOwnRepoEntryInCacheLoadedDelegateResolvesToItsRepository(t *testi
 	}
 }
 
+// A ref-less entry follows the parent's commit only when it names the parent's
+// own repository, however the URL is spelled; another repository does not have
+// that commit, so it installs from its own default (ynh #1539).
+func TestInstallArgsPinOnlyTheParentsOwnRepository(t *testing.T) {
+	parent := &harness.Harness{Name: "team", Dir: t.TempDir(),
+		InstalledFrom: &harness.Provenance{SourceType: "git", Source: "github.com/o/team", SHA: sha1}}
+	for _, tc := range []struct {
+		name  string
+		entry harness.Delegate
+		want  string
+	}{
+		{"another repository", a2aEntry("github.com/o/other", "", ""), "github.com/o/other"},
+		{"own repository by dot", harness.Delegate{GitSource: harness.GitSource{Git: ".", Path: "b"}},
+			"github.com/o/team --path b --ref " + sha1},
+		{"own repository by another spelling", a2aEntry("git@github.com:o/team.git", "", ""),
+			"git@github.com:o/team.git --ref " + sha1},
+		{"an entry's own ref", a2aEntry("github.com/o/other", "v1", ""), "github.com/o/other --ref v1"},
+	} {
+		src, err := delegateEntrySource(parent, tc.entry)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := strings.Join(installArgsFor(parent, tc.entry, src), " "); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // Every --trust route refuses a floating ref anywhere in the tree, naming
 // where it sits, before anything is installed or recorded; trust accept keeps
 // accepting at the current commit (ynw-b7hb0).

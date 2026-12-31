@@ -475,3 +475,57 @@ func TestUpdateProfileMCP_PartialOverlay(t *testing.T) {
 		})
 	}
 }
+
+// An update is judged by the server the block resolves to, as ynd validate
+// judges it, and a refused one writes nothing.
+func TestUpdateProfileMCP_RefusesWhatValidateRefuses(t *testing.T) {
+	dir := t.TempDir()
+	writeTestHarness(t, dir, "h")
+	if err := AddMCP(dir, "s", MCPAddOptions{Command: "srv"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddProfile(dir, "ci"); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddProfileMCP(dir, "ci", "s", ProfileMCPAddOptions{Command: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	hj, err := plugin.LoadPluginJSON(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hj.EnvPassthrough = []string{"ALLOWED"}
+	p := hj.Profiles["ci"]
+	p.MCPServers["overlap"] = &plugin.MCPServer{Command: "x", Tools: &plugin.MCPToolFilter{Allow: []string{"a"}, Deny: []string{"a"}}}
+	hj.Profiles["ci"] = p
+	if err := plugin.SavePluginJSON(dir, hj); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(dir, plugin.PluginDir, plugin.PluginFile)
+	before, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, server, want string
+		opts               MCPUpdateOptions
+	}{
+		{"url over the harness's command", "s", "not both", MCPUpdateOptions{Command: ptr(""), URL: ptr("https://x")}},
+		{"disagreeing type", "s", "requires url", MCPUpdateOptions{Type: ptr(plugin.MCPTypeSSE)}},
+		{"undeclared env reference", "s", "env_passthrough", MCPUpdateOptions{Env: map[string]string{"A": "${NOPE}"}, SetEnv: true}},
+		{"tool both allowed and denied", "overlap", "allow", MCPUpdateOptions{Command: ptr("y")}},
+	} {
+		err := UpdateProfileMCP(dir, "ci", tc.server, tc.opts)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want an error holding %q, got %v", tc.name, tc.want, err)
+		}
+		after, readErr := os.ReadFile(manifest)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if !slices.Equal(after, before) {
+			t.Errorf("%s: refused update changed the manifest", tc.name)
+		}
+	}
+}

@@ -305,5 +305,21 @@ func openCodeEnv(opts StartOptions, isolationEnv []string) ([]string, error) {
 		return nil, err
 	}
 	// The deny goes last, as in ynh run, so a permission level never widens it.
-	return permission.MergeEnv(env, opts.ToolDenyEnv)
+	env, err = permission.MergeEnv(env, opts.ToolDenyEnv)
+	if err != nil {
+		return nil, err
+	}
+	granted, err := permission.OpenCodeGrantEdits(env, opts.Workspace)
+	if err != nil {
+		return nil, err
+	}
+	env, err = permission.MergeEnv(env, granted)
+	if err != nil {
+		return nil, err
+	}
+	held, err := permission.OpenCodeHoldAgents(env, opts.ConfigPath)
+	if err != nil {
+		return nil, err
+	}
+	return permission.MergeEnv(env, held)
 }

@@ -37,6 +37,7 @@ func DeriveFromURL(url string) string {
 	if strings.HasPrefix(url, "/") || strings.HasPrefix(url, ".") {
 		return deriveFromLocalPath(url)
 	}
+	url = StripCredentials(url)
 
 	cleaned := strings.TrimSuffix(url, ".git")
 
@@ -202,7 +203,7 @@ func splitHostNamespace(sourceURL string) (host, ns string) {
 		return "", ""
 	}
 
-	cleaned := strings.TrimSuffix(sourceURL, ".git")
+	cleaned := strings.TrimSuffix(StripCredentials(sourceURL), ".git")
 
 	// SSH: git@host:org/repo
 	if strings.HasPrefix(cleaned, "git@") {

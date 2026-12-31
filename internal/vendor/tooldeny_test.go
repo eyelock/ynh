@@ -3,6 +3,7 @@ package vendor
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func TestToolDenyArgs(t *testing.T) {
 	}{
 		{"claude", []string{"Agent", "Bash(git push:*)"}, []string{"--disallowedTools=Agent,Bash(git push:*)"}, "", 0},
 		{"copilot", []string{"Bash", "mcp__srv__t", "Agent"}, []string{"--deny-tool", "shell", "--deny-tool", "srv(t)"}, "", 1},
-		{"opencode", []string{"Agent", "Task", "Edit"}, []string{"--standalone"}, `OPENCODE_CONFIG_CONTENT={"permission":{"edit":"deny","task":"deny"}}`, 0},
+		{"opencode", []string{"Agent", "Task", "Edit"}, []string{"--standalone"}, `OPENCODE_CONFIG_CONTENT={"permission":{"automation*":"deny","cd":"deny","console_watch*":"deny","edit":"deny","machine*":"deny","opencode_session_move":"deny","opencode_worktree_create":"deny","task":"deny"}}` + strings.Join(OpenCodeProjectOff, ""), 0},
 		{"opencode", []string{"mcp__s__t"}, nil, "", 1},
 		{"codex", []string{"Agent"}, nil, "", 1},
 		{"codex", []string{"Bash", "Bash(git push:*)", "Agent"}, []string{"--disable", "shell_tool"}, "", 1},
@@ -104,5 +105,36 @@ func TestCopilotMCPDocument_ToolAllow(t *testing.T) {
 func TestClaudePluginMCPTool(t *testing.T) {
 	if got := ClaudePluginMCPTool("my.seat", "git hub", "merge"); got != "mcp__plugin_my_seat_git_hub__merge" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// A deny on OpenCode takes away what would get round it.
+func TestToolDenyArgs_OpenCodeBeyondTheNamedTools(t *testing.T) {
+	cases := []struct {
+		deny             []string
+		denied, notAsked []string
+	}{
+		{[]string{"Agent"}, []string{"automation*", "console_watch*", "opencode_session_move", "cd"}, []string{"webfetch", "opencode_worktree_create", "machine*"}},
+		{[]string{"Write"}, []string{"automation*", "opencode_worktree_create", "opencode_session_move"}, []string{"webfetch"}},
+		{[]string{"Bash"}, []string{"automation*", "opencode_worktree_create", "webfetch"}, nil},
+	}
+	for _, c := range cases {
+		d, err := ToolDenyArgs("opencode", c.deny)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range c.denied {
+			if !strings.Contains(d.Env[0], `"`+k+`":"deny"`) {
+				t.Errorf("%v: %s not denied in %s", c.deny, k, d.Env[0])
+			}
+		}
+		for _, k := range c.notAsked {
+			if strings.Contains(d.Env[0], `"`+k+`"`) {
+				t.Errorf("%v: %s denied in %s", c.deny, k, d.Env[0])
+			}
+		}
+		if !slices.Equal(d.Env[1:], OpenCodeProjectOff) {
+			t.Errorf("%v: project config stays on: %q", c.deny, d.Env)
+		}
 	}
 }

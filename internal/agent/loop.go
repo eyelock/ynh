@@ -452,6 +452,7 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	var workspaceDirs []string
 	// toolDeny is the harness's tools.deny in the backend vendor's form.
 	var toolDeny vendor.ToolDenial
+	var toolsDeny []string // the entries toolDeny was rendered from
 	// loadedHarness and loadedID are what the hook trust decision is made on:
 	// the harness as loaded, before any focus or profile, as for workspaces.
 	var loadedHarness *harness.Harness
@@ -494,10 +495,12 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		if opts.Admit != nil && opts.AutoApprove != "" && !autoApproveGranted {
 			return result, &ExitError{Code: ExitRefused, ErrorCode: untrustedCode, Message: autoApproveRefusal(harnessObj, loadedID, opts.AutoApprove)}
 		}
-		// An accepted harness's worker opens at the harness's level (D7): its
-		// declared one, else all, narrowed by --auto-approve and by the
-		// session that called it (D6). A wider --auto-approve is refused.
-		if opts.Admit != nil && (harnessTrusted || contentNarrowed) {
+		// The harness's level holds for its worker (D7): its declared one, else
+		// all, narrowed by --auto-approve and by the session that called it
+		// (D6). A wider --auto-approve is refused. MCP pre-approval does not
+		// decide this: some backends have none and mcp_manual_approval
+		// withholds it. A folder's declared level holds too.
+		if opts.Admit != nil {
 			step, lerr := agentHarnessStep(harnessObj, opts.AutoApprove)
 			if lerr != nil {
 				return result, &ExitError{Code: ExitRefused, Message: lerr.Error()}
@@ -505,21 +508,25 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 			if contentNarrowed {
 				step = step.Narrowed(permission.Step{Level: permission.None, From: permission.SourceContent})
 			}
-			opts.AutoApprove = string(step.Level)
-			if contentNarrowed {
-				// Fail closed, naming the content change: the caller passed
-				// no --auto-approve for the refusal to be about, so the
-				// vendor's own refusal is wrapped, not validateAutoApprove's
-				// flag-worded one (ynh #1026, K2).
-				if _, err := permission.For(opts.Backend, step.Level); err != nil {
-					return result, fmt.Errorf("the harness's content changed since it was accepted, so it would open at %s, which the %s backend cannot hold exactly; run ynh trust accept after reading the change: %w", step.Level, opts.Backend, err)
+			// At all, a worker is passed a permission flag only as before: when
+			// its harness's MCP tools are pre-approved or --auto-approve asked.
+			if harnessTrusted || opts.AutoApprove != "" || step.Level != permission.All {
+				opts.AutoApprove = string(step.Level)
+				if contentNarrowed {
+					// Fail closed, naming the content change: the caller passed
+					// no --auto-approve for the refusal to be about, so the
+					// vendor's own refusal is wrapped, not validateAutoApprove's
+					// flag-worded one (ynh #1026, K2).
+					if _, err := permission.For(opts.Backend, step.Level); err != nil {
+						return result, fmt.Errorf("the harness's content changed since it was accepted, so it would open at %s, which the %s backend cannot hold exactly; run ynh trust accept after reading the change: %w", step.Level, opts.Backend, err)
+					}
 				}
-			}
-			if err := validateAutoApprove(opts.AutoApprove, opts.Backend); err != nil {
-				return result, err
-			}
-			if opts.Stderr != nil {
-				_, _ = fmt.Fprintf(opts.Stderr, "auto-approve: %s (%s)\n", step.Level, step.From)
+				if err := validateAutoApprove(opts.AutoApprove, opts.Backend); err != nil {
+					return result, err
+				}
+				if opts.Stderr != nil {
+					_, _ = fmt.Fprintf(opts.Stderr, "auto-approve: %s (%s)\n", step.Level, step.From)
+				}
 			}
 		}
 		if err := settleAutoApprove(&opts); err != nil {
@@ -531,7 +538,8 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		}
 
 		var denyErr error
-		toolDeny, denyErr = resolveToolsDeny(opts.Stderr, opts.Backend, harnessObj.ToolsDeny)
+		toolsDeny = harnessObj.ToolsDeny
+		toolDeny, denyErr = resolveToolsDeny(opts.Stderr, opts.Backend, toolsDeny)
 		if denyErr != nil {
 			return result, &ExitError{Code: ExitWorkerError, Message: denyErr.Error()}
 		}
@@ -890,6 +898,15 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 	if e := labels.EnvEntry(opts.Labels); e != "" {
 		workerEnv = append(workerEnv, e)
 	}
+	// A restricted OpenCode worker reads no project config, from before ynh
+	// runs its first OpenCode command for it.
+	if opts.Backend == permission.OpenCode && (len(toolDeny.Env) > 0 || (opts.AutoApprove != "" && opts.AutoApprove != AutoApproveAll)) {
+		off, err := permission.OpenCodeProjectOffEnv(workerEnvFor(workerEnv), opts.WorktreeDir)
+		if err != nil {
+			return result, &ExitError{Code: ExitWorkerError, Message: err.Error()}
+		}
+		workerEnv = append(workerEnv, off...)
+	}
 	contextReq.OpencodeConfig = envEntry(workerEnvFor(workerEnv), permission.ConfigContentEnv)
 	contextReq.ModelLimit = func(model string) int {
 		limit, err := opencodeModelLimit(workerEnvFor(workerEnv), opts.WorktreeDir, model)
@@ -1006,6 +1023,15 @@ func RunLoop(opts RunOptions) (result *RunResult, err error) {
 		srtDenyRead = SrtReadPolicy(cfg, workerEnvFor(workerEnv))
 		result.Sandbox = "srt"
 		result.SandboxDenyRead = srtDenyRead
+	}
+	// An isolated Claude worker names the harness's server tools
+	// mcp__<server>__<tool>, so a deny written in the plugin form needs that
+	// name too.
+	if isolatedMCP && opts.Backend == "claude" && len(toolDeny.Args) > 0 {
+		deny := vendor.ClaudeIsolatedDenies(harnessObj.Name, vendor.ClaudeOwnMCPServers(configPath), toolsDeny)
+		if toolDeny, err = vendor.ToolDenyArgs(opts.Backend, deny); err != nil {
+			return result, &ExitError{Code: ExitWorkerError, Message: err.Error()}
+		}
 	}
 	sess, err := wb.Start(ctx, StartOptions{
 		TrustedHooks:     trustedHooks,

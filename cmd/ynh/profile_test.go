@@ -252,8 +252,8 @@ func TestCmdProfileMCPAdd_Neither(t *testing.T) {
 	_ = cmdProfileTo([]string{"add", dir, "p"}, &buf, io.Discard)
 
 	err := cmdProfileTo([]string{"mcp", "add", dir, "p", "x"}, &buf, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "requires --command") {
-		t.Errorf("expected requires-flag error, got: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "either command or url") {
+		t.Errorf("expected command-or-url error, got: %v", err)
 	}
 }
 

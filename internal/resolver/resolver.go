@@ -1596,6 +1596,38 @@ func cloneAtSHA(dir, url, sha string) error {
 	return nil
 }
 
+// DescendsFrom reports whether commit on gitURL has ancestor in its history.
+// The cache clones are shallow, so it asks a temporary repository that fetches
+// commit's whole history, commits only where the remote can filter. An error
+// means the history could not be fetched.
+func DescendsFrom(gitURL, commit, ancestor string) (bool, error) {
+	if err := CheckGitURLScheme(gitURL); err != nil {
+		return false, err
+	}
+	// Either one read as an option would not be a commit.
+	if !IsFullSHA(commit) || !IsFullSHA(ancestor) {
+		return false, fmt.Errorf("%q and %q must both be full commit SHAs", commit, ancestor)
+	}
+	dir, err := os.MkdirTemp("", "ynh-history-*")
+	if err != nil {
+		return false, fmt.Errorf("creating a folder for the history: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	url := NormalizeGitURL(gitURL)
+	for _, args := range [][]string{
+		{"init", "--quiet", "--bare"},
+		{"remote", "add", "origin", url},
+		{"fetch", "--quiet", "--filter=tree:0", "origin", commit},
+	} {
+		if err := gitCmd(append([]string{"-C", dir}, args...)...); err != nil {
+			return false, fmt.Errorf("git %s for %s: %w", args[0], url, err)
+		}
+	}
+	// Any failure here, an ancestor the history does not hold included, is
+	// "not an ancestor".
+	return gitCmd("-C", dir, "merge-base", "--is-ancestor", ancestor, commit) == nil, nil
+}
+
 // CheckGitURLScheme is the one scheme check for every command that takes a Git
 // URL: delegate add, delegate update, install and include add (ynh #1175, #1179).
 // It refuses a URL with a scheme other than https://, ssh:// or file://, before
@@ -1645,6 +1677,33 @@ func NormalizeGitURL(url string) string {
 	}
 	// Fallback: treat as HTTPS
 	return "https://" + url + ".git"
+}
+
+// ReplaceCachedOrigin points every cached clone of one URL at another, without
+// fetching. It is how a credential an earlier ynh cloned with leaves the cache.
+func ReplaceCachedOrigin(from, to string) error {
+	entries, err := os.ReadDir(config.CacheDir())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		dir := filepath.Join(config.CacheDir(), e.Name())
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+			continue
+		}
+		out, err := exec.Command(gitBin, "config", "--file", filepath.Join(dir, ".git", "config"), "--get", "remote.origin.url").Output()
+		if err != nil || strings.TrimSpace(string(out)) != NormalizeGitURL(from) {
+			continue
+		}
+		// git's output can quote the old URL, so it is not passed on.
+		if err := gitCmd("-C", dir, "remote", "set-url", "origin", NormalizeGitURL(to)); err != nil {
+			return fmt.Errorf("could not rewrite the origin of the cached clone %s", dir)
+		}
+	}
+	return nil
 }
 
 // CacheEntryName returns the name of the cache directory for (gitURL, ref),
