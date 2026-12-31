@@ -129,5 +129,6 @@ now, and prints and records that commit (`native delegate ...: no ref, so it flo
 branch; accepted at commit <sha>`). `--trust` is the route that needs the pin; see
 [Make a delegate native instead](make-a-delegate-native.md).
 
+To list, answer or stop a delegate once it runs, see [Manage a running delegation](manage-a-running-delegation.md).
 Every refusal a delegate can cause is in
 [Delegates reference: refusals](../delegates-reference.md#refusals-when-a-delegate-cannot-be-matched).

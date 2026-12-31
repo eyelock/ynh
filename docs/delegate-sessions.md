@@ -12,7 +12,8 @@ the manifest fields themselves are in [delegates_to](harnesses.md#delegates-to-o
 [Transport](harnesses.md#transport). For tasks, see the how-tos: [add a delegate](how-to/add-a-delegate.md),
 [allow a headless parent](how-to/allow-a-headless-parent.md),
 [reach delegates with the a2a CLI](how-to/reach-delegates-with-the-a2a-cli.md),
-[make a delegate native](how-to/make-a-delegate-native.md) and
+[make a delegate native](how-to/make-a-delegate-native.md),
+[manage a running delegation](how-to/manage-a-running-delegation.md) and
 [find a delegation after a restart](how-to/find-a-delegation-after-a-restart.md).
 
 > **Note.** Status, and what was and was not shown live, is on the [parity page](vendor-parity.md), which

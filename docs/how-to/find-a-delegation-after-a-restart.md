@@ -12,9 +12,13 @@ A delegate runs detached and every delegation has a record on disk, so it outliv
 Start the parent again from the same working folder with `ynh run <parent>`. Records are keyed by the
 parent harness and its working folder, so another folder will not find them.
 
-> **Intended, not run.** That a restarted parent finds a delegation from an earlier session is the designed
-> behaviour. What was shown live is a parent that lost a call to a short tool timeout and found its handle
-> again with `delegate_list` (2026-11-13, [ynh #832](https://github.com/eyelock/ynh/pull/832)).
+> **Watch out.** Nothing tells the new session that a delegation is waiting or has finished: the notice goes to the
+> session that started it ([Notices to the owning session](../delegate-sessions.md#notices-to-the-owning-session)).
+> Ask for the list yourself, as in step 1.
+
+> **Danger.** Do not run `ynh reap` before you have collected your delegations. While the parent is away, `ynh ps`
+> shows a working delegate as `orphaned`, and `ynh reap` stops every orphaned one. `ynh reap --dry-run` names them and
+> stops nothing.
 
 ## Steps
 
@@ -28,7 +32,8 @@ parent harness and its working folder, so another folder will not find them.
 3. Collect a finished one: `delegate_result` with the handle. A `failed` delegation carries the error, the
    exit code and the last 40 lines of its log (`log_tail`).
 
-4. Stop one you no longer want: `delegate_cancel` with the handle.
+4. Stop one you no longer want: `delegate_cancel` with the handle
+   ([Manage a running delegation](manage-a-running-delegation.md#stop-one)).
 
 5. If the record itself is wanted, it is under `$YNH_HOME/delegations/`.
 
@@ -47,6 +52,8 @@ parent harness and its working folder, so another folder will not find them.
 ## Checked against
 
 [The delegation record](../delegates-reference.md#the-delegation-record) and the tools table, v0.18.0
-(develop `4c05c4b5`), 2026-11-15. Shown live: a parent that lost a call to a short tool timeout found its
-handle again with `delegate_list` (2026-11-13, [ynh #832](https://github.com/eyelock/ynh/pull/832)). The
-record does not show a restarted parent doing the same; that is the designed behaviour, not a shown one.
+(develop `4c05c4b5`), 2026-11-15. Run live on 2026-12-31 on ynh `develop`
+[aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c), macOS, Claude Code: a parent started a delegate and ended,
+and a new parent in the same folder listed the delegation, answered its question and collected its result. The tutorial
+[A Delegate That Outlives Its Parent](../tutorial/delegate-outlives-parent.md) is the same exercise, run on 2026-11-16.
+Not run: a parent that was killed, and a parent on another vendor.

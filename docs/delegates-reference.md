@@ -7,7 +7,8 @@ live, and what was not, is under limit
 [A2A delegates, not shown live](vendor-parity.md#l40-a2a-delegates-a-person-answering-a-baked-image-and-nesting-not-shown-live)
 on the [parity page](vendor-parity.md).
 
-This page is reference: facts only. Steps are in the how-tos and reasons are in
+This page is reference: facts only. Steps are in the how-tos (such as
+[Manage a running delegation](how-to/manage-a-running-delegation.md)) and reasons are in
 [Delegate sessions](delegate-sessions.md); a fact that needs a reason or a step goes there, not here. A
 "limit" is a numbered known gap on the parity page, linked by what it says.
 

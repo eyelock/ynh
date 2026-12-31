@@ -47,6 +47,7 @@
   * [Allow a headless parent](/how-to/allow-a-headless-parent.md)
   * [Reach delegates with the a2a CLI](/how-to/reach-delegates-with-the-a2a-cli.md)
   * [Make a delegate native](/how-to/make-a-delegate-native.md)
+  * [Manage a running delegation](/how-to/manage-a-running-delegation.md)
   * [Find a delegation after a restart](/how-to/find-a-delegation-after-a-restart.md)
   * [Delegates Reference](/delegates-reference.md)
   * [Permission Levels](/permission-levels.md)
