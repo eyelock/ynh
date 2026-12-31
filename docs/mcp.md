@@ -519,7 +519,7 @@ ynh profile mcp remove <harness> <profile> <name>
 
 **`--null` is profile-only.** A profile MCP entry can be a JSON null to suppress an inherited server when the profile is active. A harness can also null a server inherited from an [included harness](#servers-from-included-harnesses), but that is written in the manifest by hand: passing `--null` to `ynh mcp add` is rejected.
 
-`mcp update` requires at least one flag. The `--clear-*` flags zero out a collection (args, env, headers) without supplying replacement content — useful for "remove all args" without writing the empty list out manually.
+`mcp update` requires at least one flag. `profile mcp update` also edits a [partial block](profiles.md#merge-semantics), one that sets neither `command` nor `url` for a server the harness declares: the block need not be complete, but a `--type` it sets must agree with the declared server's `command` or `url`. The `--clear-*` flags zero out a collection (args, env, headers) without supplying replacement content — useful for "remove all args" without writing the empty list out manually.
 
 See [reference.md](reference.md) for the complete flag matrix and [profiles.md](profiles.md#cli-editing) for the surrounding profile-editor surface.
 
