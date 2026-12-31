@@ -14,8 +14,8 @@ import (
 
 // The stop hook tells a delegate session that its parent asked it to stop
 // (docs/delegate-sessions.md, "Stopping a delegate"). ynh adds an after_tool
-// and a before_prompt hook to a delegate's session; each runs
-// `ynh stop-hook`, which prints the stop message when the delegation record
+// and a before_prompt hook to a delegate's session (after_tool only on
+// Cursor); each runs `ynh stop-hook`, which prints the stop message when the delegation record
 // carries a stop request and nothing otherwise. The delegate also learns it
 // from its ask_parent tool.
 
@@ -27,12 +27,18 @@ const (
 // withStopHooks returns a copy of p whose hooks include the stop hooks, after
 // the harness's own. p is not changed.
 func withStopHooks(p *harness.Harness, exe, vendorName string) *harness.Harness {
+	events := []string{stopEventAfterTool, stopEventBeforePrompt}
+	// Cursor's CLI does not run beforeSubmitPrompt in print mode, and ynh
+	// would warn about its own hook on every delegate (ynh #1528).
+	if vendorName == "cursor" {
+		events = []string{stopEventAfterTool}
+	}
 	cp := *p
 	cp.Hooks = make(map[string][]plugin.HookEntry, len(p.Hooks)+2)
 	for k, v := range p.Hooks {
 		cp.Hooks[k] = slices.Clone(v)
 	}
-	for _, ev := range []string{stopEventAfterTool, stopEventBeforePrompt} {
+	for _, ev := range events {
 		cp.Hooks[ev] = append(cp.Hooks[ev], plugin.HookEntry{Command: shellQuote(exe) + " stop-hook --vendor " + vendorName + " --event " + ev, Timeout: 10})
 	}
 	return &cp
@@ -41,11 +47,15 @@ func withStopHooks(p *harness.Harness, exe, vendorName string) *harness.Harness 
 // stopHookOutput is what the hook prints for vendorName and event, in the form
 // that vendor passes to the model: Claude Code and Codex take
 // hookSpecificOutput.additionalContext after a tool and plain stdout before a
-// prompt; Copilot CLI takes {"additionalContext"}; others get plain stdout.
+// prompt; Copilot CLI takes {"additionalContext"}; Cursor takes
+// {"additional_context"}; others get plain stdout.
 func stopHookOutput(vendorName, event, msg string) string {
 	switch {
 	case vendorName == "copilot":
 		b, _ := json.Marshal(map[string]string{"additionalContext": msg})
+		return string(b)
+	case vendorName == "cursor":
+		b, _ := json.Marshal(map[string]string{"additional_context": msg})
 		return string(b)
 	case event == stopEventAfterTool && (vendorName == "claude" || vendorName == "codex"):
 		b, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": "PostToolUse", "additionalContext": msg}})

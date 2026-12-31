@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/eyelock/ynh/internal/delegation"
+	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/plugin"
 )
 
 func TestStopHookOutputByVendor(t *testing.T) {
@@ -19,11 +21,29 @@ func TestStopHookOutputByVendor(t *testing.T) {
 		{"codex", stopEventAfterTool, `"additionalContext"`},
 		{"claude", stopEventBeforePrompt, msg},
 		{"copilot", stopEventAfterTool, `{"additionalContext"`},
-		{"cursor", stopEventAfterTool, msg},
+		{"cursor", stopEventAfterTool, `{"additional_context":`},
 	} {
 		if got := stopHookOutput(tc.vendor, tc.event, msg); !strings.Contains(got, tc.want) {
 			t.Errorf("%s %s: %q lacks %q", tc.vendor, tc.event, got, tc.want)
 		}
+	}
+}
+
+// Cursor's print mode skips before_prompt, so ynh must not add one of its own
+// there and then warn about it (ynh #1528). The harness's own hooks stay.
+func TestWithStopHooksByVendor(t *testing.T) {
+	p := &harness.Harness{Hooks: map[string][]plugin.HookEntry{stopEventBeforePrompt: {{Command: "own"}}}}
+	for _, tc := range []struct {
+		vendor       string
+		beforePrompt int
+	}{{"claude", 2}, {"cursor", 1}} {
+		got := withStopHooks(p, "ynh", tc.vendor).Hooks
+		if len(got[stopEventAfterTool]) != 1 || len(got[stopEventBeforePrompt]) != tc.beforePrompt {
+			t.Errorf("%s: hooks %+v", tc.vendor, got)
+		}
+	}
+	if len(p.Hooks[stopEventBeforePrompt]) != 1 || len(p.Hooks[stopEventAfterTool]) != 0 {
+		t.Errorf("the harness was changed: %+v", p.Hooks)
 	}
 }
 
