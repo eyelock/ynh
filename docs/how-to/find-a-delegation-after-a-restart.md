@@ -18,9 +18,14 @@ parent harness and its working folder, so another folder will not find them.
 
 ## Steps
 
-1. Ask the parent to list its delegations. The `delegate_list` tool returns every delegation of this parent
-   in this folder, with its state, including those from earlier sessions and the `a2a` CLI. The handle is
-   `dlg-` and 16 hex digits.
+1. Ask the parent to list its delegations. The `delegate_list` tool returns, for this parent in this folder,
+   every unfinished delegation and, from v0.20.0, the 20 that finished most recently, including those from
+   earlier sessions and the `a2a` CLI. The handle is `dlg-` and 16 hex digits.
+
+   A finished one is listed without its `result` or `log_tail`; step 3 gets them. `finished_total` counts the
+   finished delegations and `finished_omitted` those not in the reply. To find an older one, call
+   `delegate_list` with `offset: 20`, then 40, and so on. `limit` sets how many finished ones a reply holds
+   (at most 50).
 
 2. Get the state of one: `delegate_status` with the handle. When it is `input-required`, `message` is the
    delegate's question; answer it with `delegate_reply` on the same handle.
@@ -50,3 +55,5 @@ parent harness and its working folder, so another folder will not find them.
 (develop `4c05c4b5`), 2026-11-15. Shown live: a parent that lost a call to a short tool timeout found its
 handle again with `delegate_list` (2026-11-13, [ynh #832](https://github.com/eyelock/ynh/pull/832)). The
 record does not show a restarted parent doing the same; that is the designed behaviour, not a shown one.
+What step 1 says of finished delegations, `limit` and `offset` is checked by the tests in
+`internal/delegatemcp`, not by a live parent.
