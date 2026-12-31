@@ -163,6 +163,22 @@ Scheme 4 also stores the whole SHA-256, `sha256:` and 64 hexadecimal characters,
 
 What each event does to a record, with the scheme 4 settings, is in [What invalidates trust](what-invalidates-trust.md).
 
+### When two ynh versions share a home
+
+Every ynh on a machine that uses the same `YNH_HOME` reads the same `trust.json`. A generated launcher runs the `ynh` found first on `PATH`, so a job with its own `PATH`, such as a scheduled one, can run an older install than the one that accepted.
+
+A record made under a newer digest scheme than the running ynh reads is not compared, so the harness is not said to have changed. Its state is `newer-scheme` and it is refused. The gate, `ynh trust show` and `ynh trust ls` say that a newer ynh accepted it, name both schemes and the running binary's path and version, and say to upgrade it or fix `PATH`:
+
+```
+Error: refusing to run local/notes: a newer ynh accepted it, under trust digest scheme 5, and this ynh reads up to scheme 4.
+This ynh is /opt/homebrew/bin/ynh, version <version>.
+Upgrade it, or fix PATH so the newer ynh is found first. Do not accept it again with this one.
+```
+
+`--format json` carries the same text in `newer_scheme_note`. An ynh released before this state existed reads a newer record as `changed`, so upgrade that install.
+
+`ynh trust accept` with the older ynh still works, and replaces the newer record with one the newer ynh reads as `changed`. An older ynh that writes `trust.json` for any harness also drops the fields it does not know from every record.
+
 ## What a record is keyed by
 
 A record is keyed by the harness's installed id, and it carries the `source` and, for a remote harness, the commit (`sha`) it was accepted from. It counts only while all of these hold: the digest matches, the harness is installed from the same source, and it is at the same commit. A harness that matches the digest but was installed from another source, or is at another commit, reads `changed` with a `moved` reason: `ynh trust show` prints it as a `moved:` line and `--format json` carries it as `moved`, and the [gate](#the-gate) names it in its refusal. Review it and `ynh trust accept` again.
@@ -202,7 +218,7 @@ What it returns, an **admission**:
 | Field | What it holds |
 |---|---|
 | the harness and its id | the harness as loaded, before a focus or profile reshapes it (the form a record covers); the id is empty for a folder run |
-| trust state | `accepted`, `no-commands`, `unreviewed`, `changed` or `unavailable`; none for a folder run, whose own commands are not checked |
+| trust state | `accepted`, `no-commands`, `unreviewed`, `changed`, `newer-scheme` or `unavailable`; none for a folder run, whose own commands are not checked |
 | trusted | yes for an installed harness whose record is `accepted` and current, or that is `no-commands`; never for a folder run |
 | refusal | the error the command prints, or none when the launch may go ahead |
 | record | the trust record the harness's id matched, if any |
@@ -442,7 +458,7 @@ gate's own cases are accepted on [CI](how-to/run-a-harness-on-ci.md) and in an i
 
 ## `ynh image`
 
-`ynh image <name>` applies the same gate as a run, then [further checks](#further-checks) of its own. An installed harness that is unreviewed, changed or unavailable, or that carries a script the digest could not read, is refused, with the same list and the same `Review them` and `Then accept` lines, worded as a build:
+`ynh image <name>` applies the same gate as a run, then [further checks](#further-checks) of its own. An installed harness that is unreviewed, changed, newer-scheme or unavailable, or that carries a script the digest could not read, is refused, with the same list and the same `Review them` and `Then accept` lines, worded as a build:
 
 ```
 Error: refusing to build an image of local/acme: you have not accepted what it executes.

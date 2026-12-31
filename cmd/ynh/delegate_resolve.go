@@ -211,6 +211,10 @@ func resolveDelegateEntry(parent *harness.Harness, d harness.Delegate, store tru
 				refusal = fmt.Errorf("delegate %s of %s is installed as %s but cannot be read in full: %s\n  Run: ynh update %s",
 					src, parent.Name, id, strings.Join(st.Problems, "; "), id)
 			}
+		case trustNewerScheme:
+			if refusal == nil {
+				refusal = fmt.Errorf("delegate %s of %s is installed as %s but %s", src, parent.Name, id, st.NewerSchemeNote)
+			}
 		case trustChanged:
 			if refusal == nil {
 				what := "its commands changed since you accepted them"

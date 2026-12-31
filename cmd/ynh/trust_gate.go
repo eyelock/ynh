@@ -118,6 +118,9 @@ func installedGate(id string, p *harness.Harness, store trustStore) error {
 	if st.State == trustAccepted || st.State == trustNoCommands {
 		return nil
 	}
+	if st.State == trustNewerScheme {
+		return untrustedf("refusing to run %s: %s", id, st.NewerSchemeNote)
+	}
 	var b strings.Builder
 	reasons := st.toolReasons()
 	if st.State == trustChanged && len(reasons) > 0 && !st.executesDiffers() {
@@ -218,7 +221,11 @@ func folderGate(p *harness.Harness, store trustStore, stderr io.Writer) error {
 		if blockers := scriptBlockers(r.Set.Sensors, r.Set.Hooks, r.Set.MCPServers); len(blockers) > 0 {
 			return unreadableScriptsError(p.Name, blockers)
 		}
-		if includeState(store, r) != trustAccepted {
+		state := includeState(store, r)
+		if state == trustNewerScheme {
+			return untrustedf("refusing to run %s: it brings commands from %s, and %s", p.Name, r.Key, newerSchemeNote(store.Harnesses[r.record()].Scheme))
+		}
+		if state != trustAccepted {
 			unaccepted = append(unaccepted, r)
 		}
 	}
@@ -251,14 +258,16 @@ func folderGate(p *harness.Harness, store trustStore, stderr io.Writer) error {
 
 // includeState is where a remote include stands against the store: accepted
 // when its record matches what it brings now, changed when a record exists but
-// does not match (or was made under an older digest scheme), unreviewed when
-// there is none.
+// does not match (or was made under an older digest scheme), newer-scheme
+// when it was made under a newer one, unreviewed when there is none.
 func includeState(store trustStore, r remoteInclude) string {
 	rec, ok := store.Harnesses[r.record()]
 	removed, widened := toolChanges(rec, r.Set.Tools)
 	switch {
 	case !ok:
 		return trustUnreviewed
+	case rec.Scheme > trustScheme:
+		return trustNewerScheme
 	case rec.Digest != executablesDigest(r.Set) || rec.Scheme != trustScheme || len(removed)+len(widened) > 0:
 		return trustChanged
 	}
@@ -322,6 +331,10 @@ func showFolderIncludes(path, format string, structured bool, stdout, stderr io.
 		printToolLists(stdout, denyViews(r.Set.Tools), allowViews(r.Set.Tools))
 		rec, ok := store.Harnesses[r.record()]
 		if !ok {
+			continue
+		}
+		if sh.State == trustNewerScheme {
+			_, _ = fmt.Fprintf(stdout, "\n%s: %s\n", sh.Key, newerSchemeNote(rec.Scheme))
 			continue
 		}
 		removed, widened := toolChanges(rec, r.Set.Tools)

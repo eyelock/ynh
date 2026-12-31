@@ -663,10 +663,12 @@ States:
                this command existed.
   accepted     The commands match what you accepted.
   changed      The commands differ from what you accepted.
+  newer-scheme A newer ynh accepted it, and this one cannot compare the
+               record: upgrade this ynh or fix PATH, do not accept again.
 
 This blocks. 'ynh run', 'ynh agent run' (and --resume) and 'ynh check' refuse an
-installed harness that is unreviewed, changed or unavailable, before any vendor
-starts: exit 1, with the error code untrusted under --format json. The refusal
+installed harness that is unreviewed, changed, newer-scheme or unavailable,
+before any vendor starts: exit 1, with the error code untrusted under --format json. The refusal
 lists what the harness executes and names 'ynh trust show' and 'ynh trust
 accept'. A script the digest cannot read in full blocks the run even once
 accepted. A run from a folder ('ynh run ./dir', 'ynh check ./dir') does not

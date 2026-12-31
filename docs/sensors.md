@@ -411,7 +411,7 @@ acceptance does not cover them. Review them with `ynh trust show`, then
 | `unavailable` | What the harness executes could not be read in full, because an include is not in the cache (run `ynh update`), or, in `ynh trust ls`, because the installed harness no longer loads (`ynh update` once its Git or registry source loads, or `ynh uninstall`). Nothing can be accepted. |
 
 **It blocks.** `ynh run`, `ynh agent run` (and `--resume`) and `ynh check`
-refuse an installed harness that is `unreviewed`, `changed` or `unavailable`,
+refuse an installed harness that is `unreviewed`, `changed`, `newer-scheme` or `unavailable`,
 before any vendor starts: exit 1, with the error code `untrusted` under
 `--format json`. The refusal lists what the harness executes and names
 `ynh trust show` and `ynh trust accept`. A harness that only requests

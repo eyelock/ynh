@@ -436,7 +436,11 @@ func installedImageTree(id string, p *harness.Harness) (*imageTree, error) {
 			return nil, untrustedf("refusing to build an image of %s: delegate %s of %s is not installed and accepted on this machine.\n"+
 				"  Fix: 'ynh trust accept %s' installs and accepts the whole tree, then build the image again", id, n.Label, n.Parent, id)
 		}
-		if st := trustStatusFor(n.ID, n.H, store, nil); st.State != trustAccepted {
+		st := trustStatusFor(n.ID, n.H, store, nil)
+		if st.State == trustNewerScheme {
+			return nil, untrustedf("refusing to build an image of %s: delegate %s of %s (%s): %s", id, n.Label, n.Parent, n.ID, st.NewerSchemeNote)
+		}
+		if st.State != trustAccepted {
 			return nil, untrustedf("refusing to build an image of %s: delegate %s of %s (%s) is %s, not accepted.\n"+
 				"  Fix: review it with 'ynh trust show %s', accept it with 'ynh trust accept %s', then build the image again", id, n.Label, n.Parent, n.ID, st.State, id, id)
 		}

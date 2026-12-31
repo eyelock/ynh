@@ -11,7 +11,7 @@
         "key": { "type": "string", "description": "The entry's trust key: an include's repository, subpath and ref; a native delegate's starts 'delegate:'." },
         "ref": { "type": "string", "description": "The ref the include or delegate is pinned to; empty when it names none." },
         "sha": { "type": "string", "description": "The commit, present only when ref is a full 40-character SHA." },
-        "state": { "type": "string", "enum": ["unreviewed", "accepted", "changed"], "description": "unreviewed: never accepted; accepted: its commands match what was accepted; changed: they differ." },
+        "state": { "type": "string", "enum": ["unreviewed", "accepted", "changed", "newer-scheme"], "description": "unreviewed: never accepted; accepted: its commands match what was accepted; changed: they differ; newer-scheme: a newer ynh made the record, under a digest scheme this one does not know." },
         "commands": { "type": "integer", "minimum": 0, "description": "How many commands the include or delegate brings." }
       },
       "required": ["key", "ref", "state", "commands"],

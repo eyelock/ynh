@@ -389,6 +389,8 @@ type a2aDelegateReport struct {
 	// the parent records them.
 	denies []toolDenyView
 	allows []toolAllowView
+	// newerSchemeNote is set when State is "newer-scheme", for the text form.
+	newerSchemeNote string
 }
 
 // a2aDelegateReports lists the whole tree of a2a delegates below p with its
@@ -406,7 +408,8 @@ func a2aDelegateReports(p *harness.Harness, store trustStore) []a2aDelegateRepor
 		}
 		if n.Installed {
 			r.ID = n.ID
-			r.State = trustStatusFor(n.ID, n.H, store, nil).State
+			st := trustStatusFor(n.ID, n.H, store, nil)
+			r.State, r.newerSchemeNote = st.State, st.NewerSchemeNote
 		}
 		out = append(out, r)
 	}

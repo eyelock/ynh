@@ -1082,6 +1082,21 @@ func legacyNote(scheme int, kinds string) string {
 	return scriptDigestNote(kinds)
 }
 
+// newerSchemeNote says that a newer ynh made an acceptance, under a digest
+// scheme this one cannot read, and which binary this one is (ynh #1540). The
+// harness is not said to have changed: this ynh cannot tell, and accepting
+// with it would replace the newer record.
+func newerSchemeNote(scheme int) string {
+	exe, err := os.Executable()
+	if err != nil {
+		exe = "path unknown: " + err.Error()
+	}
+	return fmt.Sprintf("a newer ynh accepted it, under trust digest scheme %d, and this ynh reads up to scheme %d.\n"+
+		"This ynh is %s, version %s.\n"+
+		"Upgrade it, or fix PATH so the newer ynh is found first. Do not accept it again with this one.",
+		scheme, trustScheme, exe, config.Version)
+}
+
 // trustStatus is the report for one harness.
 type trustStatus struct {
 	Harness     string       `json:"harness"`
@@ -1110,8 +1125,12 @@ type trustStatus struct {
 	// listsUnrecorded: the record predates the lists and there is something
 	// they would cover.
 	listsUnrecorded bool
-	// State is "unreviewed", "accepted", or "changed".
+	// State is "unreviewed", "accepted", "changed", "newer-scheme",
+	// "no-commands" or "unavailable".
 	State string `json:"state"`
+	// NewerSchemeNote says why the state is "newer-scheme": see
+	// newerSchemeNote. Present only then.
+	NewerSchemeNote string `json:"newer_scheme_note,omitempty"`
 	// AcceptedDigest and AcceptedAt are populated when a record exists.
 	AcceptedDigest string `json:"accepted_digest,omitempty"`
 	AcceptedAt     string `json:"accepted_at,omitempty"`
@@ -1181,6 +1200,9 @@ const (
 	trustUnreviewed = "unreviewed"
 	trustAccepted   = "accepted"
 	trustChanged    = "changed"
+	// trustNewerScheme: the record was made under a digest scheme newer than
+	// this ynh's, so it cannot be compared (ynh #1540).
+	trustNewerScheme = "newer-scheme"
 	// trustNoCommands is not a review outcome. A harness that ships only
 	// skills executes nothing, so calling it "accepted" would claim an
 	// operator approved something they were never shown, and calling it
@@ -1220,6 +1242,15 @@ func trustStatusFor(id string, p *harness.Harness, store trustStore, environ []s
 		return st
 	}
 	st.Content = contentStatus(set.Content, store.Harnesses[id], false)
+	if rec, ok := store.Harnesses[id]; ok && rec.Scheme > trustScheme {
+		// Nothing else in the record is compared: this ynh does not know
+		// what the newer scheme covers.
+		st.AcceptedDigest, st.AcceptedAt, st.AcceptedVia = rec.Digest, rec.AcceptedAt, rec.Via
+		st.AcceptedWith, st.acceptedScheme = rec.Parent, rec.Scheme
+		st.State, st.NewerSchemeNote = trustNewerScheme, newerSchemeNote(rec.Scheme)
+		st.Content = nil
+		return st
+	}
 	if rec, ok := store.Harnesses[id]; ok {
 		st.Content = contentStatus(set.Content, rec, true)
 		st.AcceptedDigest, st.AcceptedAt, st.AcceptedVia = rec.Digest, rec.AcceptedAt, rec.Via
@@ -1512,12 +1543,15 @@ func printTrustList(w io.Writer, statuses []trustStatus) error {
 		return err
 	}
 	changed, unreviewed, contentMoved := 0, 0, 0
+	var newer []trustStatus
 	for _, s := range statuses {
 		switch s.State {
 		case trustChanged:
 			changed++
 		case trustUnreviewed:
 			unreviewed++
+		case trustNewerScheme:
+			newer = append(newer, s)
 		}
 		src := s.Source
 		if src == "" {
@@ -1546,6 +1580,11 @@ func printTrustList(w io.Writer, statuses []trustStatus) error {
 	}
 	if changed+unreviewed > 0 {
 		if _, err := fmt.Fprintf(w, "\nRun 'ynh trust show <harness>' to see what a harness will execute.\n"); err != nil {
+			return err
+		}
+	}
+	for _, s := range newer {
+		if _, err := fmt.Fprintf(w, "\n%s: %s\n", s.Harness, s.NewerSchemeNote); err != nil {
 			return err
 		}
 	}
@@ -1578,7 +1617,7 @@ func printTrustDetail(w io.Writer, s trustStatus) error {
 		return nil
 	}
 	_, _ = fmt.Fprintf(w, "  digest:   %s\n", s.Digest)
-	if s.State == trustChanged {
+	if s.State == trustChanged || s.State == trustNewerScheme {
 		_, _ = fmt.Fprintf(w, "  accepted: %s on %s\n", s.AcceptedDigest, s.AcceptedAt)
 	}
 	if s.Moved != "" {
@@ -1593,6 +1632,9 @@ func printTrustDetail(w io.Writer, s trustStatus) error {
 
 	if len(s.Executables)+len(s.Hooks)+len(s.MCPServers) == 0 && s.Workspace == nil && s.LaunchFocus == nil && len(s.DelegateFocuses) == 0 && len(s.Settings) == 0 && s.DefaultVendor == "" && len(s.ToolsDeny)+len(s.ToolsAllow)+len(s.ToolsDenyRemoved)+len(s.ToolsAllowWidened) == 0 {
 		_, _ = fmt.Fprintln(w, "\nThis harness declares no commands.")
+		if s.State == trustNewerScheme {
+			_, _ = fmt.Fprintf(w, "\n%s: %s\n", s.Harness, s.NewerSchemeNote)
+		}
 		printAutoApproveSection(w, s)
 		printA2ADelegates(w, s)
 		return nil
@@ -1670,6 +1712,8 @@ func printTrustDetail(w io.Writer, s trustStatus) error {
 	}
 
 	switch s.State {
+	case trustNewerScheme:
+		_, _ = fmt.Fprintf(w, "\n%s: %s\n", s.Harness, s.NewerSchemeNote)
 	case trustUnreviewed:
 		_, _ = fmt.Fprintf(w, "\nNot yet reviewed. 'ynh trust accept %s' records that you have read the above.\n", s.Harness)
 	case trustChanged:
@@ -1756,6 +1800,9 @@ func printA2ADelegates(w io.Writer, s trustStatus) {
 			id = "(not installed; accepting installs it)"
 		}
 		_, _ = fmt.Fprintf(w, "\n%s  %s: %s [%s], declared by %s\n", pad, d.Delegate, id, d.State, d.Parent)
+		if d.newerSchemeNote != "" {
+			_, _ = fmt.Fprintf(w, "%s    %s\n", pad, strings.ReplaceAll(d.newerSchemeNote, "\n", "\n"+pad+"    "))
+		}
 		if d.Problem != "" {
 			_, _ = fmt.Fprintf(w, "%s    cannot be read in full, so it cannot be accepted: %s\n", pad, d.Problem)
 			continue
