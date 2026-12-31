@@ -383,7 +383,7 @@ ynh profile remove /tmp/ynh-tutorial/mcp-harness ci
 
 Quote any `--header` or `--env` value that contains a space: unquoted, `Bearer xyz` is two arguments and `ynh mcp add` prints its usage line instead.
 
-`--command` and `--url` are mutually exclusive; at least one is required at add time. `--null` is profile-only on the command line (see [mcp.md §"CLI Editing"](../mcp.md#cli-editing)); a harness nulls a server inherited from an include by editing its manifest, as shown below.
+`--command` and `--url` are mutually exclusive; `mcp add` requires one of them, and so does `profile mcp add` unless it passes `--null` or names a server the harness declares. `--null` is profile-only on the command line (see [mcp.md §"CLI Editing"](../mcp.md#cli-editing)); a harness nulls a server inherited from an include by editing its manifest, as shown below.
 
 The first positional argument accepts either a filesystem path (during authoring) or a canonical harness id (`local/<name>`, `github.com/<org>/<repo>/<name>`) once installed.
 

@@ -27,6 +27,13 @@ import (
 )
 
 func cmdInstall(args []string) error {
+	return installHarness(args, false)
+}
+
+// installHarness is `ynh install`. asDelegate marks an install made for a
+// delegates_to entry, which takes nothing from an existing install
+// (delegate_install.go).
+func installHarness(args []string, asDelegate bool) error {
 	if len(args) < 1 {
 		return fmt.Errorf("usage: ynh install <git-url|local-path> [--path <subdir>] [--ref <commit|tag|branch>] [--allow-shadow] [--trust]")
 	}
@@ -59,6 +66,11 @@ func cmdInstall(args []string) error {
 	}
 
 	source := remaining[0]
+	// A credential in the URL is dropped before anything reads it, so none
+	// reaches a clone, a record, an id or a message.
+	if !isLocalPath(source) {
+		source = dropSourceCredentials(source)
+	}
 	originalSource := source
 
 	// Determine source type using disambiguation rules:
@@ -91,6 +103,7 @@ func cmdInstall(args []string) error {
 		return err
 	}
 	if resolved.gitURL != "" {
+		resolved.gitURL = dropSourceCredentials(resolved.gitURL)
 		source = resolved.gitURL
 		if resolved.path != "" {
 			pathFlag = resolved.path
@@ -457,6 +470,12 @@ func cmdInstall(args []string) error {
 		fmt.Printf("  Fetched nested delegate %s\n", resolver.ShortGitURL(n.Git))
 	}
 
+	if asDelegate {
+		if err := refuseReplacement(canonID, ins); err != nil {
+			return err
+		}
+	}
+
 	// Everything that can refuse the install has run, so only now is an
 	// existing install touched.
 	absSrc, srcErr := filepath.Abs(srcDir)
@@ -524,7 +543,8 @@ func cmdInstall(args []string) error {
 	}
 
 	// Generate launcher script (skip for reserved names that conflict with the binary)
-	if !reservedName {
+	keepLauncher := asDelegate && !reservedName && launcherTaken(p.Name, canonID)
+	if !reservedName && !keepLauncher {
 		if err := generateLauncher(p.Name, canonID); err != nil {
 			return err
 		}
@@ -549,6 +569,8 @@ func cmdInstall(args []string) error {
 	fmt.Printf("  Location: %s\n", locationDir)
 	if reservedName {
 		fmt.Printf("  Launcher: (skipped — conflicts with ynh binary, use \"ynh run %s\")\n", p.Name)
+	} else if keepLauncher {
+		fmt.Printf("  Launcher: (skipped — %s/%s already runs something else, use \"ynh run %s\")\n", config.BinDir(), p.Name, canonID)
 	} else {
 		fmt.Printf("  Launcher: %s/%s\n", config.BinDir(), p.Name)
 	}

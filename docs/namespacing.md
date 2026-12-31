@@ -100,6 +100,27 @@ Both `github.com/eyelock/assistants/...` installs got the id `github.com/eyelock
 
 The harness's id comes from its source repository, not from the registry that listed it.
 
+### A credential in the URL is not kept
+
+`ynh install` removes a credential from the source before it fetches anything, and says so:
+`https://<user>:<token>@host/org/repo` and `https://<token>@host/org/repo` install exactly as
+`https://host/org/repo` does, with the same id and folder. The same applies to the
+`<token>@host/org/repo` shorthand and to a URL a registry entry gives. In an `ssh://` URL the user
+name is kept, because the server is logged in to with it, and only a password is removed.
+
+To install and update from a private repository, give Git the credential, not ynh: set up a
+[Git credential helper](https://git-scm.com/docs/gitcredentials) for HTTPS (for GitHub,
+`gh auth setup-git`), or use an SSH URL with your key.
+
+An install made by ynh before v0.19.5 may hold the credential. The next `ynh` command moves it to
+the id without the credential, rewrites its record, launcher and cached clone, and removes any
+acceptance recorded under the old id. If the same harness is also installed without the credential,
+the old copy is removed. **Replace that token**: it was stored in plain text, and may be in logs and
+terminal history.
+
+This covers the source you install. ynh does not remove a credential written into an include or
+delegate URL in a harness's manifest, so never write one there.
+
 ## Where installs are kept
 
 | What | Where |

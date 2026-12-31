@@ -49,6 +49,12 @@ func (b *CursorBackend) Start(ctx context.Context, opts StartOptions) (WorkerSes
 			return nil, fmt.Errorf("resolving working directory: %w", err)
 		}
 	}
+	// A saved workspace keyed by that path would open its folders instead.
+	if opts.WorktreeDir != "" {
+		if err := vendor.CheckCursorWorkspaceName(opts.WorktreeDir); err != nil {
+			return nil, err
+		}
+	}
 	// ynh never passes --trust, and --force (--auto-approve all) is taken by
 	// cursor-agent as trust for the run, so ask first, about every root.
 	for _, root := range append([]string{opts.WorktreeDir}, opts.Workspace...) {

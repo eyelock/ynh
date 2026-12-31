@@ -560,6 +560,77 @@ func TestRunLoop_AcceptedHarnessOpensAtItsLevel(t *testing.T) {
 	}
 }
 
+// The declared level holds with no --auto-approve on every backend, whether or
+// not ynh pre-approves the harness's MCP tools there, and for a folder run.
+// Without that pre-approval a worker at all is passed no permission flag.
+func TestRunLoop_LevelHoldsWithoutMCPApproval(t *testing.T) {
+	accepted := Admission{AutoApprove: true} // no MCP pre-approval
+	folder := Admission{}
+	tests := []struct {
+		name, backend, declared, flag, limit string
+		adm                                  Admission
+		want, wantErr                        string
+	}{
+		{name: "opencode none", backend: "opencode", declared: "none", adm: accepted, want: "none"},
+		{name: "opencode edits", backend: "opencode", declared: "edits", adm: accepted, want: "edits"},
+		{name: "opencode all gets no flag", backend: "opencode", declared: "all", adm: accepted},
+		{name: "opencode undeclared gets no flag", backend: "opencode", adm: accepted},
+		{name: "opencode flag cannot widen", backend: "opencode", declared: "none", flag: "all", adm: accepted, wantErr: "wider than the ceiling"},
+		{name: "opencode flag all", backend: "opencode", flag: "all", adm: accepted, want: "all"},
+		{name: "opencode caller's level", backend: "opencode", limit: "none", adm: accepted, want: "none"},
+		{name: "opencode folder none", backend: "opencode", declared: "none", adm: folder, want: "none"},
+		{name: "opencode folder undeclared", backend: "opencode", adm: folder},
+		{name: "claude manual approval none", backend: "claude", declared: "none", adm: accepted, want: "none"},
+		{name: "claude manual approval edits", backend: "claude", declared: "edits", adm: accepted, want: "edits"},
+		{name: "claude folder edits", backend: "claude", declared: "edits", adm: folder, want: "edits"},
+		{name: "codex manual approval none", backend: "codex", declared: "none", adm: accepted, want: "none"},
+		{name: "codex manual approval edits", backend: "codex", declared: "edits", adm: accepted, wantErr: "edits"},
+		{name: "cursor none", backend: "cursor", declared: "none", adm: accepted, wantErr: "none"},
+		{name: "cursor edits", backend: "cursor", declared: "edits", adm: accepted, wantErr: "edits"},
+		{name: "cursor folder edits", backend: "cursor", declared: "edits", adm: folder, wantErr: "edits"},
+		{name: "cursor undeclared gets no flag", backend: "cursor", adm: accepted},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("YNH_HOME", t.TempDir())
+			t.Setenv(permission.CapEnv, tt.limit)
+			const id = "local/level-test"
+			dir := harness.InstalledDirByID(id)
+			name := id
+			if !tt.adm.AutoApprove {
+				dir = t.TempDir()
+				name = dir
+			}
+			m := `{"name":"level-test","version":"0.1.0"`
+			if tt.declared != "" {
+				m += `,"auto_approve":"` + tt.declared + `"`
+			}
+			writeFile(t, filepath.Join(dir, plugin.PluginDir, plugin.PluginFile), m+"}")
+			mb := &mockBackend{name: tt.backend, turns: []Turn{{Content: "done"}}}
+			opts := baseOpts(mb, io.Discard, io.Discard, strings.NewReader(""))
+			opts.Backend = tt.backend
+			opts.HarnessName = name
+			opts.AutoApprove = tt.flag
+			opts.WorktreeDir = t.TempDir()
+			opts.YNHBinary = filepath.Join(t.TempDir(), "no-such-ynh")
+			opts.Admit = func(*harness.Harness, string, string) Admission { return tt.adm }
+			_, err := RunLoop(opts) // the mock worker ends before convergence; only the start matters
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || len(mb.startOpts) != 0 {
+					t.Fatalf("err = %v, starts = %d", err, len(mb.startOpts))
+				}
+				return
+			}
+			if len(mb.startOpts) != 1 {
+				t.Fatalf("worker started %d times; err: %v", len(mb.startOpts), err)
+			}
+			if got := mb.startOpts[0].AutoApprove; got != tt.want {
+				t.Errorf("opened at %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // ynh #1026, K2: a worker of a harness whose content changed since it was
 // accepted opens at none whatever it declares or was asked for, prints the
 // line, and still starts (on a backend that can hold none; Cursor refuses).

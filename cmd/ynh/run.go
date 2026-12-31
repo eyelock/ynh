@@ -269,6 +269,16 @@ func cmdRun(args []string) (runErr error) {
 		return err
 	}
 
+	// A restricted OpenCode session reads no project config, from before ynh
+	// runs its first OpenCode command (the input limit a context level reads
+	// starts a server in this folder).
+	if action == "" && adapter.Name() == permission.OpenCode {
+		prompted := ra.Prompt != "" || sel.FocusNS != ""
+		if err := closeOpenCodeProject(loaded, p.ToolsDeny, adm, ra.AutoApprove, prompted && !ra.Interactive); err != nil {
+			return err
+		}
+	}
+
 	// Where the session compacts: --context, else default_context. Applied
 	// before anything starts, so a level the vendor cannot take is refused.
 	if action == "" {
@@ -510,6 +520,9 @@ func cmdRun(args []string) (runErr error) {
 		// oneShot is what put --force on the command line, a resume with a
 		// focus prompt included.
 		if oneShot {
+			if err := checkCursorWorkspaceNames(vendorArgs); err != nil {
+				return err
+			}
 			for _, root := range cursorRoots(folder, vendorArgs) {
 				if err := checkCursorTrustFn(root); err != nil {
 					return err
@@ -961,12 +974,32 @@ func cmdRun(args []string) (runErr error) {
 				}
 			}
 		}
+		// Under MCP isolation the same servers' tools are mcp__<server>__<tool>.
+		if adapter.Name() == "claude" && (p.MCPIsolation || ra.IsolatedMCP) {
+			toolDeny = vendor.ClaudeIsolatedDenies(p.Name, slices.Sorted(maps.Keys(filtered)), toolDeny)
+		}
 		denial, denyErr := vendor.ToolDenyArgs(adapter.Name(), toolDeny)
 		if denyErr != nil {
 			return denyErr
 		}
 		if err := setMergedEnv(denial.Env); err != nil {
 			return err
+		}
+		if adapter.Name() == permission.OpenCode {
+			granted, err := permission.OpenCodeGrantEdits(os.Environ(), wsGranted)
+			if err != nil {
+				return err
+			}
+			if err := setMergedEnv(granted); err != nil {
+				return err
+			}
+			held, err := permission.OpenCodeHoldAgents(os.Environ(), runDir)
+			if err != nil {
+				return err
+			}
+			if err := setMergedEnv(held); err != nil {
+				return err
+			}
 		}
 		for _, gap := range denial.Unsupported {
 			fmt.Fprintf(os.Stderr, "ynh: tools.deny %q is not enforced on %s: %s\n", gap.Tool, adapter.Name(), gap.Why)

@@ -148,32 +148,36 @@ func folderSources(p *harness.Harness, verb, fix string) ([]remoteInclude, error
 }
 
 // unpinnedIn lists, one line each, what keeps --trust from accepting p because
-// it is not pinned to a full SHA. folder says p is judged as a run of its
-// folder is: a harness installed from a folder, or about to be, which shares
-// its records with one. fix is as for remoteIncludesFor.
-func unpinnedIn(p *harness.Harness, folder bool, fix string) ([]string, error) {
-	if !folder {
-		remote, err := remoteIncludesFor(p, "accept", fix)
-		if err != nil {
-			return nil, err
-		}
-		return unpinnedForAcceptance(p, remote), nil
-	}
+// it is not pinned to a full SHA. Every harness is judged by everything it
+// brings (folderSources), installed from a folder or not: an include that only
+// a profile or a delegate reaches runs all the same. fix is as for
+// remoteIncludesFor.
+func unpinnedIn(p *harness.Harness, fix string) ([]string, error) {
 	remote, err := folderSources(p, "accept", fix)
 	if err != nil {
 		return nil, err
 	}
-	return unpinnedForFolder(p, remote)
+	return unpinnedSources(p, remote)
 }
 
-// unpinnedForFolder is unpinnedForAcceptance for a folder run, which also
-// judges the native delegates that other delegates declare.
-func unpinnedForFolder(p *harness.Harness, remote []remoteInclude) ([]string, error) {
-	out := unpinnedForAcceptance(p, remote)
+// unpinnedSources is unpinnedForAcceptance with the native delegates that other
+// delegates declare judged too. remote is p's folderSources.
+func unpinnedSources(p *harness.Harness, remote []remoteInclude) ([]string, error) {
+	nested, err := unpinnedNestedDelegates(p)
+	if err != nil {
+		return nil, err
+	}
+	return append(unpinnedForAcceptance(p, remote), nested...), nil
+}
+
+// unpinnedNestedDelegates judges the native delegates that other delegates of p
+// declare, which p's own entries do not name.
+func unpinnedNestedDelegates(p *harness.Harness) ([]string, error) {
 	delegates, err := nativeDelegatesOf(p)
 	if err != nil {
 		return nil, err
 	}
+	var out []string
 	for _, d := range delegates {
 		if !d.nested || d.inherited {
 			continue

@@ -179,11 +179,11 @@ func imageFromTrustRecord(p *harness.Harness, cfg *config.Config, ia imageArgs, 
 		}
 		return nil, nil, &untrustedError{msg: b.String()}
 	}
-	remote, err := remoteIncludes(p, "run")
+	bad, err := unpinnedIn(p, updateFetchFix)
 	if err != nil {
 		return nil, nil, err
 	}
-	if bad := unpinnedForAcceptance(p, remote); len(bad) > 0 {
+	if len(bad) > 0 {
 		closing := imageIncludeUnpinnedClosing
 		if !isLocal {
 			closing = imageIncludeUnpinnedGitClosing

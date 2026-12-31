@@ -99,6 +99,34 @@ func (rp *runPermission) applyEnv() error {
 	return os.Setenv(permission.CapEnv, string(rp.Level))
 }
 
+// closeOpenCodeProject turns OpenCode's project config off when the session in
+// this folder is restricted: a tools.deny, or a one-shot run below all. A
+// level that cannot be resolved counts as restricted; the run's own
+// resolution reports why.
+func closeOpenCodeProject(loaded *harness.Harness, toolsDeny []string, adm Admission, flag string, oneShot bool) error {
+	restricted := len(toolsDeny) > 0
+	if !restricted && oneShot {
+		wd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		rp, err := resolveRunPermission(loaded, permission.OpenCode, flag, wd, os.Getenv(delegationHandleEnv) != "", os.Getenv, os.Geteuid(), adm.contentNarrowed())
+		restricted = err != nil || rp.Level != permission.All
+	}
+	if !restricted {
+		return nil
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	env, err := permission.OpenCodeProjectOffEnv(os.Environ(), wd)
+	if err != nil {
+		return err
+	}
+	return setMergedEnv(env)
+}
+
 // capInteractive sets the cap of an interactive session run with
 // --auto-approve (S4): no flag is passed to the vendor and a person still
 // approves, but every delegate the session starts opens no wider than level.

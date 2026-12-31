@@ -800,15 +800,10 @@ func validateHarnessMCPServers(hj map[string]any) []string {
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s must be an object or null", name))
 			continue
 		}
-		cmd, _ := serverMap["command"].(string)
-		url, _ := serverMap["url"].(string)
-		hasCommand := cmd != ""
-		hasURL := url != ""
-		if !hasCommand && !hasURL {
-			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have either command or url", name))
-		}
-		if hasCommand && hasURL {
-			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have command or url, not both", name))
+		// A value of the wrong shape does not decode, and is the schema's to report.
+		if server, ok := decodeMCPServer(serverMap); ok {
+			server.Tools = nil // checked below, as written
+			issues = append(issues, plugin.ValidateMCPServers(map[string]plugin.MCPServer{name: server})...)
 		}
 		issues = append(issues, mcpToolOverlaps(name, serverMap)...)
 	}
@@ -959,36 +954,23 @@ func validateProfileMCPServers(hj, profile map[string]any) []string {
 	return issues
 }
 
-// profileMCPTransportIssues applies the server rules (command or url and not
-// both, and a type that agrees with them) to what a profile's block for name
-// resolves to. A block that leaves command, url and type alone does not change
-// how a declared server is reached, so there is nothing to check.
+// profileMCPTransportIssues reads a profile's raw block, and the harness's
+// server of that name, for harness.ProfileMCPTransportIssues, the rule
+// `ynh profile mcp add` and `update` apply too.
 func profileMCPTransportIssues(base map[string]any, name string, block map[string]any) []string {
 	over, ok := decodeMCPServer(block)
 	if !ok {
 		return nil // a value of the wrong shape is the schema's to report
 	}
-	resolved, where := over, ""
+	servers := map[string]plugin.MCPServer{}
 	if declared, ok := base[name].(map[string]any); ok {
-		if over.Command == "" && over.URL == "" && over.Type == "" {
-			return nil
-		}
 		server, ok := decodeMCPServer(declared)
 		if !ok {
 			return nil
 		}
-		resolved = harness.OverlayMCPServer(server, over)
-		where = " (once laid over the harness's server)"
-	} else if over.Command == "" && over.URL == "" {
-		return []string{fmt.Sprintf("mcp_servers.%s: must have either command or url, as the harness's mcp_servers declares no server of that name", name)}
+		servers[name] = server
 	}
-	// The tools block is replaced whole, so it is checked where it is written.
-	resolved.Tools = nil
-	issues := plugin.ValidateMCPServers(map[string]plugin.MCPServer{name: resolved})
-	for i := range issues {
-		issues[i] += where
-	}
-	return issues
+	return harness.ProfileMCPTransportIssues(servers, name, over)
 }
 
 // decodeMCPServer reads a raw server entry; false when it does not fit.

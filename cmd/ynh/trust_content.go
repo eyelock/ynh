@@ -176,7 +176,7 @@ func digestContent(s contentSrc) (string, error) {
 			return "", err
 		}
 		for _, f := range files {
-			if err := writeContentFile(h, f, part.base); err != nil {
+			if err := writeContentFile(h, f); err != nil {
 				return "", err
 			}
 		}
@@ -199,28 +199,46 @@ func contentFiles(s contentSrc) ([]contentFile, error) {
 
 	if !s.noInstructions {
 		for _, n := range instructionNames(s.native) {
-			if _, err := os.Lstat(filepath.Join(s.base, n)); err == nil {
+			// Stat, as composition does: a link that leads to no file is
+			// passed over for the next name.
+			if _, err := os.Stat(filepath.Join(s.base, n)); err == nil {
 				add(n, filepath.Join(s.base, n))
 				break
 			}
 		}
 	}
 
-	walk := func(logical, dir string) error {
-		return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				if d.Name() == ".git" && path != dir {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			r, _ := filepath.Rel(dir, path)
-			add(logical+"/"+filepath.ToSlash(r), path)
+	// walk follows every link, to a file or a folder, as the copy does, so a
+	// folder that is itself a link is read as what it leads to.
+	var walk func(logical, dir string, ancestors []string) error
+	walk = func(logical, dir string, ancestors []string) error {
+		resolved, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return err
+		}
+		// A link back to a folder already being read is listed, not followed.
+		if slices.Contains(ancestors, resolved) {
+			add(logical, dir)
 			return nil
-		})
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if e.IsDir() && e.Name() == ".git" {
+				continue
+			}
+			name, path := logical+"/"+e.Name(), filepath.Join(dir, e.Name())
+			if fi, err := os.Stat(path); err == nil && fi.IsDir() {
+				if err := walk(name, path, append(ancestors, resolved)); err != nil {
+					return err
+				}
+				continue
+			}
+			add(name, path)
+		}
+		return nil
 	}
 	addTree := func(logical, path string) error {
 		fi, err := os.Stat(path)
@@ -233,7 +251,7 @@ func contentFiles(s contentSrc) ([]contentFile, error) {
 			return err
 		}
 		if fi.IsDir() {
-			return walk(logical, path)
+			return walk(logical, path, nil)
 		}
 		add(logical, path)
 		return nil
@@ -292,34 +310,24 @@ func instructionNames(native bool) []string {
 	return names
 }
 
-// writeContentFile adds one file to a digest. A link is followed only to a
-// regular file inside the source, as a script's folder is; one that leads
-// outside it, or is not a regular file, is never read, and says so in the
-// digest, so changing it is noticed.
-func writeContentFile(w io.Writer, f contentFile, base string) error {
+// writeContentFile adds one file to a digest. A link is followed wherever it
+// leads, inside the source or out of it, because composition follows it: what
+// the model is told is what is read. What is not a regular file is never
+// opened, and says so in the digest, so changing it is noticed.
+func writeContentFile(w io.Writer, f contentFile) error {
 	field(w, f.name)
-	realRoot, err := filepath.EvalSymlinks(base)
-	if err != nil {
-		return err
-	}
-	real, err := filepath.EvalSymlinks(f.path)
+	fi, err := os.Stat(f.path)
 	if err != nil {
 		field(w, "skipped")
 		field(w, "a link that does not resolve")
 		return nil
 	}
-	if !within(realRoot, real) {
-		field(w, "skipped")
-		field(w, "a link that leads outside the source")
-		return nil
-	}
-	fi, err := os.Stat(real)
-	if err != nil || !fi.Mode().IsRegular() {
+	if !fi.Mode().IsRegular() {
 		field(w, "skipped")
 		field(w, "not a regular file")
 		return nil
 	}
-	file, err := os.Open(real)
+	file, err := os.Open(f.path)
 	if err != nil {
 		return err
 	}
