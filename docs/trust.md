@@ -127,6 +127,8 @@ Limits:
 
 Beside the trust digest, a record keeps one digest for each source of instructions, skills (their scripts and data included), agents, rules and commands: the harness, each include and each native delegate. They never change the trust digest or the harness's state. In the `ynh trust ls` table an accepted harness whose content has changed reads `accepted (content changed)`, with a note below on how to restore it (the JSON `state` stays `accepted`; read `content.state`). `ynh trust show` names each source that changed.
 
+A content digest reads what ynh composes, so it follows every link, to a file or to a folder, whether it leads inside the source or out of it: an edit of the target is a content change. The trust digest's [rule for links](#links-and-other-files) is for scripts, not for this.
+
 A change does narrow the run ([ynh #1251](https://github.com/eyelock/ynh/pull/1251)). Until you accept again:
 
 - a one-shot run, `ynh agent run` and a delegate session open at [permission level](permission-levels.md) `none` with no MCP pre-approval, and a wider `--auto-approve` is narrowed, not refused;
