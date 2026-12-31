@@ -61,6 +61,12 @@ and `service.instance.id` (a v4 UUID, one for each process), and `ynh.label.<key
 each label ([section 5](#5-privacy-rules)). ynh's own values MUST win over the same keys in
 `OTEL_RESOURCE_ATTRIBUTES`. `[V-RES-1]`
 
+2.2.1. Every record MUST also carry the attributes of an inherited `YNR_RESOURCE_ATTRIBUTES`
+(ynr ADR-006). `OTEL_RESOURCE_ATTRIBUTES` MUST win for a key both carry, and ynh's own values
+win over both. ynh MUST skip a pair it cannot parse and keep the rest, and MUST ignore
+`service.*` and `ynh.label.*` there: a launch or run carries only the labels it resolved
+itself. `[V-RES-2]`
+
 2.3. The attributes are:
 
 - Run: `ynh.run.*`.
@@ -351,6 +357,7 @@ itself (3.1: a nested launch stands for it), or the reader's side of the spool f
 | `V-LAUNCH-2` | the started event is written before the vendor starts |
 | `V-REFUSED-1` | a refused launch emits all three with `refused`; an argument error emits nothing |
 | `V-RES-1` | resource attributes; ynh's values beat `OTEL_RESOURCE_ATTRIBUTES` |
+| `V-RES-2` | the session resource variable is merged; `OTEL_RESOURCE_ATTRIBUTES` wins a shared key |
 | `V-HARNESS-1` | `ynh.harness.name` absent for a harness given by path |
 | `V-ID-1`, `V-ID-2`, `V-ID-3` | new id each launch; id in the vendor's resource attributes; `YNH_SESSION_ID` never emitted |
 | `V-PARENT-1`, `V-PARENT-2` | parent id recorded when inherited; absent otherwise |
