@@ -317,6 +317,68 @@ func TestRunLoop_ToolsDenyReachesWorker(t *testing.T) {
 	}
 }
 
+// An isolated Claude worker names the harness's server tools
+// mcp__<server>__<tool>, so a plugin-form deny reaches it under that name too
+// (GHSA-ghpx-6wgq-f88h).
+func TestRunLoop_ToolsDenyHoldsUnderMCPIsolation(t *testing.T) {
+	for _, isolated := range []bool{true, false} {
+		t.Run(fmt.Sprint(isolated), func(t *testing.T) {
+			t.Setenv("YNH_HOME", t.TempDir())
+			dir := filepath.Join(t.TempDir(), "seat")
+			writePathHarness(t, dir)
+			manifest := filepath.Join(dir, plugin.PluginDir, plugin.PluginFile)
+			body := fmt.Sprintf(`{"name":"seat","version":"0.1.0","default_vendor":"claude","mcp_isolation":%v,"mcp_servers":{"probe":{"command":"probe-mcp"}},"tools":{"deny":["mcp__plugin_seat_probe__merge"]}}`, isolated)
+			if err := os.WriteFile(manifest, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			recordCheck(t, gate.StatusPass)
+			mb := &mockBackend{name: "mock", turns: []Turn{{Content: "done"}}}
+			opts := resumeOpts(mb, t.TempDir())
+			opts.Backend = "claude"
+			opts.HarnessName = dir
+			if _, err := RunLoop(opts); err != nil {
+				t.Fatal(err)
+			}
+			want := "--disallowedTools=mcp__plugin_seat_probe__merge"
+			if isolated {
+				want += ",mcp__probe__merge"
+			}
+			if len(mb.startOpts) != 1 || strings.Join(mb.startOpts[0].ToolDenyArgs, " ") != want {
+				t.Fatalf("want %s, worker start options: %+v", want, mb.startOpts)
+			}
+		})
+	}
+}
+
+// A plugin-form deny naming one of ynh's own servers gets the isolated name on
+// an agent run too, the harness's own server of that name included.
+func TestRunLoop_ToolsDenyOfYnhServersHoldsUnderMCPIsolation(t *testing.T) {
+	for _, server := range []string{"ynh-delegates", "ynh-inbox", "ynh-parent"} {
+		t.Run(server, func(t *testing.T) {
+			t.Setenv("YNH_HOME", t.TempDir())
+			dir := filepath.Join(t.TempDir(), "seat")
+			writePathHarness(t, dir)
+			manifest := filepath.Join(dir, plugin.PluginDir, plugin.PluginFile)
+			body := fmt.Sprintf(`{"name":"seat","version":"0.1.0","default_vendor":"claude","mcp_isolation":true,"mcp_servers":{%q:{"command":"own-mcp"}},"tools":{"deny":["mcp__plugin_seat_%s__merge"]}}`, server, server)
+			if err := os.WriteFile(manifest, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			recordCheck(t, gate.StatusPass)
+			mb := &mockBackend{name: "mock", turns: []Turn{{Content: "done"}}}
+			opts := resumeOpts(mb, t.TempDir())
+			opts.Backend = "claude"
+			opts.HarnessName = dir
+			if _, err := RunLoop(opts); err != nil {
+				t.Fatal(err)
+			}
+			want := fmt.Sprintf("--disallowedTools=mcp__plugin_seat_%s__merge,mcp__%s__merge", server, server)
+			if len(mb.startOpts) != 1 || strings.Join(mb.startOpts[0].ToolDenyArgs, " ") != want {
+				t.Fatalf("want %s, worker start options: %+v", want, mb.startOpts)
+			}
+		})
+	}
+}
+
 // The denied tool is on the vendor command line of an agent run session.
 func TestBuildClaudeStreamArgs_ToolDeny(t *testing.T) {
 	d, err := vendor.ToolDenyArgs("claude", []string{"Agent", "Bash(git push:*)"})
