@@ -67,7 +67,7 @@ cat > /tmp/ynh-tutorial/team-lead/.agents/harness/plugin.json << 'EOF'
   "transport": "native",
   "delegates_to": [
     {"git": "/tmp/ynh-tutorial/specialist"},
-    {"git": "github.com/eyelock/assistants", "path": "ynh/researcher"}
+    {"git": "github.com/eyelock/assistants", "path": "harnesses/researcher"}
   ]
 }
 EOF
@@ -108,8 +108,8 @@ This lists every harness installed on your machine, so other rows may appear. Fi
 
 On an otherwise empty install the row reads:
 ```
-ID               KIND   VENDOR  SOURCE                       ARTIFACTS  INCLUDES  DELEGATES TO                                                     LABELS
-local/team-lead  local  claude  /tmp/ynh-tutorial/team-lead  0          -         /tmp/ynh-tutorial/specialist, eyelock/assistants/ynh/researcher  -
+ID               KIND   VENDOR  SOURCE                       ARTIFACTS  INCLUDES  DELEGATES TO                                                           LABELS
+local/team-lead  local  claude  /tmp/ynh-tutorial/team-lead  0          -         /tmp/ynh-tutorial/specialist, eyelock/assistants/harnesses/researcher  -
 ```
 
 ## Inspect delegate agent files

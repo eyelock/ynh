@@ -237,16 +237,16 @@ Build directly from a Git repo without installing the harness first. Nothing has
 pass `--trust`, and pin the source to a full commit SHA:
 
 ```bash
-SHA=$(git ls-remote https://github.com/eyelock/assistants refs/heads/main | cut -f1)
+SHA=$(git ls-remote https://github.com/eyelock/assistants refs/heads/develop | cut -f1)
 
 ynh image tester \
   --from github.com/eyelock/assistants \
-  --path ynh/tester \
+  --path harnesses/tester \
   --ref "$SHA" --trust \
   --tag tester:latest
 ```
 
-This clones the repo (or uses the cached clone), loads the harness from `ynh/tester/`, resolves its includes, and builds the image — all without a prior `ynh install`.
+This clones the repo (or uses the cached clone), loads the harness from `harnesses/tester/`, resolves its includes, and builds the image — all without a prior `ynh install`.
 
 Verify the remote includes were resolved and baked in:
 

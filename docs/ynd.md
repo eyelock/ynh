@@ -321,7 +321,7 @@ ynd preview --harness ./my-harness          # explicit harness flag
 
 Preview lists the focuses and profiles an included harness offers, under "Focuses from included harnesses:" and "Profiles from included harnesses:", with the namespaced names to pass. It also lists the hooks that came from included harnesses ("Hooks from included harnesses:") and those declined for want of `"hooks": true`, each with its source, and warns about the declined ones on stderr.
 
-Preview lists the MCP servers that came from included harnesses under "MCP servers from included harnesses:", each with the include chain that supplied it (`github (from eyelock/assistants//ynh/github)`). The harness's own servers are not listed there: the MCP file already shows them. See [MCP Servers: Servers from Included Harnesses](mcp.md#servers-from-included-harnesses).
+Preview lists the MCP servers that came from included harnesses under "MCP servers from included harnesses:", each with the include chain that supplied it (`github (from eyelock/assistants//harnesses/github)`). The harness's own servers are not listed there: the MCP file already shows them. See [MCP Servers: Servers from Included Harnesses](mcp.md#servers-from-included-harnesses).
 
 Preview also lists the MCP servers each `native` delegate carries, under "MCP servers of delegates:", one line per server as `<delegate>: <server>`, marked `(its own)` or `(from <include>)` when one of the delegate's included harnesses supplied it. These are the delegate's subagent's servers, not the session's. See [MCP Servers: MCP Servers of Delegates](mcp.md#mcp-servers-of-delegates).
 

@@ -64,7 +64,7 @@ cat > /tmp/ynh-ns-tutorial/reg-a/.agents/harness/marketplace.json << 'EOF'
       "source": {
         "type": "github",
         "repo": "github.com/eyelock/assistants",
-        "path": "ynh/david"
+        "path": "harnesses/david"
       }
     }
   ]
@@ -90,7 +90,7 @@ cat > /tmp/ynh-ns-tutorial/reg-b/.agents/harness/marketplace.json << 'EOF'
       "source": {
         "type": "github",
         "repo": "github.com/eyelock/assistants",
-        "path": "ynh/david"
+        "path": "harnesses/david"
       }
     }
   ]

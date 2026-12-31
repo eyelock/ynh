@@ -63,7 +63,7 @@ In this order; the first rule that matches decides:
    - `<host>/<org>/<repo>/<name>` (four segments, the host has a `.`) clones
      `https://<host>/<org>/<repo>` and installs the harness named `<name>` wherever it sits in that
      repository. If none is named so, the install is refused; `--path <subdir>` says where it is.
-   - Five or more segments, such as `github.com/eyelock/assistants/ynh/david`, clone the same way and
+   - Five or more segments, such as `github.com/eyelock/assistants/harnesses/david`, clone the same way and
      read everything after `<repo>` as the folder of the harness in the repository.
 6. Containing `/`: Git shorthand, when the first segment is a host (has a `.` or `:`), such as
    `github.com/eyelock/assistants`. A host-less `org/repo` that is not on disk is reported as a missing
@@ -79,15 +79,14 @@ In this order; the first rule that matches decides:
 So the id a page or `ynh ls` shows, such as `github.com/eyelock/assistants/david`, reinstalls that
 harness: step 5 reads it.
 
-Checked on 2026-12-12 against `resolveInstallSource` in `cmd/ynh/install_resolve.go` and a build of
-develop at `d6b5a3b4`, in a scratch `YNH_HOME`:
+Checked on 2026-12-31 with a build of develop at `5fd7f23a`, in a scratch `YNH_HOME`:
 
 ```
 $ ynh install local/david
 Error: "local/david" is a local canonical id; install from a filesystem path instead (e.g. 'ynh install ./path/to/harness')
 $ ynh install github.com/eyelock/assistants/david
 Installed harness "david"
-$ ynh install github.com/eyelock/assistants/ynh/david
+$ ynh install github.com/eyelock/assistants/harnesses/david
 Installed harness "david"
 $ ynh install github.com/eyelock/assistants/nosuchharness
 Error: no harness named "nosuchharness" found in https://github.com/eyelock/assistants; the canonical id ends in "nosuchharness" but the cloned repo has no matching manifest. Pass --path <subdir> if the harness lives at a non-default location

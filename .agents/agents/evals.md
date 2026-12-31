@@ -399,7 +399,7 @@ which is why this is done below the commands and not in them.
 
 | Repository | What the tutorials take from it |
 |------------|---------------------------------|
-| `eyelock/assistants` | `skills/<category>/skills/<name>` (`dev` has nine, `tech` three, `infra` four, `pause` two), the harnesses `ynh/david` (four includes), `ynh/planner`, `ynh/tester` and `ynh/researcher`, each with the real one's name, description, includes and delegates and none of its own instructions, rules or skills (the real ones have none), and `plugins/media-management`. Branch `main` and tags `v1.0.0`, `@eyelock-assistants/dev-skills@0.2.0`, `@eyelock-assistants/tech-skills@0.2.1`, `@eyelock-assistants/infra-skills@0.2.0` and `@eyelock-assistants/pause-skills@0.1.1` (the pins the real includes carry; a pin moved upstream must move in `scripts/eval-remotes.sh` too) |
+| `eyelock/assistants` | `skills/<category>/skills/<name>` (`dev` has nine, `tech` three, `infra` four, `pause` two), the harnesses `harnesses/david` (four includes), `harnesses/planner`, `harnesses/tester` and `harnesses/researcher`, each with the real one's name, description, includes and delegates and none of its own instructions, rules or skills (the real ones have none), and `plugins/media-management`. Branches `develop`, the real repository's default, and `main`, and tags `v1.0.0`, `@eyelock-assistants/dev-skills@0.2.0`, `@eyelock-assistants/tech-skills@0.2.1`, `@eyelock-assistants/infra-skills@0.2.0` and `@eyelock-assistants/pause-skills@0.1.1` (the pins the real includes carry; a pin moved upstream must move in `scripts/eval-remotes.sh` too) |
 | `anthropics/skills` | `skills/frontend-design`, `skills/pdf`, `skills/docx` |
 | `vercel-labs/skills` | `skills/find-skills`, `skills/vercel-deploy` |
 | `agentplugins/agent-plugins-example` | A stand-in for the specification project's reference package: a root `plugin.json`, one skill (`migrate-agent-plugin`), `README.md` and `LICENSE` |
@@ -415,7 +415,7 @@ test plan does not use the fixtures, and its sandbox does not serve them.
 #### Stand-ins match the real harnesses
 
 An eval compares tutorial output only with the stand-ins, so it cannot notice
-a stand-in that has drifted from the real harness: the stand-in `ynh/tester`
+a stand-in that has drifted from the real harness: the stand-in `harnesses/tester`
 once had one include while the real one had two, and a tutorial block printing
 the stand-in's count passed review. `make check-eval-stand-ins`
 (`scripts/eval-stand-ins.sh`) closes that gap. It builds the stand-ins, clones

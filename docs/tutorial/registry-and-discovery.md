@@ -41,7 +41,7 @@ cat > .agents/harness/marketplace.json << 'EOF'
       "source": {
         "type": "github",
         "repo": "github.com/eyelock/assistants",
-        "path": "ynh/david"
+        "path": "harnesses/david"
       }
     },
     {
@@ -52,7 +52,7 @@ cat > .agents/harness/marketplace.json << 'EOF'
       "source": {
         "type": "github",
         "repo": "github.com/eyelock/assistants",
-        "path": "ynh/planner"
+        "path": "harnesses/planner"
       }
     },
     {
@@ -111,8 +111,8 @@ ynh search "go"
 
 Expected:
 ```
-NAME   DESCRIPTION                                       REPO                                       FROM
-david  Full-stack development harness with Go expertise  github.com/eyelock/assistants (ynh/david)  tutorial-registry (registry)
+NAME   DESCRIPTION                                       REPO                                             FROM
+david  Full-stack development harness with Go expertise  github.com/eyelock/assistants (harnesses/david)  tutorial-registry (registry)
 ```
 
 ```bash
@@ -121,8 +121,8 @@ ynh search "planning"
 
 Expected:
 ```
-NAME     DESCRIPTION                                REPO                                         FROM
-planner  Project planning and architecture harness  github.com/eyelock/assistants (ynh/planner)  tutorial-registry (registry)
+NAME     DESCRIPTION                                REPO                                               FROM
+planner  Project planning and architecture harness  github.com/eyelock/assistants (harnesses/planner)  tutorial-registry (registry)
 ```
 
 ```bash
@@ -158,7 +158,7 @@ Expected: all three harnesses from `tutorial-registry` (david, planner, media-ma
 ynh install david
 ```
 
-Expected: resolves `david` from the registry to `github.com/eyelock/assistants` with `--path ynh/david`, then installs normally. The canonical id is derived from the harness's source repo (`github.com/eyelock/assistants/david`), and the install lives at the on-disk equivalent:
+Expected: resolves `david` from the registry to `github.com/eyelock/assistants` with `--path harnesses/david`, then installs normally. The canonical id is derived from the harness's source repo (`github.com/eyelock/assistants/david`), and the install lives at the on-disk equivalent:
 
 ```
 Installed harness "david"
@@ -211,12 +211,12 @@ cat > .agents/harness/marketplace.json << 'EOF'
   "harnesses": [
     {
       "name": "david-stable",
-      "description": "david pinned to the main branch",
+      "description": "david pinned to the develop branch",
       "source": {
         "type": "github",
         "repo": "github.com/eyelock/assistants",
-        "path": "ynh/david",
-        "ref": "main"
+        "path": "harnesses/david",
+        "ref": "develop"
       }
     }
   ]
@@ -237,8 +237,8 @@ The entry's `ref` controls which branch, tag, or commit gets cloned for the inst
   "source": {
     "type": "github",
     "repo": "github.com/eyelock/assistants",
-    "path": "ynh/david",
-    "ref": "main",
+    "path": "harnesses/david",
+    "ref": "develop",
     "sha": "0000000000000000000000000000000000000000"
   }
 }
@@ -274,7 +274,7 @@ Removed registry: /tmp/ynh-tutorial/pinned-registry
 ## Install — direct URL still works
 
 ```bash
-ynh install github.com/eyelock/assistants --path ynh/tester
+ynh install github.com/eyelock/assistants --path harnesses/tester
 ```
 
 Git URLs (containing `/`) take precedence over registry search.
