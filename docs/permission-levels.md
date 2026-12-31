@@ -21,7 +21,7 @@ The order is `all` > `edits` > `none`. Finer control, such as which commands, is
 |---|---|
 | A delegate session (`transport: a2a`), started by its parent | yes |
 | `ynh run <id> -- "<task>"`, a one-shot run | yes |
-| `ynh agent run --harness <id>`, its worker | yes |
+| `ynh agent run --harness <id>`, its worker | yes. At `all`, a worker is not always passed a flag for it: see [Permissions](agent.md#permissions-and-auto-approve) |
 | `ynh run <id>`, an interactive session | no: a person approves each prompt. `--auto-approve <level>` on it caps the delegates it starts |
 | `ynh agent run` with no `--harness` | `--auto-approve` is the caller's own grant; there is no harness level |
 
