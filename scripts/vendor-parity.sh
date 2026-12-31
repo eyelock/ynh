@@ -44,7 +44,8 @@
 #   H. docs/vendor-parity.md agrees with ynh (scripts/parity-page.sh, #718):
 #      a column for every vendor, legend marks only, every limit named, owned
 #      and evidenced, every N tracked by an issue, hook and workspace cells
-#      that match the adapters, and no second copy of the table.
+#      that match the adapters, support tiers that match
+#      docs/vendor-tiers.md, and no second copy of the table.
 #
 #   I. Every vendor declares whether it has native subagents
 #      (scripts/subagent-parity.sh), the answer a `transport: native`

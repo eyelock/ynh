@@ -117,6 +117,7 @@ jobs:
               # check-vendor-parity checks this page (assertion H, #718), so
               # a PR that edits only the page must still run it.
               - 'docs/vendor-parity.md'
+              - 'docs/vendor-tiers.md'
 
   build:
     name: Build
