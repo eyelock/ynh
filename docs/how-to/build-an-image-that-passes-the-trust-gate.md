@@ -1,4 +1,4 @@
-<!-- How-to. Checked against a build of ynh v0.18.0 (develop), and a base image built from the same commit, in a scratch YNH_HOME, 2026-11-27. -->
+<!-- How-to. Checked against a build of ynh v0.18.0 (develop), and a base image built from the same commit, in a scratch YNH_HOME, 2026-11-27. "Inspect an image before you run it" and "Pin the digest at run time" run 2026-12-31 on a build of develop at b3c1afc8 with the base image ghcr.io/eyelock/ynh:0.19.5, Docker 27.4.0 and a local registry; the vendor started and stopped at its login, so no model turn ran. -->
 
 # Build an Image That Passes the Trust Gate
 
@@ -153,14 +153,115 @@ The image flags themselves are in [Docker: Harness Images](../docker.md#harness-
    ok: 1 passed
    ```
 
+## Inspect an image before you run it
+
+Do this on the machine that will run the image, when someone else built it. It needs Docker, and ynh
+v0.18.2 or later.
+
+1. Pull the image. ynh never pulls it for you:
+
+   ```bash
+   docker pull <image>
+   ```
+
+2. Read its labels. No container starts:
+
+   ```bash
+   ynh trust show --image <image>
+   ```
+
+   ```
+   Image: <image>
+     harness:       reviewer
+     trust digest:  sha256:<64 hex>
+     content digest: sha256:<64 hex>
+     trust via:     image
+     source:        <source>
+     commit:        <40-character-sha>
+
+   These are the build host's labels, which the image's gate never reads. --full lists what the image executes.
+   ```
+
+3. List what it executes:
+
+   ```bash
+   ynh trust show --image <image> --full
+   ```
+
+   This runs the image's own ynh, with no network and no mounts, and starts no vendor. After the labels
+   it prints:
+
+   ```
+   What the image executes, from the image's own ynh (no network, no mounts):
+   local/reviewer
+     source:   <source> (<40-character-sha>)
+     commit:   <40-character-sha>
+     state:    accepted
+     digest:   sha256:<64 hex>
+     via:      image
+
+   Sensors, executed via /bin/sh -c in the tree being measured:
+
+     lint (command)
+       echo lint ok
+
+   Hooks, executed by the vendor CLI with your environment:
+
+     before_tool
+       ./hooks/guard.sh
+       script:  ./hooks/guard.sh (covered with its folder hooks: 1 file(s), sha256:<16 hex>)
+   ...
+   ```
+
+4. If you decide to run it, keep the `digest` line's value for the next section.
+
 ## Pin the digest at run time
 
-To make a start fail unless the image holds the harness you reviewed, pass the digest the build
-printed (`--format json` carries it as `trust_digest`):
+To make a start fail unless the image holds the commands you reviewed, pass the full trust digest:
 
 ```bash
-docker run -e YNH_EXPECT_TRUST_DIGEST=sha256:<64 hex> <your-tag> -- "your prompt"
+docker run -e YNH_EXPECT_TRUST_DIGEST=sha256:<64 hex> <image> -- "your prompt"
 ```
+
+An image with another digest is refused with exit 1, before a vendor starts:
+
+```
+Error: refusing to run local/reviewer: its trust digest is not the one you expect.
+  expected: sha256:<64 hex>
+  actual:   sha256:<64 hex>
+  Fix: review what it executes with 'ynh trust show local/reviewer', then expect the digest you accept, or unset YNH_EXPECT_TRUST_DIGEST
+```
+
+A shortened digest is refused too.
+
+> **Watch out:** the trust digest covers what the harness executes, not its instructions, skills,
+> agents, rules or commands. An image rebuilt with other instructions keeps the same trust digest and
+> starts. To fix the words as well, name the image by its image digest:
+> `docker run ... <repository>@sha256:<64 hex>`.
+
+### In CI
+
+1. In the job that builds the image, keep the build's JSON and take `trust_digest` from it. The JSON is
+   on stdout and Docker's own output is on stderr:
+
+   ```bash
+   ynh image <name> --from https://github.com/<org>/<repo> --ref <40-character-sha> --trust \
+     --tag <image> --format json > image.json
+   echo "trust_digest=$(jq -r .trust_digest image.json)" >> "$GITHUB_OUTPUT"
+   docker push <image>
+   ```
+
+   `$GITHUB_OUTPUT` is GitHub Actions' file for a step's outputs. On another CI system, pass the value
+   on in its own way.
+
+2. In the job that runs the image, pass that value, here in the variable `TRUST_DIGEST`:
+
+   ```bash
+   docker run --rm -e YNH_EXPECT_TRUST_DIGEST="$TRUST_DIGEST" <image> -- "<prompt>"
+   ```
+
+   > **Watch out:** an empty value counts as unset, and the image then starts without the check. Make
+   > the step fail when the value is missing: `: "${TRUST_DIGEST:?no trust digest}"`.
 
 ## When the image is refused later
 

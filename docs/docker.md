@@ -84,6 +84,19 @@ version label and a base older than the [trust gate](trust.md#ynh-image). A refu
 tagged, so an image the tag already named stays as it was. The usual cause is a stale cached
 `latest`: run `docker pull` on the base, or pass `--base <image>`.
 
+### Inspecting and pinning an image
+
+On the host that runs an image, with the image already pulled:
+
+```bash
+ynh trust show --image <image>           # its trust labels; no container starts
+ynh trust show --image <image> --full    # and what it executes, from its own ynh
+docker run -e YNH_EXPECT_TRUST_DIGEST=sha256:<64 hex> <image> -- "your prompt"
+```
+
+The last one refuses to start, exit 1, when the image's trust digest differs. The steps, with a CI
+job, are in [Inspect an image before you run it](how-to/build-an-image-that-passes-the-trust-gate.md#inspect-an-image-before-you-run-it).
+
 ### What goes into the image
 
 The harness source is copied into the build context the way git sees it: tracked

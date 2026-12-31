@@ -520,6 +520,10 @@ ynh trust show --image acme/reviewer:1.0 --full    # and what the image executes
 
 The labels are the build host's, and the image's own gate never reads them. They tell you what the image says it carries, not what it will run; `--full` shows what it will run.
 
+The running host can also demand a digest: with `YNH_EXPECT_TRUST_DIGEST` set, the ynh in the image compares the digest it computes at start, not the label, with that value, in addition to the baked record, and refuses to start on a difference or on a value that is not a full `sha256:` digest. An empty value counts as unset. The steps are in [Inspect an image before you run it](how-to/build-an-image-that-passes-the-trust-gate.md#inspect-an-image-before-you-run-it) and [Pin the digest at run time](how-to/build-an-image-that-passes-the-trust-gate.md#pin-the-digest-at-run-time).
+
+ynh does not check who built or pushed an image. That stays with your registry's signing and with naming the image by its image digest (`<repository>@sha256:<64 hex>`).
+
 ## Related
 
 - [What invalidates trust](what-invalidates-trust.md): each event that makes ynh ask again, and what restores trust.
