@@ -985,6 +985,32 @@ func OverlayMCPServer(base, over plugin.MCPServer) plugin.MCPServer {
 	return out
 }
 
+// ProfileMCPTransportIssues applies the server rules (command or url and not
+// both, and a type that agrees with them) to what a profile's block for name
+// resolves to, given the harness's own mcp_servers. A block for a declared
+// server overlays it, and one that leaves command, url and type alone does not
+// change how it is reached, so there is nothing to check. Tool lists are not
+// checked here: a tools block is replaced whole, so it is checked where it is
+// written.
+func ProfileMCPTransportIssues(base map[string]plugin.MCPServer, name string, over plugin.MCPServer) []string {
+	resolved, where := over, ""
+	if server, declared := base[name]; declared {
+		if over.Command == "" && over.URL == "" && over.Type == "" {
+			return nil
+		}
+		resolved = OverlayMCPServer(server, over)
+		where = " (once laid over the harness's server)"
+	} else if over.Command == "" && over.URL == "" {
+		return []string{fmt.Sprintf("mcp_servers.%s: must have either command or url, as the harness's mcp_servers declares no server of that name", name)}
+	}
+	resolved.Tools = nil
+	issues := plugin.ValidateMCPServers(map[string]plugin.MCPServer{name: resolved})
+	for i := range issues {
+		issues[i] += where
+	}
+	return issues
+}
+
 // ResolveProfile returns a copy of the harness with profile settings merged
 // into top-level values. MCP servers are deep-merged (profile keys win on
 // collision, absent keys inherited; nil pointer removes inherited entry).

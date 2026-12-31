@@ -758,7 +758,7 @@ func ValidateMCPServers(servers map[string]MCPServer) []string {
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have command or url, not both", name))
 		}
 		if f := server.Tools; f != nil {
-			issues = append(issues, mcpToolFilterIssues(name, *f)...)
+			issues = append(issues, MCPToolFilterIssues(name, *f)...)
 		}
 		switch server.Type {
 		case "":
@@ -777,9 +777,9 @@ func ValidateMCPServers(servers map[string]MCPServer) []string {
 	return issues
 }
 
-// mcpToolFilterIssues reports an empty tool name in either list of one
+// MCPToolFilterIssues reports an empty tool name in either list of one
 // server's filter, and a tool named in both.
-func mcpToolFilterIssues(server string, f MCPToolFilter) []string {
+func MCPToolFilterIssues(server string, f MCPToolFilter) []string {
 	var issues []string
 	for _, l := range []struct {
 		kind  string
@@ -814,14 +814,14 @@ func ToolFilterIssues(deny []string, servers map[string]MCPServer, profiles map[
 	}
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
 		if f := servers[name].Tools; f != nil {
-			issues = append(issues, mcpToolFilterIssues(name, *f)...)
+			issues = append(issues, MCPToolFilterIssues(name, *f)...)
 		}
 	}
 	for _, profile := range slices.Sorted(maps.Keys(profiles)) {
 		own := profiles[profile].MCPServers
 		for _, name := range slices.Sorted(maps.Keys(own)) {
 			if s := own[name]; s != nil && s.Tools != nil {
-				for _, issue := range mcpToolFilterIssues(name, *s.Tools) {
+				for _, issue := range MCPToolFilterIssues(name, *s.Tools) {
 					issues = append(issues, fmt.Sprintf("profile %q: %s", profile, issue))
 				}
 			}

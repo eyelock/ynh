@@ -515,11 +515,11 @@ ynh profile mcp update <harness> <profile> <name> [flags] [--clear-args|--clear-
 ynh profile mcp remove <harness> <profile> <name>
 ```
 
-`--command` and `--url` are mutually exclusive; at least one is required at add time. `--arg` builds the args array in declaration order; `--env K=V` and `--header K=V` are repeatable. `--type` sets the transport and is refused when it disagrees with the fields; `--cwd` sets the subprocess working directory, and `--cwd ""` on update clears it.
+`--command` and `--url` are mutually exclusive; `mcp add` requires one of them, and so does `profile mcp add` unless it passes `--null` or names a server the harness declares. `--arg` builds the args array in declaration order; `--env K=V` and `--header K=V` are repeatable. `--type` sets the transport and is refused when it disagrees with the fields; `--cwd` sets the subprocess working directory, and `--cwd ""` on update clears it.
 
 **`--null` is profile-only.** A profile MCP entry can be a JSON null to suppress an inherited server when the profile is active. A harness can also null a server inherited from an [included harness](#servers-from-included-harnesses), but that is written in the manifest by hand: passing `--null` to `ynh mcp add` is rejected.
 
-`mcp update` requires at least one flag. `profile mcp update` also edits a [partial block](profiles.md#merge-semantics), one that sets neither `command` nor `url` for a server the harness declares: the block need not be complete, but a `--type` it sets must agree with the declared server's `command` or `url`. The `--clear-*` flags zero out a collection (args, env, headers) without supplying replacement content — useful for "remove all args" without writing the empty list out manually.
+`mcp update` requires at least one flag. `profile mcp add` and `profile mcp update` accept and refuse the same blocks as [`ynd validate`](profiles.md#validation), and a refused call leaves the manifest as it was. Both work with a [partial block](profiles.md#merge-semantics), one that sets neither `command` nor `url` for a server the harness declares; `add` with only `--env K=V`, say, writes one. The server the block resolves to must have `command` or `url`, not both, and a `type` that agrees, so `--url` over a server the harness declares with `command` is refused. The `--clear-*` flags zero out a collection (args, env, headers) without supplying replacement content — useful for "remove all args" without writing the empty list out manually.
 
 See [reference.md](reference.md) for the complete flag matrix and [profiles.md](profiles.md#cli-editing) for the surrounding profile-editor surface.
 
