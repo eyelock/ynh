@@ -103,6 +103,7 @@ Show the team installation flow:
 ```bash
 # Team member installs the team harness
 ynh install <team-harness-git-url>
+ynh trust accept <team-id>  # accepts the team harness and its a2a delegates
 team-dev                    # interactive session with team config
 
 # They can also install their own personal harness

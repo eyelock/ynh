@@ -514,7 +514,7 @@ Other harnesses this one can invoke as subagents.
 | `ref` | no | Git tag, branch, or a full 40-character commit SHA. A short SHA is refused at install. See [What Pinning Means Here](factory-pattern.md#what-pinning-means-here) |
 | `path` | no | Subdirectory within the repo (monorepo support). Must be a relative path with no `..` traversal. |
 | `profile` | no | One of the delegate harness's own profiles, applied to it. Not with `focus`. |
-| `focus` | no | One of the delegate harness's own focuses: its profile is applied, and its prompt becomes standing instructions in the delegate's agent. Not with `profile`. |
+| `focus` | no | One of the delegate harness's own focuses: its profile is applied, and its prompt becomes standing instructions for the delegate. Not with `profile`. |
 | `model` | no | From v0.18.1. The model the delegate opens with unless the call names its own; wins over the delegate's `default_model`. A model tier word (`fast`, `balanced`, `deep`) is allowed. See [Model and effort](delegates-reference.md#model-and-effort). |
 | `effort` | no | From v0.18.1. The reasoning effort (`low`, `medium` or `high`) the delegate opens with unless the call names its own; wins over the delegate's `default_effort`. |
 | `context` | no | From v0.20.0. Where the delegate's session compacts (`small`, `medium` or `large`) unless the call names its own; wins over the delegate's `default_context`. For `a2a` entries: on a `native` entry it is not honoured, with a warning. See [Context level](delegates-reference.md#context-level). |
@@ -581,8 +581,8 @@ A `delegates_to` entry may name one of the delegate harness's own profiles or fo
 }
 ```
 
-- **`profile`** applies that profile to the delegate, as `--profile` would to a run of it: its `mcp_servers` (including a `null` removal), `includes` and the rest of what a profile changes. The agent ynh writes carries the result.
-- **`focus`** applies the focus's profile, if it has one, the same way, and adds the focus's prompt to the delegate's agent as standing instructions, under `## Focus: <name>`. The prompt does not become the delegate's task: the calling session still says what to do, each time it hands work to the delegate.
+- **`profile`** applies that profile to the delegate, as `--profile` would to a run of it: its `mcp_servers` (including a `null` removal), `includes` and the rest of what a profile changes. A `native` delegate's agent carries the result; an `a2a` delegate's own session applies it.
+- **`focus`** applies the focus's profile, if it has one, the same way, and adds the focus's prompt as standing instructions: to a `native` delegate's agent, under `## Focus: <name>`, while an `a2a` delegate's own session applies it when it starts. The prompt does not become the delegate's task: the calling session still says what to do, each time it hands work to the delegate.
 - **Neither** runs the delegate on its base configuration, as before.
 - **Both is an error.** A focus already carries its profile, so an entry that names both is refused by `ynd validate`, by the schema, and when ynh assembles the delegate.
 - The names are the delegate's own, never `namespace:name`. A name the delegate harness does not declare fails `ynd validate` and the run, naming what it does declare. `ynd validate` reads the delegate from disk or the cache only; one it cannot read there is a note, not checked.
