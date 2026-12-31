@@ -442,11 +442,6 @@ A local-path install is a pointer to its source directory (`~/.ynh/installed/loc
 
 `ynh include`'s `<harness>` argument follows the same rule as every other ref-accepting command: a canonical id (`local/<name>` or `<host>/<org>/<repo>/<name>`) for an installed harness, or an explicit filesystem path (`./<dir>`, `/abs/<dir>`) for a directory containing a `.agents/harness/plugin.json`. Bare names are rejected with a hint.
 
-```bash
-# Clean up
-ynh uninstall local/base 2>/dev/null
-```
-
 ## Path resolution — id vs path
 
 The `<harness>` argument is classified lexically:
@@ -455,18 +450,49 @@ The `<harness>` argument is classified lexically:
 - Slash-bearing without a path prefix → canonical id (e.g. `local/<name>`, `github.com/<org>/<repo>/<name>`)
 - Anything else (bare names, `name@org/repo`) → rejected with a hint
 
+A filesystem path names a directory that contains `.agents/harness/plugin.json`. It can be relative:
+
 ```bash
-# Filesystem path (must contain .agents/harness/plugin.json)
 cd /tmp/ynh-tutorial-includes
 ynh include add ./my-harness github.com/example-org/tools
-ynh include add /tmp/ynh-tutorial-includes/my-harness github.com/example-org/tools
+```
 
-# Canonical id (must be installed)
-ynh include add local/my-harness github.com/example-org/tools
+Expected:
+```
+Added include "github.com/example-org/tools"
+```
 
-# Bare name — rejected
-ynh include add my-harness github.com/example-org/tools
-# Error: "my-harness" is not a valid harness id. Use a canonical id...
+An absolute path names the same harness, so it finds the include you just added:
+
+```bash
+ynh include remove /tmp/ynh-tutorial-includes/my-harness github.com/example-org/tools
+```
+
+Expected:
+```
+Removed include "github.com/example-org/tools"
+```
+
+A canonical id names an installed harness, here the `base` you installed above:
+
+```bash
+ynh include remove local/base github.com/anthropics/skills
+```
+
+Expected:
+```
+Removed include "github.com/anthropics/skills"
+```
+
+A bare name is rejected:
+
+```bash
+ynh include add my-harness github.com/example-org/tools 2>&1
+```
+
+Expected:
+```
+Error: "my-harness" is not a valid harness id. Use a canonical id like 'github.com/<org>/<repo>/<name>' or 'local/<name>', or './<path>' for a local harness directory. Run 'ynh ls' to see installed ids
 ```
 
 There is no ambiguity to resolve: the leading character of the ref decides the kind. Same rule across `info`, `uninstall`, `run`, `update`, `include`, `delegate`.
@@ -474,6 +500,7 @@ There is no ambiguity to resolve: the leading character of the ref decides the k
 ## Clean up
 
 ```bash
+ynh uninstall local/base
 rm -rf /tmp/ynh-tutorial-includes
 ```
 
