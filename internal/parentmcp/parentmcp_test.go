@@ -26,15 +26,27 @@ func record(t *testing.T) string {
 	return path
 }
 
+// updateLater changes the record after a delay, as the parent does while the
+// delegate waits. The test waits for the write to finish before its temporary
+// directories are removed: Ask sees the new record as soon as it is renamed into
+// place, while Update is still keeping the indexes beside it (ynh #1518).
+func updateLater(t *testing.T, path string, after time.Duration, change func(*delegation.Record)) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		time.Sleep(after)
+		_, _ = delegation.Update(path, change)
+	}()
+	t.Cleanup(func() { <-done })
+}
+
 func answerLater(t *testing.T, path, text string, after time.Duration) {
 	t.Helper()
-	go func() {
-		time.Sleep(after)
-		_, _ = delegation.Update(path, func(r *delegation.Record) {
-			now := time.Now().UTC()
-			r.Questions[0].Answer, r.Questions[0].AnsweredAt = &text, &now
-		})
-	}()
+	updateLater(t, path, after, func(r *delegation.Record) {
+		now := time.Now().UTC()
+		r.Questions[0].Answer, r.Questions[0].AnsweredAt = &text, &now
+	})
 }
 
 func TestAnAnsweredQuestionComesBack(t *testing.T) {
@@ -95,10 +107,7 @@ func TestAQuestionWithNoAnswerStaysOpenUntilWaitedOnAgainOrWithdrawn(t *testing.
 
 func TestACancelledDelegationEndsTheWait(t *testing.T) {
 	path := record(t)
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-		_, _ = delegation.Update(path, func(r *delegation.Record) { r.Status = delegation.StatusCancelled })
-	}()
+	updateLater(t, path, 100*time.Millisecond, func(r *delegation.Record) { r.Status = delegation.StatusCancelled })
 	o, err := Ask(context.Background(), path, "q?", "", false, 5*time.Second, 10*time.Millisecond)
 	if err != nil || o.State != StateEnded {
 		t.Fatalf("got %+v, %v", o, err)
