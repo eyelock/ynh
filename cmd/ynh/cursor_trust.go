@@ -11,6 +11,9 @@ import (
 	"github.com/eyelock/ynh/internal/vendor"
 )
 
+// cursorVendor is Cursor's vendor name.
+const cursorVendor = "cursor"
+
 // checkCursorTrustFn is vendor.CheckCursorTrust; a variable so tests that
 // stand in for the launch need no cursor-agent.
 var checkCursorTrustFn = vendor.CheckCursorTrust

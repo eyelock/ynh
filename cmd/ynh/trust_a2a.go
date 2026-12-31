@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -328,10 +329,14 @@ func acceptA2ATree(p *harness.Harness, rootID, via string, extra map[string]trus
 			return nil, fmt.Errorf("nothing was accepted: delegate %s of %s is not installed, and installing it did not make it so", n.Label, n.Parent)
 		}
 		shown := executablesDigest(n.Set)
+		denies, allows := denyViews(n.Set.Tools), allowViews(n.Set.Tools)
 		n.ID, n.H, n.Installed = ms[0].ID, ms[0].H, true
 		n.Set = harnessExecutables(n.H)
 		if got := executablesDigest(n.Set); got != shown {
 			return nil, fmt.Errorf("nothing was accepted: delegate %s of %s installed as %s runs something other than what was shown (%s, then %s)", n.Label, n.Parent, n.ID, shown, got)
+		}
+		if !reflect.DeepEqual(denies, denyViews(n.Set.Tools)) || !reflect.DeepEqual(allows, allowViews(n.Set.Tools)) {
+			return nil, fmt.Errorf("nothing was accepted: delegate %s of %s installed as %s denies or allows other tools than what was shown", n.Label, n.Parent, n.ID)
 		}
 	}
 	store, err := loadTrustStore()
@@ -376,9 +381,14 @@ type a2aDelegateReport struct {
 	MCPServers  []mcpExec    `json:"mcp_servers,omitempty"`
 	Workspace   []string     `json:"workspace,omitempty"`
 	Problem     string       `json:"problem,omitempty"`
-	// Refusal is why a delegation to it is refused before it starts: it runs
-	// on Cursor (ynh #1110). Absent when it is not.
+	// Refusal is no longer written: a Cursor delegate runs from v0.20.0 (ynh
+	// #1295). Kept until CapabilitiesVersion next moves (see
+	// TestTrustShowRefusalGoesAtTheNextCapabilityBump).
 	Refusal string `json:"refusal,omitempty"`
+	// denies and allows are its tool lists, for the text listing: accepting
+	// the parent records them.
+	denies []toolDenyView
+	allows []toolAllowView
 }
 
 // a2aDelegateReports lists the whole tree of a2a delegates below p with its
@@ -391,10 +401,8 @@ func a2aDelegateReports(p *harness.Harness, store trustStore) []a2aDelegateRepor
 		if n.H != nil {
 			r.Digest = executablesDigest(n.Set)
 			r.Executables, r.Hooks, r.MCPServers, r.Workspace = n.Set.Sensors, n.Set.Hooks, n.Set.MCPServers, n.Set.Workspace
+			r.denies, r.allows = denyViews(n.Set.Tools), allowViews(n.Set.Tools)
 			r.AutoApprove, r.From = string(n.Level), string(n.From)
-			if v, err := delegateVendor(n.H); err == nil {
-				r.Refusal = delegateRefusal(n.H, v)
-			}
 		}
 		if n.Installed {
 			r.ID = n.ID

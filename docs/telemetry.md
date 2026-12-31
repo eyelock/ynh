@@ -112,6 +112,17 @@ ynh never creates the laptop default folder, and never starts anything because
 it found [ynr](https://github.com/eyelock/ynr). It creates a folder named by
 `YNR_SPOOL` if it is missing, since whoever set the variable asked for it.
 
+To turn recording on, create the laptop default once: run `ynr init`, or, where
+ynr is not installed:
+
+```bash
+mkdir -p -m 700 "${XDG_STATE_HOME:-$HOME/.local/state}/ynr/spool/local"
+```
+
+Keep the mode: without it, other accounts on the machine could read the folder.
+No `ynr serve` is needed: ynh keeps its own files within
+[a limit](#the-folder-limit).
+
 ## The spool
 
 A spool folder holds OpenTelemetry's JSON-lines format: each line is one OTLP
@@ -127,7 +138,9 @@ ynh-<instance id>-000001.jsonl        closed
   at once.
 - A file is closed and renamed at 8 MB, and when the run ends.
 - One run's files are capped at 64 MB. Past the cap, records are dropped and
-  counted.
+  counted. In a folder ynh trims (below), the run first removes its own oldest
+  closed file, counted as the folder limit's removals are, and drops records
+  only when it has none left to remove.
 - The file is flushed to disk when the run starts and when it ends. Each flush
   is abandoned after 2 seconds, so a slow network filesystem never holds up a
   run or its exit. One abandoned flush abandons every later one, so a stuck
@@ -146,6 +159,28 @@ The writer is ynr's spool exporter, the Go module
 spool shares. Besides the rules above, it drops an export request over 4 MB
 rather than write a line the reader would skip, and never follows a link
 planted where it creates a file.
+
+### The folder limit
+
+In a spool folder named `local` or `factory`, and not inside `runs` or
+`services`, ynh keeps its own files (`ynh-*`) within **256 MiB and 50,000
+files**, with or without a `ynr serve`. Over either, it removes its oldest files
+until it is back under nine tenths of both. No other folder is trimmed, and no
+other tool's files are touched.
+
+- A pass runs after ynh writes a record or closes a spool file, at most once an
+  hour for the folder, or sooner while a pass that removed files is still
+  catching up.
+- It removes closed files, and open ones not written to for 7 days, which a
+  killed run left behind. Younger open files count towards the limit but stay,
+  so many killed runs can pass it for a while.
+- So can up to an hour's writing. A pass is also bounded in time, so on a slow
+  disk it may take several to get back under, and the byte limit may not hold.
+- Every removal is counted in `.ynh.trim` in the folder, which `ynr doctor` and
+  `ynr query` (0.7.0 or later) read to say how far back the spool reaches. A
+  removed record may be one `ynr serve` had already shipped.
+- The run whose pass finds files to remove pays for it, usually with under half
+  a second.
 
 ## Joining a trace
 
@@ -197,7 +232,8 @@ A run refused before any worker starts still emits `ynh.run.started`, the
 Every record carries the resource `service.name=ynh`, `service.version`, and
 `service.instance.id`, a random id per process. `OTEL_RESOURCE_ATTRIBUTES` adds
 to the resource, for example `deployment.environment.name`, but cannot replace
-those three: they say which registry describes the records.
+those three: they say which registry describes the records. An inherited
+[`YNR_RESOURCE_ATTRIBUTES`](#the-session-resource-variable) adds to it too.
 
 Each [run label](#run-labels) is a resource attribute too, `ynh.label.<key>`,
 on every record.
@@ -341,6 +377,12 @@ from this variable. `ynh agent run` passes it on unchanged.
 Claude Code and Copilot CLI pass it on by themselves. For the MCP servers of a
 session, ynh names it in Codex's `env_vars` and in the `env` of the Cursor
 project's `mcp.json`; an exported plugin's files are left alone.
+
+ynh's own records carry what the variable held when ynh started, for `ynh run`
+and `ynh agent run` alike. `OTEL_RESOURCE_ATTRIBUTES` wins for a key both
+carry, and ynh's own values (`service.*`, and a launch's `ynh.session.id`) win
+over both. A pair ynh cannot parse is skipped. `ynh.label.*` is not taken from
+it: the records carry the [labels](#run-labels) this run resolved.
 
 ## Run labels
 

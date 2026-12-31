@@ -92,6 +92,11 @@ type trustRecord struct {
 	// #1026). Absent on a record written before it existed, which reads as
 	// content changed.
 	Content []contentDigest `json:"content,omitempty"`
+	// ToolsDeny and ToolsAllow are the tool lists at acceptance (see
+	// trust_tools.go). Empty when there are none; absent only on a record
+	// written before they existed.
+	ToolsDeny  []toolDenyView  `json:"tools_deny,omitzero"`
+	ToolsAllow []toolAllowView `json:"tools_allow,omitzero"`
 }
 
 type trustStore struct {
@@ -268,6 +273,9 @@ type trustSet struct {
 	// each ("<label>: <level>"), in entry order, for the listing. The digest
 	// covers them through DelegateSources.
 	DelegateLevels []string
+	// Tools is the tool lists of every view. Not part of the run digest: the
+	// record keeps them and the gates compare (trust_tools.go).
+	Tools []toolView
 	// Problems is why the set could not be read completely: an include that
 	// is not cached, a merge that refuses. A set with problems is partial, and
 	// a partial set must never be digested or reported as the whole.
@@ -767,6 +775,7 @@ func harnessExecutables(p *harness.Harness) trustSet {
 		} else if cur.MCPManualApproval != baseSetting.MCPManualApproval || !slices.Equal(cur.EnvPassthrough, baseSetting.EnvPassthrough) {
 			set.Settings = append(set.Settings, cur)
 		}
+		set.Tools = append(set.Tools, toolViewOf(v.Profile, v.H.ToolsDeny, v.H.MCPServers))
 		if v.Profile != "" {
 			continue
 		}
@@ -1092,6 +1101,15 @@ type trustStatus struct {
 	Settings []trustSetting `json:"settings,omitempty"`
 	// DefaultVendor is the harness's own default_vendor. Covered by Digest.
 	DefaultVendor string `json:"default_vendor,omitempty"`
+	// ToolsDeny and ToolsAllow are the tool lists now; the other two are how
+	// they have widened since acceptance, which makes State "changed".
+	ToolsDeny         []toolDenyView  `json:"tools_deny,omitempty"`
+	ToolsDenyRemoved  []removedDeny   `json:"tools_deny_removed,omitempty"`
+	ToolsAllow        []toolAllowView `json:"tools_allow,omitempty"`
+	ToolsAllowWidened []widenedAllow  `json:"tools_allow_widened,omitempty"`
+	// listsUnrecorded: the record predates the lists and there is something
+	// they would cover.
+	listsUnrecorded bool
 	// State is "unreviewed", "accepted", or "changed".
 	State string `json:"state"`
 	// AcceptedDigest and AcceptedAt are populated when a record exists.
@@ -1189,6 +1207,9 @@ func trustStatusFor(id string, p *harness.Harness, store trustStore, environ []s
 		State:         trustUnreviewed,
 		UndeclaredEnv: undeclaredEnvNames(p, environ),
 
+		ToolsDeny:  denyViews(set.Tools),
+		ToolsAllow: allowViews(set.Tools),
+
 		delegateFocuses: set.DelegateFocuses,
 	}
 	if pr := p.InstalledFrom; pr != nil {
@@ -1206,7 +1227,9 @@ func trustStatusFor(id string, p *harness.Harness, store trustStore, environ []s
 		st.LegacyDigest = rec.Scheme < trustScheme
 		st.acceptedScheme = rec.Scheme
 		st.Moved = provenanceMoved(rec, st)
-		if rec.Digest == st.Digest && st.Moved == "" {
+		st.ToolsDenyRemoved, st.ToolsAllowWidened = toolChanges(rec, set.Tools)
+		st.listsUnrecorded = listsUnrecorded(rec, set.Tools)
+		if rec.Digest == st.Digest && st.Moved == "" && len(st.ToolsDenyRemoved)+len(st.ToolsAllowWidened) == 0 {
 			st.State = trustAccepted
 		} else {
 			st.State = trustChanged
@@ -1568,7 +1591,7 @@ func printTrustDetail(w io.Writer, s trustStatus) error {
 		_, _ = fmt.Fprintf(w, "  with:     %s (accepted through its parent)\n", s.AcceptedWith)
 	}
 
-	if len(s.Executables)+len(s.Hooks)+len(s.MCPServers) == 0 && s.Workspace == nil && s.LaunchFocus == nil && len(s.DelegateFocuses) == 0 && len(s.Settings) == 0 && s.DefaultVendor == "" {
+	if len(s.Executables)+len(s.Hooks)+len(s.MCPServers) == 0 && s.Workspace == nil && s.LaunchFocus == nil && len(s.DelegateFocuses) == 0 && len(s.Settings) == 0 && s.DefaultVendor == "" && len(s.ToolsDeny)+len(s.ToolsAllow)+len(s.ToolsDenyRemoved)+len(s.ToolsAllowWidened) == 0 {
 		_, _ = fmt.Fprintln(w, "\nThis harness declares no commands.")
 		printAutoApproveSection(w, s)
 		printA2ADelegates(w, s)
@@ -1622,6 +1645,10 @@ func printTrustDetail(w io.Writer, s trustStatus) error {
 	printContentSection(w, s.Content)
 	printWorkspaceSection(w, s.Workspace)
 	printSettingsSection(w, s.Settings, s.DefaultVendor)
+	printToolLists(w, s.ToolsDeny, s.ToolsAllow)
+	if s.listsUnrecorded {
+		_, _ = fmt.Fprintf(w, "\n%s\n", unrecordedListsNote)
+	}
 
 	if lf := s.LaunchFocus; lf != nil {
 		_, _ = fmt.Fprintf(w, "\nLaunch focus, the first message of every bare 'ynh run' (a prompt it is given replaces this one):\n\n  %s%s\n    %q\n", lf.Name, scopeSuffix(lf.Profile), lf.Prompt)
@@ -1652,6 +1679,14 @@ func printTrustDetail(w io.Writer, s trustStatus) error {
 		if s.Moved != "" {
 			_, _ = fmt.Fprintf(w, "\nThis record does not cover what is installed: %s.\n"+
 				"'ynh trust accept %s' records what you review now.\n", s.Moved, s.Harness)
+			break
+		}
+		reasons := s.toolReasons()
+		for _, r := range reasons {
+			_, _ = fmt.Fprintf(w, "\nChanged since you accepted it: %s.\n", r)
+		}
+		if len(reasons) > 0 && !s.executesDiffers() {
+			_, _ = fmt.Fprintf(w, "'ynh trust accept %s' records the new lists.\n", s.Harness)
 			break
 		}
 		what := "These commands have changed since you accepted them."
@@ -1728,9 +1763,6 @@ func printA2ADelegates(w io.Writer, s trustStatus) {
 		if d.AutoApprove != "" {
 			_, _ = fmt.Fprintf(w, "%s    opens at %s when run unattended (%s)\n", pad, d.AutoApprove, d.From)
 		}
-		if d.Refusal != "" {
-			_, _ = fmt.Fprintf(w, "%s    REFUSED as a delegate: %s\n", pad, d.Refusal)
-		}
 		if len(d.Executables)+len(d.Hooks)+len(d.MCPServers)+len(d.Workspace) == 0 {
 			_, _ = fmt.Fprintf(w, "%s    runs no commands\n", pad)
 		}
@@ -1749,6 +1781,19 @@ func printA2ADelegates(w io.Writer, s trustStatus) {
 		}
 		for _, f := range d.Workspace {
 			_, _ = fmt.Fprintf(w, "%s    workspace folder %s\n", pad, f)
+		}
+		for _, v := range d.denies {
+			if len(v.Session) > 0 {
+				_, _ = fmt.Fprintf(w, "%s    denies %s%s\n", pad, strings.Join(v.Session, ", "), scopeSuffix(v.Profile))
+			}
+			for _, name := range slices.Sorted(maps.Keys(v.Servers)) {
+				_, _ = fmt.Fprintf(w, "%s    denies on MCP server %s: %s%s\n", pad, name, strings.Join(v.Servers[name], ", "), scopeSuffix(v.Profile))
+			}
+		}
+		for _, v := range d.allows {
+			for _, name := range slices.Sorted(maps.Keys(v.Servers)) {
+				_, _ = fmt.Fprintf(w, "%s    allows on MCP server %s: %s%s\n", pad, name, strings.Join(v.Servers[name], ", "), scopeSuffix(v.Profile))
+			}
 		}
 	}
 }

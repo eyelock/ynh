@@ -1220,7 +1220,20 @@ func UpdateProfileMCP(dir, profileName, serverName string, opts MCPUpdateOptions
 	if opts.SetHeaders {
 		srv.Headers = opts.Headers
 	}
-	if issues := plugin.ValidateMCPServers(map[string]plugin.MCPServer{serverName: *srv}); len(issues) > 0 {
+	// A block that sets neither command nor url overlays the server of that
+	// name in the harness's own mcp_servers, as ynd validate reads it, so it is
+	// the server it resolves to that has to be complete.
+	check := *srv
+	if base, declared := hj.MCPServers[serverName]; declared && srv.Command == "" && srv.URL == "" {
+		if srv.Type != "" {
+			base.Type = srv.Type
+		}
+		if srv.Tools != nil {
+			base.Tools = srv.Tools
+		}
+		check = base
+	}
+	if issues := plugin.ValidateMCPServers(map[string]plugin.MCPServer{serverName: check}); len(issues) > 0 {
 		return fmt.Errorf("after update: %s", strings.Join(issues, "; "))
 	}
 	p.MCPServers[serverName] = srv

@@ -265,6 +265,7 @@ func newAcceptance(h *harness.Harness, set trustSet, via, now string) trustRecor
 	if pr := h.InstalledFrom; pr != nil {
 		rec.Source, rec.Ref, rec.SHA = pr.Source, pr.Ref, pr.SHA
 	}
+	rec.recordTools(set)
 	return rec
 }
 
@@ -330,7 +331,7 @@ func addFolderIncludeRecords(records map[string]trustRecord, p *harness.Harness,
 	}
 	floating := floatingPins(p, remote)
 	for _, r := range remote {
-		records[r.record()] = trustRecord{
+		rec := trustRecord{
 			Digest:     executablesDigest(r.Set),
 			Commands:   r.Set.count(),
 			Scheme:     trustScheme,
@@ -339,6 +340,8 @@ func addFolderIncludeRecords(records map[string]trustRecord, p *harness.Harness,
 			SHA:        r.Commit,
 			Floating:   recordedFloating(floating, r),
 		}
+		rec.recordTools(r.Set)
+		records[r.record()] = rec
 	}
 	return nil
 }
@@ -381,7 +384,7 @@ func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
 	extra := map[string]trustRecord{}
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, r := range remote {
-		extra[r.record()] = trustRecord{
+		rec := trustRecord{
 			Digest:     executablesDigest(r.Set),
 			Content:    r.Set.Content,
 			Commands:   r.Set.count(),
@@ -389,6 +392,8 @@ func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
 			Via:        viaRunTrust,
 			AcceptedAt: now,
 		}
+		rec.recordTools(r.Set)
+		extra[r.record()] = rec
 		_, _ = fmt.Fprintf(stdout, "Accepted %s (%s): %d command(s)\n", r.Key, viaRunTrust, r.Set.count())
 		_, _ = fmt.Fprint(stdout, listExecutables(r.Set.Sensors, r.Set.Hooks, r.Set.MCPServers))
 		printNoUnlocks(stdout)
@@ -484,8 +489,16 @@ func noteUntrustedAfterChange(id string, before string, w io.Writer) {
 	if before != trustAccepted || st.State != trustChanged {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "\n%s is no longer trusted: what it executes changed since you accepted it on %s, so ynh run, ynh agent run and ynh check refuse it.\n"+
-		"  Review it: ynh trust show %s\n  Then accept: ynh trust accept %s\n", id, st.AcceptedAt, id, id)
+	reasons := st.toolReasons()
+	why := "what it executes changed since you accepted it on " + st.AcceptedAt
+	if len(reasons) > 0 && !st.executesDiffers() {
+		why, reasons = strings.Join(reasons, "; "), nil
+	}
+	_, _ = fmt.Fprintf(w, "\n%s is no longer trusted: %s, so ynh run, ynh agent run and ynh check refuse it.\n", id, why)
+	for _, r := range reasons {
+		_, _ = fmt.Fprintf(w, "  Also: %s.\n", r)
+	}
+	_, _ = fmt.Fprintf(w, "  Review it: ynh trust show %s\n  Then accept: ynh trust accept %s\n", id, id)
 }
 
 // trustStateOf is the trust state of the installed harness id, "" when it

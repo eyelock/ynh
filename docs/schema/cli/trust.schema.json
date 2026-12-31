@@ -118,6 +118,27 @@
       "required": ["env_passthrough", "mcp_manual_approval"],
       "additionalProperties": false
     },
+    "ToolsDeny": {
+      "type": "object",
+      "description": "The tools denied by the harness, or by a profile whose denies differ from the harness's.",
+      "properties": {
+        "profile": { "type": "string", "description": "Present when the entry is for a profile. Absent for the harness itself." },
+        "session": { "type": "array", "items": { "type": "string" }, "description": "The top-level tools.deny, sorted." },
+        "servers": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } }, "description": "MCP server name to its tools.deny, sorted." }
+      },
+      "required": ["session", "servers"],
+      "additionalProperties": false
+    },
+    "ToolsAllow": {
+      "type": "object",
+      "description": "The tools.allow lists of the harness's MCP servers, or of a profile whose lists differ.",
+      "properties": {
+        "profile": { "type": "string", "description": "Present when the entry is for a profile. Absent for the harness itself." },
+        "servers": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } }, "description": "MCP server name to its non-empty tools.allow, sorted." }
+      },
+      "required": ["servers"],
+      "additionalProperties": false
+    },
     "MCPServer": {
       "type": "object",
       "properties": {
@@ -233,6 +254,45 @@
         "type": "array",
         "items": { "$ref": "#/$defs/Setting" },
         "description": "Settings that widen what runs, or what runs without asking: env_passthrough and mcp_manual_approval, for the harness (when set) and for each profile that changes them. Covered by digest since scheme 4. Omitted when there are none."
+      },
+      "tools_deny": {
+        "type": "array",
+        "items": { "$ref": "#/$defs/ToolsDeny" },
+        "description": "What the harness denies now. Not covered by digest: the trust record keeps it, and a removed entry makes state changed. Omitted when nothing is denied."
+      },
+      "tools_deny_removed": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "profile": { "type": "string" },
+            "server": { "type": "string", "description": "The MCP server. Absent for the top-level tools.deny." },
+            "tool": { "type": "string" }
+          },
+          "required": ["tool"],
+          "additionalProperties": false
+        },
+        "description": "Tools denied at acceptance and no longer denied. Present only with state changed."
+      },
+      "tools_allow": {
+        "type": "array",
+        "items": { "$ref": "#/$defs/ToolsAllow" },
+        "description": "The servers' tools.allow lists now. Not covered by digest: the trust record keeps them. Omitted when no server has one."
+      },
+      "tools_allow_widened": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "profile": { "type": "string" },
+            "server": { "type": "string" },
+            "tool": { "type": "string", "description": "A tool allowed now and not at acceptance. Absent when all is true." },
+            "all": { "type": "boolean", "description": "True when the list is gone or empty, so the server offers all its tools." }
+          },
+          "required": ["server"],
+          "additionalProperties": false
+        },
+        "description": "What the servers allow beyond what was accepted. Present only with state changed."
       },
       "default_vendor": {
         "type": "string",

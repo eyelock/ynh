@@ -6,8 +6,9 @@ After these steps `ynh run` assembles it into the parent's run dir.
 > **Watch out.** A native delegate carries its instructions on every vendor, its MCP servers only on Claude
 > Code and its hooks and workspace folders nowhere
 > ([known limit: delegates carry only part of a harness](../vendor-parity.md#l12-delegates-carry-only-part-of-a-harness)),
-> and it ends with the parent's session. On Claude Code, a headless parent calls the delegate's MCP
-> tools only with an allow rule for each server (`--allowedTools=mcp__<server>`), which ynh does not add:
+> and it ends with the parent's session. On Claude Code, a headless parent below
+> [level `all`](../permission-levels.md) calls the delegate's MCP tools only with an allow rule for each server
+> (`--allowedTools=mcp__<server>`), which ynh does not add:
 > see [A native delegate on Claude Code](allow-a-headless-parent.md#a-native-delegate-on-claude-code).
 > The comparison is the table under
 > [Transport](../delegates-reference.md#transport).
@@ -58,4 +59,6 @@ an `a2a` delegate is left out with one warning.
 ## Checked against
 
 [Transport](../delegates-reference.md#transport), [harnesses.md Transport](../harnesses.md#transport) and
-[reference.md](../reference.md), v0.18.0 (develop `4c05c4b5`), 2026-11-15, and `ynd validate --help`. Not run on any vendor.
+[reference.md](../reference.md), v0.18.0 (develop `4c05c4b5`), 2026-11-15, and `ynd validate --help`. Each command run live on
+2026-12-31, on `develop` [aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c), macOS, with a Claude Code
+parent and a delegate that brings an MCP server: the parent handed it a task and its tool was called. Not run on any other vendor.

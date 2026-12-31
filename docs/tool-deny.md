@@ -12,7 +12,7 @@ A harness can name tools its session must not have. The motivating case is a dis
 }
 ```
 
-Names are Claude Code's spelling: `Agent` (and its older name `Task`), `Bash`, `Read`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Glob`, `Grep`, `WebFetch`, `WebSearch`, `Skill`, or an MCP tool as `mcp__server__tool`. `Bash(git push:*)` is a scoped form. A deny only narrows what the session can do, so it needs no `ynh trust accept`, and it is not carried into exports.
+Names are Claude Code's spelling: `Agent` (and its older name `Task`), `Bash`, `Read`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Glob`, `Grep`, `WebFetch`, `WebSearch`, `Skill`, or an MCP tool as `mcp__server__tool`. `Bash(git push:*)` is a scoped form. Adding a deny only narrows what the session can do, so it needs no `ynh trust accept`. Removing or replacing one needs a new accept ([Tool lists](trust.md#tool-lists)). A deny is not carried into exports.
 
 `tools` is an object so that more can sit beside `deny` later.
 
@@ -92,7 +92,8 @@ ynh: tools.deny "Bash(git push:*)" is widened on codex: the whole shell tool is 
 - `deny` is joined to `tools.deny` as `mcp__github__merge_pull_request` (on Claude Code, in that vendor's own name for a harness's server, `mcp__plugin_<harness>_github__merge_pull_request`), so it reaches each vendor in the forms in the table above: Claude Code (`--disallowedTools`) and Copilot CLI (`--deny-tool github(merge_pull_request)`). OpenCode, Codex and Cursor name each tool on stderr as not enforced.
 - `allow` keeps only the named tools. Only Copilot CLI has a field for it (the server's `tools` in its MCP document); on every other vendor `ynh run` prints one stderr line per server saying it is not enforced. To keep a server's read tools elsewhere, list the tools to remove under `deny`.
 - `ynd validate` and `ynh install` refuse a tool named in both lists, and an empty name in either list or in the top-level `tools.deny`. They check the harness's own manifest, profiles included, not the servers an included harness declares. A harness installed by an earlier ynh keeps running.
-- It needs no `ynh trust accept`, as it only narrows.
+- Adding a `deny` entry, or narrowing `allow`, needs no `ynh trust accept`. Removing a `deny` entry, or widening or removing `allow`, needs a new accept ([Tool lists](trust.md#tool-lists)).
+- A [profile](profiles.md#merge-semantics)'s `tools` block on a server the harness declares replaces that server's whole block, so it also drops the base `deny` and `allow` entries it does not repeat.
 - Neither is applied by `ynh agent run` yet: it names each denied tool, and each server with an `allow`, on stderr as not enforced.
 - The filter on a server an included harness declares counts the same as one on the root's own: both `ynh run` and `ynh agent run` read the composed servers.
 

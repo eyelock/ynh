@@ -142,7 +142,7 @@
       }
     },
     "tools": {
-      "description": "Limits on the tools the vendor session has. A deny only narrows, so it needs no trust. Not carried into exports.",
+      "description": "Limits on the tools the vendor session has. Adding a deny only narrows, so it needs no trust; removing or replacing one needs a new 'ynh trust accept' (docs/trust.md). Not carried into exports.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -677,7 +677,7 @@
                 }
               },
               "tools": {
-                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them on Claude Code and refuses a call to them on Copilot CLI, which still lists them (Claude Code and Copilot CLI; Codex, Cursor and OpenCode have no way to name an MCP tool, so ynh names it on stderr as not enforced). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
+                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them on Claude Code and refuses a call to them on Copilot CLI, which still lists them (Claude Code and Copilot CLI; Codex, Cursor and OpenCode have no way to name an MCP tool, so ynh names it on stderr as not enforced). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md). Removing a deny, or widening or removing allow, needs a new 'ynh trust accept' (docs/trust.md).",
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
@@ -703,7 +703,7 @@
       }
     },
     "profile_mcp_servers": {
-      "description": "MCP servers within a profile. Null removes an inherited server.",
+      "description": "MCP servers within a profile. Null removes an inherited server. A block for a server the harness's own mcp_servers declares may set neither command nor url, and inherits them; any other block needs one of the two. ynd validate checks that, and that the server a block resolves to has command or url, not both, and a type that agrees with them.",
       "type": "object",
       "additionalProperties": {
         "oneOf": [
@@ -751,7 +751,7 @@
                 }
               },
               "tools": {
-                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them on Claude Code and refuses a call to them on Copilot CLI, which still lists them (Claude Code and Copilot CLI; Codex, Cursor and OpenCode have no way to name an MCP tool, so ynh names it on stderr as not enforced). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md).",
+                "description": "Narrows this server's tools, in the server's own tool names. allow keeps only those (enforced on Copilot CLI only); deny removes them on Claude Code and refuses a call to them on Copilot CLI, which still lists them (Claude Code and Copilot CLI; Codex, Cursor and OpenCode have no way to name an MCP tool, so ynh names it on stderr as not enforced). A vendor that cannot is warned about on stderr at launch (docs/tool-deny.md). Removing a deny, or widening or removing allow, needs a new 'ynh trust accept' (docs/trust.md).",
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
@@ -760,18 +760,7 @@
                 }
               }
             },
-            "oneOf": [
-              {
-                "required": [
-                  "command"
-                ]
-              },
-              {
-                "required": [
-                  "url"
-                ]
-              }
-            ]
+            "not": { "required": ["command", "url"] }
           }
         ]
       }

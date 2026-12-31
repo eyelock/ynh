@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -451,6 +452,42 @@ func TestResolveProfile_MergesMCPServers(t *testing.T) {
 	}
 	if resolved.Name != "test" {
 		t.Errorf("Name = %q, want test", resolved.Name)
+	}
+}
+
+func TestResolveProfile_MCPServerTools(t *testing.T) {
+	base := &plugin.MCPToolFilter{Allow: []string{"keep_me"}, Deny: []string{"base_deny"}}
+	tests := []struct {
+		name    string
+		profile *plugin.MCPToolFilter
+		want    *plugin.MCPToolFilter
+	}{
+		{"no block keeps the server's", nil, base},
+		{"block replaces both lists", &plugin.MCPToolFilter{Deny: []string{"deny_me"}}, &plugin.MCPToolFilter{Deny: []string{"deny_me"}}},
+		{"empty block clears both lists", &plugin.MCPToolFilter{}, &plugin.MCPToolFilter{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := &Harness{
+				MCPServers: map[string]plugin.MCPServer{"probe": {Command: "probe-cmd", Tools: base}},
+				Profiles: map[string]plugin.Profile{
+					"tight": {MCPServers: map[string]*plugin.MCPServer{"probe": {Tools: tt.profile}}},
+				},
+			}
+
+			resolved, err := ResolveProfile(h, "tight")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got := resolved.MCPServers["probe"]
+			if got.Command != "probe-cmd" {
+				t.Errorf("Command = %q, want the inherited probe-cmd", got.Command)
+			}
+			if !reflect.DeepEqual(got.Tools, tt.want) {
+				t.Errorf("Tools = %+v, want %+v", got.Tools, tt.want)
+			}
+		})
 	}
 }
 

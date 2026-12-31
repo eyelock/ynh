@@ -204,8 +204,9 @@ every turn, as a one-shot `ynh run` does (see
 [Approval on a one-shot run](mcp.md#codex-format)). It approves nothing else,
 leaves alone a server whose `default_tools_approval_mode` your `config.toml`
 already sets, and `mcp_manual_approval` in the manifest (or a profile) turns it
-off, after which an MCP call is refused with `MCP tool call requires approval,
-but approval policy is never` unless you pass your own approval to Codex.
+off. That has an effect only below [level `all`](permission-levels.md): at `all`,
+the default, the worker calls the tool with the setting on. At `none` it does not
+([what was run](mcp.md#mcp-manual-approval-at-each-level)).
 It does so only for a harness that passed the trust gate as trusted: an
 installed harness whose commands you accepted (`ynh trust accept`). A harness
 run from a folder, or one you have not accepted, gets no approval.
@@ -213,8 +214,9 @@ run from a folder, or one you have not accepted, gets no approval.
 **Claude Code and MCP approval.** A `claude` worker of a trusted harness has
 the tools of the harness's own MCP servers allowed (`--allowedTools=mcp__plugin_<harness>_<server>`),
 the same rule as a one-shot `ynh run` and as Codex above, and
-`mcp_manual_approval` turns it off. It allows nothing else: not your own
-servers, and not `ynh-delegates`.
+`mcp_manual_approval` turns it off, with the same limit: at `all` the worker still
+calls the tool ([what was run](mcp.md#mcp-manual-approval-at-each-level)). The rule allows
+nothing else: not your own servers, and not `ynh-delegates`.
 
 ### Delegates
 
