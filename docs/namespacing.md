@@ -112,7 +112,7 @@ To install and update from a private repository, give Git the credential, not yn
 [Git credential helper](https://git-scm.com/docs/gitcredentials) for HTTPS (for GitHub,
 `gh auth setup-git`), or use an SSH URL with your key.
 
-An install made by ynh before v0.20.0 may hold the credential. The next `ynh` command moves it to
+An install made by ynh before v0.19.5 may hold the credential. The next `ynh` command moves it to
 the id without the credential, rewrites its record, launcher and cached clone, and removes any
 acceptance recorded under the old id. If the same harness is also installed without the credential,
 the old copy is removed. **Replace that token**: it was stored in plain text, and may be in logs and

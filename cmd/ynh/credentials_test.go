@@ -145,7 +145,7 @@ func TestInstall_URLCredentialsAreNotInErrors(t *testing.T) {
 	}
 }
 
-// installAsBefore leaves ynh's home as an ynh before 0.20.0 left it after
+// installAsBefore leaves ynh's home as an ynh before 0.19.5 left it after
 // `ynh install https://<userinfo>@...`, and returns the old id.
 func installAsBefore(t *testing.T, url, userinfo string) string {
 	t.Helper()

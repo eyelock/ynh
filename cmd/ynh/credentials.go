@@ -36,7 +36,7 @@ func dropSourceCredentials(url string) string {
 }
 
 // scrubStoredCredentials rewrites each install whose record holds a credential,
-// as an ynh before 0.20.0 wrote it. A failure is a warning, so that one bad
+// as an ynh before 0.19.5 wrote it. A failure is a warning, so that one bad
 // install does not stop every command; the next command tries again.
 func scrubStoredCredentials() {
 	entries, err := os.ReadDir(config.HarnessesDir())
