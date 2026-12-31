@@ -341,7 +341,7 @@ rule holds whichever vendor the parent runs on.
   no record and are not counted, while a record `ynh ps` reads as unreachable still is, whatever its launch mode (an interactive or one-shot `ynh run` counts, not only delegates), or the
   delegations started and not yet final when there are more of those. Set `YNH_DELEGATION_MAX_LIVE`
   to a whole number above 0 to change it. A session whose process is gone is settled first and does
-  not count. The refusal's Fix line names `ynh ps`, `ynh stop` and `ynh reap`
+  not count. The refusal says how many of the counted sessions are orphaned, and its Fix line names `ynh ps`, `ynh reap` and `ynh stop`
   ([Stopping sessions](presence.md#stopping-sessions)). The cap limits delegations only: a delegation past it
   is refused with a Fix line, and a plain `ynh run` is never refused. The cap counts every live session,
   interactive ones included, but only a delegation past it is refused.
@@ -371,6 +371,15 @@ next status or cancel notices and marks the delegation `failed`. When ynh cannot
 the recorded one, it signals nothing, because an id that merely exists may belong to something unrelated.
 The record's contents, and how liveness is decided, are in the
 [reference](delegates-reference.md#the-delegation-record).
+
+**A returning parent takes its delegates back.** The delegate's `owner_session` is the session that started
+it, so once that session ends `ynh ps` lists the delegate as `orphaned` and `ynh reap` would stop it. When a
+new session of the same parent in the same folder calls `delegate_list`, it becomes the owner of each
+unfinished delegation whose owner is gone: `ynh ps` shows the delegate live under it, `ynh stop --owner`
+reaches it, `ynh reap` leaves it, and it gets the [notices](#notices-to-the-owning-session) from then on. A
+delegation whose owner is still live is never taken over. Only `delegate_list` does this, so a delegate stays
+`orphaned` until the new parent has listed
+([ynh #1541](https://github.com/eyelock/ynh/issues/1541)).
 
 ## Native subagents
 

@@ -31,8 +31,9 @@ ynh ps
 ```
 
 A running delegate has `delegate` under `MODE`, and its parent's address under `PARENT`. `orphaned` under `STATUS`
-means that the session that started it has ended; the delegate itself is still working, and stays `orphaned` when you
-start the parent again. To read what it has written so far, take its address from the first column:
+means that the session that owns it has ended; the delegate itself is still working. A new session of the parent in
+the same folder takes it over when it
+[lists its delegations](find-a-delegation-after-a-restart.md#steps). To read what it has written so far, take its address from the first column:
 
 ```bash
 ynh logs ynh:<id>
@@ -80,8 +81,8 @@ without a `grace`, that is five minutes. [Stopping a delegate](../delegate-sessi
 > `finished_on_request`. Read its result to see how much of the work it did.
 
 > **Danger.** `ynh reap` stops **every** orphaned delegate in your ynh home, and gives none of them a grace period. A
-> delegate is orphaned from the moment the session that started it ends, and starting the parent again does not change
-> that. Run `ynh reap --dry-run` first: it names what would be stopped.
+> delegate is orphaned from the moment the session that owns it ends, until a new session of the parent lists its
+> delegations. Run `ynh reap --dry-run` first: it names what would be stopped.
 
 ## When a delegation fails
 

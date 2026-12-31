@@ -491,6 +491,38 @@ func TestRestartedParentAnswersForOldHandles(t *testing.T) {
 	}
 }
 
+// A restarted parent's delegate_list takes over the delegates its first session
+// left.
+func TestDelegateListAdoptsOrphans(t *testing.T) {
+	folder := setup(t)
+	first := newSession(t, folder, "", func(c *Config) { c.Session = "first" })
+	asking := first.call("delegate_to_reviewer", map[string]any{"task": "ask:which branch?", "wait": 5}).StructuredContent
+	path, err := delegation.FindHandle(asking.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The endpoint here records no owner of its own, so give the record one.
+	if _, err := delegation.Update(path, func(r *delegation.Record) { r.OwnerSession = "first" }); err != nil {
+		t.Fatal(err)
+	}
+	s, err := presence.Start(presence.Record{SessionID: "second", Harness: "seat", Vendor: "claude", Mode: presence.ModeInteractive})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.End)
+
+	second := newSession(t, folder, "", func(c *Config) { c.Session = "second" })
+	second.call("delegate_list", nil)
+
+	rec, err := delegation.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.OwnerSession != "second" {
+		t.Errorf("owner = %q", rec.OwnerSession)
+	}
+}
+
 // ---- MCP Tasks
 
 func (s *session) initialize(tasks bool) {

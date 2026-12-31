@@ -12,14 +12,14 @@ A delegate runs detached and every delegation has a record on disk, so it outliv
 Start the parent again from the same working folder with `ynh run <parent>`. Records are keyed by the
 parent harness and its working folder, so another folder will not find them.
 
-> **Watch out.** Nothing tells the new session that a delegation is waiting or has finished: the notice goes to the
-> session that started it ([Notices to the owning session](../delegate-sessions.md#notices-to-the-owning-session)).
+> **Watch out.** Until it has listed them, nothing tells the new session that a delegation is waiting or has finished:
+> the notice goes to the session that owns it ([Notices to the owning session](../delegate-sessions.md#notices-to-the-owning-session)).
 > Ask for the list yourself, as in step 1.
 
-> **Danger.** Do not run `ynh reap` before you have collected your delegations, even with the parent running again. A
-> delegate belongs to the session that started it, and a new parent session does not take it over: once the first
-> session has ended, `ynh ps` shows the working delegate as `orphaned` until it finishes, and `ynh reap` stops every
-> orphaned one. `ynh reap --dry-run` names them and stops nothing.
+> **Danger.** Do not run `ynh reap` before the new parent has listed its delegations (step 1). Once the first session
+> has ended, `ynh ps` shows a working delegate as `orphaned`, and `ynh reap` stops every orphaned one. Listing them
+> makes the new session their owner ([Outliving the parent](../delegate-sessions.md#outliving-the-parent)).
+> `ynh reap --dry-run` names what would be stopped and stops nothing.
 
 ## Steps
 
@@ -61,7 +61,8 @@ parent harness and its working folder, so another folder will not find them.
 (develop `4c05c4b5`), 2026-11-15. Run live on 2026-12-31 on ynh `develop`
 [aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c), macOS, Claude Code: a parent started a delegate and ended,
 and a new parent in the same folder listed the delegation, answered its question and collected its result. In a second
-run, a delegate still read `orphaned` while the new parent was running, and `ynh reap` stopped it. The tutorial
+run, a delegate still read `orphaned` while the new parent was running, and `ynh reap` stopped it (before a listing
+took delegates over). The tutorial
 [A Delegate That Outlives Its Parent](../tutorial/delegate-outlives-parent.md) is the same exercise, run on 2026-11-16.
 Not run: a parent that was killed, and a parent on another vendor.
 What step 1 says of finished delegations, `limit` and `offset` is checked by the tests in

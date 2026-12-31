@@ -623,7 +623,7 @@ func (s *Server) tools() []any {
 				"auto_approve": map[string]any{"type": "string", "enum": []string{"none", "edits", "all"}, "description": "narrow, for this call, the permission level the delegate opens at when it runs unattended. It may only narrow: a level wider than the delegate's own ceiling (its harness, the delegates_to entry, and this session's own level) is refused before the session starts. The result's auto_approve and auto_approve_from say what it opened at"}},
 			[]string{"task"}))
 	}
-	list := tool("delegate_list", fmt.Sprintf("List this session's delegations with their state: every unfinished one, and the %d that finished most recently. A finished one is listed without its result or log_tail: call delegate_result with its task_id. finished_omitted counts the finished ones left out; page to older ones with offset.", defaultListLimit),
+	list := tool("delegate_list", fmt.Sprintf("List this session's delegations with their state: every unfinished one, and the %d that finished most recently. A finished one is listed without its result or log_tail: call delegate_result with its task_id. finished_omitted counts the finished ones left out; page to older ones with offset. A delegation whose owning session has ended becomes this session's.", defaultListLimit),
 		map[string]any{
 			"limit":  map[string]any{"type": "integer", "minimum": 0, "maximum": maxListLimit, "description": fmt.Sprintf("how many finished delegations to list (default %d, at most %d, 0 for none); every unfinished one is listed whatever it says", defaultListLimit, maxListLimit)},
 			"offset": map[string]any{"type": "integer", "minimum": 0, "description": "how many of the most recently finished delegations to skip"},
@@ -700,6 +700,7 @@ func (s *Server) callTool(ctx context.Context, req rpc) {
 			s.reply(req, toolError(err.Error()))
 			return
 		}
+		delegation.Adopt(recs, s.cfg.Session)
 		limit := defaultListLimit
 		if a.Limit != nil {
 			limit = min(max(*a.Limit, 0), maxListLimit)
