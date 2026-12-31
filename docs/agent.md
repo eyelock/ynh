@@ -218,8 +218,8 @@ servers, and not `ynh-delegates`.
 
 ### Delegates
 
-A worker carries the harness's delegates (`delegates_to`) as subagents, as
-`ynh run` does. Each delegate's source is checked against
+A worker carries the harness's `native` delegates (`delegates_to`) as
+subagents, as `ynh run` does. Each delegate's source is checked against
 `allowed_remote_sources` first; one the allow-list refuses stops the run before
 any worker starts, with an error naming the delegate. A delegate already in the
 cache is used as it is; one that is not is cloned while the run sets up, so **a

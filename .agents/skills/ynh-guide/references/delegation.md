@@ -28,7 +28,9 @@ ynh delegate update <harness> github.com/user/harness --ref v1.3.0
 ynh delegate remove <harness> github.com/user/harness
 ```
 
-At runtime, ynh resolves each delegate harness, reads its manifest and artifacts, and generates a vendor-native agent file (e.g., `.claude/agents/<name>.md`) so the AI vendor can invoke it as a subagent.
+By default (`transport: a2a`) a delegate runs as its own ynh session, and no agent file is generated for it: it must be installed (`ynh install <source>`) and trusted (`ynh trust accept <id>`) first.
+
+For a `native` delegate only, ynh resolves the delegate harness, reads its manifest and artifacts, and generates a vendor-native agent file (e.g., `.claude/agents/<name>.md`) so the AI vendor can invoke it as a subagent.
 
 ## Git URL formats
 
