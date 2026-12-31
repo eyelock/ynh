@@ -520,6 +520,9 @@ func cmdRun(args []string) (runErr error) {
 		// oneShot is what put --force on the command line, a resume with a
 		// focus prompt included.
 		if oneShot {
+			if err := checkCursorWorkspaceNames(vendorArgs); err != nil {
+				return err
+			}
 			for _, root := range cursorRoots(folder, vendorArgs) {
 				if err := checkCursorTrustFn(root); err != nil {
 					return err

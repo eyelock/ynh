@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eyelock/ynh/internal/vendor"
@@ -166,6 +167,46 @@ func TestCursorForceNeedsTrustOfAddedRoots(t *testing.T) {
 			err := cmdRun(append(args, "--", "hi"))
 
 			if !errors.Is(err, refusal) || launched {
+				t.Fatalf("err = %v, launched = %v; want the refusal and no launch", err, launched)
+			}
+		})
+	}
+}
+
+// A saved workspace's name opens other folders than the path ynh would ask
+// about, so a one-shot run refuses it though that path is trusted.
+func TestCursorForceRefusesSavedWorkspaceName(t *testing.T) {
+	for _, joined := range []bool{false, true} {
+		t.Run(fmt.Sprintf("joined=%v", joined), func(t *testing.T) {
+			isolateRun(t)
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			if err := os.MkdirAll(filepath.Join(home, ".cursor"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			saved := fmt.Sprintf(`{"team":{"directories":[%q]}}`, t.TempDir())
+			if err := os.WriteFile(filepath.Join(home, ".cursor", "cli-workspaces.json"), []byte(saved), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(t.TempDir())
+			dir := filepath.Join(t.TempDir(), "h")
+			writeSkillHarness(t, dir, "h")
+			stubCursorTrust(t, nil)
+			launched := false
+			old := launchSessionFn
+			t.Cleanup(func() { launchSessionFn = old })
+			launchSessionFn = func(vendor.Adapter, string, string, runArgs, string, string, []string, io.Writer) error {
+				launched = true
+				return nil
+			}
+			args := []string{dir, "-v", "cursor", "--trust", "--workspace", "team"}
+			if joined {
+				args = []string{dir, "-v", "cursor", "--trust", "--workspace=team"}
+			}
+
+			err := cmdRun(append(args, "--", "hi"))
+
+			if err == nil || !strings.Contains(err.Error(), "saved Cursor workspace") || launched {
 				t.Fatalf("err = %v, launched = %v; want the refusal and no launch", err, launched)
 			}
 		})
