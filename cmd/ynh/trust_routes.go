@@ -188,19 +188,9 @@ func checkInstallTrust(p *harness.Harness, cfg *config.Config, isLocal bool, ref
 	if err := fetchDelegatesForTrust("this install", p, cfg); err != nil {
 		return err
 	}
-	// A local folder install shares its records with a run of the folder, so
-	// it is judged as one.
-	bad, err := unpinnedIn(p, isLocal, updateFetchFix)
+	bad, err := unpinnedIn(p, updateFetchFix)
 	if err != nil {
 		return err
-	}
-	if !isLocal {
-		// A folder's rule above reads every profile; this one reads none.
-		profile, err := unpinnedProfileIncludes(p)
-		if err != nil {
-			return err
-		}
-		bad = append(bad, profile...)
 	}
 	if len(bad) > 0 {
 		return refuseUnpinned("this install", "--trust", bad)
@@ -222,20 +212,6 @@ func fetchDelegatesForTrust(what string, p *harness.Harness, cfg *config.Config)
 		return fmt.Errorf("--trust could not fetch the native delegates of %s: %w", p.Name, err)
 	}
 	return nil
-}
-
-// unpinnedProfileIncludes is unpinnedIncludes for the includes that p's
-// profiles add, which are fetched and accepted with the rest of p.
-func unpinnedProfileIncludes(p *harness.Harness) ([]string, error) {
-	incs, err := profileOnlyIncludes(p)
-	if err != nil || len(incs) == 0 {
-		return nil, err
-	}
-	remote, err := remoteIncludesFor(&harness.Harness{Name: p.Name, Dir: p.Dir, Includes: incs}, "accept", updateFetchFix)
-	if err != nil {
-		return nil, err
-	}
-	return unpinnedIncludes(remote), nil
 }
 
 // checkInstallRefTrust is the part of the --trust pin rule that needs nothing
@@ -369,7 +345,7 @@ func acceptFolderRunOf(p *harness.Harness, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	bad, err := unpinnedForFolder(p, remote)
+	bad, err := unpinnedSources(p, remote)
 	if err != nil {
 		return err
 	}
@@ -568,7 +544,7 @@ func pinProblems(p *harness.Harness) ([]string, error) {
 // pinProblemsFix is pinProblems with the Fix line of an include that cannot be
 // read named by the caller.
 func pinProblemsFix(p *harness.Harness, fix string) ([]string, error) {
-	unpinned, err := unpinnedIn(p, isFolderInstall(p), fix)
+	unpinned, err := unpinnedIn(p, fix)
 	if err != nil {
 		return nil, err
 	}
