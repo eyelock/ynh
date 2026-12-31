@@ -59,6 +59,11 @@ func cmdInstall(args []string) error {
 	}
 
 	source := remaining[0]
+	// A credential in the URL is dropped before anything reads it, so none
+	// reaches a clone, a record, an id or a message.
+	if !isLocalPath(source) {
+		source = dropSourceCredentials(source)
+	}
 	originalSource := source
 
 	// Determine source type using disambiguation rules:
@@ -91,6 +96,7 @@ func cmdInstall(args []string) error {
 		return err
 	}
 	if resolved.gitURL != "" {
+		resolved.gitURL = dropSourceCredentials(resolved.gitURL)
 		source = resolved.gitURL
 		if resolved.path != "" {
 			pathFlag = resolved.path

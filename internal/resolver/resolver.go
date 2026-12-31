@@ -1647,6 +1647,33 @@ func NormalizeGitURL(url string) string {
 	return "https://" + url + ".git"
 }
 
+// ReplaceCachedOrigin points every cached clone of one URL at another, without
+// fetching. It is how a credential an earlier ynh cloned with leaves the cache.
+func ReplaceCachedOrigin(from, to string) error {
+	entries, err := os.ReadDir(config.CacheDir())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		dir := filepath.Join(config.CacheDir(), e.Name())
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+			continue
+		}
+		out, err := exec.Command(gitBin, "config", "--file", filepath.Join(dir, ".git", "config"), "--get", "remote.origin.url").Output()
+		if err != nil || strings.TrimSpace(string(out)) != NormalizeGitURL(from) {
+			continue
+		}
+		// git's output can quote the old URL, so it is not passed on.
+		if err := gitCmd("-C", dir, "remote", "set-url", "origin", NormalizeGitURL(to)); err != nil {
+			return fmt.Errorf("could not rewrite the origin of the cached clone %s", dir)
+		}
+	}
+	return nil
+}
+
 // CacheEntryName returns the name of the cache directory for (gitURL, ref),
 // the key LookupCache computes. gitURL is the URL after GitSourceURL has made a
 // relative source absolute. Exported so `ynh image` can bake a cache entry under
