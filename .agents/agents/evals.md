@@ -295,7 +295,8 @@ _EVAL_BASE_VARS=" $(compgen -v | tr '\n' ' ') "   # the shell's own; the rest ar
 . "$SANDBOX/env.sh"
 [ -f "$SANDBOX/state/exports" ] && . "$SANDBOX/state/exports"
 [ -f "$SANDBOX/state/vars" ] && . "$SANDBOX/state/vars"
-builtin cd "$(cat "$SANDBOX/state/cwd" 2>/dev/null)" 2>/dev/null || builtin cd "$SANDBOX/work"
+_EVAL_CWD=$(cat "$SANDBOX/state/cwd" 2>/dev/null)   # empty before the first block: bash 3.2's cd "" succeeds and stays put
+builtin cd "${_EVAL_CWD:-$SANDBOX/work}" 2>/dev/null || builtin cd "$SANDBOX/work"
 OLDPWD=$(cat "$SANDBOX/state/oldpwd" 2>/dev/null || echo "$SANDBOX/work")   # never the caller's directory
 _EVAL_BLOCK=$1
 _EVAL_SPEC=$SANDBOX/blocks/$1.eval
