@@ -9,13 +9,13 @@
       "name": "ynh-guide",
       "source": "./",
       "description": "Use ynh: adopt, create, compose, share, gate and troubleshoot AI harnesses. One skill, useful whether or not ynh is installed.",
-      "version": "0.19.4"
+      "version": "0.19.5"
     },
     {
       "name": "ynh-dev",
       "source": "./.agents",
       "description": "Contribute to ynh itself: architecture, vendor adapters, ynd commands, capability bumps, evals and the release procedure.",
-      "version": "0.19.4"
+      "version": "0.19.5"
     }
   ]
 }
