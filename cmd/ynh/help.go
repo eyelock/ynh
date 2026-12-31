@@ -669,9 +669,9 @@ States:
 This blocks. 'ynh run', 'ynh agent run' (and --resume) and 'ynh check' refuse an
 installed harness that is unreviewed, changed, newer-scheme or unavailable,
 before any vendor starts: exit 1, with the error code untrusted under --format json. The refusal
-lists what the harness executes and names 'ynh trust show' and 'ynh trust
-accept'. A script the digest cannot read in full blocks the run even once
-accepted. A run from a folder ('ynh run ./dir', 'ynh check ./dir') does not
+of an unreviewed or changed harness lists what it executes and names 'ynh trust
+show' and 'ynh trust accept'; a newer-scheme one does neither. A script the
+digest cannot read in full blocks the run even once accepted. A run from a folder ('ynh run ./dir', 'ynh check ./dir') does not
 check the folder's own commands, but refuses the commands it brings from other
 repositories until you run 'ynh trust accept <dir>', or pass --trust to
 'ynh run', 'ynh check' or 'ynh agent run --harness' to fetch and accept them in

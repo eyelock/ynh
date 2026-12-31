@@ -473,7 +473,7 @@ gate's own cases are accepted on [CI](how-to/run-a-harness-on-ci.md) and in an i
 
 ## `ynh image`
 
-`ynh image <name>` applies the same gate as a run, then [further checks](#further-checks) of its own. An installed harness that is unreviewed, changed, newer-scheme or unavailable, or that carries a script the digest could not read, is refused, with the same list and the same `Review them` and `Then accept` lines, worded as a build:
+`ynh image <name>` applies the same gate as a run, then [further checks](#further-checks) of its own. An installed harness that is unreviewed, changed, newer-scheme or unavailable, or that carries a script the digest could not read, is refused. For an unreviewed or changed one the refusal has the same list and the same `Review them` and `Then accept` lines as a run's, worded as a build (a `newer-scheme` one has neither, only [the newer-ynh message](#when-two-ynh-versions-share-a-home)):
 
 ```
 Error: refusing to build an image of local/acme: you have not accepted what it executes.
