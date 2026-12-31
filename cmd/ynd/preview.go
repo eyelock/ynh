@@ -202,9 +202,9 @@ func printMCPSources(w io.Writer, sources []harness.MCPProvenance) {
 	}
 }
 
-// printDelegateMCP lists the MCP servers each delegate declares, with where
-// the delegate got them. They are not the session's servers: the vendor
-// connects them to the delegate's subagent alone.
+// printDelegateMCP lists the MCP servers each native delegate declares, with
+// where the delegate got them. They are not the session's servers: a vendor
+// that can carry them connects them to the delegate's subagent alone.
 func printDelegateMCP(w io.Writer, servers []assembler.DelegateMCP) {
 	if len(servers) == 0 {
 		return
