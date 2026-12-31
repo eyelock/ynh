@@ -83,8 +83,6 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 	var eps []*a2aserve.Endpoint
 	// What each delegate opens at, by name, for the launch line.
 	levels := map[string]permission.Level{}
-	// Delegates a task would be refused (a Cursor delegate).
-	var refused []string
 	closeAll := func() {
 		for _, e := range eps {
 			_ = e.Close()
@@ -110,15 +108,10 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 			closeAll()
 			return nil, err
 		}
-		// A Cursor delegate (ynh #1110) is refused when a task starts it; the launch line says so now.
-		refusal := delegateRefusal(rd.Harness, vendorName)
-		if refusal != "" {
-			refused = append(refused, refusal)
-		}
 		e, err := a2aserve.Open(a2aserve.Options{
 			Name: rd.Harness.Name, Label: label, Parent: parentID, Delegate: rd.ID, OwnerSession: os.Getenv(inboxSessionEnv),
 			Profile: rd.Profile, Focus: rd.Focus, Folder: folder,
-			Model: d.Model, Effort: d.Effort, Refusal: refusal,
+			Model: d.Model, Effort: d.Effort,
 			Context: d.Context, DefaultContext: rd.Harness.DefaultContext,
 			DefaultModel: rd.Harness.DefaultModel, DefaultEffort: rd.Harness.DefaultEffort, Vendor: vendorName,
 			ResolveModel: func(m string) (modeltier.Resolution, error) {
@@ -166,9 +159,6 @@ func openEndpointsWith(p *harness.Harness, parentID, folder string, store *trust
 		return nil, err
 	}
 	_, _ = fmt.Fprintf(stderr, "Opened %d A2A delegate endpoint(s): %s\n", len(eps), delegateLaunchList(os.Getenv("YNH_DELEGATES"), levels))
-	for _, r := range refused {
-		_, _ = fmt.Fprintf(stderr, "Refused: %s\n", r)
-	}
 	return &openedEndpoints{eps: eps, close: closeAll}, nil
 }
 

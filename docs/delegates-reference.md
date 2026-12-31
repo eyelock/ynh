@@ -376,19 +376,25 @@ from the agent's shell reads it, and starts Codex on your home or on a session h
 
 Two delegates of different harnesses in one folder each see only their own harness's skills plus yours.
 
-## A Cursor delegate is refused (v0.18.2)
+## Where a Cursor delegate works (v0.20.0)
 
-A delegate session starts in its parent's folder, but `cursor-agent` runs in ynh's sealed snapshot of the
-harness: a delegate is not given the plugin a person's own run gets ([Vendor Notes](vendors.md#vendor-notes)),
-and passing `--force` in a folder Cursor does not trust is not yet checked. A Cursor delegate would therefore run in the snapshot, not the parent's folder: it
-could not change the project it was asked to work on, and what it wrote would land in a snapshot that later
-runs reuse. Started in the parent's folder instead, it would run without its harness, and trusting that folder
-would widen the trust gate. So v0.18.2 refuses a Cursor delegate, before anything starts and with nothing
-written, in the same places and the same way as v0.18.2 refused [a Codex delegate with skills](#a-codex-delegate-carries-its-skills-v0-19-0):
-`ynh delegate-run start` and a task sent to the delegate's A2A endpoint fail with an error that says why, the
-parent's launch line prints `Refused: ...`, and `ynh trust show` lists it as `REFUSED as a delegate`. The
-parent and its other delegates are unaffected, and a person's own `ynh run` on Cursor starts in the project from v0.19.0 (see [Vendor Notes](vendors.md#vendor-notes)). Run the
-delegate on another vendor (set `YNH_VENDOR`, or its `default_vendor`). Cursor delegates are not available yet.
+A Cursor delegate starts in its parent's folder and gets its own harness the way a person's own run does: a
+plugin ynh builds in the sealed snapshot and passes with `--plugin-dir`, with the instructions delivered by a
+`sessionStart` hook ([Vendor Notes](vendors.md#vendor-notes)). ynh writes nothing into the folder. Two delegates of
+different harnesses in one folder each get only their own plugin. Cursor still reads what is the folder's and
+yours (the project's `AGENTS.md` and `.cursor/`, your `~/.cursor/`), as it does for any run. A delegate's chat is
+not noted, so your own `ynh run -v cursor --resume` does not pick it.
+
+**The folder must be one Cursor already trusts.** A delegate is a one-shot run, so it is passed `--force`, and ynh
+asks Cursor first ([Cursor Workspace Trust](vendors.md#cursor-workspace-trust)). In a folder Cursor does not
+trust, `cursor-agent` is never given the task and the delegation ends `failed`, with a message that names the
+folder. To fix it, run `agent` in that folder once and accept its trust prompt, or trust a parent folder. A new git
+worktree of a trusted repository is not trusted: it needs the same. ynh never passes `--trust` or
+`--approve-mcps` for a delegate.
+
+The levels `none` and `edits` are refused on Cursor, as for any run ([Permission levels](permission-levels.md)).
+How much of this was shown live is [L50](vendor-parity.md#l50-a-person-s-own-cursor-run-most-of-the-harness-not-shown-live).
+Before v0.20.0 a Cursor delegate was refused.
 
 ## A delegate stopped on a usage limit (v0.19.0)
 
@@ -486,8 +492,7 @@ delegation's fields: `task_id`, `context_id`, `delegate`, `state` (`submitted`, 
 | `delegate_reply` (`task_id`, `message`, optional `wait`) | A message on the same task: the answer to a question. A reply when no question is open (already answered, withdrawn, raised for a person with `needs_human`, or the task finished) is a tool error; a withdrawn question counts, where the reply used to be dropped without an error. |
 
 **A refused delegation.** When the delegate's session is refused before it starts (a loop, the depth limit,
-a bad `YNH_DELEGATION_MAX_DEPTH`, a Cursor delegate
-([ynh #1110](https://github.com/eyelock/ynh/issues/1110))), `delegate_to_<name>` is not a tool error. It returns state `failed`, the
+a bad `YNH_DELEGATION_MAX_DEPTH`), `delegate_to_<name>` is not a tool error. It returns state `failed`, the
 reason and its fix in `message`, and no `log_tail`. Its `task_id` is the A2A task id the endpoint made (a
 UUID such as `01a21da2-ff4a-7309-b2fb-9c806391c1f0`), not a `dlg-` handle, because no delegation was
 recorded: `delegate_list` does not show it, and `delegate_status`, `delegate_result`, `delegate_cancel`
