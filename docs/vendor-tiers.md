@@ -8,8 +8,8 @@ of ynh guarantees for that vendor, and whether a gap on it can hold a release ba
   ([rule 2](#the-release-rule)) was decided on 2026-12-26, recorded on
   [ynh #1421](https://github.com/eyelock/ynh/issues/1421), after
   [v0.19.3](https://github.com/eyelock/ynh/releases/tag/v0.19.3) (2026-12-25) shipped.
-- **Checked against:** `develop` at [c3ee7d20](https://github.com/eyelock/ynh/commit/c3ee7d20),
-  2026-12-26.
+- **Checked against:** `develop` at [aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c),
+  2026-12-30.
 
 This page is the definition. Other pages cite it rather than restate it. What each vendor receives
 from a harness, cell by cell, is in [Vendor Feature Parity](vendor-parity.md). How each vendor is
@@ -24,6 +24,28 @@ launched is in [Vendor Support](vendors.md).
 
 Every vendor `ynh vendors` lists is in exactly one tier. A vendor that is not named in the core row
 is extended.
+
+## Where each vendor is placed
+
+| Vendor | `ynh vendors` name | Tier | Placed by |
+|---|---|---|---|
+| Claude Code | `claude` | core | the decision of 2026-11-15, [ynh #881](https://github.com/eyelock/ynh/issues/881) |
+| Codex | `codex` | core | the same |
+| Copilot CLI | `copilot` | core | the same |
+| OpenCode | `opencode` | core | the same |
+| Cursor | `cursor` | extended | the same |
+
+A harness that is not in this table, open source or not, is placed by one rule: **it starts as
+extended**. The reason is the one the tiers were made for: a gap on a core vendor blocks a release, and
+a gap on an extended one never does ([ynh #882](https://github.com/eyelock/ynh/issues/882)). Being open
+source does not decide the tier: OpenCode is open source and core.
+
+The change that adds a vendor's adapter to ynh adds its row here, as extended. It becomes core only by
+[the decision below](#how-a-vendor-moves-between-tiers).
+
+> **Note:** a [local model backend](vendors.md#local-model-backends) is not a vendor.
+> `ynh vendors` also lists a row such as `ollama/claude` for each one you configure: that is Claude Code
+> pointed at another model server. The decision of 2026-11-15 names vendors and does not mention backends.
 
 ## The release rule
 
@@ -87,7 +109,7 @@ Cursor is extended. Its cells on [Vendor Feature Parity](vendor-parity.md), with
 
 | Surface | Y | P | X | U | N |
 |---|---|---|---|---|---|
-| [`ynh run`](vendor-parity.md#ynh-run) | 1 | 3 | 5 | 17 | 0 |
+| [`ynh run`](vendor-parity.md#ynh-run) | 1 | 3 | 6 | 17 | 0 |
 | [`ynh agent run`](vendor-parity.md#ynh-agent-run) | 1 | 0 | 6 | 3 | 2 |
 | [`ynd export`](vendor-parity.md#ynd-export) | 5 | 3 | 1 | 3 | 0 |
 
@@ -109,12 +131,56 @@ The 23 **U** cells, by evidence level. All are allowed, and none blocks a releas
 The other marks:
 
 - **N cells**: ynh's to fix, and none blocks a release. The 2 are under `ynh agent run`,
-  [L36](vendor-parity.md#l36-the-cursor-backend-not-shown-live)
-  ([ynh #1379](https://github.com/eyelock/ynh/issues/1379)).
+  [L36](vendor-parity.md#l36-the-cursor-backend-not-shown-live).
+  [ynh #1379](https://github.com/eyelock/ynh/issues/1379) made ynh warn before the first turn; the hooks
+  still do not run.
 - **P cells** (such as [L8](vendor-parity.md#l8-cursor-print-mode-skips-two-hooks), print mode
   skips two hooks): work with a limit. Each limit says whose it is.
 - **X cells**: Cursor cannot do it; each limit gives the vendor's evidence. Not a ynh gap on any
   tier.
+
+## How a vendor moves between tiers
+
+A vendor changes tier only by a recorded decision of ynh's maintainers. Meeting the criteria does not
+move it, and neither does missing one. The criteria below were decided on 2026-12-31, recorded on
+[ynh #1529](https://github.com/eyelock/ynh/pull/1529).
+
+### From extended to core
+
+Both are needed:
+
+| Criterion | Met when |
+|---|---|
+| **Shown live** | No cell in the vendor's column on [Vendor Feature Parity](vendor-parity.md) is marked **U**, on any of the three surfaces, and the page names the vendor version and date of the live runs. **P** and **X** cells are allowed, each with its limit. An **N** cell is allowed for a feature the release does not claim, as for a core vendor ([rule 2](#the-release-rule)). |
+| **A maintained test path** | The vendor's CLI can complete model turns, through ynh, whenever a release is checked: a working account or licence, and a pinned CLI version. |
+
+### From core to extended
+
+A core vendor is put to a decision when its live checks can no longer be run for a release, for example
+because its account or licence has ended or its CLI has been withdrawn.
+
+A gap is not a reason on its own. A gap on a core vendor blocks the release
+([the release rule](#the-release-rule)), and moving the vendor to extended is not a way to ship past it.
+
+### Where a move is recorded
+
+1. The decision, with its date and evidence: a ynh GitHub issue.
+2. [Where each vendor is placed](#where-each-vendor-is-placed), on this page.
+3. The vendor's tier on [Vendor Feature Parity](vendor-parity.md).
+4. The feature matrix in the roadmap record.
+
+### Worked example: Cursor
+
+What Cursor lacks to be core, on `develop` at
+[aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c), 2026-12-30:
+
+| Criterion | Cursor today | Met |
+|---|---|---|
+| **Shown live** | 23 **U** cells: 17 under `ynh run`, 3 under `ynh agent run`, 3 under `ynd export` ([counted above](#cursor-under-this-rule)) | no |
+| **A maintained test path** | On 2026-12-29 the account's usage limit refused every model turn ([L50](vendor-parity.md#l50-a-person-s-own-cursor-run-most-of-the-harness-not-shown-live)) | no |
+
+Its 2 **N** cells ([L36](vendor-parity.md#l36-the-cursor-backend-not-shown-live)) would not stop it for a
+release that does not claim hooks or session context on `ynh agent run`.
 
 ## The first use: the v0.18.0 waiver
 
@@ -128,16 +194,9 @@ Under this page's rule that waiver is no longer needed: Cursor is extended, so s
 Cursor not shown live is the rule applied, and no later release needs a waiver for an extended
 vendor.
 
-## Not yet defined here
+## Related issues
 
-The other parts of the tiers are their own issues, on the same milestone, and will be added to or
-linked from this page when they merge:
-
-- Where open-source and other harnesses are placed, and the reason for the default:
-  [ynh #882](https://github.com/eyelock/ynh/issues/882).
-- How a vendor moves between tiers, and who decides:
-  [ynh #883](https://github.com/eyelock/ynh/issues/883).
-- A Support tier on every vendor in [Vendor Feature Parity](vendor-parity.md):
+- The tier of each vendor on [Vendor Feature Parity](vendor-parity.md):
   [ynh #884](https://github.com/eyelock/ynh/issues/884).
 - A user page on what each tier means in practice:
   [ynh #885](https://github.com/eyelock/ynh/issues/885).

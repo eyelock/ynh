@@ -949,6 +949,42 @@ func inferNamespace(dir string) string {
 	return ""
 }
 
+// OverlayMCPServer lays a profile's block for a server over the harness's
+// server of the same name. type, command, args, cwd, url and headers are
+// replaced when the block sets them, env is merged key by key, and a tools
+// block replaces the whole of the server's. Neither argument is changed.
+func OverlayMCPServer(base, over plugin.MCPServer) plugin.MCPServer {
+	out, o := copyMCPServer(base), copyMCPServer(over)
+	if o.Type != "" {
+		out.Type = o.Type
+	}
+	if o.Command != "" {
+		out.Command = o.Command
+	}
+	if o.Args != nil {
+		out.Args = o.Args
+	}
+	if o.Cwd != "" {
+		out.Cwd = o.Cwd
+	}
+	if o.URL != "" {
+		out.URL = o.URL
+	}
+	if o.Headers != nil {
+		out.Headers = o.Headers
+	}
+	if o.Env != nil {
+		if out.Env == nil {
+			out.Env = make(map[string]string, len(o.Env))
+		}
+		maps.Copy(out.Env, o.Env)
+	}
+	if o.Tools != nil {
+		out.Tools = o.Tools
+	}
+	return out
+}
+
 // ResolveProfile returns a copy of the harness with profile settings merged
 // into top-level values. MCP servers are deep-merged (profile keys win on
 // collision, absent keys inherited; nil pointer removes inherited entry).
@@ -1027,37 +1063,7 @@ func ResolveProfile(h *Harness, profileName string) (*Harness, error) {
 				merged[k] = copyMCPServer(*v)
 				continue
 			}
-			// Deep merge: scalar fields replace when set, env merges per key.
-			if v.Type != "" {
-				existing.Type = v.Type
-			}
-			if v.Command != "" {
-				existing.Command = v.Command
-			}
-			if v.Args != nil {
-				existing.Args = slices.Clone(v.Args)
-			}
-			if v.Cwd != "" {
-				existing.Cwd = v.Cwd
-			}
-			if v.URL != "" {
-				existing.URL = v.URL
-			}
-			if v.Headers != nil {
-				existing.Headers = maps.Clone(v.Headers)
-			}
-			if v.Env != nil {
-				if existing.Env == nil {
-					existing.Env = make(map[string]string, len(v.Env))
-				}
-				maps.Copy(existing.Env, v.Env)
-			}
-			// The whole tools block is replaced, so a profile's block also
-			// drops the lists it leaves out.
-			if v.Tools != nil {
-				existing.Tools = copyMCPServer(*v).Tools
-			}
-			merged[k] = existing
+			merged[k] = OverlayMCPServer(existing, *v)
 		}
 		resolved.MCPServers = merged
 		resolved.MCPRemovals = removals

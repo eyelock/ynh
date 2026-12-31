@@ -250,6 +250,8 @@ The suite runs on every pull request and gates releases. It takes under a minute
 | Tag push `v*` | E2E runs as part of `release.yml`, blocking `goreleaser` |
 | Manual `workflow_dispatch` | Ad-hoc "is develop healthy?" check before opening release PR |
 
+The suite drops the `YNH_*` variables of the shell that runs it, all but `YNH_E2E_LIVE` (`test/e2e/main_test.go`), so `make e2e` can be run from inside a ynh session. A test that needs one of them sets it itself.
+
 The suite needs no network. Harness fixtures are written into a git repository in the test's temp dir (`test/e2e/fixtures.go`) and served from a bare copy over `file://`, so includes, delegates and git installs fetch from it and a flaky connection cannot fail the run. A test that needs another commit adds one to that repository.
 
 **Live smoke test.** `TestSmoke_LiveAssistants` installs real harnesses from `github.com/eyelock/assistants`, so it is the one test that has to reach GitHub. It is skipped unless `YNH_E2E_LIVE=1` is set; the release workflow sets it, so a broken upstream still blocks a release:

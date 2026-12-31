@@ -1,6 +1,9 @@
 package harness
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -401,5 +404,74 @@ func TestUpdateProfileMCP_NullEntryRejected(t *testing.T) {
 	err := UpdateProfileMCP(dir, "ci", "s", MCPUpdateOptions{Command: ptr("x")})
 	if err == nil || !strings.Contains(err.Error(), "null entry") {
 		t.Errorf("want null-entry error, got %v", err)
+	}
+}
+
+func TestUpdateProfileMCP_PartialOverlay(t *testing.T) {
+	// The profile block for "declared" overlays the harness's server; the one
+	// for "other" names a server the harness does not declare.
+	const manifest = `{
+  "name": "h",
+  "version": "0.1.0",
+  "mcp_servers": {"declared": {"command": "probe"}},
+  "profiles": {"ci": {"mcp_servers": {
+    "declared": {"tools": {"deny": ["rm"]}},
+    "other": {"env": {"A": "1"}}
+  }}}
+}`
+	tests := []struct {
+		name    string
+		server  string
+		opts    MCPUpdateOptions
+		wantErr string
+	}{
+		{name: "env", server: "declared", opts: MCPUpdateOptions{Env: map[string]string{"A": "1"}, SetEnv: true}},
+		{name: "args", server: "declared", opts: MCPUpdateOptions{Args: []string{"serve"}, SetArgs: true}},
+		{name: "type agreeing with the declared server", server: "declared", opts: MCPUpdateOptions{Type: ptr("stdio")}},
+		{name: "type disagreeing with the declared server", server: "declared", opts: MCPUpdateOptions{Type: ptr("sse")}, wantErr: "type sse requires url"},
+		{name: "unknown type", server: "declared", opts: MCPUpdateOptions{Type: ptr("pigeon")}, wantErr: "unknown type"},
+		{name: "server the harness does not declare", server: "other", opts: MCPUpdateOptions{Env: map[string]string{"A": "2"}, SetEnv: true}, wantErr: "either command or url"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(dir, plugin.PluginDir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, plugin.PluginDir, plugin.PluginFile)
+			if err := os.WriteFile(path, []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			err := UpdateProfileMCP(dir, "ci", tt.server, tt.opts)
+
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("UpdateProfileMCP: %v", err)
+				}
+				hj, err := loadManifest(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := hj.Profiles["ci"].MCPServers[tt.server]
+				if got.Command != "" || got.URL != "" {
+					t.Errorf("overlay gained command %q or url %q", got.Command, got.URL)
+				}
+				if got.Tools == nil || !slices.Equal(got.Tools.Deny, []string{"rm"}) {
+					t.Errorf("tools = %+v, want deny rm kept", got.Tools)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want %q", err, tt.wantErr)
+			}
+			after, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(after) != manifest {
+				t.Errorf("refused update changed the manifest:\n%s", after)
+			}
+		})
 	}
 }

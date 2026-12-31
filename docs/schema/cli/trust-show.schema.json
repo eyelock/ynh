@@ -336,7 +336,7 @@
           "mcp_servers": { "type": "array", "items": { "$ref": "#/$defs/MCPServer" }, "description": "The delegate's MCP servers." },
           "workspace": { "type": "array", "items": { "type": "string" }, "description": "The workspace folders the delegate requests." },
           "problem": { "type": "string", "description": "Why what the delegate runs could not be read in full. Accepting the parent is refused while any delegate has one." },
-          "refusal": { "type": "string", "description": "Why a delegation to it is refused before it starts: it runs on Cursor, which would run in ynh's snapshot, not the parent's folder. Absent otherwise. Not covered by digest." }
+          "refusal": { "type": "string", "description": "Not written from v0.20.0, when Cursor delegates stopped being refused; to be removed at the next capabilities change. Before, why a delegation to it was refused. Not covered by digest." }
         },
         "required": ["delegate", "parent", "depth", "state"],
         "additionalProperties": false

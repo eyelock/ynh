@@ -70,7 +70,7 @@ What the delegate's own vendor receives, whether the value comes from the call, 
 
 | Setting | Claude Code | Codex | Copilot CLI | Cursor | OpenCode |
 |---|---|---|---|---|---|
-| `model`: `<name>` | `--model=<name>` | `--model=<name>` | `--model=<name>` | refused | `--model=<name>` |
+| `model`: `<name>` | `--model=<name>` | `--model=<name>` | `--model=<name>` | `--model=<name>` | `--model=<name>` |
 | `model`: `fast` | `--model=haiku` | `--model=gpt-6-luna` | refused | refused | refused |
 | `model`: `balanced` | `--model=sonnet` | `--model=gpt-5.6-terra` | refused | refused | refused |
 | `model`: `deep` | `--model=opus` | refused | refused | refused | refused |
@@ -78,7 +78,7 @@ What the delegate's own vendor receives, whether the value comes from the call, 
 
 A delegate's `context` is given to its own `ynh run` as `--context`, so each vendor receives what [Context](#context) says for that flag. A level the call or the entry chose is refused where the flag would be; the delegate's `default_context` is not applied there, and the delegation starts.
 
-The Cursor column is refused because a delegate cannot run on Cursor at all. On Copilot CLI the model must take an effort: its `auto` model does not (1.0.129), and the delegation ends `failed`. A delegate session never gets its parent's `AGENT_MEMORY_SIZE`: ynh removes it. A `context` level from the call or the entry is the size; with neither, the delegate's own `default_memory` applies, else its `default_context`, or nothing.
+On Copilot CLI the model must take an effort: its `auto` model does not (1.0.129), and the delegation ends `failed`. A delegate session never gets its parent's `AGENT_MEMORY_SIZE`: ynh removes it. A `context` level from the call or the entry is the size; with neither, the delegate's own `default_memory` applies, else its `default_context`, or nothing.
 
 ### A native delegate (`transport: native`)
 

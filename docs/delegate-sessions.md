@@ -12,7 +12,8 @@ the manifest fields themselves are in [delegates_to](harnesses.md#delegates-to-o
 [Transport](harnesses.md#transport). For tasks, see the how-tos: [add a delegate](how-to/add-a-delegate.md),
 [allow a headless parent](how-to/allow-a-headless-parent.md),
 [reach delegates with the a2a CLI](how-to/reach-delegates-with-the-a2a-cli.md),
-[make a delegate native](how-to/make-a-delegate-native.md) and
+[make a delegate native](how-to/make-a-delegate-native.md),
+[manage a running delegation](how-to/manage-a-running-delegation.md) and
 [find a delegation after a restart](how-to/find-a-delegation-after-a-restart.md).
 
 > **Note.** Status, and what was and was not shown live, is on the [parity page](vendor-parity.md), which
@@ -90,10 +91,9 @@ accepted; accepting the parent accepts it too.
 > [reference](delegates-reference.md#refusals-when-a-delegate-cannot-be-matched); the steps to add one are
 > in [Add a delegate](how-to/add-a-delegate.md).
 
-> **Intended, not run.** That a delegate installed from a remote git URL or from a registry entry, then trusted,
-> works as a delegate is the designed path. It has not been shown live. The live runs on the parity page
-> ([what is not shown live for A2A delegates](vendor-parity.md#l40-a2a-delegates-a-person-answering-a-baked-image-and-nesting-not-shown-live)) used delegates a person installed and trusted by
-> hand, and the record does not say how each was installed. The remote and registry cases have not been run.
+> **Intended, not run.** A delegate installed from a registry entry, then trusted and started by its parent. One
+> installed from a remote git URL was run on Claude Code on 2026-12-31
+> ([Add a delegate](how-to/add-a-delegate.md#checked-against)).
 
 ## Trust
 
@@ -137,7 +137,8 @@ companion that lists each delegate's card address and how to use the CLI. A comm
 and no credential: Claude Code refuses a command with a variable under the rule `Bash(a2a:*)`
 ([ynh #849](https://github.com/eyelock/ynh/issues/849)), so the address is written into the skill and the
 token comes from a small credential helper that ynh writes for the run. ynh does not install the `a2a`
-binary. Which route the parent uses is its choice: ynh states no preference. The commands, the doctor's
+binary. Which route the parent uses is its choice: ynh states no preference. A one-shot parent has that choice only at
+[level `all`](permission-levels.md): below it ynh refuses every shell command, this CLI included. The commands, the doctor's
 checks and the Codex sandbox cost are in the [reference](delegates-reference.md#the-a2a-cli-route).
 
 ## Delegating to a live session

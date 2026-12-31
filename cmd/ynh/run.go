@@ -495,10 +495,14 @@ func cmdRun(args []string) (runErr error) {
 	// ynh asks Cursor first, about every --add-dir root too, and refuses a
 	// folder it does not trust. The harness reaches it as a plugin in the
 	// sealed snapshot, passed with --plugin-dir, so nothing is written into
-	// the project (ynh #1295). A baked image's tree is not such a plugin. A
-	// Cursor delegate is refused before it gets here (ynh #1110).
+	// the project (ynh #1295). A baked image's tree is not such a plugin.
+	//
+	// A delegate session runs the same way, in its parent's folder: it is a
+	// one-shot run, so it is refused in a folder Cursor does not trust before
+	// cursor-agent gets the task. Its launch is not noted, so a person's
+	// --resume never picks up a delegate's chat.
 	cursorInProject := false
-	if adapter.Name() == cursorVendor && ra.Action == "" && !delegationNamesHarness(runDirName) {
+	if adapter.Name() == cursorVendor && ra.Action == "" {
 		folder, err := os.Getwd()
 		if err != nil {
 			return err
@@ -514,11 +518,11 @@ func cmdRun(args []string) (runErr error) {
 		}
 		cursorInProject = true
 		_, baked := findPreassembledVendorDir(runDirName, p.Name, vendorName)
-		adapter = &vendor.Cursor{
-			WorkDir:   folder,
-			LaunchLog: filepath.Join(config.CacheDir(), "cursor-launches", runDirName+".json"),
-			Plugin:    !baked,
+		cu := &vendor.Cursor{WorkDir: folder, Plugin: !baked}
+		if !delegationNamesHarness(runDirName) {
+			cu.LaunchLog = filepath.Join(config.CacheDir(), "cursor-launches", runDirName+".json")
 		}
+		adapter = cu
 		if !baked {
 			fmt.Fprintln(os.Stderr, vendor.CursorProjectLaunchLine(folder))
 		} else {

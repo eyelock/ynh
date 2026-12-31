@@ -926,8 +926,9 @@ func validateProfileSensorOverrides(hj map[string]any, profile string, profileMa
 // validateProfileMCPServers validates mcp_servers within a profile, skipping
 // null entries (which signal removal of inherited servers during merge).
 // A block for a server the harness's own mcp_servers declares overlays it, so
-// it may set neither command nor url. A server that only an include declares
-// is not overlaid: the profile's block replaces it, so it must be complete.
+// it may set neither command nor url, and the rules apply to the server the
+// two resolve to. A server that only an include declares is not overlaid: the
+// profile's block replaces it, so it must be complete on its own.
 func validateProfileMCPServers(hj, profile map[string]any) []string {
 	var issues []string
 
@@ -951,21 +952,53 @@ func validateProfileMCPServers(hj, profile map[string]any) []string {
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s must be an object or null", name))
 			continue
 		}
-		cmd, _ := serverMap["command"].(string)
-		url, _ := serverMap["url"].(string)
-		hasCommand := cmd != ""
-		hasURL := url != ""
-		_, declared := base[name].(map[string]any)
-		if !hasCommand && !hasURL && !declared {
-			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have either command or url, as the harness's mcp_servers declares no server of that name", name))
-		}
-		if hasCommand && hasURL {
-			issues = append(issues, fmt.Sprintf("mcp_servers.%s: must have command or url, not both", name))
-		}
+		issues = append(issues, profileMCPTransportIssues(base, name, serverMap)...)
 		issues = append(issues, mcpToolOverlaps(name, serverMap)...)
 	}
 
 	return issues
+}
+
+// profileMCPTransportIssues applies the server rules (command or url and not
+// both, and a type that agrees with them) to what a profile's block for name
+// resolves to. A block that leaves command, url and type alone does not change
+// how a declared server is reached, so there is nothing to check.
+func profileMCPTransportIssues(base map[string]any, name string, block map[string]any) []string {
+	over, ok := decodeMCPServer(block)
+	if !ok {
+		return nil // a value of the wrong shape is the schema's to report
+	}
+	resolved, where := over, ""
+	if declared, ok := base[name].(map[string]any); ok {
+		if over.Command == "" && over.URL == "" && over.Type == "" {
+			return nil
+		}
+		server, ok := decodeMCPServer(declared)
+		if !ok {
+			return nil
+		}
+		resolved = harness.OverlayMCPServer(server, over)
+		where = " (once laid over the harness's server)"
+	} else if over.Command == "" && over.URL == "" {
+		return []string{fmt.Sprintf("mcp_servers.%s: must have either command or url, as the harness's mcp_servers declares no server of that name", name)}
+	}
+	// The tools block is replaced whole, so it is checked where it is written.
+	resolved.Tools = nil
+	issues := plugin.ValidateMCPServers(map[string]plugin.MCPServer{name: resolved})
+	for i := range issues {
+		issues[i] += where
+	}
+	return issues
+}
+
+// decodeMCPServer reads a raw server entry; false when it does not fit.
+func decodeMCPServer(entry map[string]any) (plugin.MCPServer, bool) {
+	var server plugin.MCPServer
+	raw, err := json.Marshal(entry)
+	if err != nil {
+		return server, false
+	}
+	return server, json.Unmarshal(raw, &server) == nil
 }
 
 // validateHarnessDelegates checks each delegates_to entry's selection. An

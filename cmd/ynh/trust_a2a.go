@@ -381,8 +381,9 @@ type a2aDelegateReport struct {
 	MCPServers  []mcpExec    `json:"mcp_servers,omitempty"`
 	Workspace   []string     `json:"workspace,omitempty"`
 	Problem     string       `json:"problem,omitempty"`
-	// Refusal is why a delegation to it is refused before it starts: it runs
-	// on Cursor (ynh #1110). Absent when it is not.
+	// Refusal is no longer written: a Cursor delegate runs from v0.20.0 (ynh
+	// #1295). Kept until CapabilitiesVersion next moves (see
+	// TestTrustShowRefusalGoesAtTheNextCapabilityBump).
 	Refusal string `json:"refusal,omitempty"`
 	// denies and allows are its tool lists, for the text listing: accepting
 	// the parent records them.
@@ -402,9 +403,6 @@ func a2aDelegateReports(p *harness.Harness, store trustStore) []a2aDelegateRepor
 			r.Executables, r.Hooks, r.MCPServers, r.Workspace = n.Set.Sensors, n.Set.Hooks, n.Set.MCPServers, n.Set.Workspace
 			r.denies, r.allows = denyViews(n.Set.Tools), allowViews(n.Set.Tools)
 			r.AutoApprove, r.From = string(n.Level), string(n.From)
-			if v, err := delegateVendor(n.H); err == nil {
-				r.Refusal = delegateRefusal(n.H, v)
-			}
 		}
 		if n.Installed {
 			r.ID = n.ID

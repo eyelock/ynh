@@ -1,4 +1,4 @@
-<!-- Tutorial. Every command below was run, and its output copied, on a build of ynh v0.18.0 (develop) in a scratch YNH_HOME, 2026-11-28; run again 2026-12-22 on develop at 79325827, with the same digests. -->
+<!-- Tutorial. Every command below was run, and its output copied, on a build of ynh v0.18.0 (develop) in a scratch YNH_HOME, 2026-11-28; run again 2026-12-22 on develop at 79325827, with the same digests; run again 2026-12-31, the advanced part included, on develop at aaeee53c. -->
 
 # Your First Trusted Harness
 
@@ -6,11 +6,12 @@ In this tutorial we make a small harness with a hook, watch ynh refuse to run it
 and accept it. Then we change the hook, see ynh notice and refuse again, and accept the new version.
 
 By the end you will have used all three `ynh trust` commands and seen the trust gate refuse and allow a
-harness. It takes about ten minutes and needs no model calls.
+harness. An advanced part at the end does the same for a harness that delegates. None of it needs a model call.
 
 ## Before you start
 
 - ynh v0.19.0 or later on your `PATH` (`ynh version` prints the version).
+- For the advanced part, `git`, with `user.name` and `user.email` set.
 - A terminal. Nothing here touches your own harnesses: we use a home of our own.
 
 ## Set up a scratch home
@@ -298,11 +299,151 @@ ok: 1 passed
 
 The harness runs again.
 
+## Advanced: trust a harness that delegates
+
+A harness can hand work to another harness, its **delegate**. The delegate runs commands of its own, so it has to be
+trusted too. We make a delegate, `helper`, with one hook, and a parent, `lead`, that names it. ynh fetches a delegate
+with git, so `helper` is a repository:
+
+```bash
+mkdir -p helper/.agents/harness lead/.agents/harness
+cat > helper/.agents/harness/plugin.json <<'EOF'
+{
+  "name": "helper",
+  "version": "0.1.0",
+  "default_vendor": "claude",
+  "hooks": {
+    "on_session_start": [
+      { "command": "echo Helper started." }
+    ]
+  }
+}
+EOF
+git -C helper init -q
+git -C helper add .
+git -C helper commit -q -m init
+cat > lead/.agents/harness/plugin.json <<'EOF'
+{
+  "name": "lead",
+  "version": "0.1.0",
+  "default_vendor": "claude",
+  "delegates_to": [
+    { "git": "/tmp/ynh-trust/helper" }
+  ]
+}
+EOF
+ynh install ./lead
+```
+
+### Accept both at once
+
+```bash
+ynh trust show local/lead
+```
+
+`lead` runs no commands, so there is no hook of its own to read. Look for the part about delegates:
+
+```
+A2A delegates, the whole tree, each its own harness with its own record. 'ynh trust accept local/lead' accepts them all, or none:
+
+  /private/tmp/ynh-trust/helper: (not installed; accepting installs it) [not-installed], declared by lead
+    opens at all when run unattended (default)
+    hook on_session_start: echo Helper started.
+```
+
+On Linux the path has no `/private`. An A2A delegate, the default kind, runs as a session of its own, so ynh keeps a
+trust record for it. Accepting `lead` accepts `helper` with it:
+
+```bash
+ynh trust accept local/lead
+ynh trust
+```
+
+The list now shows all three harnesses, and `VIA` says how each was accepted:
+
+```
+HARNESS        STATE     VIA              COMMANDS  SOURCE
+local/greeter  accepted  accept           2         /tmp/ynh-trust/greeter
+local/helper   accepted  with local/lead  1         /private/tmp/ynh-trust/helper
+local/lead     accepted  accept           0         /tmp/ynh-trust/lead
+```
+
+### Change the delegate
+
+Change the delegate's hook, leave the parent alone, and start the parent:
+
+```bash
+sed -i.bak 's/Helper started/Helper is ready/' helper/.agents/harness/plugin.json
+ynh run local/lead "Say hello."
+```
+
+```
+auto-approve: all (default)
+Error: delegate /private/tmp/ynh-trust/helper of lead is installed as local/helper but its commands changed since you accepted them
+  Review with 'ynh trust show local/helper', then run: ynh trust accept local/helper
+  Accept the parent, which accepts all its a2a delegates with it: ynh trust accept local/lead
+```
+
+The parent is still accepted, but ynh does not start it while its delegate is not. Read the new hook and accept:
+
+```bash
+ynh trust show local/helper
+ynh trust accept local/helper
+```
+
+### Make the delegate native
+
+A **native** delegate runs inside the parent's session, as the vendor's own subagent. Change `lead` to use one:
+
+```bash
+cat > lead/.agents/harness/plugin.json <<'EOF'
+{
+  "name": "lead",
+  "version": "0.1.0",
+  "default_vendor": "claude",
+  "delegates_to": [
+    { "git": "/tmp/ynh-trust/helper", "transport": "native" }
+  ]
+}
+EOF
+ynh trust
+```
+
+This time the parent changed, and `helper` did not:
+
+```
+HARNESS        STATE     VIA     COMMANDS  SOURCE
+local/greeter  accepted  accept  2         /tmp/ynh-trust/greeter
+local/helper   accepted  accept  1         /private/tmp/ynh-trust/helper
+local/lead     changed   accept  0         /tmp/ynh-trust/lead
+
+Run 'ynh trust show <harness>' to see what a harness will execute.
+```
+
+Accept the parent:
+
+```bash
+ynh trust accept local/lead
+```
+
+```
+Accepted local/lead (accept): 0 command(s), sha256:..., opens at all when run unattended
+Floating, accepted at what is installed now (what it executes reads as changed if it moves):
+  native delegate /tmp/ynh-trust/helper: no ref, so it floats with the default branch; accepted at commit 53593cd6eb43fb88ec022ebfc9b0b34a343b66b2, the one installed
+  ...
+```
+
+Your commit will differ. There is no line for `local/helper`: a native delegate is part of the parent's own record,
+accepted at the commit ynh fetched.
+
 ## What we did
 
 We installed a harness that runs a hook and a sensor, and ynh refused it until we had read what it runs
 (`ynh trust show`) and said so (`ynh trust accept`). When we changed the hook's script, ynh saw it,
 refused again, and showed us the old and new fingerprints. One more review and acceptance and it ran.
+
+In the advanced part, one acceptance of a parent covered its A2A delegate, which has a record of its own. A native
+delegate had none: it was part of the parent's.
 
 To tidy up, remove the folder and leave the variable unset:
 
@@ -322,3 +463,9 @@ More on trust:
 - [Why ynh asks you to trust a harness](../why-trust.md): what the review protects, and what it leaves to you.
 - [Accept a harness again after it changes](../how-to/accept-a-harness-again.md): updates, includes and upgrades.
 - [What invalidates trust](../what-invalidates-trust.md): every event that makes ynh ask again.
+- [Trust a delegate](../how-to/trust-a-delegate.md): the same steps for your own harnesses, and the MCP servers a
+  native delegate brings.
+- [Reach delegates with the a2a CLI](../how-to/reach-delegates-with-the-a2a-cli.md): another way for a parent to call
+  the same A2A delegates.
+- [Delegates in the image](../docker.md#delegates-in-the-image): what a Docker image holds of a delegate.
+- [Your First Delegation](first-delegation.md): run a delegate and answer its question.
