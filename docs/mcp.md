@@ -290,6 +290,9 @@ commit and vendor versions, an accepted harness each time:
 "Not called" is what the server's log shows: it listed its tool and got no call. The worker's output does not print the
 vendor's reason.
 
+With the setting on, a worker is started at `all` with the vendor's approve-everything setting only with
+`--auto-approve all`. Without the flag it is passed no permission flag ([Permissions](agent.md#permissions-and-auto-approve)).
+
 ## Running with only the harness's servers
 
 By default a harness's MCP servers load alongside the servers you have already configured: your user config and, on Claude Code, your claude.ai connectors. To run with only the servers the harness composes, isolate them: its own and those of the harnesses it includes are kept, as are its delegates' (see [MCP Servers of Delegates](#isolation)), and yours and your connectors are left out.
