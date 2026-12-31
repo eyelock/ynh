@@ -91,6 +91,11 @@ delegate on that account fails the same way until the limit lifts, so wait until
 one. ynh does not retry. Which vendors ynh can tell this for is in
 [A delegate stopped on a usage limit](../delegates-reference.md#a-delegate-stopped-on-a-usage-limit-v0-19-0).
 
+If the error starts `asked for --permission-mode`, ynh stopped the session because Claude Code did not open in the mode
+ynh chose ([The mode a session opened in](../permission-levels.md#the-mode-a-session-opened-in)). Look at the
+delegate's work before you send the task again: before v0.19.0 this error could also appear for a delegate that had
+finished its work ([ynh #1140](https://github.com/eyelock/ynh/issues/1140)).
+
 ## If the parent uses the a2a CLI
 
 The same three tasks are `a2a task get`, `a2a send --task-id` and `a2a task cancel`:
