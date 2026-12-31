@@ -365,6 +365,16 @@ $ ynh agent run --harness local/writer --task "<task>" --format json
 auto-approve: edits (harness)
 ```
 
+**Changed in v0.19.5.** A declared level below `all` holds on every backend,
+and for a run from a folder. Before, it was dropped on `opencode` and `cursor`,
+with `mcp_manual_approval` and from a folder.
+
+At `all`, the worker is passed the backend's flag for it, and the level line is
+printed, only for an accepted harness on `claude` or `codex` without
+`mcp_manual_approval`, or with `--auto-approve all`. Otherwise it is passed no
+permission flag: the vendor's and the project's own settings decide what it may
+do, with nobody there to answer.
+
 `--auto-approve none|edits|all` narrows that level for one run. A level wider
 than the harness's is refused before the worker starts. With no `--harness`,
 there is no harness level: `--auto-approve` is the caller's own grant, and
