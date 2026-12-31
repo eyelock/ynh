@@ -135,7 +135,7 @@ func Build(o BuildOptions) (res BuildResult, err error) {
 		}
 	}
 
-	// Assemble delegate harnesses as agent files
+	// Assemble native delegate harnesses as agent files
 	delegateMCP, err := AssembleDelegates(runDir, adapter, p.DelegatesTo, p.Dir, DelegateOptions{Config: o.Config, Launch: !o.SkipDelegateLaunch, RootName: p.Name, RootTransport: p.Transport, RootModelTiers: p.ModelTiers(), SkipIncludeWarnings: o.SkipIncludeWarnings})
 	if err != nil {
 		return res, fmt.Errorf("assembling delegates: %w", err)

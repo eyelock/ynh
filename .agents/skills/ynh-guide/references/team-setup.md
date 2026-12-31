@@ -24,7 +24,7 @@ Ask the user:
 
 Explain how ynh delegation works (see `references/delegation.md`):
 
-**Delegation** means a team harness knows about personal harnesses. When someone runs the team harness and asks for something that a personal harness handles, the AI vendor can delegate to it as a subagent.
+**Delegation** means a team harness knows about personal harnesses. When someone runs the team harness and asks for something that a personal harness handles, the AI vendor can hand that work to it. By default the personal harness runs as its own ynh session; only a `transport: native` delegate is a subagent.
 
 Two modes of use:
 - **Delegation for quick tasks**: Run `team-dev "deploy checklist"` and it delegates to the right specialist
@@ -103,6 +103,7 @@ Show the team installation flow:
 ```bash
 # Team member installs the team harness
 ynh install <team-harness-git-url>
+ynh trust accept <team-id>  # accepts the team harness and its a2a delegates
 team-dev                    # interactive session with team config
 
 # They can also install their own personal harness

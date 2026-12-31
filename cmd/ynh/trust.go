@@ -246,7 +246,7 @@ type trustSet struct {
 	LaunchFocus *launchFocusReport
 	// DelegateFocuses are the focuses delegates_to entries select, in entry
 	// order. Each prompt is a delegate's standing instructions, so it steers
-	// that subagent as launch_focus steers a session, and the digest covers
+	// that delegate as launch_focus steers a session, and the digest covers
 	// it. delegates_to is not changed by a profile, so they are read once.
 	DelegateFocuses []delegateFocusReport
 	// DelegateSources are the delegates_to entries the parent may start or
@@ -1696,7 +1696,7 @@ func printTrustDetail(w io.Writer, s trustStatus) error {
 		_, _ = fmt.Fprintf(w, "\nLaunch focus, the first message of every bare 'ynh run' (a prompt it is given replaces this one):\n\n  %s%s\n    %q\n", lf.Name, scopeSuffix(lf.Profile), lf.Prompt)
 	}
 	if len(s.DelegateFocuses) > 0 {
-		_, _ = fmt.Fprintf(w, "\nDelegate focuses, standing instructions of a delegate's subagent for every task it is given:\n\n")
+		_, _ = fmt.Fprintf(w, "\nDelegate focuses, standing instructions of a delegate for every task it is given:\n\n")
 		for _, df := range s.DelegateFocuses {
 			_, _ = fmt.Fprintf(w, "  %s%s%s\n    %q\n", df.Name, delegateSuffix(df.Delegate), scopeSuffix(df.Profile), df.Prompt)
 		}

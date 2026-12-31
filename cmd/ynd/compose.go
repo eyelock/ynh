@@ -119,9 +119,10 @@ type composeDelegate struct {
 	// default, or the built-in default.
 	Transport     string `json:"transport"`
 	TransportFrom string `json:"transport_from"`
-	// MCPServers are the servers the delegate carries for its own subagent,
-	// not the session's: those of the harnesses its includes reach, then its
-	// own ("root" is the delegate itself), composed as a run composes them.
+	// MCPServers are the servers the delegate carries for itself (in its
+	// subagent when native, in its own session when a2a), not the parent
+	// session's: those of the harnesses its includes reach, then its own
+	// ("root" is the delegate itself), composed as a run composes them.
 	MCPServers map[string]composeMCP `json:"mcp_servers,omitempty"`
 	// MCPServersError says why the delegate's servers could not be read (it
 	// is not cached, or two of its includes conflict); MCPServers then holds
@@ -737,7 +738,7 @@ func printComposeText(w io.Writer, out composeOutput) error {
 			}
 			line += "  transport=" + del.Transport + " (" + del.TransportFrom + ")"
 			_, _ = fmt.Fprintln(w, line)
-			// The delegate's own subagent's servers, not the session's.
+			// The delegate's own servers, not the parent session's.
 			for _, name := range slices.Sorted(maps.Keys(del.MCPServers)) {
 				_, _ = fmt.Fprintln(w, "    MCP server "+composeMCPLine(name, del.MCPServers[name], "its own"))
 			}
