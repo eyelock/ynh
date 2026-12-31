@@ -284,6 +284,16 @@ func TestHandleTools(t *testing.T) {
 		t.Errorf("result = %+v", res)
 	}
 
+	// Finished, it is listed without its output, and limit and offset page it.
+	if got := listed(t, s); got.TaskID != h || got.Result != "" || !strings.Contains(got.Message, "delegate_result") {
+		t.Errorf("finished in the list = %+v", got)
+	}
+	for _, args := range []map[string]any{{"limit": 0}, {"offset": 1}} {
+		if raw := string(s.call("delegate_list", args).Raw); !strings.Contains(raw, `"delegations":[]`) || !strings.Contains(raw, `"finished_omitted":1`) {
+			t.Errorf("delegate_list %v = %s", args, raw)
+		}
+	}
+
 	h2 := s.call("delegate_to_reviewer", map[string]any{"task": "sleep 30"}).StructuredContent.TaskID
 	// A cancel that lands before the run's process is recorded takes the
 	// cancel-at-once path and skips the grace, so wait for the record to name it with its start time.
