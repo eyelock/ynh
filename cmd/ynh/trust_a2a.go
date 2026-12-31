@@ -92,9 +92,9 @@ func installArgsFor(parent *harness.Harness, d harness.Delegate, src delegateSou
 		args = append(args, "--path", src.path)
 	}
 	ref := d.Ref
-	if ref == "" && harnessHasRemoteSource(parent) && parent.InstalledFrom != nil {
+	if ref == "" && harnessHasRemoteSource(parent) && src.url == normalizeSourceURL(parent.InstalledFrom.Source) {
 		// An entry naming the parent's own repository follows the parent's
-		// commit.
+		// commit. Another repository does not have that commit.
 		ref = parent.InstalledFrom.SHA
 		if ref == "" {
 			ref = parent.InstalledFrom.Ref
