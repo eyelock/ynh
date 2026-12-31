@@ -8,7 +8,8 @@
 #      them, and there is no column for a vendor it does not report. A header
 #      names a vendor when it is the vendor's display_name, or its display_name
 #      without a leading word ("Codex" for "OpenAI Codex");
-#   2. every cell is a legend mark (Y, P, N, X, U or –), and every cell that is
+#   2. outside the Support tier row (rule 6), every cell is a legend mark
+#      (Y, P, N, X, U or –), and every cell that is
 #      not Y or – names a limit, [L<n>](#...), whose `### L<n>:` heading exists;
 #   3. every limit has an Owner and an Evidence line, and every limit an N cell
 #      names has a Tracking line that links a ynh issue;
