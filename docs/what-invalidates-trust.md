@@ -31,6 +31,7 @@ JSON error code `untrusted`. The steps are in
 | `auto_approve` is declared, changed or removed, on the harness or on a `delegates_to` entry | `changed` | the same | the same |
 | `transport` changes, on the harness or on a `delegates_to` entry, and moves an entry between `a2a` and `native` | `changed` | the same | the same |
 | The harness was accepted under digest scheme 3 (ynh v0.18), and ynh is now at scheme 4 (v0.19.0) | `changed` once, with a note | the `changed` refusal, then a note about `env_passthrough`, `mcp_manual_approval`, `default_vendor` and the full-length digest | the same |
+| An older ynh sharing `YNH_HOME` reads a record made under a newer digest scheme | `newer-scheme` | `refusing to run <id>: a newer ynh accepted it, ...` | upgrade that ynh or fix `PATH`; do not accept again ([two versions sharing a home](trust.md#when-two-ynh-versions-share-a-home)) |
 | A harness that runs no commands but declares `default_vendor` was never accepted, and ynh is upgraded from v0.18 to v0.19.0 | `unreviewed` | the `unreviewed` refusal | the same |
 | An include is missing from ynh's cache | `unavailable` | `refusing to run <id>: <id> cannot be reviewed yet: what it executes could not be read in full.` | `ynh update <id>` |
 | A script is a link that leads outside the harness, or a covered script is missing | refused, accepted or not | `a script its commands run cannot be read in full, so what runs cannot be reviewed:` and a `Fix:` line | make it a regular file inside the harness, as the `Fix:` line says; accepting does not help |

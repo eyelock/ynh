@@ -407,14 +407,16 @@ acceptance does not cover them. Review them with `ynh trust show`, then
 | `unreviewed` | Never accepted. Also every install predating this command. |
 | `accepted` | The commands match what you accepted. |
 | `changed` | The commands differ from what you accepted. |
+| `newer-scheme` | A newer ynh accepted it, under a digest scheme this one does not read, so the record is not compared. Upgrade this ynh or fix `PATH`; do not accept again ([two versions sharing a home](trust.md#when-two-ynh-versions-share-a-home)). |
 | `no-commands` | Nothing to review: no commands, workspace folders or focuses of delegates, and none of the settings `env_passthrough`, `mcp_manual_approval` or `default_vendor`. |
 | `unavailable` | What the harness executes could not be read in full, because an include is not in the cache (run `ynh update`), or, in `ynh trust ls`, because the installed harness no longer loads (`ynh update` once its Git or registry source loads, or `ynh uninstall`). Nothing can be accepted. |
 
 **It blocks.** `ynh run`, `ynh agent run` (and `--resume`) and `ynh check`
-refuse an installed harness that is `unreviewed`, `changed` or `unavailable`,
+refuse an installed harness that is `unreviewed`, `changed`, `newer-scheme` or `unavailable`,
 before any vendor starts: exit 1, with the error code `untrusted` under
-`--format json`. The refusal lists what the harness executes and names
-`ynh trust show` and `ynh trust accept`. A harness that only requests
+`--format json`. The refusal of an `unreviewed` or `changed` harness lists what it
+executes and names `ynh trust show` and `ynh trust accept`; a `newer-scheme` one does
+neither, and says to upgrade or fix `PATH`. A harness that only requests
 workspace folders is refused too, until you accept it. A script the digest cannot read in full (a
 link out of the harness, to a device, dangling or looping, a link to a folder, or
 a missing script or script folder) blocks the run too, accepted or not, because
