@@ -21,7 +21,7 @@ internal/
   plugin/                 Harness manifest types (.agents/harness/plugin.json)
   resolver/               Git clone, cache, and content extraction
   assembler/              Build vendor config dir from resolved content
-    delegates.go          Generate agent files for delegates_to
+    delegates.go          Generate agent files for native delegates
   symlink/                Symlink transaction log (~/.ynh/symlinks.json)
   vendor/                 Vendor adapter interface and implementations
     adapter.go            Interface definition + registry

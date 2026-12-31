@@ -76,7 +76,7 @@ Lowercase, hyphens and dots allowed. Regex: `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`. This
 }
 ```
 
-An entry may name one of the delegate's own `profile`s or `focus`es, not both. A focus applies its profile and adds its prompt to the delegate's agent as standing instructions; the calling session still gives the task.
+An entry may name one of the delegate's own `profile`s or `focus`es, not both. A focus applies its profile and adds its prompt as standing instructions: to the delegate's agent for a `native` delegate, while an `a2a` delegate (the default) applies it in its own session when it starts. The calling session still gives the task.
 
 ## Install and run
 

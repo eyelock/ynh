@@ -965,8 +965,9 @@ type DelegateMeta struct {
 	Path string `json:"path,omitempty"`
 	// Profile names one of the delegate harness's own profiles to apply to
 	// it. Focus names one of its own focuses: its profile applies and its
-	// prompt becomes standing instructions in the delegate's agent. At most
-	// one of the two; neither runs the delegate on its base config.
+	// prompt becomes standing instructions, in a native delegate's agent or in
+	// an a2a delegate's own session. At most one of the two; neither runs the
+	// delegate on its base config.
 	Profile string `json:"profile,omitempty"`
 	Focus   string `json:"focus,omitempty"`
 	// Transport is how the parent reaches this delegate: "a2a" (its own

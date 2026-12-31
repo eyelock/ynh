@@ -158,7 +158,7 @@ The distinction people get wrong:
 
 | | Include | Delegate |
 |---|---|---|
-| What happens | artifacts merge into this harness | the other harness is callable as a subagent |
+| What happens | artifacts merge into this harness | the other harness takes work handed to it, as its own ynh session (`a2a`, the default) or, with `native` only, as a subagent |
 | Context | shared — one session | separate — its own |
 | Use when | you want their skills | you want their *specialist*, with its own setup |
 | Manifest | `includes` | `delegates_to` |

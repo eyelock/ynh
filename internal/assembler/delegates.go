@@ -281,10 +281,11 @@ func writeEnvFile(workDir, delegate string, secrets map[string]string) (string, 
 	return filepath.Join("delegates", delegate, mcpexec.EnvFileName), nil
 }
 
-// AssembleDelegates generates agent files for each delegate harness
-// in the assembled config directory. Each delegate becomes a vendor-native
-// agent that the parent harness can invoke. harnessDir is the parent
-// harness's directory, which a relative delegate source resolves against.
+// AssembleDelegates generates agent files for the native delegate harnesses
+// in the assembled config directory. Each native delegate becomes a
+// vendor-native agent that the parent harness can invoke; an a2a delegate is
+// its own ynh session and gets none. harnessDir is the parent harness's
+// directory, which a relative delegate source resolves against.
 //
 // A delegate is resolved as a harness: its includes are resolved against its
 // own directory, their skills are listed, and their MCP servers and its own
@@ -294,11 +295,12 @@ func writeEnvFile(workDir, delegate string, secrets map[string]string) (string, 
 // the vendor encodes its own (DelegateAgentEncoder).
 //
 // Delegates are flattened (resolver.FlattenDelegates): a delegate's own
-// delegates_to are followed, and every harness reached becomes one top-level
-// agent, once, however many harnesses declare it. The root is never its own
-// delegate. Each agent's prompt lists the delegates it declares itself.
+// delegates_to are followed, and every harness reached natively becomes one
+// top-level agent, once, however many harnesses declare it. The root is never
+// its own delegate. Each agent's prompt lists the delegates it declares itself.
 //
-// The returned list names every server each delegate declares, for preview.
+// The returned list names every server each native delegate declares, for
+// preview.
 func AssembleDelegates(workDir string, adapter LayoutProvider, delegates []harness.Delegate, harnessDir string, opts DelegateOptions) ([]DelegateMCP, error) {
 	if !anyNativeEntry(delegates, opts.RootTransport) {
 		return nil, nil

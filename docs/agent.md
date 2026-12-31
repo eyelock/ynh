@@ -220,22 +220,22 @@ nothing else: not your own servers, and not `ynh-delegates`.
 
 ### Delegates
 
-A worker carries the harness's delegates (`delegates_to`) as subagents, as
-`ynh run` does. Each delegate's source is checked against
+A worker carries the harness's `native` delegates (`delegates_to`) as
+subagents, as `ynh run` does. Each delegate's source is checked against
 `allowed_remote_sources` first; one the allow-list refuses stops the run before
 any worker starts, with an error naming the delegate. A delegate already in the
 cache is used as it is; one that is not is cloned while the run sets up, so **a
 lane's egress must allow the hosts the delegates name** as well as the
 includes'.
 
-A delegate's own `delegates_to` are followed: every harness reached is one
+A `native` delegate's own `delegates_to` are followed: every `native` one reached is one
 agent, once, and the root is never its own delegate (see
 [Cycles and shared delegates](harnesses.md#cycles-and-shared-delegates)). A
 delegate that is only reached through another still needs its host allowed.
 `ynh install` and `ynh update` fetch it with the rest, so it is cached before
 the run.
 
-Each delegate brings its own [MCP servers](mcp.md#mcp-servers-of-delegates),
+Each `native` delegate brings its own [MCP servers](mcp.md#mcp-servers-of-delegates),
 for its subagent only: the worker's main session does not list them, and
 `mcp_isolation` keeps them. Whether they reach the subagent depends on the
 backend:

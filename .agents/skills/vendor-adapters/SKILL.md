@@ -176,8 +176,8 @@ converted only by `ynd migrate` and refused by every other command.
 |                   |                                  | dropped (model names differ)     |                                  |
 +-------------------+----------------------------------+----------------------------------+----------------------------------+
 | Delegation:       | Markdown subagent; a run writes  | TOML custom agent in             | Markdown subagent in             |
-| (delegates_to)    | `.claude/agents/<name>.md` only  | .codex/agents/<name>.toml (name, | .cursor/agents/<name>.md (name,  |
-|                   | for a delegate with no servers;  | description,                     | description), per                |
+| (delegates_to,    | `.claude/agents/<name>.md` only  | .codex/agents/<name>.toml (name, | .cursor/agents/<name>.md (name,  |
+| native only)      | for a delegate with no servers;  | description,                     | description), per                |
 |                   | one with servers goes through    | developer_instructions); MCP     | cursor.com/docs/subagents; the   |
 |                   | --agents only; an export carries | servers inherited from the       | delegate's MCP servers not       |
 |                   | the file, with mcpServers        | session, the delegate's own not  | carried (warning); live pickup   |
