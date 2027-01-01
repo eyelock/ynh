@@ -609,7 +609,7 @@ At runtime:
 {
   "source_type": "git",
   "source": "github.com/eyelock/assistants",
-  "path": "ynh/david",
+  "path": "harnesses/david",
   "installed_at": "2026-03-22T10:30:00Z",
   "resolved": [
     {"git": "github.com/example/repo", "path": "skills", "sha": "a1b2c3d..."}
