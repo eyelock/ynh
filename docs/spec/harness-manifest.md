@@ -98,7 +98,7 @@ Required by the schema: `$schema`, `name` and `version` (see [9.1](#9-open-point
 | `hooks` | object | none | Commands run at session events ([section 6](#6-hooks-mcp-servers-and-the-environment)) |
 | `mcp_servers` | object | none, or `.mcp.json` | MCP servers ([section 6](#6-hooks-mcp-servers-and-the-environment)) |
 | `mcp_isolation` | boolean | `false` | Run with only the composed servers |
-| `mcp_manual_approval` | boolean | `false` | Leave MCP tool approval to the vendor on unattended runs |
+| `mcp_manual_approval` | boolean | `false` | Leave MCP tool approval to the vendor on unattended runs. On a one-shot `ynh run` it has no effect at [permission level](../permission-levels.md) `all`, the default; an `ynh agent run` worker differs ([at each level](../mcp.md#mcp-manual-approval-at-each-level)) |
 | `env_passthrough` | string array | empty | Environment variables the harness may see |
 | `workspace` | string array | none | Folders the harness asks to reach. A request, never a grant |
 | `tools` | object: `deny` | none | Tools the session must not have |

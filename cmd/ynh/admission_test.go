@@ -112,8 +112,9 @@ func TestGrantsForEveryVendor(t *testing.T) {
 }
 
 // The per-vendor grants table in docs/trust.md is the table grantsFor
-// implements: one row per grant, one column per vendor, "granted" or "asks"
-// ("-" where the grant is not a thing on that vendor), so the two cannot drift.
+// implements: one row per grant, one column per vendor, "granted" or "by
+// level" (no approval by name, so the permission level decides; "-" where the
+// grant is not a thing on that vendor), so the two cannot drift.
 func TestTrustDocsGrantsTableMatchesGrantsFor(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "trust.md"))
 	if err != nil {

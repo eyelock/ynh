@@ -67,9 +67,12 @@ type HarnessJSON struct {
 	MCPIsolation bool `json:"mcp_isolation,omitempty"`
 	// MCPManualApproval stops ynh approving the tools of the harness's own MCP
 	// servers on a one-shot run or an agent worker, where the vendor would otherwise refuse them
-	// unattended. By default ynh approves them on the vendors that need it
-	// (Codex); true leaves approval to the vendor and the caller. A launch
-	// concern, like MCPIsolation.
+	// unattended. By default ynh approves them by name on the vendors that
+	// refuse them (Claude Code and Codex) for a trusted harness; true leaves
+	// approval to the vendor and the caller. On a one-shot run at permission
+	// level all the vendor approves every tool either way; a worker with this
+	// set needs --auto-approve all for that. A launch concern, like
+	// MCPIsolation.
 	MCPManualApproval bool `json:"mcp_manual_approval,omitempty"`
 	// OnLive says what `ynh run` does when a session of this harness is
 	// already live: "refuse" stops the second run, "allow" starts it quietly,
