@@ -760,21 +760,34 @@ func ValidateMCPServers(servers map[string]MCPServer) []string {
 		if f := server.Tools; f != nil {
 			issues = append(issues, MCPToolFilterIssues(name, *f)...)
 		}
-		switch server.Type {
-		case "":
-		case MCPTypeStdio:
-			if !hasCommand {
-				issues = append(issues, fmt.Sprintf("mcp_servers.%s: type stdio requires command", name))
-			}
-		case MCPTypeStreamableHTTP, MCPTypeSSE:
-			if !hasURL {
-				issues = append(issues, fmt.Sprintf("mcp_servers.%s: type %s requires url", name, server.Type))
-			}
-		default:
+		switch {
+		case server.Type != "" && !ValidMCPTypes[server.Type]:
 			issues = append(issues, fmt.Sprintf("mcp_servers.%s: unknown type %q (valid: stdio, streamable-http, sse)", name, server.Type))
+		default:
+			if issue := MCPTypeMismatch(name, server); issue != "" {
+				issues = append(issues, issue)
+			}
 		}
 	}
 	return issues
+}
+
+// MCPTypeMismatch reports a declared type that disagrees with the server's
+// fields: stdio with no command, or streamable-http or sse with no url. It is
+// empty when they agree, when there is no type, and for an unknown type. Every
+// loader refuses a mismatch: an entry declared as remote would otherwise start
+// its command as a local process.
+func MCPTypeMismatch(name string, server MCPServer) string {
+	var needs string
+	switch {
+	case server.Type == MCPTypeStdio && server.Command == "":
+		needs = "command"
+	case (server.Type == MCPTypeStreamableHTTP || server.Type == MCPTypeSSE) && server.URL == "":
+		needs = "url"
+	default:
+		return ""
+	}
+	return fmt.Sprintf("mcp_servers.%s: type %s requires %s", name, server.Type, needs)
 }
 
 // MCPToolFilterIssues reports an empty tool name in either list of one

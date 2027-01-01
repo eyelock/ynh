@@ -233,6 +233,11 @@ top-level `mcp_servers` declares MAY have neither, and inherits it (7.1). `[V-MC
 that is named and not set. Bare `$VAR` MUST NOT be expanded. `${PLUGIN_ROOT}` and
 `${PLUGIN_DATA}` are placeholders, not variables. `[V-ENV-1]`
 
+6.8. A validator and a loader MUST refuse a server whose `type` disagrees with its fields:
+`stdio` with no `command`, or `streamable-http` or `sse` with no `url`. This binds the
+top-level `mcp_servers`, the `.mcp.json` of 6.6, and what every profile's entry gives once
+merged (7.1), whether or not the profile is selected. `[V-MCP-5]`
+
 ## 7. Profiles and focuses
 
 A profile may hold `hooks`, `mcp_servers`, `includes`, `env_passthrough`, `mcp_isolation`,
@@ -320,10 +325,6 @@ in the loader, or keep them by command.
 `installed_from` are accepted by loader, installer and launcher. A duplicate key is accepted
 by every role, the last winning. Options: refuse them, or state them as allowed.
 
-9.5. **`type` against `command` and `url`.** `"type": "sse"` with a `command` is accepted by
-the validator, installer and launcher. Only ynh's commands that edit MCP servers check it.
-Options: refuse it everywhere, or say `type` is ignored when it disagrees.
-
 9.6. **`version`.** The guide calls it a semantic version. Nothing checks it.
 
 9.7. **A broken `.mcp.json`.** Invalid JSON there is ignored without a message by every
@@ -361,6 +362,7 @@ the refusal to the commands that compose.
 | `V-HOOK-1` | 6.1 |
 | `V-MCP-1` to `V-MCP-4` | 6.3 to 6.6 |
 | `V-ENV-1` | 6.7 |
+| `V-MCP-5` | 6.8 |
 | `V-PROF-1`, `V-PROF-2` | 7.1, 7.2 |
 | `V-FOCUS-1` to `V-FOCUS-4` | 7.3 to 7.6 |
 | `V-SENSOR-1` to `V-SENSOR-5` | 8.1 to 8.5 |

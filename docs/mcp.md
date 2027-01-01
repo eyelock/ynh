@@ -83,7 +83,9 @@ A remote server on the deprecated HTTP+SSE transport declares it, because nothin
 | `headers` | map | HTTP headers for the connection |
 | `tools` | object | Narrows the server's tools: `allow` keeps only the named tools, `deny` removes them, in the server's own names. See [Tool deny](tool-deny.md#narrowing-one-mcp-server) |
 
-Each server must have either `command` or `url`, not both. Validation rejects servers with neither or both, and a declared `type` that disagrees with those fields (`stdio` without `command`, `streamable-http` or `sse` without `url`).
+Each server must have either `command` or `url`, not both. Validation rejects servers with neither or both.
+
+A declared `type` must agree with those fields: `stdio` needs a `command`, and `streamable-http` and `sse` need a `url`. Validation rejects a server that disagrees, and so does every command that loads the harness, `ynh install` and `ynh run` among them. This covers `mcp_servers`, a root `.mcp.json` that stands in for it, and what each profile's entry gives once laid over the harness's server, whether or not the profile is selected.
 
 ## Vendor Translation
 

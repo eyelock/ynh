@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eyelock/ynh/internal/harness"
+	"github.com/eyelock/ynh/internal/plugin"
 )
 
 func TestValidateHarness_Valid(t *testing.T) {
@@ -2199,5 +2200,22 @@ func TestValidateRegistryDirectoryWithNoHarness(t *testing.T) {
 	}
 	if err := cmdValidate([]string{dir}); err == nil {
 		t.Fatal("an index that does not match its schema was accepted")
+	}
+}
+
+func TestValidateMCPJSONTypes(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, plugin.MCPJSONFile),
+		[]byte(`{"mcpServers":{"a":{"type":"http","command":"c"},"b":{"command":"c"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	issues := validateMCPJSONTypes(dir, map[string]any{})
+	if len(issues) != 1 || !strings.Contains(issues[0], ".mcp.json: mcp_servers.a: type streamable-http requires url") {
+		t.Errorf("issues = %v", issues)
+	}
+	// The manifest's own servers stand in for the file, which is then not read.
+	declared := map[string]any{"mcp_servers": map[string]any{"c": map[string]any{"command": "c"}}}
+	if issues := validateMCPJSONTypes(dir, declared); len(issues) != 0 {
+		t.Errorf("unexpected issues: %v", issues)
 	}
 }
