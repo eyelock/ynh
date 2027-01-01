@@ -324,6 +324,7 @@ func validateHarness(dir string) error {
 			// Cross-field checks the schema cannot express.
 			issues = append(issues, validateHarnessHooks(hj)...)
 			issues = append(issues, validateHarnessMCPServers(hj)...)
+			issues = append(issues, validateMCPJSONTypes(dir, hj)...)
 			issues = append(issues, validateHarnessProfiles(hj)...)
 			issues = append(issues, validateHarnessFocus(hj)...)
 			issues = append(issues, validateHarnessLaunchFocus(hj)...)
@@ -808,6 +809,26 @@ func validateHarnessMCPServers(hj map[string]any) []string {
 		issues = append(issues, mcpToolOverlaps(name, serverMap)...)
 	}
 
+	return issues
+}
+
+// validateMCPJSONTypes applies plugin.MCPTypeMismatch to a root .mcp.json,
+// which a loader reads, and refuses a mismatch in, when the manifest declares
+// no mcp_servers. A file that does not parse is left as it was.
+func validateMCPJSONTypes(dir string, hj map[string]any) []string {
+	if declared, ok := hj["mcp_servers"].(map[string]any); ok && len(declared) > 0 {
+		return nil
+	}
+	servers, err := plugin.LoadMCPJSON(dir)
+	if err != nil {
+		return nil
+	}
+	var issues []string
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		if issue := plugin.MCPTypeMismatch(name, servers[name]); issue != "" {
+			issues = append(issues, plugin.MCPJSONFile+": "+issue)
+		}
+	}
 	return issues
 }
 

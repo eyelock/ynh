@@ -936,6 +936,9 @@ func loadDirWithProvenance(contentDir string, ins *plugin.InstalledJSON) (*Harne
 	if err := p.CheckNativeAutoApprove(); err != nil {
 		return nil, err
 	}
+	if err := p.CheckMCPTypes(); err != nil {
+		return nil, err
+	}
 	return p, nil
 }
 
@@ -1009,6 +1012,43 @@ func ProfileMCPTransportIssues(base map[string]plugin.MCPServer, name string, ov
 		issues[i] += where
 	}
 	return issues
+}
+
+// CheckMCPTypes refuses an MCP server whose type disagrees with its command or
+// url (plugin.MCPTypeMismatch): one of the harness's own, or what a profile's
+// block resolves to once laid over it. Every profile is checked, selected or
+// not. Every loader runs this.
+func (h *Harness) CheckMCPTypes() error {
+	var issues []string
+	for _, name := range slices.Sorted(maps.Keys(h.MCPServers)) {
+		if issue := plugin.MCPTypeMismatch(name, h.MCPServers[name]); issue != "" {
+			issues = append(issues, issue)
+		}
+	}
+	for _, profile := range slices.Sorted(maps.Keys(h.Profiles)) {
+		blocks := h.Profiles[profile].MCPServers
+		for _, name := range slices.Sorted(maps.Keys(blocks)) {
+			if blocks[name] == nil {
+				continue
+			}
+			resolved := *blocks[name]
+			if base, declared := h.MCPServers[name]; declared {
+				// A block that leaves type, command and url alone keeps the
+				// harness's own, which was checked above.
+				if resolved.Type == "" && resolved.Command == "" && resolved.URL == "" {
+					continue
+				}
+				resolved = OverlayMCPServer(base, resolved)
+			}
+			if issue := plugin.MCPTypeMismatch(name, resolved); issue != "" {
+				issues = append(issues, fmt.Sprintf("profile %q: %s", profile, issue))
+			}
+		}
+	}
+	if len(issues) > 0 {
+		return fmt.Errorf("%s: %s", h.Name, strings.Join(issues, "; "))
+	}
+	return nil
 }
 
 // ResolveProfile returns a copy of the harness with profile settings merged
@@ -1231,6 +1271,9 @@ func LoadFile(path string) (*Harness, error) {
 	}
 
 	if err := p.CheckNativeAutoApprove(); err != nil {
+		return nil, err
+	}
+	if err := p.CheckMCPTypes(); err != nil {
 		return nil, err
 	}
 	return p, nil
