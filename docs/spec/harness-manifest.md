@@ -233,6 +233,10 @@ top-level `mcp_servers` declares MAY have neither, and inherits it (7.1). `[V-MC
 that is named and not set. Bare `$VAR` MUST NOT be expanded. `${PLUGIN_ROOT}` and
 `${PLUGIN_DATA}` are placeholders, not variables. `[V-ENV-1]`
 
+6.8. When the `.mcp.json` that 6.6 reads is not valid JSON, or holds a server type that 6.6
+cannot read, a validator, installer and launcher MUST warn, naming the file, and MUST carry
+on with no servers from it. `[V-MCP-5]`
+
 ## 7. Profiles and focuses
 
 A profile may hold `hooks`, `mcp_servers`, `includes`, `env_passthrough`, `mcp_isolation`,
@@ -326,9 +330,6 @@ Options: refuse it everywhere, or say `type` is ignored when it disagrees.
 
 9.6. **`version`.** The guide calls it a semantic version. Nothing checks it.
 
-9.7. **A broken `.mcp.json`.** Invalid JSON there is ignored without a message by every
-role. Options: refuse it, or warn.
-
 9.8. **`agent.max_wall`.** It must be a Go duration such as `45m`, and only `ynh agent run`
 reads it and refuses a bad one. Options: check it in the validator, and define the syntax
 without reference to Go.
@@ -360,6 +361,7 @@ the refusal to the commands that compose.
 | `V-DEL-1`, `V-DEL-2` | 5.9, 5.10 |
 | `V-HOOK-1` | 6.1 |
 | `V-MCP-1` to `V-MCP-4` | 6.3 to 6.6 |
+| `V-MCP-5` | 6.8 |
 | `V-ENV-1` | 6.7 |
 | `V-PROF-1`, `V-PROF-2` | 7.1, 7.2 |
 | `V-FOCUS-1` to `V-FOCUS-4` | 7.3 to 7.6 |
