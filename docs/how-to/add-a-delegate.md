@@ -110,3 +110,5 @@ delegate that has a hook, and with an `allowed_remote_sources` that left its fol
 route 2 with `github.com/eyelock/assistants --path plugins/vendor-harness`, with and without `--ref`. Run on 2027-01-01
 on `develop` [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8): a delegate installed from an entry of a local registry and started by its parent, and a Codex parent
 (codex-cli 0.180.0) with a Codex delegate, each to a finished delegation. Not run on this build: Copilot CLI, OpenCode and Cursor.
+OpenCode as the parent has to run on a local model, with the rest of the network closed, so that nothing reaches a hosted
+model; that was not set up for these runs.

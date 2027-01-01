@@ -112,5 +112,7 @@ parent and the delegate, both headless. Run live: listing and answering from a n
 parent was running. Run on 2027-01-01 on `develop` [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8): `ynh stop --grace 5` and a cancel with a 5-second grace on a
 delegate in one long step, which killed it; and a Codex parent (codex-cli 0.180.0) that started a Codex delegate and
 collected its result. The usage limit was run with a stand-in `codex` that printed Codex's message: the parent was given
-`usage_limit` and `resets_at`. Not run: a real usage limit, the notice in an interactive parent, and any other vendor. The limit on finished delegations in
+`usage_limit` and `resets_at`. Not run: a real usage limit, which cannot be caused on demand; the notice in an
+interactive parent; and any other vendor. OpenCode was left out for the reason in
+[Add a delegate](add-a-delegate.md#checked-against). The limit on finished delegations in
 `delegate_list` came after that run: it is checked by the tests in `internal/delegatemcp`, not by a live parent.

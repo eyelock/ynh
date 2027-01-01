@@ -404,7 +404,7 @@ The vendor's adapter reads its own output, and only when the run exited non-zero
 | Vendor | Reports `usage_limit` | Matched from |
 |---|---|---|
 | Claude Code | yes, with `resets_at` | A recorded delegate that exited 1 with `You've hit your 5-hour limit · resets 8:20pm (Europe/London)`; the weekly and per-model forms (`limit · resets Dec 20, 2pm (...)`) follow the same line |
-| Codex | yes, with `resets_at` when it says `try again at` | The message strings of codex-cli 0.177.1 (`You've hit your usage limit. ... or try again at 3:45 PM.`), not a live run |
+| Codex | yes, with `resets_at` when it says `try again at` | The message strings of codex-cli 0.177.1 (`You've hit your usage limit. ... or try again at 3:45 PM.`), not a live run: a real limit cannot be caused on demand |
 | Copilot CLI, Cursor, OpenCode | not yet: a plain failure | Their usage-limit output is not known to ynh |
 
 ## The A2A endpoints

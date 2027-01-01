@@ -63,9 +63,11 @@ parent harness and its working folder, so another folder will not find them.
 and a new parent in the same folder listed the delegation, answered its question and collected its result. In a second
 run, a delegate still read `orphaned` while the new parent was running, and `ynh reap` stopped it (before a listing
 took delegates over). The tutorial
-[A Delegate That Outlives Its Parent](../tutorial/delegate-outlives-parent.md) is the same exercise, run on 2026-11-16.
-On 2027-01-01, on `develop` [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8), a parent was killed (`kill -9`) while its delegate worked: the delegate went on, read
+[A Delegate That Outlives Its Parent](../tutorial/delegate-outlives-parent.md) is the same exercise, last run
+end to end on 2027-01-01, on `develop` [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8).
+On the same day and build, a parent was killed (`kill -9`) while its delegate worked: the delegate went on, read
 `orphaned`, and a new parent listed it and cancelled it. When the delegate's own processes were killed, the new parent's
-`delegate_result` returned `failed`. Not run: a parent on another vendor.
+`delegate_result` returned `failed`. Not run: a parent on another vendor. OpenCode was left out for the reason in
+[Add a delegate](add-a-delegate.md#checked-against).
 What step 1 says of finished delegations, `limit` and `offset` is checked by the tests in
 `internal/delegatemcp`, not by a live parent.

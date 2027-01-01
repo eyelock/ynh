@@ -518,6 +518,8 @@ ynh trust show --image acme/reviewer:1.0 --full    # and what the image executes
 
 `--full` also runs the image's own `ynh trust show local/<name>` in a container started with `--network none`, no mounts and the entrypoint replaced, and prints what the image executes: its commands, hooks and MCP servers, with the record it carries (how it was accepted and when) and the level it opens at; an image built by a ynh that bakes the a2a delegate tree ([ynh #1058](https://github.com/eyelock/ynh/issues/1058)) lists each delegate's record and level too, and one built before that lists the parent's alone. It needs ynh and Docker on the inspecting host.
 
+Run on 2027-01-01, with ynh at `develop` [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8), on an image of a parent with one `a2a` delegate, built on the base `ghcr.io/eyelock/ynh:0.19.5`: `--full` listed the delegate as `accepted`, with its hook and `opens at edits when run unattended (entry)`, the level its `delegates_to` entry sets.
+
 The labels are the build host's, and the image's own gate never reads them. They tell you what the image says it carries, not what it will run; `--full` shows what it will run.
 
 ## Related

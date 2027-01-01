@@ -18,7 +18,8 @@ flags in that tutorial's [Which vendor?](first-delegate-session.md#which-vendor)
 
 > **Note.** Last run end to end on 2027-01-01 on macOS, with ynh at `develop`
 > [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8), on Claude Code as the parent. The same steps
-> have not been run on Codex, Copilot CLI or OpenCode.
+> have not been run on Codex, Copilot CLI or OpenCode. OpenCode was left out for the reason in
+> [Add a delegate](../how-to/add-a-delegate.md#checked-against).
 
 ## Before you start
 

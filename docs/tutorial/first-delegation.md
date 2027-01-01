@@ -1,4 +1,4 @@
-<!-- Tutorial. Written 2026-11-28 against a build of ynh develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus this pull request; printed output re-run 2026-12-12 on a build of develop at d6b5a3b4 (ynh #1066 and #1088 merged), in a scratch YNH_HOME with the harnesses served over file:// and a stand-in claude on PATH. Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. -->
+<!-- Tutorial. Written 2026-11-28 against a build of ynh develop at 960ecb6f (P0 to P4 of ynh #1058 merged) plus this pull request; printed output re-run 2026-12-12 on a build of develop at d6b5a3b4 (ynh #1066 and #1088 merged), in a scratch YNH_HOME with the harnesses served over file:// and a stand-in claude on PATH. Lines marked TODO(live) need a vendor session, which the stand-in cannot give; they are checked in the release's live check on all five vendors. The ynh commands were run again 2027-01-01 on a build of develop at b3c1afc8, with a stand-in claude. -->
 
 # Your First Delegation
 
@@ -257,6 +257,10 @@ Launching claude...
 The first line names the delegate team can reach and the level it opens at when team hands it work.
 
 ## Hand reviewer a task
+
+> **Intended, not run.** What you type inside Claude Code, here and in the two later checks of `delegate_status`, has
+> not been run for this page: it needs a person at a terminal. The `auto_approve` values shown there are read from ynh's
+> code. The ynh commands on this page were last run on 2027-01-01, with a stand-in for `claude`.
 
 In the Claude Code session, type:
 
