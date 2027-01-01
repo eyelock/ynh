@@ -140,7 +140,7 @@ After install, `david` becomes a command on your PATH.
 
 The harness name. This becomes the launcher command on your PATH.
 
-### version (required)
+### version (optional)
 
 Semantic version string.
 

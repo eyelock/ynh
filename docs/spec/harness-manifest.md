@@ -72,13 +72,14 @@ the root or under `.agents/`. A loader MUST refuse a tree with artifacts in both
 
 ## 3. Top-level fields
 
-Required by the schema: `$schema`, `name` and `version` (see [9.1](#9-open-points)).
+Only `name` is required by the schema. A validator MUST accept a manifest without `$schema`
+or `version`. `[V-DOC-6]`
 
 | Field | Type | When absent | Meaning |
 |---|---|---|---|
-| `$schema` | string | | A URL ending `/schema/plugin.schema.json` on `eyelock.github.io/ynh` or `ynh.sh` |
+| `$schema` | string | read as a ynh manifest | A URL ending `/schema/plugin.schema.json` on `eyelock.github.io/ynh` or `ynh.sh` |
 | `name` | string | refused | The harness name |
-| `version` | string | | The harness's version |
+| `version` | string | none | The harness's version |
 | `description` | string | none | What the harness does |
 | `author` | object: `name`, `email`, `url` | none | Carried to exports |
 | `keywords` | string array | none | Carried to exports |
@@ -298,9 +299,9 @@ These are places where ynh disagrees with itself or with its documentation, obse
 `develop` at `c07b3b8d`. Each needs a decision before the statement it touches is complete.
 Until then an implementation MAY do either.
 
-9.1. **`$schema` and `version`.** The schema requires both and a validator refuses a manifest
-without them, or with the legacy `harness.schema.json` URL. Loader, installer and launcher
-accept all three. Options: require them everywhere, or drop them from `required`.
+9.1. **The legacy `$schema` URL.** A validator refuses a manifest whose `$schema` is the
+legacy `harness.schema.json` URL. Loader, installer and launcher accept it. Options: refuse
+it everywhere, or allow it in the schema.
 
 9.2. **Values only the validator refuses.** An installer and a launcher accept what 5.1,
 6.1, 6.3, 7.4, 8.2, 8.3 and 8.6 tell a validator to refuse, and also a bad

@@ -229,8 +229,8 @@ func TestLintHarnessJSON_MissingFields(t *testing.T) {
 	writeFile(t, path, []byte(`{}`))
 
 	issues := lintHarnessJSONFile(path)
-	if len(issues) < 2 {
-		t.Errorf("expected at least 2 issues, got %d", len(issues))
+	if len(issues) != 1 || !strings.Contains(issues[0].Message, "'name'") {
+		t.Errorf("expected only the missing name to be flagged, got %v", issues)
 	}
 }
 

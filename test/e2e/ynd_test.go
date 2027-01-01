@@ -27,18 +27,18 @@ func TestYnd_Lint_OK_AndIssues(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(dir, ".agents/harness"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		// version field missing.
-		bad := `{"$schema":"https://eyelock.github.io/ynh/schema/plugin.schema.json","name":"lint-bad"}`
+		// name field missing.
+		bad := `{"$schema":"https://eyelock.github.io/ynh/schema/plugin.schema.json","version":"0.1.0"}`
 		if err := os.WriteFile(filepath.Join(dir, ".agents/harness", "plugin.json"), []byte(bad), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		out, errOut, err := runYnd(t, "lint", "--harness", dir)
 		if err == nil {
-			t.Fatalf("lint of harness missing 'version' should fail, got success\nstdout:\n%s", out)
+			t.Fatalf("lint of harness missing 'name' should fail, got success\nstdout:\n%s", out)
 		}
 		combined := out + errOut
-		if !strings.Contains(combined, "version") {
-			t.Errorf("expected lint output to mention 'version', got:\n%s", combined)
+		if !strings.Contains(combined, "name") {
+			t.Errorf("expected lint output to mention 'name', got:\n%s", combined)
 		}
 	})
 }

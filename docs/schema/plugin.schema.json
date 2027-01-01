@@ -5,9 +5,7 @@
   "description": "Harness plugin manifest for ynh 0.2+. Lives at .agents/harness/plugin.json (.ynh-plugin/plugin.json, the location before 0.8, is no longer read from a source tree: ynd migrate moves it). Install-time provenance lives in a separate .agents/harness/installed.json file written by ynh install.",
   "type": "object",
   "required": [
-    "$schema",
-    "name",
-    "version"
+    "name"
   ],
   "additionalProperties": false,
   "properties": {

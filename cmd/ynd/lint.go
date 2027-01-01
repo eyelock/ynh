@@ -429,11 +429,10 @@ func lintHarnessJSONFile(path string) []lintIssue {
 		issues = append(issues, lintIssue{File: path, Message: fmt.Sprintf("'name' %q does not match naming convention (alphanumeric, hyphens, underscores, dots)", nameStr)})
 	}
 
-	version, ok := hj["version"]
-	if !ok {
-		issues = append(issues, lintIssue{File: path, Message: "missing required field 'version'"})
-	} else if vStr, ok := version.(string); !ok || vStr == "" {
-		issues = append(issues, lintIssue{File: path, Message: "'version' must be a non-empty string"})
+	if version, ok := hj["version"]; ok {
+		if vStr, ok := version.(string); !ok || vStr == "" {
+			issues = append(issues, lintIssue{File: path, Message: "'version' must be a non-empty string"})
+		}
 	}
 
 	if includes, ok := hj["includes"]; ok {
