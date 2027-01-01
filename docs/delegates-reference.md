@@ -305,9 +305,6 @@ that executes nothing (no sensors, hooks or MCP servers) is matched without a `y
 but its session is a one-shot run, which is refused until the delegate is accepted: acceptance covers the
 level (`auto_approve`) it opens at. `auto_approve` is for an `a2a` entry only: a `native` delegate is a subagent in the parent's own session and runs at the parent's level, so a native entry that declares one is refused at load, with the fix (narrow the parent, or make the entry `a2a`). When several installs match one entry, the trusted match with the smallest id wins.
 
-> **Intended, not run.** A delegate installed from a registry entry, then started by its parent. One installed from a
-> remote git URL was run ([Add a delegate](how-to/add-a-delegate.md#checked-against)).
-
 ## Where a Codex delegate works (v0.18.2)
 
 A Codex delegate session starts in its parent's folder, the folder the delegate was asked to work in, so a file

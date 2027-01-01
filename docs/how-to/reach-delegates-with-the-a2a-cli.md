@@ -79,7 +79,10 @@ The CLI route and the MCP route reach the same endpoints. Why there are two is i
 ## Checked against
 
 [The a2a CLI route](../delegates-reference.md#the-a2a-cli-route), v0.18.0 (develop `4c05c4b5`), 2026-11-15.
-The steps have not been run on any vendor with the real `a2a` binary; Cursor's shell route has not been run at all.
+The route was shown live with `a2a` 0.4.0 in the v0.18.0 acceptance, 2026-11-26
+([the evidence](../vendor-parity.md#l40-a2a-delegates-a-person-answering-a-baked-image-and-nesting-not-shown-live)). These
+steps have not been run with the real binary since, so not on a build with the v0.19.0 trust changes: the machine these pages are
+checked on does not have it. Cursor's shell route has not been run at all.
 The level, 2026-12-31, live at `develop` [aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c) with a stand-in
 `a2a` command: a one-shot parent on Claude Code, Copilot CLI and Codex ran it at `all` with no rule, and Claude Code and
 Copilot CLI refused it at `edits`, with the rule and without. The interactive rules in step 2 were not run.

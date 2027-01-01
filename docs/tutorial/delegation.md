@@ -1,3 +1,5 @@
+<!-- Tutorial. Run from start to end on 2027-01-01 on a build of develop at b3c1afc8, macOS, with Claude Code 2.1.358, in an empty project folder (so the delegate found no main.go to analyze), and with a local stand-in for github.com/eyelock/assistants. -->
+
 # Native Delegation
 
 This tutorial runs a delegate the other way: as the vendor's own subagent, inside the parent's session, with `"transport": "native"`. By default a delegate runs as its own ynh session instead; start with [A First Delegate Session](first-delegate-session.md) for that. A native delegate carries only part of its harness: its instructions everywhere, its MCP servers only on Claude Code, and its hooks and workspace folders nowhere ([limit L12](../vendor-parity.md#l12-delegates-carry-only-part-of-a-harness)).

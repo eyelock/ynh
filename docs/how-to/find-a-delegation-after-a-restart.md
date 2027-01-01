@@ -64,6 +64,8 @@ and a new parent in the same folder listed the delegation, answered its question
 run, a delegate still read `orphaned` while the new parent was running, and `ynh reap` stopped it (before a listing
 took delegates over). The tutorial
 [A Delegate That Outlives Its Parent](../tutorial/delegate-outlives-parent.md) is the same exercise, run on 2026-11-16.
-Not run: a parent that was killed, and a parent on another vendor.
+On 2027-01-01, on `develop` [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8), a parent was killed (`kill -9`) while its delegate worked: the delegate went on, read
+`orphaned`, and a new parent listed it and cancelled it. When the delegate's own processes were killed, the new parent's
+`delegate_result` returned `failed`. Not run: a parent on another vendor.
 What step 1 says of finished delegations, `limit` and `offset` is checked by the tests in
 `internal/delegatemcp`, not by a live parent.
