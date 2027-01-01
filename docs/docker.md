@@ -84,6 +84,25 @@ version label and a base older than the [trust gate](trust.md#ynh-image). A refu
 tagged, so an image the tag already named stays as it was. The usual cause is a stale cached
 `latest`: run `docker pull` on the base, or pass `--base <image>`.
 
+### Inspecting and pinning an image
+
+On the host that runs an image, with the image already pulled:
+
+```bash
+ynh trust show --image <image>           # its trust labels; no container starts
+ynh trust show --image <image> --full    # and what it executes, from its own ynh
+docker image inspect --format '{{ index .Config.Labels "dev.ynh.version" }}' <image>    # the ynh inside it
+docker run -e YNH_EXPECT_TRUST_DIGEST=sha256:<64 hex> <image> -- "your prompt"
+```
+
+The last one refuses to start, exit 1, when the image's trust digest differs. The ynh inside the image
+makes that check, from v0.19.0.
+
+> **Watch out:** an image with an older ynh ignores `YNH_EXPECT_TRUST_DIGEST`, prints no warning and
+> starts. Read its `dev.ynh.version` label first, as above.
+
+The steps, with a CI job, are in [Inspect an image before you run it](how-to/build-an-image-that-passes-the-trust-gate.md#inspect-an-image-before-you-run-it).
+
 ### What goes into the image
 
 The harness source is copied into the build context the way git sees it: tracked
@@ -396,7 +415,7 @@ anything:
 | `dev.ynh.harness.version` | Author-declared version from the manifest |
 | `dev.ynh.harness.sha` | **Commit the harness came from.** Empty when there is none to name |
 | `dev.ynh.harness.default-vendor` | Vendor baked as the default |
-| `dev.ynh.harness.trust-digest` | Trust digest of the harness the image carries, on every image (the digest of a harness that executes nothing is still a digest). Pass it as `docker run -e YNH_EXPECT_TRUST_DIGEST=<digest>` and the image refuses to start, exit 1 with code `untrusted`, when the digest it computes differs, or when the value is not a full `sha256:` digest. `ynh image` prints it after "Harness image built", and `--format json` carries it as `trust_digest` |
+| `dev.ynh.harness.trust-digest` | Trust digest of the harness the image carries, on every image (the digest of a harness that executes nothing is still a digest). Pass it as `docker run -e YNH_EXPECT_TRUST_DIGEST=<digest>` and the image refuses to start, exit 1 with code `untrusted`, when the digest it computes differs, or when the value is not a full `sha256:` digest. The image's own ynh must be v0.19.0 or later (`dev.ynh.version`); an older one ignores the variable and starts. `ynh image` prints it after "Harness image built", and `--format json` carries it as `trust_digest` |
 | `dev.ynh.harness.content-digest` | One digest over the per-source content digests the build host recorded (instructions, skills, agents, rules, commands). It moves when any source's content does. Informational: `ynh trust show --image` reports it, and the gate never reads it |
 | `dev.ynh.harness.trust-via` | How the build host accepted the harness (`image`), empty when no acceptance was baked. Informational: the gate never reads it |
 | `dev.ynh.harness.source` | Where the harness came from. Empty for a local `--from` folder; for an image of a harness installed from a folder it is that folder's path on the build machine. Informational |
