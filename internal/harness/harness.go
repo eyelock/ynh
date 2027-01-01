@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/eyelock/ynh/internal/agentplugin"
 	"github.com/eyelock/ynh/internal/config"
@@ -17,6 +18,7 @@ import (
 	"github.com/eyelock/ynh/internal/namespace"
 	"github.com/eyelock/ynh/internal/plugin"
 	"github.com/eyelock/ynh/internal/vendor"
+	"github.com/eyelock/ynh/internal/warn"
 )
 
 // validName matches safe harness names: alphanumeric, hyphens, underscores, dots.
@@ -850,7 +852,9 @@ func loadDirWithProvenance(contentDir string, ins *plugin.InstalledJSON) (*Harne
 	}
 	if len(hj.MCPServers) > 0 {
 		p.MCPServers = hj.MCPServers
-	} else if fallback, err := plugin.LoadMCPJSON(dir); err == nil && len(fallback) > 0 {
+	} else if fallback, err := plugin.LoadMCPJSON(dir); err != nil {
+		warnMCPJSON(p.Dir, err)
+	} else if len(fallback) > 0 {
 		p.MCPServers = fallback
 	}
 	p.MCPRemovals = hj.MCPRemovals
@@ -1309,4 +1313,17 @@ func scanMDFiles(dir string) []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// mcpJSONWarned holds the .mcp.json warnings already printed. One command loads
+// a harness several times, and the user needs to read the warning once.
+var mcpJSONWarned sync.Map
+
+// warnMCPJSON says that the .mcp.json in dir could not be used. The harness
+// still loads, with none of that file's servers.
+func warnMCPJSON(dir string, err error) {
+	msg := fmt.Sprintf("%s is ignored, so its MCP servers are not loaded: %v", filepath.Join(dir, plugin.MCPJSONFile), err)
+	if _, done := mcpJSONWarned.LoadOrStore(msg, true); !done {
+		warn.Print(os.Stderr, warn.Warning{Message: msg})
+	}
 }
