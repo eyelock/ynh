@@ -61,4 +61,6 @@ an `a2a` delegate is left out with one warning.
 [Transport](../delegates-reference.md#transport), [harnesses.md Transport](../harnesses.md#transport) and
 [reference.md](../reference.md), v0.18.0 (develop `4c05c4b5`), 2026-11-15, and `ynd validate --help`. Each command run live on
 2026-12-31, on `develop` [aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c), macOS, with a Claude Code
-parent and a delegate that brings an MCP server: the parent handed it a task and its tool was called. Not run on any other vendor.
+parent and a delegate that brings an MCP server: the parent handed it a task and its tool was called. The tutorial
+[Native Delegation](../tutorial/delegation.md) was run from start to end on 2027-01-01, on `develop` [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8). Not run on any other vendor. OpenCode was left out for the reason in
+[Add a delegate](add-a-delegate.md#checked-against).

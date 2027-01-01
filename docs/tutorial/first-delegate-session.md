@@ -613,9 +613,11 @@ The reviewer itself still runs on Claude Code, its own `default_vendor`.
 > doctor` warns of this). Name the tool in the prompt instead: "Use your delegate_to_reviewer tool to ask the
 > reviewer to review README.md, wait for its result, and report it."
 
-> **Note.** Last run end to end on 2026-12-12 on macOS, with ynh 0.18.2 and Claude Code as the parent;
-> the librarian was fetched at commit `d6b5a3b4`. Codex, Copilot CLI and OpenCode as the parent were last
+> **Note.** Last run end to end on 2027-01-01 on macOS, with ynh at `develop`
+> [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8) and Claude Code as the parent; the librarian
+> came from a local copy of ynh's repository at that commit, not from GitHub. Codex, Copilot CLI and OpenCode as the parent were last
 > run on 2026-11-15, on a build before v0.18.0, with an earlier GitHub delegate that ran no commands.
+> OpenCode was not run again for the reason in [Add a delegate](../how-to/add-a-delegate.md#checked-against).
 > Neither the librarian steps nor the team lead's acceptance have been run on those vendors.
 
 > **Intended, not run.** Cursor as the parent has not been run on the delegate routes for v0.18.0.

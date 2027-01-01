@@ -73,6 +73,9 @@ You know two ynh terms:
 
    For a harness in a subfolder of the repository, add `--path <subdir>`, here and in step 2.
 
+   If a registry you have added lists it, `ynh install <name>@<registry>` installs the same harness. Step 2
+   still takes its Git URL, which `ynh search <name>` prints under `REPO`.
+
 2. Add the entry to the parent, with `--ref` to pin a tag, branch or commit if you want one:
 
    ```
@@ -80,8 +83,6 @@ You know two ynh terms:
    ```
 
 3. Read and accept it as in route 1, step 3. `ynh trust` lists its id: `github.com/<org>/<repo>/<name>`.
-
-> **Intended, not run.** A delegate installed from a registry entry and then started by its parent.
 
 ## After either route
 
@@ -106,5 +107,8 @@ You know two ynh terms:
 ynh `develop` [aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c), 2026-12-31, macOS, in a scratch `YNH_HOME`, with
 Claude Code as the parent and the delegate, headless. Both routes were run to a finished delegation: route 1 with a local
 delegate that has a hook, and with an `allowed_remote_sources` that left its folder out (refused) and then listed it;
-route 2 with `github.com/eyelock/assistants --path plugins/vendor-harness`, with and without `--ref`. Not run: a registry
-entry, and any other vendor.
+route 2 with `github.com/eyelock/assistants --path plugins/vendor-harness`, with and without `--ref`. Run on 2027-01-01
+on `develop` [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8): a delegate installed from an entry of a local registry and started by its parent, and a Codex parent
+(codex-cli 0.180.0) with a Codex delegate, each to a finished delegation. Not run on this build: Copilot CLI, OpenCode and Cursor.
+OpenCode as the parent has to run on a local model, with the rest of the network closed, so that nothing reaches a hosted
+model; that was not set up for these runs.

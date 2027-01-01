@@ -91,10 +91,6 @@ accepted; accepting the parent accepts it too.
 > [reference](delegates-reference.md#refusals-when-a-delegate-cannot-be-matched); the steps to add one are
 > in [Add a delegate](how-to/add-a-delegate.md).
 
-> **Intended, not run.** A delegate installed from a registry entry, then trusted and started by its parent. One
-> installed from a remote git URL was run on Claude Code on 2026-12-31
-> ([Add a delegate](how-to/add-a-delegate.md#checked-against)).
-
 ## Trust
 
 - A parent can start only its own `a2a` delegates: each endpoint refuses any request without its token,

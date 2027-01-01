@@ -16,11 +16,10 @@ flags in that tutorial's [Which vendor?](first-delegate-session.md#which-vendor)
 > delegate is the vendor's own subagent and ends with the parent's session, so none of this applies to
 > it ([Native subagents](../delegate-sessions.md#native-subagents)).
 
-<!-- TODO(live): re-run the whole page end to end on Claude Code on a build of what ships for v0.18.2, and update the note below with that build and date. -->
-
-> **Note.** Last run end to end on 2026-11-16 on macOS, with ynh at `develop` `09e9f50`, on Claude Code
-> as the parent; its install and accept steps were re-run for v0.18.2 on 2026-11-28. The same steps have
-> not been run on Codex, Copilot CLI or OpenCode.
+> **Note.** Last run end to end on 2027-01-01 on macOS, with ynh at `develop`
+> [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8), on Claude Code as the parent. The same steps
+> have not been run on Codex, Copilot CLI or OpenCode. OpenCode was left out for the reason in
+> [Add a delegate](../how-to/add-a-delegate.md#checked-against).
 
 ## Before you start
 
@@ -257,8 +256,6 @@ is there with an `asked_at` and no `lapsed_at` while it is open.
 The record also carries `"auto_approve": "all"` and `"auto_approve_from": "default"`: the level the
 reviewer opened at, and that it came from the default for an accepted harness.
 
-<!-- TODO(live): check these two fields in a live record. -->
-
 If you also ran the later sections of the first
 tutorial, the folder holds a record for each earlier delegation too; look for the task id you were
 given.
@@ -297,8 +294,6 @@ and `PINEAPPLE`. This is a new session of the team
 lead: it did not remember the first one. It found the delegate because it asked for its delegations,
 and ynh answered from the record.
 
-<!-- TODO(live): delegate_status and the result carry auto_approve and auto_approve_from (internal/delegatemcp/server.go at develop 960ecb6f); check them in a live run. -->
-
 The delegate has now finished and ended. Run the `pgrep` line again: it prints nothing. The record
 stays on disk.
 
@@ -310,9 +305,11 @@ the new parent that a delegate was waiting, so we asked it to list its delegatio
 parent's conversation was not resumed, only the delegate's state and result came back. Both are by
 design: see [Outliving the parent](../delegate-sessions.md#outliving-the-parent).
 
-> **Intended, not run.** A parent that is killed outright while its delegate runs, so that no record of
-> how the run ended is written, is described in the same section (the next status or cancel marks it
-> `failed`) and was not run here. Neither was a restarted parent on the `a2a` CLI route.
+> **Note.** A parent that is killed outright (`kill -9`) leaves its delegate working too, and a new parent
+> finds it in the same way. If the delegate's own processes are killed instead, a new parent that asks for the
+> result reads the delegation as `failed`.
+
+> **Intended, not run.** A restarted parent on the `a2a` CLI route.
 
 ## Clean up
 

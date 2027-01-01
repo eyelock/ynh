@@ -78,7 +78,8 @@ Either way the delegate is told to finish its step and hand back. It is killed o
 without a `grace`, that is five minutes. [Stopping a delegate](../delegate-sessions.md#stopping-a-delegate) says how.
 
 > **Watch out.** A delegate that stops when asked ends as `completed`, not `canceled`, with `ended` set to
-> `finished_on_request`. Read its result to see how much of the work it did.
+> `finished_on_request`. Read its result to see how much of the work it did. One that is killed ends as `canceled`,
+> with `ended` set to `killed_after_grace`, and hands back no result.
 
 > **Danger.** `ynh reap` stops **every** orphaned delegate in your ynh home, and gives none of them a grace period. A
 > delegate is orphaned from the moment the session that owns it ends, until a new session of the parent lists its
@@ -108,5 +109,10 @@ The same three tasks are `a2a task get`, `a2a send --task-id` and `a2a task canc
 ynh `develop` [aaeee53c](https://github.com/eyelock/ynh/commit/aaeee53c), 2026-12-31, macOS, with Claude Code as the
 parent and the delegate, both headless. Run live: listing and answering from a new parent session, a cancel with a
 60-second grace, `ynh ps`, `ynh logs`, `ynh stop --grace 60`, and `ynh reap` with and without `--dry-run` while a new
-parent was running. Not run: a delegate killed at the end of its grace period, a usage limit, the notice in an interactive parent, and any other vendor. The limit on finished delegations in
+parent was running. Run on 2027-01-01 on `develop` [b3c1afc8](https://github.com/eyelock/ynh/commit/b3c1afc8): `ynh stop --grace 5` and a cancel with a 5-second grace on a
+delegate in one long step, which killed it; and a Codex parent (codex-cli 0.180.0) that started a Codex delegate and
+collected its result. The usage limit was run with a stand-in `codex` that printed Codex's message: the parent was given
+`usage_limit` and `resets_at`. Not run: a real usage limit, which cannot be caused on demand; the notice in an
+interactive parent; and any other vendor. OpenCode was left out for the reason in
+[Add a delegate](add-a-delegate.md#checked-against). The limit on finished delegations in
 `delegate_list` came after that run: it is checked by the tests in `internal/delegatemcp`, not by a live parent.
