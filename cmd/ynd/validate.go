@@ -313,7 +313,7 @@ func validateHarness(dir string) error {
 		}
 	}
 	if err == nil && data != nil {
-		// Schema validation covers $schema URL, required fields, types, enums, patterns.
+		// Schema validation covers the $schema URL when set, required fields, types, enums, patterns.
 		for _, si := range lintHarnessJSON(manifestPath) {
 			issues = append(issues, si.Message)
 		}

@@ -560,18 +560,17 @@ func TestValidateHarness_PluginJSONMissingName(t *testing.T) {
 	}
 }
 
-func TestValidateHarness_PluginJSONMissingVersion(t *testing.T) {
+func TestValidateHarness_PluginJSONNameOnly(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	hr := filepath.Join(dir, "bad")
+	hr := filepath.Join(dir, "bare")
 	mkdirAll(t, hr)
 	writeFile(t, filepath.Join(hr, ".agents/harness", "plugin.json"),
-		[]byte(`{"name":"bad"}`))
+		[]byte(`{"name":"bare"}`))
 
-	err := validateHarness(hr)
-	if err == nil {
-		t.Fatal("expected validation error for missing version in plugin.json")
+	if err := validateHarness(hr); err != nil {
+		t.Fatalf("a manifest with only a name is valid, got: %v", err)
 	}
 }
 
@@ -1075,13 +1074,10 @@ func TestSchemaPlugin_MissingName(t *testing.T) {
 	}
 }
 
-func TestSchemaPlugin_MissingVersion(t *testing.T) {
-	issues := lintHarnessJSON(schemaFixture(t, "invalid/plugin-missing-version.json"))
-	if len(issues) == 0 {
-		t.Fatal("expected schema error for missing version")
-	}
-	if !strings.Contains(issues[0].Message, "version") {
-		t.Errorf("expected 'version' in error, got: %s", issues[0].Message)
+func TestSchemaPlugin_SchemaAndVersionOptional(t *testing.T) {
+	issues := lintHarnessJSON(schemaFixture(t, "valid/plugin-name-only.json"))
+	if len(issues) != 0 {
+		t.Errorf("a manifest without $schema or version is valid, got: %v", issues)
 	}
 }
 

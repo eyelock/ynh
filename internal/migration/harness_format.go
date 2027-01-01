@@ -96,9 +96,8 @@ func (m HarnessFormatMigrator) Run(dir string) error {
 	if strings.HasSuffix(hj.Schema, legacySchemaSuffix) {
 		hj.Schema = strings.TrimSuffix(hj.Schema, legacySchemaSuffix) + pluginSchemaSuffix
 	}
-	// A 0.1 manifest could omit $schema; a plugin.json must declare one, and
-	// ynd validate rejects it otherwise. Converting is the one chance to add
-	// it, or `ynd migrate` would hand back a tree validate calls invalid.
+	// A 0.1 manifest could omit $schema. Converting is the one chance to add
+	// it, so an editor can validate the plugin.json `ynd migrate` hands back.
 	if hj.Schema == "" {
 		hj.Schema = pluginSchemaURL
 	}
