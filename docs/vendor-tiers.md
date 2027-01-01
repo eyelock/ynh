@@ -198,5 +198,6 @@ vendor.
 
 - The tier of each vendor on [Vendor Feature Parity](vendor-parity.md):
   [ynh #884](https://github.com/eyelock/ynh/issues/884).
-- A user page on what each tier means in practice:
-  [ynh #885](https://github.com/eyelock/ynh/issues/885).
+- What each tier means in practice, for a user:
+  [What a Vendor's Support Tier Means for You](what-support-tiers-mean.md)
+  ([ynh #885](https://github.com/eyelock/ynh/issues/885)).
