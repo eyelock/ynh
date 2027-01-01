@@ -1,4 +1,4 @@
-<!-- How-to. Checked against a build of ynh v0.18.0 (develop), and a base image built from the same commit, in a scratch YNH_HOME, 2026-11-27. "Inspect an image before you run it" and "Pin the digest at run time" run 2026-12-31 on a build of develop at b3c1afc8 with the base image ghcr.io/eyelock/ynh:0.19.5, Docker 27.4.0 and a local registry; the vendor started and stopped at its login, so no model turn ran. -->
+<!-- How-to. Checked against a build of ynh v0.18.0 (develop), and a base image built from the same commit, in a scratch YNH_HOME, 2026-11-27. "Inspect an image before you run it" and "Pin the digest at run time" run 2026-12-31 on a build of develop at b3c1afc8 with the base image ghcr.io/eyelock/ynh:0.19.5, Docker 27.4.0 and a local registry; the vendor started and stopped at its login, so no model turn ran. Which image ynh checks the pin: run 2027-01-01 with images on the bases ghcr.io/eyelock/ynh:0.18.2 (ignored a wrong digest and started claude) and 0.19.0 (refused it). -->
 
 # Build an Image That Passes the Trust Gate
 
@@ -155,8 +155,9 @@ The image flags themselves are in [Docker: Harness Images](../docker.md#harness-
 
 ## Inspect an image before you run it
 
-Do this on the machine that will run the image, when someone else built it. It needs Docker, and ynh
-v0.18.2 or later.
+Do this on the machine that will run the image, when someone else built it. The machine needs Docker,
+and ynh v0.18.2 or later. To [pin the digest](#pin-the-digest-at-run-time) afterwards, the image itself
+needs ynh v0.19.0 or later, which step 3 reads.
 
 1. Pull the image. ynh never pulls it for you:
 
@@ -182,7 +183,23 @@ v0.18.2 or later.
    These are the build host's labels, which the image's gate never reads. --full lists what the image executes.
    ```
 
-3. List what it executes:
+3. Read which ynh is inside the image, from the label its base carries. No container starts:
+
+   ```bash
+   docker image inspect --format '{{ index .Config.Labels "dev.ynh.version" }}' <image>
+   ```
+
+   ```
+   0.19.5
+   ```
+
+   If it prints nothing, ask the image's own ynh, with no network:
+
+   ```bash
+   docker run --rm --network none --entrypoint ynh <image> version
+   ```
+
+4. List what it executes:
 
    ```bash
    ynh trust show --image <image> --full
@@ -213,11 +230,12 @@ v0.18.2 or later.
    ...
    ```
 
-4. If you decide to run it, keep the `digest` line's value for the next section.
+5. If you decide to run it, keep the `digest` line's value for the next section.
 
 ## Pin the digest at run time
 
-To make a start fail unless the image holds the commands you reviewed, pass the full trust digest:
+To make a start fail unless the image holds the commands you reviewed, pass the full trust digest. The
+ynh inside the image makes this check, and it must be v0.19.0 or later:
 
 ```bash
 docker run -e YNH_EXPECT_TRUST_DIGEST=sha256:<64 hex> <image> -- "your prompt"
@@ -234,6 +252,11 @@ Error: refusing to run local/reviewer: its trust digest is not the one you expec
 
 A shortened digest is refused too.
 
+> **Watch out:** an image with a ynh older than v0.19.0 ignores `YNH_EXPECT_TRUST_DIGEST`. It prints no
+> warning and starts, whatever digest you pass and whichever ynh your own machine has. Read the image's
+> version first ([step 3 above](#inspect-an-image-before-you-run-it)). If it is older, ask for the image
+> to be rebuilt on a base with ynh v0.19.0 or later.
+
 > **Watch out:** the trust digest covers what the harness executes, not its instructions, skills,
 > agents, rules or commands. An image rebuilt with other instructions keeps the same trust digest and
 > starts. To fix the words as well, name the image by its image digest:
@@ -241,8 +264,9 @@ A shortened digest is refused too.
 
 ### In CI
 
-1. In the job that builds the image, keep the build's JSON and take `trust_digest` from it. The JSON is
-   on stdout and Docker's own output is on stderr:
+1. In the job that builds the image, use ynh v0.19.0 or later. It fails the build on a base with an older
+   ynh, so the image it builds checks the pin. Keep the build's JSON and take `trust_digest` from it. The
+   JSON is on stdout and Docker's own output is on stderr:
 
    ```bash
    ynh image <name> --from https://github.com/<org>/<repo> --ref <40-character-sha> --trust \
@@ -254,7 +278,8 @@ A shortened digest is refused too.
    `$GITHUB_OUTPUT` is GitHub Actions' file for a step's outputs. On another CI system, pass the value
    on in its own way.
 
-2. In the job that runs the image, pass that value, here in the variable `TRUST_DIGEST`:
+2. In the job that runs the image, pass that value, here in the variable `TRUST_DIGEST`. If another
+   pipeline built the image, [read its ynh version](#inspect-an-image-before-you-run-it) first:
 
    ```bash
    docker run --rm -e YNH_EXPECT_TRUST_DIGEST="$TRUST_DIGEST" <image> -- "<prompt>"
